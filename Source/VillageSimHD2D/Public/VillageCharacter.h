@@ -11,6 +11,7 @@ class USpringArmComponent;
 class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
+class UVillageDialogueWidget;
 
 /**
  * Village character: 4-direction flipbook sprite, Enhanced Input movement for the player,
@@ -41,6 +42,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Village|AI")
 	FString DisplayName;
 
+	/** Who this NPC is: voice, background, secrets. Becomes the head of the LLM system prompt. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Village|AI", meta = (MultiLine = "true"))
+	FString Persona;
+
 	/** Current emotional state */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Village|AI")
 	FString CurrentEmotion;
@@ -65,6 +70,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
 	TObjectPtr<UCameraComponent> FollowCamera;
 
+	/** How far (uu) the player can talk to an NPC with E. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Village|AI")
+	float InteractRange = 300.0f;
+
 	/** Facing: 'd' (toward camera), 'u' (away), 'l', 'r'. */
 	TCHAR GetFacing() const { return Facing; }
 
@@ -73,6 +82,11 @@ protected:
 
 	/** IA_Move handler: X = right (+Y world), Y = up the screen (+X world). */
 	void Move(const FInputActionValue& Value);
+
+	/** E: talk to the NPC in front of you, skip the typewriter, or close the box. */
+	void Interact();
+	AVillageCharacter* FindInteractTarget() const;
+	void CloseDialogue();
 
 	void LoadFlipbooks();
 	void UpdateAnimation(bool bForce);
@@ -93,6 +107,12 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> MoveContext;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> InteractAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UVillageDialogueWidget> DialogueWidget;
 
 private:
 	void EnsureInputAssets();

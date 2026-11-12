@@ -15,6 +15,9 @@
 #include "Materials/MaterialInterface.h"
 #include "PaperFlipbook.h"
 #include "PaperFlipbookComponent.h"
+#include "EngineUtils.h"
+#include "VillageDialogueSubsystem.h"
+#include "VillageDialogueWidget.h"
 
 namespace
 {
@@ -194,7 +197,7 @@ void AVillageCharacter::Tick(float DeltaTime)
 
 void AVillageCharacter::EnsureInputAssets()
 {
-	if (MoveAction && MoveContext)
+	if (MoveAction && MoveContext && InteractAction)
 	{
 		return;
 	}
@@ -204,6 +207,9 @@ void AVillageCharacter::EnsureInputAssets()
 	MoveAction->ValueType = EInputActionValueType::Axis2D;
 
 	MoveContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Village"));
+
+	InteractAction = NewObject<UInputAction>(this, TEXT("IA_Interact"));
+	InteractAction->ValueType = EInputActionValueType::Boolean;
 
 	auto MapKey = [this](const FKey& Key, bool bSwizzleToY, bool bNegate)
 	{
@@ -230,6 +236,8 @@ void AVillageCharacter::EnsureInputAssets()
 	MapKey(EKeys::Up, true, false);
 	MapKey(EKeys::Down, true, true);
 	MoveContext->MapKey(MoveAction, EKeys::Gamepad_Left2D);
+	MoveContext->MapKey(InteractAction, EKeys::E);
+	MoveContext->MapKey(InteractAction, EKeys::Gamepad_FaceButton_Bottom);
 }
 
 void AVillageCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -240,6 +248,7 @@ void AVillageCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 	if (UEnhancedInputComponent* EIC = Cast<UEnhancedInputComponent>(PlayerInputComponent))
 	{
 		EIC->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AVillageCharacter::Move);
+		EIC->BindAction(InteractAction, ETriggerEvent::Started, this, &AVillageCharacter::Interact);
 	}
 }
 
@@ -265,4 +274,109 @@ void AVillageCharacter::Move(const FInputActionValue& Value)
 	const FVector2D Axis = Value.Get<FVector2D>();
 	AddMovementInput(FVector(1.0f, 0.0f, 0.0f), Axis.Y); // up the screen
 	AddMovementInput(FVector(0.0f, 1.0f, 0.0f), Axis.X); // right
+}
+
+AVillageCharacter* AVillageCharacter::FindInteractTarget() const
+{
+	FVector Fwd(0.0f);
+	switch (Facing)
+	{
+	case TEXT('r'): Fwd = FVector(0.0f, 1.0f, 0.0f); break;
+	case TEXT('l'): Fwd = FVector(0.0f, -1.0f, 0.0f); break;
+	case TEXT('u'): Fwd = FVector(1.0f, 0.0f, 0.0f); break;
+	default: Fwd = FVector(-1.0f, 0.0f, 0.0f); break;
+	}
+
+	AVillageCharacter* Best = nullptr;
+	float BestDist = InteractRange;
+	for (TActorIterator<AVillageCharacter> It(GetWorld()); It; ++It)
+	{
+		AVillageCharacter* Other = *It;
+		if (Other == this || Other->IsPlayerControlled() || Other->EntityID.IsEmpty())
+		{
+			continue;
+		}
+		const FVector To = (Other->GetActorLocation() - GetActorLocation()) * FVector(1.0f, 1.0f, 0.0f);
+		const float Dist = To.Size();
+		// in front of the player, unless already very close
+		if (Dist < BestDist && (Dist < 120.0f || FVector::DotProduct(To / FMath::Max(Dist, 1.0f), Fwd) > 0.25f))
+		{
+			Best = Other;
+			BestDist = Dist;
+		}
+	}
+	return Best;
+}
+
+void AVillageCharacter::CloseDialogue()
+{
+	if (DialogueWidget)
+	{
+		DialogueWidget->Close();
+	}
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		PC->SetInputMode(FInputModeGameOnly());
+		PC->SetIgnoreMoveInput(false);
+	}
+}
+
+void AVillageCharacter::Interact()
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC || (DialogueWidget && DialogueWidget->IsOpen()))
+	{
+		return;
+	}
+
+	AVillageCharacter* Npc = FindInteractTarget();
+	UVillageDialogueSubsystem* Dialogue = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVillageDialogueSubsystem>() : nullptr;
+	if (!Npc || !Dialogue)
+	{
+		return;
+	}
+
+	if (!DialogueWidget)
+	{
+		DialogueWidget = CreateWidget<UVillageDialogueWidget>(PC, UVillageDialogueWidget::StaticClass());
+	}
+
+	TWeakObjectPtr<AVillageCharacter> WeakSelf(this);
+	TWeakObjectPtr<AVillageCharacter> WeakNpc(Npc);
+	TWeakObjectPtr<UVillageDialogueSubsystem> WeakDialogue(Dialogue);
+
+	DialogueWidget->Begin(Npc->DisplayName,
+		[WeakSelf, WeakNpc, WeakDialogue](const FString& PlayerLine)
+		{
+			UVillageDialogueSubsystem* D = WeakDialogue.Get();
+			AVillageCharacter* N = WeakNpc.Get();
+			if (!D || !N)
+			{
+				return;
+			}
+			D->RequestDialogue(N, PlayerLine, [WeakSelf, WeakNpc](const FVillageNPCResponse& R)
+			{
+				if (AVillageCharacter* Npc2 = WeakNpc.Get())
+				{
+					Npc2->CurrentEmotion = R.Emotion;
+				}
+				AVillageCharacter* Self = WeakSelf.Get();
+				if (Self && Self->DialogueWidget && Self->DialogueWidget->IsOpen())
+				{
+					Self->DialogueWidget->ShowLine(R.Dialogue);
+				}
+			});
+		},
+		[WeakSelf]()
+		{
+			if (AVillageCharacter* Self = WeakSelf.Get())
+			{
+				Self->CloseDialogue();
+			}
+		});
+
+	PC->SetIgnoreMoveInput(true);
+	FInputModeUIOnly Mode;
+	Mode.SetWidgetToFocus(DialogueWidget->TakeWidget());
+	PC->SetInputMode(Mode);
 }

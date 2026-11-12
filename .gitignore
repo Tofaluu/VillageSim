@@ -1,0 +1,39 @@
+# Visual Studio & IDEs
+.vs/
+*.sln
+*.slnx
+*.suo
+*.user
+*.userprefs
+*.xcodeproj
+*.xcworkspace
+.vscode/
+.idea/
+
+# Unreal Engine generated directories
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Build/
+
+# Plugins temporary directories and local junctions
+Plugins/Autonomix/
+Plugins/PaperZD/
+Plugins/*/Binaries/
+Plugins/*/Intermediate/
+
+# System and temporary files
+*.tmp
+*.bak
+*.log
+*.log.*
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Virtual environments & cache
+__pycache__/
+*.py[cod]
+.venv/
+.uv/

@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "NPCResponseAction",
+  "type": "object",
+  "required": ["dialogue", "emotion", "audio_bark"],
+  "properties": {
+    "dialogue": {
+      "type": "string",
+      "description": "Short, in-character spoken dialogue (1-3 sentences maximum)"
+    },
+    "emotion": {
+      "type": "string",
+      "enum": ["neutral", "happy", "angry", "suspicious", "shocked", "sad", "scheming"]
+    },
+    "audio_bark": {
+      "type": "string",
+      "enum": ["grunt", "chuckle", "gasp", "sigh", "greeting", "cough", "hmph"]
+    },
+    "game_actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["action_type"],
+        "properties": {
+          "action_type": {
+            "type": "string",
+            "enum": [
+              "ACCEPT_TASK",
+              "REJECT_TASK",
+              "COMPLETE_TASK",
+              "TRADE_PROPOSAL",
+              "MODIFY_RELATIONSHIP",
+              "PATHFIND_TO",
+              "RECORD_MEMORY"
+            ]
+          },
+          "parameters": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  }
+}

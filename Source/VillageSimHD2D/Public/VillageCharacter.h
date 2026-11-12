@@ -1,0 +1,102 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "InputActionValue.h"
+#include "VillageCharacter.generated.h"
+
+class UPaperFlipbook;
+class UPaperFlipbookComponent;
+class USpringArmComponent;
+class UCameraComponent;
+class UInputAction;
+class UInputMappingContext;
+
+/**
+ * Village character: 4-direction flipbook sprite, Enhanced Input movement for the player,
+ * and the same animation logic for AI-driven NPCs.
+ *
+ * Mirrors ProjectExcalibur's setup (IA_Move Axis2D -> AddMovementInput on world X/Y, Locomotion
+ * Idle/Walk states, directional d/u/l/r sequences) without needing a PaperZD AnimBP:
+ * flipbooks are looked up as /Game/Art/Characters/<Name>/Flipbooks/<name>__<dir>-<state>.
+ */
+UCLASS()
+class VILLAGESIMHD2D_API AVillageCharacter : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	AVillageCharacter();
+
+	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void Tick(float DeltaTime) override;
+	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
+	virtual void PawnClientRestart() override;
+
+	/** Unique identifier for NPC memory mapping (e.g. "blacksmith", "player") */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Village|AI")
+	FString EntityID;
+
+	/** Human-readable character name */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Village|AI")
+	FString DisplayName;
+
+	/** Current emotional state */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Village|AI")
+	FString CurrentEmotion;
+
+	/** Lower-case sheet name, e.g. "player" or "blacksmith" (selects the flipbooks to load). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Village|Animation")
+	FString CharacterSpriteName;
+
+	/** Speed (uu/s) above which the walk animation plays. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Village|Animation")
+	float WalkSpeedThreshold;
+
+	/** The 4-direction sprite (32 px art scaled to world size). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Village|Animation")
+	TObjectPtr<UPaperFlipbookComponent> Sprite;
+
+	/** Camera boom positioning the camera above the character */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
+	TObjectPtr<USpringArmComponent> CameraBoom;
+
+	/** Follow camera angled for the HD-2D perspective */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
+	TObjectPtr<UCameraComponent> FollowCamera;
+
+	/** Facing: 'd' (toward camera), 'u' (away), 'l', 'r'. */
+	TCHAR GetFacing() const { return Facing; }
+
+protected:
+	virtual void BeginPlay() override;
+
+	/** IA_Move handler: X = right (+Y world), Y = up the screen (+X world). */
+	void Move(const FInputActionValue& Value);
+
+	void LoadFlipbooks();
+	void UpdateAnimation(bool bForce);
+
+	/**
+	 * Sprites default to Paper2D's UNLIT material, which ignores lights and cannot receive shadows. Replace it with
+	 * /Game/Art/Materials/M_HD2D_Sprite (lit, masked, normal pinned to world-up) so sprites receive the sun/sky light
+	 * and shadows cast by buildings, trees and other characters.
+	 */
+	void ApplySpriteMaterial();
+	FString SpriteFolderName() const;
+
+	UPROPERTY(Transient)
+	TMap<FName, TObjectPtr<UPaperFlipbook>> Flipbooks;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> MoveAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputMappingContext> MoveContext;
+
+private:
+	void EnsureInputAssets();
+
+	TCHAR Facing = TEXT('d');
+	FName CurrentTag;
+};

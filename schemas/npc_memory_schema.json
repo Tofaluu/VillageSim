@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "NPCMemoryProfile",
+  "type": "object",
+  "required": ["npc_id", "name", "role", "personality", "relationships", "episodic_memory"],
+  "properties": {
+    "npc_id": { "type": "string" },
+    "name": { "type": "string" },
+    "role": { "type": "string", "description": "e.g., Blacksmith, Herbalist, Guard, Mayor" },
+    "personality": {
+      "type": "object",
+      "properties": {
+        "traits": { "type": "array", "items": { "type": "string" } },
+        "voice_style": { "type": "string", "description": "Gruff, cheerful, nervous, formal" },
+        "greed": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "paranoia": { "type": "integer", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "relationships": {
+      "type": "object",
+      "description": "Keyed by entity_id (e.g. 'player', 'npc_baker')",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "trust": { "type": "integer", "minimum": -100, "maximum": 100 },
+          "disposition": { "type": "string", "enum": ["hostile", "wary", "neutral", "friendly", "allied"] },
+          "last_interaction_day": { "type": "integer" }
+        }
+      }
+    },
+    "episodic_memory": {
+      "type": "array",
+      "description": "Log of key remembered facts and summaries (max 20 prioritized)",
+      "items": {
+        "type": "object",
+        "properties": {
+          "day": { "type": "integer" },
+          "fact": { "type": "string" },
+          "importance": { "type": "integer", "minimum": 1, "maximum": 10 }
+        }
+      }
+    }
+  }
+}

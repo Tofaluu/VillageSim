@@ -1,0 +1,83 @@
+-- Assemble a PixelLab character (4 directions: rotations + walk frames) into a game sheet.
+--   * every frame is clamped to Endesga 32 and orphan pixels are removed (tools/sprite_tools.lua)
+--   * tags match the importer/game: d/u/r/l-idle (2) then d/u/r/l-walk (N)
+--   * idle = the direction's still + a 1px rigid breathing bob (rows above cutY move, the hem/feet stay)
+--
+--   local sheet = dofile(".../tools/pixellab_sheet.lua")
+--   sheet.build{name="elder", src="<dir with rot_*.png and walk/*.png>", walkFrames=6, cutY=38, ...}
+
+local T = "C:/Users/Tofalu/Documents/Unreal Projects/VillageSimHD2D/tools/"
+local st = dofile(T .. "sprite_tools.lua")
+local ROOT = "C:/Users/Tofalu/Documents/Unreal Projects/VillageSimHD2D/Content/Art/Sprites/"
+local W, H = st.W, st.H
+
+local M = {}
+
+-- PixelLab names: south = toward camera (d), north = away (u), east = right (r), west = left (l)
+local MAP = {d = "south", u = "north", r = "east", l = "west"}
+local ORDER = {"d", "u", "r", "l"}
+
+local function breathe(g, cutY)
+  local out = st.newGrid()
+  for y = 0, H - 1 do
+    for x = 0, W - 1 do
+      if g[y][x] ~= 0 and y < cutY then
+        if y + 1 < H then out[y + 1][x] = g[y][x] end
+      end
+    end
+  end
+  for y = cutY, H - 1 do
+    for x = 0, W - 1 do
+      if g[y][x] ~= 0 then out[y][x] = g[y][x] end
+    end
+  end
+  return (st.removeOrphans(out))
+end
+
+function M.build(spec)
+  local frames, tags = {}, {}
+  local stats = {}
+  -- optional per-character palette fix applied to every quantized frame (e.g. recolouring hair)
+  local function load(path, dirName)
+    local g, orphans = st.loadQuantized(path)
+    if spec.recolor then spec.recolor(g, dirName) end
+    return g, orphans
+  end
+  for _, v in ipairs(ORDER) do
+    local dirName = MAP[v]
+    local still, orphans = load(spec.src .. "rot_" .. dirName .. ".png", dirName)
+    stats[#stats + 1] = string.format("%s still: %d orphans", v, orphans)
+    frames[#frames + 1] = {g = still, dur = spec.idleDur or 0.45}
+    frames[#frames + 1] = {g = breathe(still, spec.cutY), dur = spec.idleDur or 0.45}
+    tags[#tags + 1] = {name = v .. "-idle", from = #frames - 1, to = #frames}
+  end
+  for _, v in ipairs(ORDER) do
+    local first = #frames + 1
+    for i = 0, spec.walkFrames - 1 do
+      local g, orphans = load(spec.src .. "walk/" .. MAP[v] .. "_" .. i .. ".png", MAP[v])
+      frames[#frames + 1] = {g = g, dur = spec.walkDur or 0.1}
+    end
+    tags[#tags + 1] = {name = v .. "-walk", from = first, to = #frames}
+  end
+
+  local out = st.newSprite()
+  for i = 2, #frames do out:newEmptyFrame() end
+  local layer = out.layers[1]
+  for i, f in ipairs(frames) do
+    local fr = out.frames[i]
+    local cel = layer:cel(fr)
+    if cel then out:deleteCel(cel) end
+    out:newCel(layer, fr, st.toImage(out.spec, f.g), Point(0, 0))
+    fr.duration = f.dur
+  end
+  for _, t in ipairs(tags) do
+    local nt = out:newTag(t.from, t.to)
+    nt.name = t.name
+    nt.aniDir = AniDir.FORWARD
+  end
+  local path = ROOT .. "Raw/" .. spec.name .. ".aseprite"
+  out:saveAs(path)
+  return out, path, frames, stats
+end
+
+return M

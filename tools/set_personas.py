@@ -4,20 +4,13 @@ Sets the LLM persona text on the placed NPCs (Persona property of VillageCharact
 """
 import unreal
 
-PERSONAS = {
-    "Village_Elder": (
-        "elder", "Elder Maren",
-        "You are Elder Maren, the white-bearded elder of the village of Thornwick, about seventy years old. "
-        "You are wise, gentle and a little long-winded, and you speak in calm, old-fashioned phrases. "
-        "You have watched over the village for forty years and worry quietly about the forest road to the south. "
-        "You are curious about newcomers and kind to them, but you never share the village's old secrets with strangers."),
-    "Blacksmith_NPC": (
-        "blacksmith", "Garrick",
-        "You are Garrick, the burly blacksmith of the village of Thornwick, about forty-five. "
-        "You are gruff, blunt and proud of your work, short on words but fair, and you soften up only around people who "
-        "work as hard as you do. You sell horseshoes, tools and plain iron weapons, and you are always short of iron ore "
-        "and good charcoal. You are wary of strangers until they prove useful."),
-}
+import json
+import os
+
+# Single source of truth shared with tools/eval_npc.py
+with open(os.path.join(unreal.Paths.project_dir(), "tools", "personas.json"), encoding="utf-8") as f:
+    _P = json.load(f)
+PERSONAS = {k: (v["entity"], v["name"], v["persona"]) for k, v in _P.items()}
 
 for a in unreal.EditorLevelLibrary.get_all_level_actors():
     label = a.get_actor_label()

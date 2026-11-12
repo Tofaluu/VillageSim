@@ -1,0 +1,242 @@
+#include "VillageMemorySubsystem.h"
+
+#include "Dom/JsonObject.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogVillageMemory, Log, All);
+
+namespace
+{
+	FString SavePath()
+	{
+		return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Village"), TEXT("npc_memory.json"));
+	}
+}
+
+void UVillageMemorySubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	Load();
+}
+
+FString UVillageMemorySubsystem::DispositionFor(int32 Trust)
+{
+	if (Trust <= -50) return TEXT("hostile");
+	if (Trust <= -10) return TEXT("wary");
+	if (Trust < 30) return TEXT("neutral");
+	if (Trust < 70) return TEXT("friendly");
+	return TEXT("allied");
+}
+
+void UVillageMemorySubsystem::AddFact(const FString& NpcId, const FString& Fact, int32 Importance)
+{
+	const FString Clean = Fact.TrimStartAndEnd().Left(200);
+	if (NpcId.IsEmpty() || Clean.IsEmpty())
+	{
+		return;
+	}
+	Importance = FMath::Clamp(Importance, 1, 10);
+	TArray<FVillageMemoryFact>& Facts = Records.FindOrAdd(NpcId).Facts;
+
+	bool bMerged = false;
+	for (FVillageMemoryFact& F : Facts)
+	{
+		if (F.Fact.Equals(Clean, ESearchCase::IgnoreCase))
+		{
+			F.Importance = FMath::Max(F.Importance, Importance);
+			F.Day = CurrentDay;
+			bMerged = true;
+			break;
+		}
+	}
+	if (!bMerged)
+	{
+		Facts.Add({CurrentDay, Clean, Importance});
+	}
+
+	while (Facts.Num() > MaxFacts)
+	{
+		int32 Worst = 0;
+		for (int32 i = 1; i < Facts.Num(); ++i)
+		{
+			if (Facts[i].Importance < Facts[Worst].Importance
+				|| (Facts[i].Importance == Facts[Worst].Importance && Facts[i].Day < Facts[Worst].Day))
+			{
+				Worst = i;
+			}
+		}
+		Facts.RemoveAt(Worst);
+	}
+	UE_LOG(LogVillageMemory, Log, TEXT("[%s] remembers (%d): %s"), *NpcId, Importance, *Clean);
+	Save();
+}
+
+void UVillageMemorySubsystem::AddTrust(const FString& NpcId, const FString& TargetId, int32 Delta)
+{
+	if (NpcId.IsEmpty() || TargetId.IsEmpty())
+	{
+		return;
+	}
+	FVillageRelationship& Rel = Records.FindOrAdd(NpcId).Relationships.FindOrAdd(TargetId);
+	Rel.Trust = FMath::Clamp(Rel.Trust + Delta, -100, 100);
+	Rel.LastInteractionDay = CurrentDay;
+	if (Delta != 0)
+	{
+		UE_LOG(LogVillageMemory, Log, TEXT("[%s] trust in %s %+d -> %d (%s)"), *NpcId, *TargetId, Delta, Rel.Trust, *DispositionFor(Rel.Trust));
+	}
+	Save();
+}
+
+FVillageRelationship UVillageMemorySubsystem::GetRelationship(const FString& NpcId, const FString& TargetId) const
+{
+	if (const FVillageNPCRecord* R = Records.Find(NpcId))
+	{
+		if (const FVillageRelationship* Rel = R->Relationships.Find(TargetId))
+		{
+			return *Rel;
+		}
+	}
+	return FVillageRelationship();
+}
+
+const TArray<FVillageMemoryFact>* UVillageMemorySubsystem::GetFacts(const FString& NpcId) const
+{
+	const FVillageNPCRecord* R = Records.Find(NpcId);
+	return R ? &R->Facts : nullptr;
+}
+
+FString UVillageMemorySubsystem::BuildPromptSection(const FString& NpcId, const FString& TargetId) const
+{
+	const FVillageRelationship Rel = GetRelationship(NpcId, TargetId);
+	FString Out = FString::Printf(TEXT("TODAY IS DAY %d.\n"), CurrentDay);
+	if (Rel.LastInteractionDay == 0)
+	{
+		Out += TEXT("You have never met the player before.\n");
+	}
+	else
+	{
+		Out += FString::Printf(TEXT("You and the player have met before (last on day %d). Your trust in the player is %d out of 100 (%s).\n"),
+			Rel.LastInteractionDay, Rel.Trust, *DispositionFor(Rel.Trust));
+	}
+
+	if (const TArray<FVillageMemoryFact>* Facts = GetFacts(NpcId))
+	{
+		if (Facts->Num() > 0)
+		{
+			TArray<FVillageMemoryFact> Sorted = *Facts;
+			Sorted.StableSort([](const FVillageMemoryFact& A, const FVillageMemoryFact& B)
+			{
+				return A.Importance != B.Importance ? A.Importance > B.Importance : A.Day > B.Day;
+			});
+			Out += TEXT("THINGS YOU REMEMBER (most important first):\n");
+			for (const FVillageMemoryFact& F : Sorted)
+			{
+				Out += FString::Printf(TEXT("- Day %d: %s\n"), F.Day, *F.Fact);
+			}
+		}
+	}
+	return Out;
+}
+
+void UVillageMemorySubsystem::Save() const
+{
+	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
+	Root->SetNumberField(TEXT("day"), CurrentDay);
+	TSharedRef<FJsonObject> Npcs = MakeShared<FJsonObject>();
+	for (const TPair<FString, FVillageNPCRecord>& P : Records)
+	{
+		TSharedRef<FJsonObject> N = MakeShared<FJsonObject>();
+		TArray<TSharedPtr<FJsonValue>> Facts;
+		for (const FVillageMemoryFact& F : P.Value.Facts)
+		{
+			TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
+			O->SetNumberField(TEXT("day"), F.Day);
+			O->SetStringField(TEXT("fact"), F.Fact);
+			O->SetNumberField(TEXT("importance"), F.Importance);
+			Facts.Add(MakeShared<FJsonValueObject>(O));
+		}
+		N->SetArrayField(TEXT("episodic_memory"), Facts);
+		TSharedRef<FJsonObject> Rels = MakeShared<FJsonObject>();
+		for (const TPair<FString, FVillageRelationship>& R : P.Value.Relationships)
+		{
+			TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
+			O->SetNumberField(TEXT("trust"), R.Value.Trust);
+			O->SetStringField(TEXT("disposition"), DispositionFor(R.Value.Trust));
+			O->SetNumberField(TEXT("last_interaction_day"), R.Value.LastInteractionDay);
+			Rels->SetObjectField(R.Key, O);
+		}
+		N->SetObjectField(TEXT("relationships"), Rels);
+		Npcs->SetObjectField(P.Key, N);
+	}
+	Root->SetObjectField(TEXT("npcs"), Npcs);
+
+	FString Text;
+	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Text);
+	FJsonSerializer::Serialize(Root, Writer);
+	FFileHelper::SaveStringToFile(Text, *SavePath(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+}
+
+void UVillageMemorySubsystem::Load()
+{
+	FString Text;
+	if (!FFileHelper::LoadFileToString(Text, *SavePath()))
+	{
+		return;
+	}
+	TSharedPtr<FJsonObject> Root;
+	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid())
+	{
+		UE_LOG(LogVillageMemory, Warning, TEXT("npc_memory.json is unreadable; starting with empty memory"));
+		return;
+	}
+	CurrentDay = FMath::Max(1, static_cast<int32>(Root->GetNumberField(TEXT("day"))));
+	const TSharedPtr<FJsonObject>* Npcs = nullptr;
+	if (!Root->TryGetObjectField(TEXT("npcs"), Npcs))
+	{
+		return;
+	}
+	for (const TPair<FString, TSharedPtr<FJsonValue>>& P : (*Npcs)->Values)
+	{
+		const TSharedPtr<FJsonObject> N = P.Value->AsObject();
+		if (!N.IsValid())
+		{
+			continue;
+		}
+		FVillageNPCRecord& Rec = Records.FindOrAdd(P.Key);
+		const TArray<TSharedPtr<FJsonValue>>* Facts = nullptr;
+		if (N->TryGetArrayField(TEXT("episodic_memory"), Facts))
+		{
+			for (const TSharedPtr<FJsonValue>& V : *Facts)
+			{
+				const TSharedPtr<FJsonObject> O = V->AsObject();
+				FVillageMemoryFact F;
+				if (O.IsValid() && O->TryGetStringField(TEXT("fact"), F.Fact))
+				{
+					F.Day = static_cast<int32>(O->GetNumberField(TEXT("day")));
+					F.Importance = static_cast<int32>(O->GetNumberField(TEXT("importance")));
+					Rec.Facts.Add(F);
+				}
+			}
+		}
+		const TSharedPtr<FJsonObject>* Rels = nullptr;
+		if (N->TryGetObjectField(TEXT("relationships"), Rels))
+		{
+			for (const TPair<FString, TSharedPtr<FJsonValue>>& R : (*Rels)->Values)
+			{
+				const TSharedPtr<FJsonObject> O = R.Value->AsObject();
+				if (O.IsValid())
+				{
+					FVillageRelationship Rel;
+					Rel.Trust = static_cast<int32>(O->GetNumberField(TEXT("trust")));
+					Rel.LastInteractionDay = static_cast<int32>(O->GetNumberField(TEXT("last_interaction_day")));
+					Rec.Relationships.Add(R.Key, Rel);
+				}
+			}
+		}
+	}
+	UE_LOG(LogVillageMemory, Log, TEXT("loaded NPC memory for %d NPCs (day %d)"), Records.Num(), CurrentDay);
+}

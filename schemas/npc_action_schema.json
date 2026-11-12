@@ -2,7 +2,12 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "NPCResponseAction",
   "type": "object",
-  "required": ["dialogue", "emotion", "audio_bark"],
+  "required": [
+    "dialogue",
+    "emotion",
+    "audio_bark",
+    "game_actions"
+  ],
   "properties": {
     "dialogue": {
       "type": "string",
@@ -10,17 +15,35 @@
     },
     "emotion": {
       "type": "string",
-      "enum": ["neutral", "happy", "angry", "suspicious", "shocked", "sad", "scheming"]
+      "enum": [
+        "neutral",
+        "happy",
+        "angry",
+        "suspicious",
+        "shocked",
+        "sad",
+        "scheming"
+      ]
     },
     "audio_bark": {
       "type": "string",
-      "enum": ["grunt", "chuckle", "gasp", "sigh", "greeting", "cough", "hmph"]
+      "enum": [
+        "grunt",
+        "chuckle",
+        "gasp",
+        "sigh",
+        "greeting",
+        "cough",
+        "hmph"
+      ]
     },
     "game_actions": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["action_type"],
+        "required": [
+          "action_type"
+        ],
         "properties": {
           "action_type": {
             "type": "string",
@@ -35,7 +58,41 @@
             ]
           },
           "parameters": {
-            "type": "object"
+            "type": "object",
+            "description": "RECORD_MEMORY uses fact+importance. MODIFY_RELATIONSHIP uses trust_delta. Other actions use the remaining fields.",
+            "properties": {
+              "fact": {
+                "type": "string",
+                "description": "RECORD_MEMORY: one short sentence, from the NPC's point of view, about what the player said or did"
+              },
+              "importance": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10,
+                "description": "RECORD_MEMORY: 1 trivial .. 10 life-changing"
+              },
+              "trust_delta": {
+                "type": "integer",
+                "minimum": -15,
+                "maximum": 15,
+                "description": "MODIFY_RELATIONSHIP: negative if the player was rude or threatening, positive if kind or helpful"
+              },
+              "offering_item": {
+                "type": "string"
+              },
+              "asking_item": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer"
+              },
+              "task": {
+                "type": "string"
+              },
+              "destination": {
+                "type": "string"
+              }
+            }
           }
         }
       }

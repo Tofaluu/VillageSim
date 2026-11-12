@@ -49,6 +49,10 @@ public:
 	static FVillageNPCResponse ParseResponse(const FString& Json);
 
 private:
+	/** Executes the model's game_actions against game state. Unimplemented ones are logged. */
+	void ApplyActions(const AVillageCharacter* Npc, const FString& NpcId, const FVillageNPCResponse& R);
+	/** Background second pass after a reply: judges the player's treatment and extracts a fact to remember. */
+	void Reflect(const FString& NpcId, const FString& NpcName, const FString& PlayerLine, const FString& Reply);
 	FString BuildSystemPrompt(const AVillageCharacter* Npc) const;
 
 	TUniquePtr<IVillageLLMBackend> Backend;

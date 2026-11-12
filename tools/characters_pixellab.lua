@@ -94,6 +94,20 @@ do
     return best.x0, best.x1, best.y0, best.y1
   end
 
+  -- Horizontal centre of the hair mass (rows 0-14). It is far steadier frame to frame than any skin-pixel box (down-walk:
+  -- hair centre varies by 0.4 px, the skin box centre by 1 px), so the face is anchored to it horizontally: the face no
+  -- longer hops sideways between frames ("head jolts to the right" in the down walk).
+  local HAIR_COLS = {[17] = true, [18] = true, [19] = true}
+  local function hairCentre(g)
+    local sx, n = 0, 0
+    for y = 0, 14 do
+      for x = 0, 47 do
+        if HAIR_COLS[g[y][x]] then sx = sx + x; n = n + 1 end
+      end
+    end
+    return n > 0 and sx / n or nil
+  end
+
   -- canonical face per direction, taken from the walk frame that reads best
   local REF = {south = "walk/south_0.png", east = "walk/east_0.png", west = "walk/west_0.png"}
   local faces = {}
@@ -112,7 +126,7 @@ do
         block[#block + 1] = {x - cx, y - y1, v}
       end
     end
-    faces[dir] = {block = block, rcx = cx, rchin = y1}
+    faces[dir] = {block = block, rcx = cx, rchin = y1, rhair = hairCentre(g)}
   end
   -- PixelLab draws the two sides differently (east: blue iris, west: a dark dot). Use the east face mirrored for the
   -- west so left/right match; the west reference frame is only used to know where its face patch normally sits.
@@ -139,9 +153,12 @@ do
       if x0 > x1 then return end
       -- the head only bobs a pixel or two; a skin patch far from where it normally sits was mis-detected
       -- (hand, neck, or a hair-covered face): leave that frame as generated rather than paste a second face
-      local cx = math.floor((x0 + x1) / 2)
-      specs.hero.debug[#specs.hero.debug + 1] = string.format("%s centre %d chin %d (ref %d,%d)", dirName, cx, y1, face.rcx, face.rchin)
-      if math.abs(cx - face.rcx) > 2 or math.abs(y1 - face.rchin) > 2 then return end
+      local hc = hairCentre(g)
+      local skinCx = math.floor((x0 + x1) / 2)
+      -- x: reference position shifted by how far the HAIR moved; y: the chin row of this frame (follows the head bob)
+      local cx = (hc and face.rhair) and (face.rcx + math.floor(hc - face.rhair + 0.5)) or skinCx
+      specs.hero.debug[#specs.hero.debug + 1] = string.format("%s centre %d chin %d (ref %d,%d) skin-centre %d", dirName, cx, y1, face.rcx, face.rchin, skinCx)
+      if math.abs(skinCx - face.rcx) > 3 or math.abs(y1 - face.rchin) > 2 then return end   -- mis-detected face patch
       for _, p in ipairs(face.block) do
         local v = p[3]
         if v ~= 0 then

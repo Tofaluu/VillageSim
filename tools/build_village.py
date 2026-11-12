@@ -81,6 +81,9 @@ def _spawn(shape, label, centre, size, mat, rot=(0.0, 0.0, 0.0), collide=True, s
     a.set_folder_path("%s/%s" % (FOLDER, sub))
     if not collide:
         comp.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+        # the enabled-flag alone did not stick on placed static meshes (the player was blocked by the gate sign board):
+        # the NoCollision PROFILE does, and it is what gets saved with the actor
+        comp.set_collision_profile_name("NoCollision")
     comp.set_cast_shadow(shadow)
     _attach(a)
     count["actors"] += 1
@@ -117,7 +120,13 @@ def light(label, centre, intensity, radius, colour, shadows=False, sub="Lights")
     c.set_editor_property("attenuation_radius", radius)
     # keyword args on purpose: unreal.Color's positional order is B,G,R,A, which swapped red and blue (teal "fire")
     c.set_editor_property("light_color", unreal.Color(r=colour[0], g=colour[1], b=colour[2], a=255))
-    c.set_editor_property("cast_shadows", shadows)
+    # every light casts shadows. MOVABLE on purpose: stationary lights lose their shadows once more than 4 overlap
+    # (the plaza has many), whereas movable lights use virtual shadow maps. A small source radius gives crisp but
+    # slightly soft contact shadows.
+    c.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+    c.set_editor_property("cast_shadows", True)
+    c.set_editor_property("source_radius", 6.0)
+    c.set_editor_property("soft_source_radius", 6.0)
     a.set_actor_label(label)
     a.set_folder_path("%s/%s" % (FOLDER, sub))
     _attach(a)
@@ -136,9 +145,9 @@ def clear_previous():
 
 # ------------------------------------------------------------------------------------------------ ground
 def build_ground():
-    box("Ground_Grass", (0, 0), (16000, 16000, 2.0), "Grass", z0=GROUND, collide=False, shadow=False, sub="Ground")
-    cyl("Plaza_Cobble", (0, 0), PLAZA_R * 2, 3.0, "Cobble", collide=False, shadow=False, sub="Ground")
-    cyl("Plaza_WellRing", (0, 0), 260, 4.0, "StoneWall", z0=GROUND + 0.0, collide=False, shadow=False, sub="Ground")
+    box("Ground_Grass", (0, 0), (16000, 16000, 2.0), "Grass", z0=GROUND, collide=True, shadow=False, sub="Ground")
+    cyl("Plaza_Cobble", (0, 0), PLAZA_R * 2, 3.0, "Cobble", collide=True, shadow=False, sub="Ground")
+    cyl("Plaza_WellRing", (0, 0), 260, 4.0, "StoneWall", z0=GROUND + 0.0, collide=True, shadow=False, sub="Ground")
     # dirt paths (top 4.5, between the grass at 4.0 and the plaza at 5.0)
     paths = [
         ("Path_Gate", (0, -620), (190, 520)),         # plaza -> town gate (south, -Y)
@@ -148,7 +157,7 @@ def build_ground():
         ("Path_Beyond", (-40, -1050), (170, 700)),    # outside the gate
     ]
     for label, xy, size in paths:
-        box(label, xy, (size[0], size[1], 2.5), "Dirt", z0=GROUND, collide=False, shadow=False, sub="Ground")
+        box(label, xy, (size[0], size[1], 2.5), "Dirt", z0=GROUND, collide=True, shadow=False, sub="Ground")
 
 
 # ------------------------------------------------------------------------------------------------ buildings
@@ -241,7 +250,7 @@ def lamp(tag, x, y):
     box("%s_LampArm" % tag, (x, y), (22, 5, 5), "Metal", z0=GROUND + 138, collide=False, sub="Props")
     box("%s_Lantern" % tag, (x, y), (17, 17, 24), "GlowWarm", z0=GROUND + 150, collide=False, shadow=False, sub="Props")
     box("%s_LampCap" % tag, (x, y), (22, 22, 6), "Metal", z0=GROUND + 174, collide=False, sub="Props")
-    light("%s_Light" % tag, (x, y, GROUND + 162), 520.0, 380.0, (255, 170, 90))
+    light("%s_Light" % tag, (x, y, GROUND + 162), 110.0, 260.0, (255, 170, 90))
 
 
 def weapon_rack(tag, x, y, yaw=0.0):
@@ -269,7 +278,7 @@ def forge_pit(tag, x, y):
     box("%s_ForgeBase" % tag, (x, y), (84, 84, 44), "StoneWall", sub="Props")
     box("%s_ForgeFire" % tag, (x, y), (60, 60, 6), "GlowFire", z0=GROUND + 44, collide=False, shadow=False, sub="Props")
     box("%s_ForgeHood" % tag, (x + 26, y), (26, 84, 90), "StoneWall", z0=GROUND + 44, sub="Props")
-    light("%s_ForgeLight" % tag, (x, y, GROUND + 70), 900.0, 420.0, (255, 110, 40), shadows=True)
+    light("%s_ForgeLight" % tag, (x, y, GROUND + 70), 300.0, 300.0, (255, 110, 40), shadows=True)
 
 
 def table(tag, x, y):
@@ -351,7 +360,7 @@ def build_village():
     forge_pit("Forge", 480, 330)
     weapon_rack("Forge", 436, 90, yaw=0)
     barrel("Forge_A", 470, 120); barrel("Forge_B", 500, 140, 56); crate("Forge_A", 440, 360, 40, 20)
-    light("Forge_DoorLight", (forge["front_x"] - 30, 210, GROUND + 120), 380.0, 340.0, (255, 160, 80))
+    light("Forge_DoorLight", (forge["front_x"] - 30, 210, GROUND + 120), 90.0, 240.0, (255, 160, 80))
 
     # --- The Tavern / Apothecary: hub anchor (-400,+200), building behind it (-X), door faces the plaza (+X)
     tavern = building("Tavern", -600, 230, 340, 300, 150, "Plaster", front=1, door_y=0)
@@ -363,7 +372,7 @@ def build_village():
     bench("Tavern_BA", -375, 105, 90.0); bench("Tavern_BB", -375, 355, 90.0)
     barrel("Tavern_A", -440, 360); barrel("Tavern_B", -470, 375, 56); barrel("Tavern_C", -445, 390)
     lamp("Tavern_Lamp", -330, 100)
-    light("Tavern_DoorLight", (tavern["front_x"] + 30, 230, GROUND + 130), 380.0, 340.0, (255, 150, 70))
+    light("Tavern_DoorLight", (tavern["front_x"] + 30, 230, GROUND + 130), 90.0, 240.0, (255, 150, 70))
 
     # --- Houses along the lane (+Y)
     h1 = building("HouseA", 90, 900, 210, 190, 110, "Plaster", front=-1, door_y=0, windows=2)
@@ -410,7 +419,7 @@ def build_village():
 
 def reposition_characters():
     # MAP coordinates: the blacksmith stands by his anvil, the elder near the well; the player spawns on the plaza
-    spots = {"Blacksmith_NPC": (370.0, 165.0), "Village_Elder": (120.0, -150.0)}
+    spots = {"Blacksmith_NPC": (350.0, 140.0), "Village_Elder": (120.0, -150.0)}
     for a in unreal.EditorLevelLibrary.get_all_level_actors():
         if a.get_actor_label() in spots:
             x, y = map_to_world(*spots[a.get_actor_label()])

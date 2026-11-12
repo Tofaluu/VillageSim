@@ -50,6 +50,10 @@ AVillageCharacter::AVillageCharacter()
 	Sprite = CreateDefaultSubobject<UPaperFlipbookComponent>(TEXT("Sprite"));
 	Sprite->SetupAttachment(RootComponent);
 	Sprite->SetRelativeRotation(FRotator(0.0f, -90.0f, 0.0f));
+	// The sprites' pivot is at their FEET (tools/fix_sprite_pivots.py), 24 px * 4 uu = 96 uu above the capsule bottom,
+	// i.e. exactly where the component sits. CharacterMovement also hovers the capsule ~2.15 uu above the floor
+	// (MIN/MAX_FLOOR_DIST 1.9..2.4), so drop the sprite by that much to put the feet on the ground, not above it.
+	Sprite->SetRelativeLocation(FVector(0.0f, 0.0f, -2.15f));
 	Sprite->SetRelativeScale3D(FVector(SpriteWorldScale));
 	Sprite->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Sprite->SetGenerateOverlapEvents(false);

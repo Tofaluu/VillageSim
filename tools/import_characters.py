@@ -235,6 +235,9 @@ def main():
             spawn_preview(char, flipbooks["d-idle"])
         log("%s: %d sprites, flipbooks: %s" % (char, len(sprites), ", ".join(sorted(flipbooks))))
     restore_placed_characters(stash)
+    # feet pivots: art with empty rows under the boots would otherwise float above the ground
+    import runpy
+    runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fix_sprite_pivots.py"), run_name="__main__")
 
 
 main()

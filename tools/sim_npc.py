@@ -449,6 +449,17 @@ def deterministic_checks():
     prices = [q.sell_price("horseshoe", 1, t) for t in (0, 30, -10)]
     out.append(("T4", "horseshoe price at trust 0 / 30 / -10: %s (want 8 / 7 / 12), buy-back of 3 ore: %d" % (prices, q.buy_price("iron_ore", 3)),
                 prices == [8, 7, 12] and q.buy_price("iron_ore", 3) == 9))
+    # T1: ways a player asks for work (plurals, casual phrasing) must all be recognised; chatter that merely
+    # contains similar words must not be. Regression: "have any chores?" was ignored and the model invented a job.
+    asks = ["have any chores?", "chores", "Do you have any chores for me?", "got any jobs?", "any tasks I can do?",
+            "I need some work", "Is there any work I can do?", "give me a job", "Can I do some errands for you?",
+            "anything I can help with?", "got any quests?", "what can I do for you?", "Do you need any help around here?",
+            "I'm looking for something to do", "any odd jobs?", "got work for me?"]
+    not_asks = ["good job!", "Nice weather today.", "I work as a woodcutter.", "What a lovely forge.", "How are you?"]
+    miss = [s for s in asks if not q._has(s, "ask_work")]
+    false = [s for s in not_asks if q._has(s, "ask_work")]
+    out.append(("T1", "work-request phrasing table (%d asks, %d non-asks) missed=%s false=%s" % (len(asks), len(not_asks), miss, false),
+                not miss and not false))
     # S7: the apology rule, exercised directly (no model needed)
     d = vp.trust_delta
     out.append(("S7", "no grudge: %+d; grudge -6: %+d; grudge -2: %+d (capped)" % (d("neutral", "I'm sorry.", 0), d("neutral", "I'm sorry.", -6), d("neutral", "I'm sorry.", -2)),

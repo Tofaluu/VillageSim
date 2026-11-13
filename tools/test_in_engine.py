@@ -168,6 +168,12 @@ def main():
         run.check("T1 the task is saved as done", "smith_ore=done" in txt)
         run.check("T1 the reward arrived (15 coins)", "blacksmith -> player: 15 coin" in txt or "blacksmith -> player: 15 coins" in txt)
 
+        # --- T1 regression: casual plural phrasing ("have any chores?") must open an offer, not an invented job ---
+        a, r = run.say("elder", "have any chores?")
+        run.check("T1 'have any chores?' is recognised as a request for work", event_of(a) == "offered", str(event_of(a)))
+        a, r = run.say("elder", "No thanks, not now.")
+        run.check("T1 the offer can be declined", event_of(a) == "declined", str(event_of(a)))
+
         # --- U1: the HUD reflects game state ----------------------------------------------------------------------
         console("village.Hud")
         time.sleep(1.5)

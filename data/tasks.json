@@ -19,7 +19,9 @@
     "sell_percent": 50
   },
   "intents": {
-    "ask_work": { "phrases": ["any work", "any jobs", "any job", "a job", "some work", "need help", "need a hand", "anything i can do", "anything else i can do", "can i help", "how can i help", "i can help", "errand", "chore", "task", "quest", "looking for work", "need any help"] },
+    "ask_work": {
+      "words": ["chore", "chores", "errand", "errands", "task", "tasks", "quest", "quests"],
+      "phrases": ["any work", "some work", "need work", "want work", "got work", "have work", "work for me", "work to do", "any jobs", "any job", "a job", "some jobs", "odd jobs", "jobs for me", "job for me", "need help", "need any help", "need a hand", "anything i can do", "anything else i can do", "anything i can help", "something i can do", "something to do", "anything to do", "can i help", "how can i help", "i can help", "i could help", "what can i do", "looking for work", "help around"] },
     "accept": { "words": ["yes", "yeah", "yep", "sure", "ok", "okay", "deal", "agreed", "fine", "gladly", "alright"], "phrases": ["i accept", "i'll do it", "i will do it", "will do", "sounds good", "i'll take it", "i will take it", "no problem", "of course", "do it", "it's a deal", "i agree"] },
     "decline": { "words": ["no", "nope", "nah", "pass", "never"], "phrases": ["not now", "no thanks", "no thank you", "too much", "too expensive", "i can't", "i cannot", "i refuse", "forget it", "maybe later", "not interested"] },
     "buy": { "words": ["buy", "purchase"], "phrases": ["how much", "price of", "i'll take", "i want a", "i want some", "sell me", "can i get", "i'd like a", "i would like a"] },

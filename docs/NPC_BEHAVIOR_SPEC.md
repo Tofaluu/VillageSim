@@ -76,6 +76,25 @@ Checked in the running game (`tools/test_world.py`, `tools/test_in_engine.py`), 
 | U3 | When the dialogue box opens (E), the text box has keyboard focus and the player can type straight away; the key press that opened the box does not type a letter into it. | 100% |
 | A1 | Every character's sprite is drawn the same way: its world yaw is 90 regardless of the character's own yaw, so left/right art is never mirrored for some characters (the player and NPCs used to differ, which swapped every NPC's left and right). Checked in the running game; the art's direction itself was verified by forcing the `r-idle` flipbook and comparing with the sheet. | 100% |
 
+## Living world (ROADMAP §8b, stage L1)
+
+Checked headless by `tools/test_life.py` (no model, no editor): the deterministic life simulation in `tools/village_life.py`
+runs 30 game days for several seeds, using `data/life.json`, which the game reads as well. **No check may name a specific
+situation in the code under test**: reactions come from general rules (needs, appraisal of events into emotions,
+relationships, utility scoring of actions). The checks therefore use *different* sources for the same kind of event
+(the player, a wolf, another villager) and must see the same kind of reaction from each.
+
+| ID | Requirement | Target |
+|----|-------------|--------|
+| L1 | Villagers look after themselves: every villager sleeps at **their own home** every night (at least 5 h), eats at least 2 meals a day, hunger and tiredness never reach the critical floor (10/100), and nobody sleeps the day away (at most 90 min of daytime sleep, between their own wake and bed time). | 100% |
+| L2 | Routines drift like a real person's: the time a villager wakes varies from day to day (standard deviation between 5 and 60 min), yet each villager with a job spends at least 60% of its working hours at work. | 100% |
+| L3 | Moods differ from day to day: over 30 days each villager shows at least 3 different moods, and every mood other than *content* has a cause in the log (an event, a need, a person, the weather, or how the day started). | 100% (**KNOWN GAP** at 20 seeds: 79/80 villager-months, E47) |
+| L4 | A threat makes a timid villager flee to safety (away from the source, or indoors at home) within 10 game minutes, whatever its source (the player, a wolf, another villager); a brave, hot-tempered villager confronts instead. The same rules, no source-specific code. | 100% |
+| L5 | Fear outlives the moment: the next day a frightened villager spends less time where the source of the threat is than in the same run without the threat; after a few days without new threats the difference fades. | 100% |
+| L6 | Friendships emerge: in the last 10 of 30 days the most compatible pair talks more often than in the first 10, ends with higher affection than the least compatible pair, and the relationship graph is not uniform. | >= 80% of seeds |
+| L7 | Every decision is explainable: each action a villager starts is logged with the consideration that won (e.g. `hungry`, `night`, `afraid of player`). | 100% |
+| L8 | The simulation is deterministic per seed (same seed, same log) and different seeds give different days. | 100% |
+
 ## Performance (local Ollama, RTX 5060 Ti, llama3.2:3b)
 
 | ID | Requirement | Target |

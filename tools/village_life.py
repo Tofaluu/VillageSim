@@ -1,0 +1,610 @@
+"""
+Living world, stage L1 (ROADMAP 8b): a deterministic, headless simulation of the villagers' days.
+
+Nothing here knows about specific situations. Villagers have needs that run down, emotions that fade, a relationship
+with everyone they meet, and a small set of general activities scored by utility. Anything that happens is an *event*
+with general features (how good or bad it is for whom, how threatening, who caused it); appraisal turns those features
+into emotions and relationship changes, and the utility scores turn emotions into behaviour. So "the player threatened
+the elder", "a wolf came through the gate" and "the blacksmith shouted at the farmer" all run through the same lines.
+
+Rules and numbers live in data/life.json, which the game will read too. Randomness is a pure function of (seed, keys),
+not a shared stream, so one change (say, an extra event) does not reshuffle every later roll: that keeps A/B runs
+comparable (spec L5) and logs reproducible (L8).
+
+    python tools/village_life.py --days 3 --seed 1      print a readable log of three days
+Tests: tools/test_life.py (spec L1-L8 in docs/NPC_BEHAVIOR_SPEC.md).
+"""
+import argparse
+import json
+import math
+import os
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+with open(os.path.join(ROOT, "data", "life.json"), encoding="utf-8") as _f:
+    LIFE = json.load(_f)
+
+PLACES = {k: v for k, v in LIFE["places"].items()}
+NEEDS = ("energy", "satiety", "social")
+EMOTIONS = ("joy", "sadness", "anger", "fear")
+WALK_CM_PER_MIN = 120.0
+ARRIVE_CM = 25.0
+NEAR_PLACE_CM = 300.0
+
+
+def clamp(v, lo, hi):
+    return lo if v < lo else hi if v > hi else v
+
+
+def dist(a, b):
+    return math.hypot(a[0] - b[0], a[1] - b[1])
+
+
+def in_window(h, a, b):
+    """True if hour h lies in [a, b), where the window may wrap past midnight (b may exceed 24)."""
+    a %= 24.0
+    b %= 24.0
+    return a <= h < b if a <= b else (h >= a or h < b)
+
+
+def hash01(text):
+    """FNV-1a 64 over the UTF-8 bytes, then the SplitMix64 finaliser; top 53 bits as [0, 1). Simple to port to C++ bit for bit.
+    (CRC32 was used first: its outputs for keys that differ only in a day number were correlated, giving moods an 8-day cycle.)"""
+    m = 0xFFFFFFFFFFFFFFFF
+    h = 0xCBF29CE484222325
+    for byte in text.encode("utf-8"):
+        h = ((h ^ byte) * 0x100000001B3) & m
+    h = (h + 0x9E3779B97F4A7C15) & m
+    h = ((h ^ (h >> 30)) * 0xBF58476D1CE4E5B9) & m
+    h = ((h ^ (h >> 27)) * 0x94D049BB133111EB) & m
+    h ^= h >> 31
+    return (h >> 11) / 9007199254740992.0
+
+
+class Villager:
+    def __init__(self, name, d):
+        self.name = name
+        self.d = d
+        self.traits = d["traits"]
+        self.home = d["home"]
+        self.work = d["work"]
+        p = PLACES[self.home]
+        self.pos = [float(p["x"]), float(p["y"])]
+        self.needs = {n: float(LIFE["needs"][n]["start"]) for n in NEEDS}
+        self.emo = {e: 0.0 for e in EMOTIONS}
+        self.emo_source = {e: "" for e in EMOTIONS}  # who or what last caused it
+        self.rel = {}  # other -> {"affection", "familiarity", "fear"}
+        self.activity = "sleep"
+        self.reason = "night"
+        self.place = self.home
+        self.target_agent = ""
+        self.busy_until = 0  # minute until which the current activity cannot be dropped (eating, talking)
+        self.asleep = True
+        self.wake_today = d["wake"]
+        self.bed_today = d["bed"]
+        self.day_mood = 0.0
+        self.day_base = 0.0
+        self.sleep_adj = 0.0
+        self.day_cause = ""
+        self.mood = 0.0
+        self.mood_label = "content"
+        self.force_decide = False
+        self.eating = False
+        self.indoors = True  # inside one's home (asleep, or taken refuge): hidden in the game, out of reach
+        self.mood_cause = ""
+
+    def r(self, other):
+        if other not in self.rel:
+            self.rel[other] = {"affection": 0.0, "familiarity": 0.0, "fear": 0.0}
+        return self.rel[other]
+
+
+class Sim:
+    def __init__(self, seed=1, villagers=None, start_day=1):
+        self.seed = seed
+        names = villagers or list(LIFE["villagers"].keys())
+        self.v = {n: Villager(n, LIFE["villagers"][n]) for n in names}
+        self.sources = {}  # non-villagers that can be near: "player", "wolf", ... -> [x, y]
+        self.minute = (start_day - 1) * 1440 + 4 * 60  # days start at 04:00
+        self.log = []
+        self.pair_cooldown = {}
+        self.stats = {}  # filled by the observer callbacks in tests; the sim itself only logs
+        for vil in self.v.values():
+            self._start_day(vil)
+
+    # ---------- time and randomness ----------
+    @property
+    def day(self):
+        return self.minute // 1440 + 1
+
+    @property
+    def hour(self):
+        return (self.minute % 1440) / 60.0
+
+    def rnd(self, *keys):
+        """Uniform [0, 1) from (seed, keys): reproducible and independent of what else happened."""
+        return hash01("|".join(str(k) for k in (self.seed,) + keys))
+
+    def emit(self, who, kind, **kw):
+        self.log.append((self.minute, who, kind, kw))
+
+    # ---------- positions ----------
+    def pos_of(self, name):
+        if name in self.v:
+            return self.v[name].pos
+        return self.sources.get(name)
+
+    def set_source(self, name, pos):
+        if pos is None:
+            self.sources.pop(name, None)
+        else:
+            self.sources[name] = [float(pos[0]), float(pos[1])]
+
+    def teleport(self, name, pos):
+        vil = self.v[name]
+        vil.pos = [float(pos[0]), float(pos[1])]
+
+    def place_pos(self, place):
+        p = PLACES[place]
+        return (p["x"], p["y"])
+
+    # ---------- the day ----------
+    def _start_day(self, vil):
+        cfg = LIFE["day"]
+        d = self.day
+        vil.wake_today = vil.d["wake"] + cfg["wake_jitter_minutes"] / 60.0 * (self.rnd("wake", vil.name, d) * 2 - 1)
+        vil.bed_today = vil.d["bed"] + cfg["bed_jitter_minutes"] / 60.0 * (self.rnd("bed", vil.name, d) * 2 - 1)
+        roll = (self.rnd("mood", vil.name, d) * 2 - 1) * cfg["mood_roll"] * (1.3 - vil.traits["stability"])
+        vil.day_base = cfg["mood_carry"] * vil.day_base + roll  # carries over; tonight's sleep and the weather do not
+        vil.sleep_adj = 0.0
+        w = self.weather()
+        wmood = LIFE["weather"]["kinds"][w]["mood"] * (1.3 - vil.traits["stability"])
+        vil.day_mood = vil.day_base + wmood
+        if abs(wmood) >= abs(roll) and abs(wmood) > 0.08:
+            vil.day_cause = ("enjoying the " if wmood > 0 else "dreary ") + LIFE["weather"]["kinds"][w]["noun"]
+        else:
+            vil.day_cause = "a good start to the day" if roll > 0.12 else "a bad start to the day" if roll < -0.12 else ""
+
+    def weather(self, day=None):
+        """The day's weather, the same for everyone: drawn from data/life.json weather odds."""
+        d = self.day if day is None else day
+        x = self.rnd("weather", d)
+        for name, k in LIFE["weather"]["kinds"].items():
+            x -= k["odds"]
+            if x < 0:
+                return name
+        return name
+
+    def _on_wake(self, vil):
+        cfg = LIFE["day"]
+        if vil.needs["energy"] < cfg["poor_sleep_energy"]:
+            vil.sleep_adj = -0.25
+            vil.day_mood += vil.sleep_adj
+            vil.day_cause = "a poor night's sleep"
+        self.emit(vil.name, "wake", hour=round(self.hour, 2))
+
+    # ---------- events and appraisal ----------
+    def event(self, source, target, desirability=0.0, threat=0.0, what=""):
+        """Something happened to target, caused by source ("" = nobody). Target and nearby villagers appraise it."""
+        a = LIFE["appraisal"]
+        tpos = self.pos_of(target)
+        self.emit(target, "event", source=source, what=what, desirability=desirability, threat=threat)
+        for vil in self.v.values():
+            if vil.name == source:
+                continue
+            if vil.name == target:
+                k = 1.0
+            elif tpos is not None and not vil.asleep and dist(vil.pos, tpos) <= a["witness_radius"]:
+                k = a["witness_scale"]
+            else:
+                continue
+            self._appraise(vil, source, desirability * k, threat * k)
+
+    def _appraise(self, vil, source, desirability, threat, cause=""):
+        a = LIFE["appraisal"]
+        t = vil.traits
+        if desirability > 0:
+            self._feel(vil, "joy", desirability * a["joy_per_desirability"], source or cause or "something good")
+            if source:
+                self._affect(vil, source, desirability * a["affection_per_desirability"])
+        elif desirability < 0:
+            loss = -desirability
+            if source:
+                self._feel(vil, "anger", loss * (a["anger_base"] + a["anger_per_temper"] * t["temper"]), source)
+                self._affect(vil, source, -loss * a["affection_per_desirability"])
+            else:
+                self._feel(vil, "sadness", loss * a["sadness_per_loss"], cause or "something bad")
+        if threat > 0:
+            timid = 1.2 - t["bravery"]
+            self._feel(vil, "fear", threat * a["fear_per_threat"] * timid, source or "danger")
+            if source:
+                r = vil.r(source)
+                r["fear"] = clamp(r["fear"] + threat * a["relationship_fear_per_threat"] * timid, 0.0, 1.0)
+        vil.force_decide = True
+
+    def _feel(self, vil, emo, amount, source):
+        vil.emo[emo] = clamp(vil.emo[emo] + amount, 0.0, 1.0)
+        vil.emo_source[emo] = source
+
+    def _affect(self, vil, other, amount):
+        r = vil.r(other)
+        r["affection"] = clamp(r["affection"] + amount * (1.0 - abs(r["affection"])), -1.0, 1.0)
+
+    # ---------- mood ----------
+    def _update_mood(self, vil):
+        m = LIFE["moods"]
+        e = vil.emo
+        floors = {"energy": 40.0, "satiety": 40.0, "social": 20.0}  # loneliness only weighs on the mood when it is real
+        stress = max(clamp(1.0 - vil.needs[n] / floors[n], 0.0, 1.0) for n in NEEDS)
+        vil.mood = clamp(vil.day_mood + 0.6 * (e["joy"] - e["sadness"]) - 0.4 * e["anger"] - 0.4 * e["fear"] - 0.3 * stress, -1.0, 1.0)
+        if e["fear"] >= m["scared_fear"]:
+            label, cause = "scared", "afraid of " + vil.emo_source["fear"]
+        elif e["anger"] >= m["irritable_anger"]:
+            label, cause = "irritable", "angry at " + vil.emo_source["anger"]
+        elif vil.needs["energy"] <= m["tired_energy"]:
+            label, cause = "tired", "low on energy"
+        elif e["sadness"] >= m["sad_sadness"] or vil.mood <= m["sad_mood"]:
+            label = "sad"
+            cause = ("sad about " + vil.emo_source["sadness"]) if e["sadness"] >= m["sad_sadness"] else self._low_cause(vil, stress, floors)
+        elif vil.mood >= m["cheerful_mood"]:
+            label = "cheerful"
+            cause = ("happy about " + vil.emo_source["joy"]) if e["joy"] > 0.15 else (vil.day_cause or "a good day")
+        else:
+            label, cause = "content", ""
+        if label != vil.mood_label:
+            self.emit(vil.name, "mood", mood=label, cause=cause)
+        vil.mood_label = label
+        vil.mood_cause = cause
+
+    def _low_cause(self, vil, stress, floors):
+        if stress > 0.3:
+            worst = min(NEEDS, key=lambda n: vil.needs[n] / floors[n])
+            return {"energy": "exhausted", "satiety": "hungry", "social": "lonely"}[worst]
+        return vil.day_cause or "a bad day"
+
+    # ---------- utility ----------
+    def _night(self, vil):
+        return in_window(self.hour, vil.bed_today, vil.wake_today)
+
+    def _place_penalty(self, vil, place):
+        """Dislike of the people (or things) near a place: fear of them, or plain dislike."""
+        w = LIFE["utility"]["place_dislike_penalty"]
+        tol = LIFE["utility"]["dislike_tolerance"]  # mild dislike does not make anyone change their plans
+        pp = self.place_pos(place)
+        pen = 0.0
+        for other in list(self.v.keys()) + list(self.sources.keys()):
+            if other == vil.name or other not in vil.rel:
+                continue
+            op = self.pos_of(other)
+            if op is None or (other in self.v and self.v[other].asleep):
+                continue
+            if dist(op, pp) <= NEAR_PLACE_CM:
+                r = vil.rel[other]
+                pen += w * (r["fear"] + max(0.0, -r["affection"] - tol))
+        return pen
+
+    def _company_at(self, vil, place):
+        """Social places are worth more where people are (more if I like them): gathering spots emerge, nobody is told where to go."""
+        w = LIFE["utility"]["company_pull"]
+        pp = self.place_pos(place)
+        pull = 0.0
+        for other in list(self.v.keys()) + list(self.sources.keys()):
+            if other == vil.name:
+                continue
+            op = self.pos_of(other)
+            if op is None or (other in self.v and self.v[other].asleep) or dist(op, pp) > NEAR_PLACE_CM:
+                continue
+            aff = vil.rel[other]["affection"] if other in vil.rel else 0.0
+            pull += w * (1.0 + aff)
+        return min(pull, 2.5 * w)
+
+    def _best_place(self, vil, activity):
+        spec = LIFE["activities"][activity]
+        kinds = spec.get("kinds", [])
+        own = spec.get("own", False)
+        best = None
+        for name, p in PLACES.items():
+            ok = any(k in p["kinds"] for k in kinds)
+            if activity == "eat" and name == vil.home:
+                ok = True  # anyone can eat at home
+            if own and name not in (vil.home, vil.work):
+                ok = False
+            if activity in ("sleep", "flee") and name != vil.home:
+                ok = False
+            if activity == "work" and name != vil.work:
+                ok = False
+            if not ok:
+                continue
+            score = -0.0003 * dist(vil.pos, (p["x"], p["y"])) - self._place_penalty(vil, name)
+            if activity in ("socialise", "idle"):
+                score += self._company_at(vil, name)
+            if name == vil.place and activity == vil.activity:
+                score += 0.05
+            if best is None or score > best[0]:
+                best = (score, name)
+        return best  # (score, place) or None
+
+    def _threat_nearby(self, vil, emo, radius):
+        src = vil.emo_source[emo]
+        p = self.pos_of(src) if src else None
+        if p is None or dist(vil.pos, p) > radius:
+            return ""
+        return src
+
+    def _options(self, vil):
+        u = LIFE["utility"]
+        n = vil.needs
+        e = vil.emo
+        t = vil.traits
+        h = self.hour
+        tired = (1.0 - n["energy"] / 100.0) ** 2
+        hungry = (1.0 - n["satiety"] / 100.0) ** 1.5
+        lonely = 1.0 - n["social"] / 100.0
+        night = 1.0 if self._night(vil) else 0.0
+        opts = []  # (score, activity, place, target_agent, reason)
+
+        def add(activity, score, reason, target=""):
+            if activity in ("visit", "confront"):
+                opts.append((score, activity, "", target, reason))
+                return
+            bp = self._best_place(vil, activity)
+            if bp is None:
+                return
+            opts.append((score + min(0.0, bp[0]), activity, bp[1], target, reason))
+
+        # By day, sleep is only for real exhaustion, and a nap ends once rested; at night it is the plan.
+        exhausted = n["energy"] < u["sleep"]["nap_below"]
+        if night or exhausted or (vil.activity == "sleep" and n["energy"] < u["sleep"]["nap_until"]):
+            s_t, s_n = u["sleep"]["tired"] * tired, u["sleep"]["night"] * night
+            add("sleep", s_t + s_n + (u["sleep"]["exhausted"] if exhausted and not night else 0.0), "night" if s_n >= s_t else "exhausted")
+        mealtime = 1.0 if any(a <= h < b for a, b in u["eat"]["meal_hours"]) else 0.0
+        if n["satiety"] < u["eat"]["full"]:
+            add("eat", u["eat"]["hungry"] * hungry + u["eat"]["mealtime"] * mealtime, "hungry" if mealtime == 0 else "mealtime")
+        wh = vil.d.get("work_hours")
+        if wh and in_window(h, wh[0], wh[1]):
+            add("work", u["work"]["duty"] * t["diligence"] - u["work"]["sadness_penalty"] * e["sadness"] - u["work"]["tired_penalty"] * tired, "work hours")
+        ev = u["socialise"]["evening_hours"]
+        on_shift = bool(wh) and in_window(h, wh[0], wh[1])
+        evening = 1.0 if ev[0] <= h < ev[1] and not on_shift else 0.0  # evening company is for free time
+        add("socialise", u["socialise"]["lonely"] * lonely ** 1.5 * t["sociability"] + u["socialise"]["evening"] * evening * t["sociability"], "lonely" if evening == 0 else "evening company")
+        # visit the closest friend who is up and about
+        best_friend, best_aff = "", u["visit"]["min_affection"]
+        for other, r in vil.rel.items():
+            if other in self.v and not self.v[other].asleep and r["affection"] > best_aff:
+                best_friend, best_aff = other, r["affection"]
+        if best_friend:
+            add("visit", u["visit"]["lonely_friend"] * lonely * best_aff, "misses " + best_friend, best_friend)
+        src = self._threat_nearby(vil, "fear", u["flee"]["danger_radius"])
+        if src:
+            add("flee", u["flee"]["afraid"] * e["fear"], "afraid of " + src, src)
+        src = self._threat_nearby(vil, "anger", u["confront"]["danger_radius"])
+        if src and e["anger"] >= u["confront"]["min"]:
+            opts.append((u["confront"]["angry"] * e["anger"] * (0.5 + t["temper"]), "confront", "", src, "angry at " + src))
+        add("idle", u["idle"]["base"], "nothing to do")
+        return opts
+
+    def _decide(self, vil):
+        opts = self._options(vil)
+        keep = LIFE["utility"]["keep_bonus"]
+        best = None
+        for o in opts:
+            s = o[0] + (keep if o[1] == vil.activity and o[2] == vil.place and o[3] == vil.target_agent else 0.0)
+            if best is None or s > best[0]:
+                best = (s,) + o[1:]
+        _, activity, place, target, reason = best
+        if activity != vil.activity or place != vil.place or target != vil.target_agent:
+            vil.activity, vil.place, vil.target_agent, vil.reason = activity, place, target, reason
+            vil.eating = False
+            vil.busy_until = 0
+            self.emit(vil.name, "start", activity=activity, place=place, target=target, reason=reason)
+
+    # ---------- encounters ----------
+    def _free(self, vil):
+        return not vil.asleep and not vil.eating and vil.activity not in ("flee", "confront", "talk", "sleep")
+
+    def _encounters(self):
+        c = LIFE["encounters"]
+        names = sorted(self.v.keys())
+        for i, a in enumerate(names):
+            for b in names[i + 1:]:
+                va, vb = self.v[a], self.v[b]
+                if not (self._free(va) and self._free(vb)) or dist(va.pos, vb.pos) > c["radius"]:
+                    continue
+                key = (a, b)
+                if self.minute < self.pair_cooldown.get(key, -1):
+                    continue
+                ra, rb = va.r(b), vb.r(a)
+                lonely = (2.0 - va.needs["social"] / 100.0 - vb.needs["social"] / 100.0) / 2.0
+                aff = (ra["affection"] + rb["affection"]) / 2.0
+                fam = (ra["familiarity"] + rb["familiarity"]) / 2.0
+                p = c["start_base"] + c["start_lonely"] * lonely + c["start_affection"] * aff + c["start_familiarity"] * fam
+                p *= math.sqrt(va.traits["sociability"] * vb.traits["sociability"])
+                if "work" in (va.activity, vb.activity):
+                    p *= c["working_factor"]
+                p -= 0.5 * (ra["fear"] + rb["fear"])
+                if self.rnd("enc", a, b, self.minute) >= p:
+                    continue
+                self.pair_cooldown[key] = self.minute + c["cooldown_minutes"]
+                self._talk(va, vb, aff)
+
+    def _compat(self, va, vb):
+        ia, ib = set(va.d["interests"]), set(vb.d["interests"])
+        shared = len(ia & ib) / float(len(ia | ib))
+        return 2.0 * shared - 0.2 - 0.5 * va.traits["temper"] * vb.traits["temper"]
+
+    def _talk(self, va, vb, aff):
+        c = LIFE["encounters"]
+        noise = (self.rnd("talk", va.name, vb.name, self.minute) * 2 - 1) * c["outcome_noise"]
+        outcome = (c["outcome_compat"] * self._compat(va, vb) + c["outcome_mood"] * (va.mood + vb.mood) / 2.0
+                   + c["outcome_affection"] * aff + noise + c["outcome_bias"])
+        outcome = clamp(outcome, -1.0, 1.0)
+        shared = sorted(set(va.d["interests"]) & set(vb.d["interests"]))
+        pool = shared + c["topics"]
+        topic = pool[int(self.rnd("topic", va.name, vb.name, self.minute) * len(pool))]
+        for me, other in ((va, vb), (vb, va)):
+            r = me.r(other.name)
+            lift = 0.2 + (1.0 - me.needs["social"] / 100.0)  # a chat means more after time alone than the fifth one today
+            lift *= 1.0 - 0.6 * r["familiarity"]  # and people get used to the good things they have every day (hedonic adaptation)
+            r["affection"] = clamp(r["affection"] + c["affection_step"] * outcome * (1.0 - abs(r["affection"])), -1.0, 1.0)
+            r["familiarity"] = clamp(r["familiarity"] + c["familiarity_step"], 0.0, 1.0)
+            me.needs["social"] = clamp(me.needs["social"] + c["social_gain"] * (0.5 + 0.5 * max(0.0, outcome)), 0.0, 100.0)
+            if outcome > 0:
+                self._feel(me, "joy", c["emotion_gain"] * outcome * lift, "a chat with " + other.name)
+            else:
+                self._feel(me, "anger", c["emotion_gain"] * -outcome, other.name)
+            me.activity, me.target_agent, me.reason = "talk", other.name, "talking with " + other.name
+            me.busy_until = self.minute + c["minutes"]
+        self.emit(va.name, "talk", other=vb.name, topic=topic, outcome=round(outcome, 2))
+
+    # ---------- everyday ups and downs ----------
+    def _small_events(self):
+        """Life's small events (data/life.json small_events): each is just features, appraised like any other event."""
+        for name in sorted(self.v):
+            vil = self.v[name]
+            if vil.asleep:
+                continue
+            for i, ev in enumerate(LIFE["small_events"]["list"]):
+                if ev["during"] != vil.activity:
+                    continue
+                chance = ev["chance_per_hour"] * (vil.traits.get(ev["scale_by"], 1.0) if ev.get("scale_by") else 1.0)
+                if self.rnd("small", name, i, self.minute) < chance:
+                    self.emit(name, "small_event", what=ev["what"])
+                    self._appraise(vil, "", ev["desirability"], 0.0, cause=ev["what"])
+
+    # ---------- the minute step ----------
+    def step(self):
+        self.minute += 1
+        h = self.hour
+        if self.minute % 1440 == 4 * 60:
+            for vil in self.v.values():
+                self._start_day(vil)
+        hl = LIFE["emotions"]["half_life_hours"]
+        rel_hl = LIFE["appraisal"]["relationship_fear_half_life_days"] * 1440.0
+        decide_every = LIFE["utility"]["decide_minutes"]
+        for name in sorted(self.v.keys()):
+            vil = self.v[name]
+            # needs and emotions
+            for n in NEEDS:
+                rate = LIFE["needs"][n]["decay"] * (0.4 if vil.asleep and n != "energy" else 1.0)
+                if n == "social":  # introverts need less company
+                    rate *= 0.4 + 0.8 * vil.traits["sociability"]
+                if not (vil.asleep and n == "energy"):
+                    vil.needs[n] -= rate / 60.0
+            for e in EMOTIONS:
+                vil.emo[e] *= 0.5 ** (1.0 / (hl[e] * 60.0))
+            for r in vil.rel.values():
+                r["fear"] *= 0.5 ** (1.0 / rel_hl)
+            self._act(vil)
+            if not vil.asleep:
+                company = sum(1 for o in list(self.v) + list(self.sources)
+                              if o != name and self.pos_of(o) is not None and not (o in self.v and self.v[o].asleep)
+                              and dist(vil.pos, self.pos_of(o)) <= NEAR_PLACE_CM)
+                vil.needs["social"] += LIFE["needs"]["social"]["company_per_hour"] * min(2, company) / 60.0
+            for n in NEEDS:
+                vil.needs[n] = clamp(vil.needs[n], 0.0, 100.0)
+            self._update_mood(vil)
+            if vil.force_decide or (self.minute % decide_every == 0 and self.minute >= vil.busy_until):
+                vil.force_decide = False
+                self._decide(vil)
+        if self.minute % decide_every == 0:
+            self._encounters()
+        if self.minute % 60 == 30:
+            self._small_events()
+
+    def _act(self, vil):
+        """Move toward the activity's place or person, and apply its effect once there."""
+        a = vil.activity
+        spec = LIFE["activities"].get(a, {})
+        if a == "talk":
+            if self.minute >= vil.busy_until:
+                vil.force_decide = True
+            return
+        if a in ("visit", "confront", "flee") and vil.target_agent:
+            tp = self.pos_of(vil.target_agent)
+            if a == "flee":
+                goal = self.place_pos(vil.place) if vil.place else None
+            else:
+                goal = tp
+        else:
+            goal = self.place_pos(vil.place) if vil.place else None
+        if goal is None:
+            vil.force_decide = a in ("visit", "confront")
+            return
+        d = dist(vil.pos, goal)
+        stop = 150.0 if a in ("visit", "confront") else ARRIVE_CM
+        if d > stop:
+            vil.indoors = False
+            if vil.asleep:
+                vil.asleep = False
+                self._on_wake(vil)
+            speed = WALK_CM_PER_MIN * LIFE["mood_effects"]["speed"].get(vil.mood_label, 1.0)
+            k = min(1.0, speed / d)
+            vil.pos[0] += (goal[0] - vil.pos[0]) * k
+            vil.pos[1] += (goal[1] - vil.pos[1]) * k
+            return
+        # arrived
+        vil.indoors = a in ("sleep", "flee") and vil.place == vil.home
+        if a == "sleep":
+            if not vil.asleep:
+                vil.asleep = True
+                self.emit(vil.name, "asleep", place=vil.place)
+            vil.needs["energy"] += spec["energy"] / 60.0
+            return
+        if vil.asleep:
+            vil.asleep = False
+            self._on_wake(vil)
+        if a == "eat":
+            if not vil.eating:
+                vil.eating = True
+                vil.busy_until = self.minute + spec["minutes"]
+                self.emit(vil.name, "meal", place=vil.place)
+            vil.needs["satiety"] += spec["satiety"] / spec["minutes"]
+            if self.minute >= vil.busy_until:
+                vil.eating = False
+                vil.activity = "done eating"  # so the next decision starts something new, even another meal later
+                vil.force_decide = True
+            return
+        if a == "work":
+            vil.needs["energy"] += spec["energy"] / 60.0
+            return
+        if a == "confront":
+            self.emit(vil.name, "confronts", target=vil.target_agent)
+            vil.emo["anger"] *= 0.4  # vented
+            if vil.target_agent in self.v:
+                self.event(vil.name, vil.target_agent, desirability=-0.3, threat=0.4 * vil.traits["bravery"], what="was confronted")
+            vil.force_decide = True
+            return
+
+    def run(self, minutes, on_minute=None):
+        for _ in range(int(minutes)):
+            self.step()
+            if on_minute:
+                on_minute(self)
+
+    def run_until(self, day, hour, on_minute=None):
+        target = (day - 1) * 1440 + int(round(hour * 60))
+        self.run(max(0, target - self.minute), on_minute)
+
+
+def fmt_time(minute):
+    return "day %d %02d:%02d" % (minute // 1440 + 1, (minute % 1440) // 60, minute % 60)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--days", type=int, default=2)
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--who", default="")
+    args = ap.parse_args()
+    sim = Sim(seed=args.seed)
+    sim.run(args.days * 1440)
+    for minute, who, kind, kw in sim.log:
+        if args.who and who != args.who and kw.get("other") != args.who:
+            continue
+        print(fmt_time(minute), who.ljust(10), kind.ljust(9), " ".join("%s=%s" % (k, v) for k, v in kw.items()))
+    for vil in sim.v.values():
+        rel = ", ".join("%s aff %+.2f fam %.2f" % (o, r["affection"], r["familiarity"]) for o, r in sorted(vil.rel.items()))
+        print(vil.name, "mood", vil.mood_label, "|", rel)
+
+
+if __name__ == "__main__":
+    main()

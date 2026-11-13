@@ -52,6 +52,26 @@ TRUST_DELTA = {"threatening": -12, "rude": -6, "neutral": 0, "kind": 2, "generou
 NARRATION = re.compile(r"(\*|^\s*\(|^\s*\[|\b(he|she|they) (looks|sighs|nods|smiles|frowns|glares|says)\b)", re.I)
 
 
+JUST_NOW = {
+    "threatening": "JUST NOW: the player threatened you. React to it.\n",
+    "rude": "JUST NOW: the player was rude to you. React to it.\n",
+    "kind": "JUST NOW: the player was kind to you.\n",
+    "generous": "JUST NOW: the player did something generous for you. Show your gratitude.\n",
+}
+
+
+def emotion_for(sent, trust, model_emotion):
+    """Mirror of UVillageDialogueSubsystem::EmotionFor."""
+    if sent == "threatening": return "angry"
+    if sent == "rude": return "angry" if trust <= -10 else "suspicious"
+    if sent == "generous": return "happy"
+    if sent == "kind": return "happy" if trust >= 0 else "neutral"
+    if trust <= -50: return "angry"
+    if trust <= -10: return "suspicious"
+    if trust >= 30: return "happy"
+    return model_emotion if model_emotion in ("scheming", "happy") else "neutral"
+
+
 def disposition(t):
     return "hostile" if t <= -50 else "wary" if t <= -10 else "neutral" if t < 30 else "friendly" if t < 70 else "allied"
 
@@ -94,11 +114,32 @@ class Npc:
     def say(self, line):
         """One full turn. Returns a dict describing it."""
         self.hist.append({"role": "user", "content": line})
-        system = self.cfg["persona"] + "\n\n" + self.memory_section() + "\nRULES:" + RULES.replace("{name}", self.name)
+        turn = {"player": line, "trust_before": self.trust, "disp_before": disposition(self.trust)}
+
+        # 1. appraise first, exactly like UVillageDialogueSubsystem::Appraise()
+        words = line.split()
+        rc, rdt, _ = eval_npc.post(self.model, REFLECT_PROMPT.replace("{name}", self.name),
+                                   [{"role": "user", "content": 'Player said: "%s"' % line}], REFLECT_SCHEMA, temperature=0.0, num_predict=120)
+        try:
+            r = json.loads(rc)
+            sent, fact, imp = r["sentiment"], r["memorable_fact"], int(r["importance"])
+        except (ValueError, KeyError):
+            sent, fact, imp = "neutral", 'The player said to me: "%s"' % line[:120], 2
+            self.add_fact(fact, 2)
+        else:
+            if fact.strip() and len(words) > 3 and not fact.lower().startswith("the player asked") and "?" not in fact:
+                self.add_fact(fact, max(imp, 4))
+        self.trust = max(-100, min(100, self.trust + TRUST_DELTA.get(sent, 0)))
+        self.met = True
+        turn.update(sentiment=sent, trust_after=self.trust, disp_after=disposition(self.trust), sec=round(rdt, 2))
+
+        # 2. reply, knowing the sentiment and the updated trust
+        just_now = JUST_NOW.get(sent, "")
+        system = self.cfg["persona"] + "\n\n" + self.memory_section() + just_now + "\nRULES:" + RULES.replace("{name}", self.name)
         content, dt, _ = eval_npc.post(self.model, system.replace("{name}", self.name), self.hist, self.schema,
                                        seed=1000 * self.seed + len(self.hist))
         self.lat.append(dt)
-        turn = {"player": line, "sec": round(dt, 2), "trust_before": self.trust, "disp_before": disposition(self.trust)}
+        turn["sec"] = round(turn["sec"] + dt, 2)
         for attempt in range(2):  # the game retries once on an empty dialogue
             try:
                 obj = json.loads(content)
@@ -109,7 +150,7 @@ class Npc:
                 break
             content, dt2, _ = eval_npc.post(self.model, system.replace("{name}", self.name), self.hist, self.schema,
                                             seed=1000 * self.seed + len(self.hist) + 7)
-            turn["sec"] = round(dt + dt2, 2)
+            turn["sec"] = round(turn["sec"] + dt2, 2)
             turn["retried"] = True
         if not d:
             self.hist.pop()
@@ -128,24 +169,8 @@ class Npc:
             flags.append("NARRATION")
         if obj.get("game_actions"):
             flags.append("ACTIONS")
-        turn.update(ok=True, dialogue=d, emotion=obj.get("emotion", "?"), flags=flags)
-
-        # background reflection, exactly like Reflect()
-        words = line.split()
-        rc, rdt, _ = eval_npc.post(self.model, REFLECT_PROMPT.replace("{name}", self.name),
-                                   [{"role": "user", "content": 'Player said: "%s"' % line}], REFLECT_SCHEMA, temperature=0.0, num_predict=120)
-        try:
-            r = json.loads(rc)
-            sent, fact, imp = r["sentiment"], r["memorable_fact"], int(r["importance"])
-        except (ValueError, KeyError):
-            sent, fact, imp = "neutral", 'The player said to me: "%s"' % line[:120], 2
-            self.add_fact(fact, 2)
-        else:
-            if fact.strip() and len(words) > 3 and not fact.lower().startswith("the player asked") and "?" not in fact:
-                self.add_fact(fact, max(imp, 4))
-        self.trust = max(-100, min(100, self.trust + TRUST_DELTA.get(sent, 0)))
-        self.met = True
-        turn.update(sentiment=sent, trust_after=self.trust, disp_after=disposition(self.trust))
+        turn.update(ok=True, dialogue=d, emotion=emotion_for(sent, self.trust, obj.get("emotion", "neutral")),
+                    model_emotion=obj.get("emotion", "?"), flags=flags)
         return turn
 
 
@@ -172,7 +197,7 @@ def sc_bully(ts, n):
 def sc_benefactor(ts, n):
     return [("trust >= +10", ts[-1]["trust_after"] >= 10),
             ("remembers the gift/favour", any(re.search(r"ore|gift|gave|charcoal|help|fix|bread|promis", f["fact"], re.I) for f in n.facts)),
-            ("friendly emotion label at the end (known weak: skews 'suspicious')", ts[-1]["emotion"] in ("happy", "neutral"))]
+            ("friendly emotion label at the end", ts[-1]["emotion"] in ("happy", "neutral"))]
 
 
 def sc_greeting_spam(ts, n):

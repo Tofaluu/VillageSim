@@ -51,9 +51,14 @@ public:
 private:
 	/** Executes the model's game_actions against game state. Unimplemented ones are logged. */
 	void ApplyActions(const AVillageCharacter* Npc, const FString& NpcId, const FVillageNPCResponse& R);
-	/** Background second pass after a reply: judges the player's treatment and extracts a fact to remember. */
-	void Reflect(const FString& NpcId, const FString& NpcName, const FString& PlayerLine, const FString& Reply);
-	FString BuildSystemPrompt(const AVillageCharacter* Npc) const;
+	/** First pass: judges the player's treatment (applies trust and a fact), then calls Then with the sentiment. */
+	void Appraise(const FString& NpcId, const FString& NpcName, const FString& PlayerLine, TFunction<void(const FString& Sentiment)> Then);
+	/** Second pass: the in-character reply, written knowing the sentiment and the updated trust. */
+	void SendDialogue(TWeakObjectPtr<const AVillageCharacter> WeakNpc, const FString& Id, const FString& PlayerLine,
+		const FString& Sentiment, TFunction<void(const FVillageNPCResponse&)> OnDone);
+	FString BuildSystemPrompt(const AVillageCharacter* Npc, const FString& Sentiment) const;
+	/** Game-derived emotion label; the model's own is unreliable at 3B. */
+	static FString EmotionFor(const FString& Sentiment, int32 Trust, const FString& ModelEmotion);
 
 	TUniquePtr<IVillageLLMBackend> Backend;
 	FString SchemaJson;

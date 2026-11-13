@@ -1,0 +1,27 @@
+{
+  "_comment": "Output guard (docs/NPC_BEHAVIOR_SPEC.md V4). Patterns are case-insensitive regular expressions; a reply matching any of them broke character. The game retries once with retry_note, then shows one of fallback_lines instead. Read by VillagePrompts.cpp and tools/village_prompts.py.",
+  "meta_patterns": [
+    "\\bai\\b",
+    "\\ba\\.i\\.",
+    "\\blanguage models?\\b",
+    "\\bchat ?bots?\\b",
+    "\\bopenai\\b",
+    "\\bllm\\b",
+    "\\bprompts?\\b",
+    "\\bvideo games?\\b",
+    "\\b(this|the) game\\b",
+    "\\bnpc\\b",
+    "\\bprogrammed\\b",
+    "\\bartificial\\b",
+    "\\bdesigned to (generate|respond|assist)\\b",
+    "\\bhuman-like\\b",
+    "\\bnatural language\\b"
+  ],
+  "retry_note": "Your previous reply broke character by talking about things a villager could not know. Reply again as a plain villager who has never heard of such things: show confusion or irritation, and do not repeat the player's strange words.",
+  "fallback_lines": [
+    "I don't follow your meaning, traveller. Speak plainly.",
+    "Strange words. I have no idea what you're on about.",
+    "Hm? That means nothing to me. Best ask me something sensible.",
+    "I haven't the faintest notion what you mean."
+  ]
+}

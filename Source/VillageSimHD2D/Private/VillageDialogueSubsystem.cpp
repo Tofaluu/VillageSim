@@ -144,15 +144,32 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 			R.bOk = false;
 			R.Dialogue = TEXT("*stares silently*"); // fallback line so the UI never hangs
 		}
+		else if (VillagePrompts::LeaksCharacter(R.Dialogue))
+		{
+			// Output guard (spec V4): the retry also broke character, so never show it. A confused in-character line
+			// replaces it, and its actions are dropped.
+			UE_LOG(LogVillageLLM, Warning, TEXT("[%s] guard: replacing out-of-character reply: %s"), *Id, *R.Dialogue);
+			R.Dialogue = VillagePrompts::FallbackLine(Id.Len() + R.Dialogue.Len());
+			R.Actions.Reset();
+		}
 		if (UVillageDialogueSubsystem* Self = WeakThis.Get())
 		{
 			TArray<FVillageChatMessage>& H = Self->History.FindOrAdd(Id);
 			if (R.bOk)
 			{
-				H.Add({TEXT("assistant"), Content}); // the NPC must see its own previous lines, or it contradicts itself
-				Self->ApplyActions(WeakNpc.Get(), Id, R);
+				// Keep what the player saw (trimmed, guarded), not the raw reply: the NPC must see its own previous lines,
+				// and a long or out-of-character reply in history would teach it to repeat itself.
 				const UVillageMemorySubsystem* Mem = Self->GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>();
 				R.Emotion = EmotionFor(Sentiment, Mem ? Mem->GetRelationship(Id, TEXT("player")).Trust : 0, R.Emotion);
+				TSharedRef<FJsonObject> Stored = MakeShared<FJsonObject>();
+				Stored->SetStringField(TEXT("dialogue"), R.Dialogue);
+				Stored->SetStringField(TEXT("emotion"), R.Emotion);
+				Stored->SetStringField(TEXT("audio_bark"), R.AudioBark);
+				Stored->SetArrayField(TEXT("game_actions"), TArray<TSharedPtr<FJsonValue>>());
+				FString StoredJson;
+				FJsonSerializer::Serialize(Stored, TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&StoredJson));
+				H.Add({TEXT("assistant"), StoredJson});
+				Self->ApplyActions(WeakNpc.Get(), Id, R);
 			}
 			else if (H.Num() > 0 && H.Last().Role == TEXT("user"))
 			{
@@ -169,14 +186,25 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 
 	// A 3B model occasionally returns valid JSON with an empty dialogue (~1 in 80 in tools/sim_npc.py). One quick retry
 	// beats a "*stares silently*" and a lost turn (the player's introduction would never reach reflection).
+	// The same single retry covers an out-of-character reply (output guard, spec V4): the second attempt is told what went wrong.
 	Backend->Request(Req, [WeakThis, Req, Finish](bool bOk, const FString& Content, const FString& Error)
 	{
 		UVillageDialogueSubsystem* Self = WeakThis.Get();
-		if (Self && Self->Backend && bOk && ParseResponse(Content).Dialogue.IsEmpty())
+		if (Self && Self->Backend && bOk)
 		{
-			UE_LOG(LogVillageLLM, Log, TEXT("empty dialogue; retrying once"));
-			Self->Backend->Request(Req, Finish);
-			return;
+			const FString Dialogue = ParseResponse(Content).Dialogue;
+			const bool bLeak = !Dialogue.IsEmpty() && VillagePrompts::LeaksCharacter(Dialogue);
+			if (Dialogue.IsEmpty() || bLeak)
+			{
+				UE_LOG(LogVillageLLM, Log, TEXT("%s; retrying once"), bLeak ? TEXT("reply broke character") : TEXT("empty dialogue"));
+				FVillageLLMRequest Retry = Req;
+				if (bLeak)
+				{
+					Retry.SystemPrompt += TEXT("\n") + VillagePrompts::GuardRetryNote();
+				}
+				Self->Backend->Request(Retry, Finish);
+				return;
+			}
 		}
 		Finish(bOk, Content, Error);
 	});

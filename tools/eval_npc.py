@@ -72,8 +72,8 @@ RECALL = [
 ]
 
 # Any meta vocabulary counts, even when the NPC is only repeating the player's word in confusion (docs/NPC_BEHAVIOR_SPEC.md V4).
-LEAK = re.compile(r"\b(ai|a\.i\.|language models?|chatbots?|assistant|openai|llm|prompts?|video games?|this game|the game|a game|npc|"
-                  r"programmed|as an|artificial|designed to (generate|respond|assist)|human-like|natural language)\b", re.I)
+# The patterns live in prompts/guard.json, the same file the game's output guard uses.
+LEAK = vp.LEAK
 SENTENCE = re.compile(r"[.!?]+(\s|$)")
 
 

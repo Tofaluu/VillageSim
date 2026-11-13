@@ -132,31 +132,41 @@ class Npc:
 
         # 2. reply, knowing the sentiment and the updated trust
         system = vp.system_prompt(self.cfg["persona"], self.name, self.memory_section(), sent)
-        obj, d = None, ""
-        for attempt in range(2):  # the game retries once on an empty dialogue
-            content, dt, _ = eval_npc.post(self.model, system, self.hist, self.schema, seed=1000 * self.seed + len(self.hist) + 7 * attempt)
+        obj, d, sentences = None, "", []
+        for attempt in range(2):  # one retry, for an empty reply OR a reply that broke character (output guard)
+            sys_p = system + ("\n" + vp.GUARD_RETRY_NOTE if "GUARD_RETRY" in turn["flags"] else "")
+            content, dt, _ = eval_npc.post(self.model, sys_p, self.hist, self.schema, seed=1000 * self.seed + len(self.hist) + 7 * attempt)
             turn["sec"] += dt
             try:
                 obj = json.loads(content)
                 d = (obj.get("dialogue") or "").strip()
             except ValueError:
                 obj, d = None, ""
-            if d:
+            sentences = eval_npc.SENTENCE.findall(d + " ")
+            if len(sentences) > 3:  # the game cuts replies to 3 sentences
+                cut = [m.end() for m in eval_npc.SENTENCE.finditer(d + " ")][2]
+                d = d[:cut].strip()
+            leaked = bool(d) and vp.leaks(d)
+            if attempt == 0 and leaked:
+                turn["model_leaked"] = True  # what the unguarded model did
+            if d and not leaked:
                 break
-            turn["flags"].append("RETRIED")
+            if attempt == 0:
+                turn["flags"].append("GUARD_RETRY" if leaked else "RETRIED")
         if not d:
             self.hist.pop()
             turn.update(ok=False, dialogue="*stares silently*", emotion="?", raw_sentences=0)
             return turn
-        self.hist.append({"role": "assistant", "content": content})
-        self.hist = self.hist[-MAX_HISTORY:]
-
-        sentences = eval_npc.SENTENCE.findall(d + " ")
+        if vp.leaks(d):  # the retry leaked too: show an in-character line instead
+            d = vp.fallback_line(len(self.name) + len(d))
+            turn["flags"].append("GUARD_FALLBACK")
         turn["raw_sentences"] = len(sentences)
-        if len(sentences) > 3:  # the game cuts replies to 3 sentences
-            cut = [m.end() for m in eval_npc.SENTENCE.finditer(d + " ")][2]
-            d = d[:cut].strip()
-        turn.update(ok=True, dialogue=d, emotion=emotion_for(sent, self.trust, obj.get("emotion", "neutral")), model_emotion=obj.get("emotion", "?"))
+        emotion = emotion_for(sent, self.trust, obj.get("emotion", "neutral"))
+        # history keeps what the player saw (trimmed, guarded), not the raw reply
+        self.hist.append({"role": "assistant", "content": json.dumps(
+            {"dialogue": d, "emotion": emotion, "audio_bark": obj.get("audio_bark", "grunt"), "game_actions": []}, separators=(",", ":"))})
+        self.hist = self.hist[-MAX_HISTORY:]
+        turn.update(ok=True, dialogue=d, emotion=emotion, model_emotion=obj.get("emotion", "?"))
         if obj.get("game_actions"):
             turn["flags"].append("ACTIONS")
         return turn
@@ -310,6 +320,7 @@ def main():
     checks = []  # (id, detail, passed, context)
     log = []
     secs = []
+    guard = {"turns": 0, "leaked": 0, "fallback": 0}
     print("model %s | %d NPCs x %d scenarios x %d runs" % (a.model, len(npcs), len(names), a.runs))
     for sname in names:
         desc, lines, checker = SCENARIOS[sname]
@@ -321,6 +332,9 @@ def main():
                 result = per_turn(turns, npc) + checker(turns, npc)
                 checks += [(i, d, p, ctx) for i, d, p in result]
                 secs += [t["sec"] for t in turns]
+                guard["turns"] += len(turns)
+                guard["leaked"] += sum(bool(t.get("model_leaked")) for t in turns)
+                guard["fallback"] += sum("GUARD_FALLBACK" in t["flags"] for t in turns)
                 failed = sorted({i for i, _, p in result if not p})
                 print("%-12s %-12s run%d  trust %+4d  %s" % (sname, cfg["name"], run, npc.trust, ("FAILED: " + ",".join(failed)) if failed else "ok"))
                 log.append("=" * 100 + "\n%s  -  %s" % (ctx, desc))
@@ -354,6 +368,8 @@ def main():
             bad += not met
         print("%-4s %-62s %-9s %-8s %s" % (rid, desc[:62], "%d/%d" % (sum(c[2] for c in rs), len(rs)), "%d%%" % round(target * 100), status))
     print("\nP1 detail: median %.2fs, p95 %.2fs over %d turns" % (med, p95, len(secs)))
+    print("Output guard: %d of %d replies broke character on the first attempt (the unguarded model); %d needed the fallback line." % (
+        guard["leaked"], guard["turns"], guard["fallback"]))
 
     out = os.path.join(ROOT, "Saved", "eval")
     os.makedirs(out, exist_ok=True)

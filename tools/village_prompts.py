@@ -5,6 +5,7 @@ Nothing about the NPC prompt text should be written anywhere else.
 """
 import json
 import os
+import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _DIR = os.path.join(ROOT, "prompts")
@@ -19,6 +20,21 @@ with open(os.path.join(_DIR, "npc_rules.txt"), encoding="utf-8") as _f:
     _RULES = _f.read().rstrip()
 _APPRAISAL = _json("appraisal.json")
 _MEMORY = _json("memory_section.json")
+
+_GUARD = _json("guard.json")
+LEAK = re.compile("|".join("(?:%s)" % p for p in _GUARD["meta_patterns"]), re.I)
+GUARD_RETRY_NOTE = _GUARD["retry_note"]
+FALLBACK_LINES = _GUARD["fallback_lines"]
+
+
+def leaks(dialogue):
+    """Output guard: does the reply talk about AI / prompts / the game?"""
+    return bool(LEAK.search(dialogue))
+
+
+def fallback_line(seed):
+    return FALLBACK_LINES[abs(seed) % len(FALLBACK_LINES)]
+
 
 APPRAISAL_SCHEMA = _APPRAISAL["schema"]
 TRUST_DELTA = _APPRAISAL["trust_delta"]

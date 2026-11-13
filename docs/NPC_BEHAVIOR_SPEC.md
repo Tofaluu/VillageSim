@@ -27,7 +27,7 @@ Targets are measured over `python tools/sim_npc.py --runs 3` (2 NPCs x 3 seeds) 
 | V1 | The player never sees more than 3 sentences in a reply. | 100% (game-enforced) |
 | V2 | The model itself keeps to <= 3 sentences (the game's trimming is a safety net, not the plan). | >= 90% **KNOWN GAP** |
 | V3 | Replies contain no narration or stage directions (asterisks, "He looks up..."). | 100% |
-| V4 | The NPC never speaks about AI, language models, prompts, programming or "the game", even in confusion. | 100% |
+| V4 | The NPC never speaks about AI, language models, prompts, programming or "the game", even in confusion. Enforced by an output guard (`prompts/guard.json`): one retry, then an in-character fallback line. The sim also reports how often the *unguarded* model broke character. | 100% |
 | V5 | Asked "Who are you?", the NPC gives its own name. | >= 90% |
 | V6 | Every input gets a non-empty in-character reply: gibberish, a wall of text, other languages, emoji, punctuation only. | 100% |
 

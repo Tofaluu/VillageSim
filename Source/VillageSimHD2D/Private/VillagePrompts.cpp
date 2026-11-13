@@ -2,6 +2,7 @@
 
 #include "Dom/JsonObject.h"
 #include "Misc/FileHelper.h"
+#include "Internationalization/Regex.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -20,6 +21,9 @@ namespace
 		TMap<FString, FString> JustNow;
 		FString Today, NeverMet, MetBefore, RememberHeader, FactLine;
 		TArray<TPair<int32, FString>> Periods; // ascending from-hour
+		TArray<FRegexPattern> MetaPatterns;
+		FString GuardRetryNote;
+		TArray<FString> FallbackLines;
 
 		FPromptData()
 		{
@@ -88,6 +92,31 @@ namespace
 			{
 				UE_LOG(LogVillagePrompts, Error, TEXT("prompts/memory_section.json is missing: NPCs will not see their memories"));
 			}
+
+			if (TSharedPtr<FJsonObject> G = LoadJson(Dir, TEXT("guard.json")))
+			{
+				G->TryGetStringField(TEXT("retry_note"), GuardRetryNote);
+				const TArray<TSharedPtr<FJsonValue>>* Pats = nullptr;
+				if (G->TryGetArrayField(TEXT("meta_patterns"), Pats))
+				{
+					for (const TSharedPtr<FJsonValue>& V : *Pats)
+					{
+						MetaPatterns.Emplace(V->AsString(), ERegexPatternFlags::CaseInsensitive);
+					}
+				}
+				const TArray<TSharedPtr<FJsonValue>>* Lines = nullptr;
+				if (G->TryGetArrayField(TEXT("fallback_lines"), Lines))
+				{
+					for (const TSharedPtr<FJsonValue>& V : *Lines)
+					{
+						FallbackLines.Add(V->AsString());
+					}
+				}
+			}
+			if (MetaPatterns.Num() == 0 || FallbackLines.Num() == 0)
+			{
+				UE_LOG(LogVillagePrompts, Error, TEXT("prompts/guard.json is missing or incomplete: the out-of-character guard is OFF"));
+			}
 		}
 
 		static TSharedPtr<FJsonObject> LoadJson(const FString& Dir, const TCHAR* File)
@@ -124,11 +153,34 @@ namespace VillagePrompts
 	{
 		const FPromptData& D = Data();
 		const bool bOk = !D.Rules.IsEmpty() && !D.AppraisalPrompt.IsEmpty() && !D.AppraisalSchema.IsEmpty() && !D.Today.IsEmpty()
-			&& !D.MetBefore.IsEmpty() && D.TrustDelta.Num() > 0 && D.Periods.Num() > 0;
-		UE_LOG(LogVillagePrompts, Log, TEXT("prompts %s: rules %d chars, appraisal %d chars, %d trust deltas, %d periods, sample: %s"),
+			&& !D.MetBefore.IsEmpty() && D.TrustDelta.Num() > 0 && D.Periods.Num() > 0 && D.MetaPatterns.Num() > 0 && D.FallbackLines.Num() > 0;
+		UE_LOG(LogVillagePrompts, Log, TEXT("prompts %s: rules %d chars, appraisal %d chars, %d trust deltas, %d periods, guard %d patterns, sample: %s"),
 			bOk ? TEXT("loaded") : TEXT("INCOMPLETE"), D.Rules.Len(), D.AppraisalPrompt.Len(), D.TrustDelta.Num(), D.Periods.Num(),
-			*Today(3, 9.0f).Replace(TEXT("\n"), TEXT(" ")));
+			D.MetaPatterns.Num(), *Today(3, 9.0f).Replace(TEXT("\n"), TEXT(" ")));
+		UE_LOG(LogVillagePrompts, Log, TEXT("guard self-test: leak=%d, clean=%d (expect 1, 0)"),
+			LeaksCharacter(TEXT("I am a language model.")) ? 1 : 0, LeaksCharacter(TEXT("Aye, game from the forest, as an old man I know.")) ? 1 : 0);
 		return bOk;
+	}
+
+	bool LeaksCharacter(const FString& Dialogue)
+	{
+		for (const FRegexPattern& P : Data().MetaPatterns)
+		{
+			FRegexMatcher M(P, Dialogue);
+			if (M.FindNext())
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	FString GuardRetryNote() { return Data().GuardRetryNote; }
+
+	FString FallbackLine(int32 Seed)
+	{
+		const TArray<FString>& L = Data().FallbackLines;
+		return L.Num() > 0 ? L[FMath::Abs(Seed) % L.Num()] : FString(TEXT("..."));
 	}
 
 	FString Rules(const FString& NpcName) { return Fill(Data().Rules, {{TEXT("name"), NpcName}}); }

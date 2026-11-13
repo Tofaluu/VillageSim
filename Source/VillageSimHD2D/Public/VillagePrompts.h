@@ -25,6 +25,13 @@ namespace VillagePrompts
 	/** "JUST NOW: ..." line telling the NPC how the player just behaved; empty for neutral. */
 	VILLAGESIMHD2D_API FString JustNow(const FString& Sentiment);
 
+	/** Output guard (prompts/guard.json): does a reply talk about AI / prompts / the game? */
+	VILLAGESIMHD2D_API bool LeaksCharacter(const FString& Dialogue);
+	/** Extra system-prompt text for the one retry after a leak. */
+	VILLAGESIMHD2D_API FString GuardRetryNote();
+	/** In-character line shown if the retry leaked too. Seed picks one deterministically. */
+	VILLAGESIMHD2D_API FString FallbackLine(int32 Seed);
+
 	/** Memory block pieces. */
 	VILLAGESIMHD2D_API FString PeriodName(float Hour);
 	VILLAGESIMHD2D_API FString Today(int32 Day, float Hour);

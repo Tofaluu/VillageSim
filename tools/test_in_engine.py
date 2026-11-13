@@ -270,6 +270,19 @@ def main():
         run.check("U2 Give button cannot hand over what the player lacks", "verified gift" not in (a or "") and "player -> blacksmith" not in chunk, (a or "").split("] ", 1)[-1][:110])
         run.check("U2 the NPC answers a button in character", r is not None and len(r.split(" | ", 4)[-1].strip()) > 0 and not re.search(r"\b(chat ?bot|language model|prompt)\b", r, re.I), (r or "")[-90:])
 
+        # --- A1: sprites are drawn the same way for every character -------------------------------------------------
+        # A sprite's left/right art is mirrored or not depending on its WORLD yaw. It used to be parented to the actor, so the player
+        # (actor yaw 180) and the NPCs (yaw 0) ended up on opposite sides and every NPC's left/right art was swapped.
+        out = ue("import unreal\nw = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world()\n"
+                 "for a in unreal.GameplayStatics.get_all_actors_of_class(w, unreal.Actor):\n"
+                 "    if 'VillageCharacter' in a.get_class().get_name():\n"
+                 "        s = a.get_component_by_class(unreal.PaperFlipbookComponent)\n"
+                 "        print('SPRITEYAW', a.get_name()[-6:], round(a.get_actor_rotation().yaw) % 360, round(s.get_world_rotation().yaw) % 360)")
+        rows = re.findall(r"SPRITEYAW (\S+) (\d+) (\d+)", out)
+        world = {int(r[2]) for r in rows}
+        run.check("A1 every character's sprite has the same world yaw, whatever way the character itself faces", len(rows) >= 3 and len(world) == 1 and world == {90},
+                  "actor yaw / sprite yaw: " + ", ".join("%s/%s" % (r[1], r[2]) for r in rows))
+
         # --- U2: the real dialogue box: open it, click its buttons --------------------------------------------------
         st = run.ui("open", "blacksmith")
         run.check("U2 the box opens with the action buttons and a mouse cursor", "open=1" in st and "state=Input" in st and "actions=1" in st and "accept=0" in st and "cursor=1" in st, st)

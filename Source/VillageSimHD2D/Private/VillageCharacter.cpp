@@ -31,6 +31,7 @@ namespace
 	// 48 px sprite * 4 = 192 uu tall; capsule is sized to match so feet sit on the floor.
 	constexpr float SpriteWorldScale = 4.0f;
 	constexpr float CapsuleHalfHeight = 96.0f;
+	constexpr float SpriteWorldYaw = 90.0f; // see the Sprite setup in the constructor
 }
 
 AVillageCharacter::AVillageCharacter()
@@ -60,12 +61,13 @@ AVillageCharacter::AVillageCharacter()
 	AutoPossessAI = EAutoPossessAI::PlacedInWorld;
 	Schedule = CreateDefaultSubobject<UVillageScheduleComponent>(TEXT("Schedule"));
 
-	// Paper2D sprites live in the XZ plane. Yaw -90 turns them to face a camera looking down +X
-	// WITHOUT mirroring the art (yaw +90 faces the camera too but renders every sprite left-right
-	// flipped, which made right-facing frames look left-facing in game).
+	// Paper2D sprites live in the XZ plane. A sprite faces a camera looking down +X at world yaw +90 or -90, but only one of the two
+	// draws the art unmirrored: +90 (checked by forcing r-idle and comparing with the sheet). The yaw is ABSOLUTE: it used to be relative
+	// to the actor, so the player (actor yaw 180) and the NPCs (yaw 0) landed on opposite sides and every NPC's left/right art was swapped.
 	Sprite = CreateDefaultSubobject<UPaperFlipbookComponent>(TEXT("Sprite"));
 	Sprite->SetupAttachment(RootComponent);
-	Sprite->SetRelativeRotation(FRotator(0.0f, -90.0f, 0.0f));
+	Sprite->SetUsingAbsoluteRotation(true);
+	Sprite->SetWorldRotation(FRotator(0.0f, SpriteWorldYaw, 0.0f));
 	// The sprites' pivot is at their FEET (tools/fix_sprite_pivots.py), 24 px * 4 uu = 96 uu above the capsule bottom,
 	// i.e. exactly where the component sits. CharacterMovement also hovers the capsule ~2.15 uu above the floor
 	// (MIN/MAX_FLOOR_DIST 1.9..2.4), so drop the sprite by that much to put the feet on the ground, not above it.
@@ -199,6 +201,8 @@ void AVillageCharacter::ApplySpriteMaterial()
 void AVillageCharacter::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
+	Sprite->SetUsingAbsoluteRotation(true);
+	Sprite->SetWorldRotation(FRotator(0.0f, SpriteWorldYaw, 0.0f));
 	// Show the right sprite in the editor viewport, not only after Play.
 	LoadFlipbooks();
 	UpdateAnimation(true);
@@ -208,6 +212,8 @@ void AVillageCharacter::OnConstruction(const FTransform& Transform)
 void AVillageCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+	Sprite->SetUsingAbsoluteRotation(true);
+	Sprite->SetWorldRotation(FRotator(0.0f, SpriteWorldYaw, 0.0f));
 	if (!IsPlayerControlled())
 	{
 		GetCharacterMovement()->MaxWalkSpeed = 220.0f; // villagers stroll

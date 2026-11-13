@@ -154,14 +154,15 @@ A larger village (15-20 villagers) with seasons, festivals, gifts and friendship
 
 ---
 
-## 9. Immediate next steps (next 1–2 sessions)
+## 9. Immediate next steps
 
-1. Playtest the judge-first dialogue in the game (reply speed, emotion, memory across `village.NextDay`).
-2. Close the known gaps in §10 in this order: E1 (apology + gift), E20 (memory poisoning), E4 (invented time), E3 (reply length).
-3. Run `python tools/sim_npc.py --runs 3` after every change to prompts or pipeline; it must exit 0.
-4. Execute the remaining `game_actions` (`ACCEPT_TASK`, `TRADE_PROPOSAL`), then request priority queue, then M2 movement.
-5. Owner decisions needed: confirm the core loop and 7-day arc in section 2 (or replace them), and confirm the 4 NPCs.
+Status: M0 done; M1 (conversation) essentially done; M2 (living village) done for 2 NPCs; M3 (memory, items, tasks, trade) mostly done; M4 (gossip) works for 2 NPCs. Every system is covered by an automated test (`tools/sim_npc.py`, `tools/test_in_engine.py`, `tools/test_world.py`; spec in `docs/NPC_BEHAVIOR_SPEC.md`).
 
+1. **Playtest** the whole loop yourself: talk to both NPCs, take the iron-ore or herb chore, buy something, insult someone and watch the news travel at the tavern in the evening (`village.SetHour 18` skips ahead; `village.NextDay`, `village.Inv`, `village.Facts elder` help). Look at the HUD (top-left) and the speech bubbles; their layout has never been eyeballed.
+2. **Art decision (blocks the 4-NPC slice):** innkeeper and farmer sprites (PixelLab) and a remake of the blacksmith in the same style. With them, add schedules, then test the M4 exit criterion (a seeded fact reaching all four in 3 days).
+3. Close known gaps in §10, in this order: E11 (memory poisoning), E4 (invented time), E3 (model reply length, needs a stronger model or tuning), E18 (role-play compliance beyond the vocabulary guard), E31 (item sources: pickups or shops).
+4. Run all three test suites after any change to prompts, rules or C++; the simulator must exit 0.
+5. Owner decisions still open: confirm the core loop and 7-day arc in section 2 (or replace them), confirm the 4 NPCs, and whether CLAUDE.md section 6 should point to this roadmap.
 ---
 
 ## 10. Known edge cases and gaps (deliberately not fixed yet)

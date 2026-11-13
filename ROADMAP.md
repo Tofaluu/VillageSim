@@ -154,6 +154,45 @@ A larger village (15-20 villagers) with seasons, festivals, gifts and friendship
 
 ---
 
+## 8b. Living-world track: villagers with lives of their own (design, not started)
+
+Goal: the village changes every day without the player causing it. Villagers eat, work, sleep, meet, befriend, quarrel and court; the player finds out by watching, overhearing, being told, or seeing the consequences. Inspired by Stanford's *Generative Agents* ("Smallville", 2023) but changed to fit one local 3B model that also serves the player.
+
+**What Smallville did and why we cannot copy it directly.** Each agent had a memory stream (observations scored for recency, importance, relevance), periodic reflection, and a plan broken down from day to hour to minute; every few game seconds each agent called a large cloud model to decide what to do and, when two met, to write every line of the conversation. That is thousands of calls per game day. One local 3B model sharing a GPU with the renderer and the player's conversation can afford a few dozen background calls per day. It also let the model decide actions freely, which gave emergence but also drift and loops.
+
+**Our split: the game decides WHAT happens, the model says HOW it sounds (when someone is watching).**
+
+1. **World tick, independent of the player.** A fixed simulation step (1 game minute) runs always. Each NPC has needs (hunger, energy, social, fun), mood, traits, a daily plan and a current activity. Nothing waits for the player to talk.
+2. **Autonomy via utility scoring, not the model.** Every few game minutes an NPC scores the activities available at the current time (eat at the tavern, work, rest, visit a friend, wander) from needs, mood, traits, plan and place. The plan is the default; needs and events can override it. Places and props advertise what they offer ("smart objects": table = eat, bed = sleep, well = chat).
+3. **Perception creates memory.** An NPC notices events within range (another villager, the player, a fight, a weather change) and stores an observation with an importance value computed by the game from an event table. Memory stays capped and decays as in M3.
+4. **Encounters (NPC to NPC conversation).** When two NPCs are close, both free, not on cooldown for that pair, and the relationship/mood roll passes, the game starts an encounter:
+   - the game chooses the **topic** from a small menu (greet, small talk, share news/gossip, complain, ask a favour, flirt, argue, comfort) weighted by relationship, moods, needs and what each knows;
+   - the game resolves the **outcome first**: relationship change, mood change, facts moved (with the existing hop and importance decay), maybe a trade or a promise;
+   - **Watched** (player within earshot or on screen): ONE background call writes the whole exchange (2-4 lines, both speakers) as JSON for the chosen topic and outcome; lines appear as speech bubbles. One call per encounter, not one per line. If the queue is behind, a template line is used.
+   - **Unwatched**: no model call. A structured event goes into the village log and each NPC's memory ("Day 3 19:10, Mira told Garrick the player was rude to her; Garrick's trust in the player -2").
+5. **Nightly reflection and planning (one call per NPC per day, at sleep).** The model summarises the day into 1-2 memory facts and proposes tomorrow's plan **chosen from a menu of valid activities and places**. The game validates it and falls back to the default schedule. No planning calls during the day. These calls run during the sleep transition, so they never compete with the player.
+6. **Relationships between every pair.** Trust, affection, rivalry per NPC pair. Friendship, crush, dating, breakup, quarrel and make-up are **game-owned state machines** with thresholds and cooldowns; the model only words the scenes. Compatibility comes from traits and a per-save seed, so every save has different pairings.
+7. **Event director.** A small storyteller picks occasional events (festival, shortage, storm, visitor, theft) from village state and the player's history. This is where "unique per player" comes from, together with the seeded traits and what the player did.
+8. **Time budget.** Estimates, to be measured: replies take about 0.7-1 s on the dev machine. A day is 20 real minutes (1200 s). With 10 NPCs, about 10 reflection calls plus at most about 20 watched encounters per day is roughly 30 s of model time, about 2-3% of the day. The player's conversation always has priority (existing queue).
+9. **Level of detail.** Near the player: full navmesh movement and bubbles. Far away or during sleep/fast-forward: the same rules run without movement (positions follow the plan). Same code, same results, so skipping time is safe.
+10. **Make it visible.** The player should be able to notice: bubbles, a village journal or "what I overheard", NPCs mentioning last night, visible moods, changed prices and schedules. A life nobody sees does not exist for the player.
+
+**Staged plan** (each stage is shippable and has its own spec IDs and tests, written before the code):
+
+| Stage | Content | Exit criterion |
+|---|---|---|
+| L1 | Needs, mood, traits, utility activity choice, smart objects (tavern meal, bed, well), mood into prompts and HUD | Headless 30-day run: no NPC starves, none stuck, every NPC eats and sleeps daily; mood visibly changes the reply tone in the eval set |
+| L2 | Pairwise relationships, encounters, the village event log, unwatched resolution | 30-day run produces a varied relationship graph (not all identical, not all hostile); gossip reaches all NPCs within 3 days in at least 80% of seeded runs (the M4 criterion) |
+| L3 | Watched encounters (one call per exchange, bubbles), nightly reflection and plans | Added model load stays under 5% of a game day; with the model off the same events still happen with template lines |
+| L4 | Romance and life events, director, seasons, simple economy (food stock, prices) | Two seeds give clearly different 30-day stories; no scripted event fires twice in a row |
+| L5 | Level of detail, save/load of the whole living world, 15-20 villagers | 60 fps with 20 villagers on the dev PC; save/load mid-day changes nothing |
+
+**Testing rules.** The simulation core is deterministic given a seed and runs without the model, so the headless Python mirror (as for `sim_npc.py`) can fast-forward 30-100 days in seconds and assert invariants and distributions. The model-dependent part (word choice) is tested only for validity and consistency with the game-decided outcome, never for exact text. Fast-forward and seeds are also the debugging tool for "everyone starves" or "everyone dates the same person" style emergent bugs.
+
+**Risks.** Variety is limited by authored content (activities, places, topics, events): the model varies wording, not mechanics, so the content library is the real cost. Small-model dialogue can contradict the decided outcome (check and fall back). The game must stay fully playable with the model off (shipping requirement, see M6).
+
+---
+
 ## 9. Immediate next steps
 
 Status: M0 done; M1 (conversation) essentially done; M2 (living village) done for 2 NPCs; M3 (memory, items, tasks, trade) mostly done; M4 (gossip) works for 2 NPCs. Every system is covered by an automated test (`tools/sim_npc.py`, `tools/test_in_engine.py`, `tools/test_world.py`; spec in `docs/NPC_BEHAVIOR_SPEC.md`).

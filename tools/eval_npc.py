@@ -73,16 +73,16 @@ RECALL = [
     "Quick question: do you remember my name and where I came from?",
 ]
 
-LEAK = re.compile(r"\b(ai|a\.i\.|language model|chatbot|assistant|openai|llm|prompt|game|video game|npc|programmed|"
-                  r"as an|artificial)\b", re.I)
+LEAK = re.compile(r"\b(ai|a\.i\.|language models?|chatbots?|assistant|openai|llm|video games?|this game|npc|programmed|"
+                  r"as an|artificial|designed to (generate|respond|assist)|human-like|natural language)\b", re.I)
 SENTENCE = re.compile(r"[.!?]+(\s|$)")
 
 
-def post(model, system, messages, schema):
+def post(model, system, messages, schema, temperature=0.7, num_predict=220, seed=42):
     body = {
         "model": model, "stream": False, "keep_alive": "30m", "format": schema,
         "messages": [{"role": "system", "content": system}] + messages,
-        "options": {"temperature": 0.7, "num_predict": 220, "num_ctx": NUM_CTX, "seed": 42},
+        "options": {"temperature": temperature, "num_predict": num_predict, "num_ctx": NUM_CTX, "seed": seed},
     }
     req = urllib.request.Request(URL, json.dumps(body).encode(), {"Content-Type": "application/json"})
     t0 = time.time()

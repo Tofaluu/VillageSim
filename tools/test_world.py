@@ -60,8 +60,11 @@ def light_info(run):
     mark = len(run.new_log())
     te.console("village.LightInfo")
     time.sleep(1.0)
-    m = re.search(r"\[village\.LightInfo\] hour=([\d.]+) elevation=(-?[\d.]+) sun=([\d.]+) moon=([\d.]+) sky=([\d.]+)", run.new_log()[mark:])
-    return tuple(float(x) for x in m.groups()) if m else None
+    m = re.search(r"\[village\.LightInfo\] hour=([\d.]+) elevation=(-?[\d.]+) yaw=(-?[\d.]+) sun=([\d.]+) moon=([\d.]+) sky=([\d.]+)", run.new_log()[mark:])
+    if not m:
+        return None
+    hour, elev, yaw, sun, moon, sky = (float(x) for x in m.groups())
+    return hour, elev, sun, moon, sky, yaw  # yaw last, so the older indices (elevation, sun, moon, sky) stay as they were
 
 
 def main():
@@ -100,6 +103,12 @@ def main():
             li = info[h]
             ok = li is not None and ((li[2] > 0.5) == sun_on) and ((li[3] > 0.05) == moon_on)
             run.check("D1 lighting at %05.2f h" % h, ok, "elevation %.0f sun %.2f moon %.2f sky %.2f" % (li[1], li[2], li[3], li[4]) if li else "no LightInfo line")
+        # D4: sprites are flat planes facing the camera (which looks down +X). Their shadow only has body when the sun's light has a
+        # good component along X, so the sun must keep shining toward the camera (cos(yaw) <= -0.45) at every hour it is up.
+        import math
+        worst = max(math.cos(math.radians(info[h][5])) for h in (7.0, 12.0, 17.0) if info.get(h))
+        run.check("D4 the sun always shines toward the camera, so character shadows stay visible", all(info.get(h) for h in (7.0, 12.0, 17.0)) and worst <= -0.45,
+                  "yaw %s, worst cos %.2f" % ({h: round(info[h][5]) for h in (7.0, 12.0, 17.0) if info.get(h)}, worst))
         # dusk is a smooth hand-over: at the horizon both lights are partly on, never a pop to black
         set_hour(18.0)
         time.sleep(1.5)
@@ -128,6 +137,14 @@ def main():
         while "[gossip] blacksmith -> elder" not in run.new_log() and time.time() - t0 < 40:
             time.sleep(1.5)
         run.check("G1 the blacksmith tells the elder at the tavern", "[gossip] blacksmith -> elder" in run.new_log(), "%.0f s" % (time.time() - t0))
+        # The overheard line is phrased by the model at background priority and then shows for 9 s, so keep watching for it
+        # (earlier this was only collected while waiting for the NPCs to walk, which made G4 miss it now and then).
+        t0 = time.time()
+        while not BUBBLES and time.time() - t0 < 40:
+            for ent, v in npc_positions(run, len(run.new_log())).items():
+                if len(v) > 4 and v[4]:
+                    BUBBLES.append(ent + ": " + v[4])
+            time.sleep(0.5)
         mark = len(run.new_log())
         te.console("village.Facts elder")
         time.sleep(1.2)

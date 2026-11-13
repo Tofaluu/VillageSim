@@ -65,6 +65,7 @@ Checked in the running game (`tools/test_world.py`, `tools/test_in_engine.py`), 
 | ID | Requirement | Target |
 |----|-------------|--------|
 | D1 | The sun is up by day and the moon by night; at the horizon the sun is dimmer than at noon and the sky is darkest at night, with no pop to black at dusk. | 100% |
+| D4 | A character's shadow is visible at every hour the sun is up. Sprites are flat planes facing the camera, so the sun must keep shining toward the camera (cos(yaw) <= -0.45 at 07:00, 12:00 and 17:00); a sun sweeping across the screen collapses the shadow to a line at noon. | 100% |
 | R1 | Each NPC walks to the place of its current schedule entry over the navmesh and stops there; routines follow the village clock. | 100% |
 | R2 | An NPC in conversation stops, faces the player, and resumes its routine afterwards; the village clock stands still during a conversation. | 100% |
 | G1 | In the evening, two NPCs at the tavern exchange news about the player: the listener gains the fact (third person, importance decayed) and trust moves by a third of the event's valence. | 100% |

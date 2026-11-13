@@ -43,6 +43,16 @@ AVillageWorldDirector::AVillageWorldDirector()
 	SetActorTickEnabled(true);
 }
 
+float AVillageWorldDirector::YawForHour(float Hour)
+{
+	// The camera looks down +X and a sprite is a flat plane facing it, so a sprite only throws a visible shadow when the sun's
+	// light has a good component along X: shadows then fall toward the camera, in front of the character. The sun therefore stays
+	// in the back half of the sky (light travelling toward the camera) and arcs from back-right (morning, yaw 240) through
+	// straight behind (noon, yaw 180) to back-left (evening, yaw 120). A sun sweeping across the screen from east to west
+	// (yaw 90 at noon) runs the light along the sprite's face and the shadow collapses to a line.
+	return 180.0f - FMath::Clamp((Hour - 12.0f) * 10.0f, -60.0f, 60.0f);
+}
+
 float AVillageWorldDirector::ElevationForHour(float Hour)
 {
 	return NoonElevation * FMath::Sin(PI * (Hour - 6.0f) / 12.0f);
@@ -124,7 +134,8 @@ void AVillageWorldDirector::Apply(float Hour)
 	LastHour = Hour;
 	const float Elev = ElevationForHour(Hour);
 	LastElevation = Elev;
-	const float Yaw = 90.0f + (Hour - 12.0f) * 15.0f;
+	const float Yaw = YawForHour(Hour);
+	LastYaw = Yaw;
 
 	// --- sun: its elevation continues below the horizon (the atmosphere goes dark by itself); light fades out around it ---
 	const float Day = FMath::Clamp((Elev + 3.0f) / 15.0f, 0.0f, 1.0f);   // ~0.2 at the horizon (golden hour), 1.0 above ~12 deg
@@ -162,5 +173,5 @@ void AVillageWorldDirector::Apply(float Hour)
 
 FString AVillageWorldDirector::Describe() const
 {
-	return FString::Printf(TEXT("hour=%.2f elevation=%.1f sun=%.2f moon=%.2f sky=%.2f"), LastHour, LastElevation, LastSunIntensity, LastMoonIntensity, LastSkyIntensity);
+	return FString::Printf(TEXT("hour=%.2f elevation=%.1f yaw=%.0f sun=%.2f moon=%.2f sky=%.2f"), LastHour, LastElevation, LastYaw, LastSunIntensity, LastMoonIntensity, LastSkyIntensity);
 }

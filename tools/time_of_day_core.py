@@ -3,7 +3,7 @@ Runs INSIDE the editor (via tools/run_ue_python.py). Sets the time of day by mov
 Normally invoked through the wrapper:   python tools/set_time_of_day.py 17.5      (hour 0-24, decimals allowed)
 
 Model: the sun's elevation follows a sine over the day (0 deg at 06:00 and 18:00, 70 deg at noon, negative at night);
-yaw sweeps the sun across the sky; intensity, colour and the sky light fade near the horizon and at night.
+yaw keeps the sun in the back half of the sky (so sprite shadows face the camera); intensity, colour and the sky light fade near the horizon and at night.
 Stationary-light/atmosphere changes are editor-world actors, so the level is saved afterwards.
 """
 import math
@@ -30,7 +30,7 @@ def lerp(a, b, t):
 def main():
     hour = float(open(HOUR_FILE).read().strip()) % 24.0
     elev = NOON_ELEVATION * math.sin(math.pi * (hour - 6.0) / 12.0)
-    yaw = 90.0 + (hour - 12.0) * 15.0
+    yaw = 180.0 - max(-60.0, min(60.0, (hour - 12.0) * 10.0))  # back half of the sky: shadows fall toward the camera (VillageWorldDirector::YawForHour)
 
     sun = sky = None
     for a in unreal.EditorLevelLibrary.get_all_level_actors():

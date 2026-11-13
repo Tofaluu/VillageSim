@@ -27,6 +27,8 @@ public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** Sun yaw by hour: stays in the back half of the sky so character shadows fall toward the camera (see the .cpp). */
+	static float YawForHour(float Hour);
 	/** Sun elevation in degrees for an hour of the day (negative = below the horizon). */
 	static float ElevationForHour(float Hour);
 
@@ -44,7 +46,7 @@ private:
 	TObjectPtr<APostProcessVolume> Post;
 
 	float LastHour = -1.0f;
-	float LastElevation = 0.0f;
+	float LastYaw = 180.0f, LastElevation = 0.0f;
 	float LastSunIntensity = 0.0f;
 	float LastMoonIntensity = 0.0f;
 	float LastSkyIntensity = 0.0f;

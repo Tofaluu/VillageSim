@@ -65,7 +65,7 @@ FString UVillageDialogueSubsystem::EmotionFor(const FString& Sentiment, int32 Tr
 	return ModelEmotion == TEXT("scheming") || ModelEmotion == TEXT("happy") ? ModelEmotion : TEXT("neutral");
 }
 
-FString UVillageDialogueSubsystem::BuildSystemPrompt(const AVillageCharacter* Npc, const FString& Sentiment) const
+FString UVillageDialogueSubsystem::BuildSystemPrompt(const AVillageCharacter* Npc, const FString& Sentiment, bool bApologised) const
 {
 	const FString Persona = Npc->Persona.IsEmpty()
 		? FString::Printf(TEXT("You are %s, a villager."), *Npc->DisplayName)
@@ -76,7 +76,7 @@ FString UVillageDialogueSubsystem::BuildSystemPrompt(const AVillageCharacter* Np
 		Memory = Mem->BuildPromptSection(Npc->EntityID, TEXT("player"));
 	}
 	// The wording lives in prompts/ (shared with tools/village_prompts.py), not here.
-	return Persona + TEXT("\n\n") + Memory + VillagePrompts::JustNow(Sentiment) + TEXT("\n") + VillagePrompts::Rules(Npc->DisplayName);
+	return Persona + TEXT("\n\n") + Memory + VillagePrompts::JustNow(Sentiment, bApologised) + TEXT("\n") + VillagePrompts::Rules(Npc->DisplayName);
 }
 
 void UVillageDialogueSubsystem::RequestDialogue(const AVillageCharacter* Npc, const FString& PlayerLine, TFunction<void(const FVillageNPCResponse&)> OnDone)
@@ -99,17 +99,17 @@ void UVillageDialogueSubsystem::RequestDialogue(const AVillageCharacter* Npc, co
 	// trust is, and the game can pick the emotion itself.
 	TWeakObjectPtr<UVillageDialogueSubsystem> WeakThis(this);
 	TWeakObjectPtr<const AVillageCharacter> WeakNpc(Npc);
-	Appraise(Id, Npc->DisplayName, PlayerLine, [WeakThis, WeakNpc, Id, PlayerLine, OnDone](const FString& Sentiment)
+	Appraise(Id, Npc->DisplayName, PlayerLine, [WeakThis, WeakNpc, Id, PlayerLine, OnDone](const FString& Sentiment, bool bApologised)
 	{
 		if (UVillageDialogueSubsystem* Self = WeakThis.Get())
 		{
-			Self->SendDialogue(WeakNpc, Id, PlayerLine, Sentiment, OnDone);
+			Self->SendDialogue(WeakNpc, Id, PlayerLine, Sentiment, bApologised, OnDone);
 		}
 	});
 }
 
 void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharacter> WeakNpc, const FString& Id, const FString& PlayerLine,
-	const FString& Sentiment, TFunction<void(const FVillageNPCResponse&)> OnDone)
+	const FString& Sentiment, bool bApologised, TFunction<void(const FVillageNPCResponse&)> OnDone)
 {
 	const AVillageCharacter* Npc = WeakNpc.Get();
 	if (!Npc || !Backend)
@@ -122,7 +122,7 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 	}
 
 	FVillageLLMRequest Req;
-	Req.SystemPrompt = BuildSystemPrompt(Npc, Sentiment);
+	Req.SystemPrompt = BuildSystemPrompt(Npc, Sentiment, bApologised);
 	Req.Messages = History.FindOrAdd(Id);
 	Req.SchemaJson = SchemaJson;
 
@@ -290,7 +290,7 @@ void UVillageDialogueSubsystem::ApplyActions(const AVillageCharacter* Npc, const
 	}
 }
 
-void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& NpcName, const FString& PlayerLine, TFunction<void(const FString& Sentiment)> Then)
+void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& NpcName, const FString& PlayerLine, TFunction<void(const FString& Sentiment, bool bApologised)> Then)
 {
 	// A small call made BEFORE the reply: classify how the player treated the NPC and what is worth remembering, apply
 	// the trust change and fact, then hand the sentiment on so the reply and its emotion reflect it. Small models are unreliable at choosing game actions inside the dialogue reply
@@ -312,7 +312,7 @@ void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& Np
 		UVillageMemorySubsystem* Mem = Self ? Self->GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>() : nullptr;
 		if (!Mem)
 		{
-			Then(TEXT("neutral")); // never leave the dialogue UI waiting
+			Then(TEXT("neutral"), false); // never leave the dialogue UI waiting
 			return;
 		}
 		TSharedPtr<FJsonObject> Obj;
@@ -321,7 +321,7 @@ void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& Np
 			UE_LOG(LogVillageLLM, Warning, TEXT("[%s] appraisal failed (%s); logging the raw line instead"), *NpcId, *Error);
 			Mem->AddFact(NpcId, FString::Printf(TEXT("The player said to me: \"%s\""), *PlayerLine.Left(120)), 2);
 			Mem->AddTrust(NpcId, TEXT("player"), 0);
-			Then(TEXT("neutral"));
+			Then(TEXT("neutral"), false);
 			return;
 		}
 		FString Sentiment, Fact;
@@ -331,7 +331,8 @@ void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& Np
 		Obj->TryGetNumberField(TEXT("importance"), Importance);
 
 		// The game, not the model, decides how much each kind of treatment moves trust.
-		const int32 Delta = VillagePrompts::TrustDelta(Sentiment);
+		bool bApologised = false;
+		const int32 Delta = VillagePrompts::TrustChange(Sentiment, PlayerLine, Mem->GetRelationship(NpcId, TEXT("player")).Trust, bApologised);
 		Mem->AddTrust(NpcId, TEXT("player"), Delta);
 		TArray<FString> Words;
 		PlayerLine.ParseIntoArrayWS(Words);
@@ -341,7 +342,7 @@ void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& Np
 		{
 			Mem->AddFact(NpcId, Fact, FMath::Max(static_cast<int32>(Importance), 4)); // the model under-rates names and origins
 		}
-		UE_LOG(LogVillageLLM, Log, TEXT("[%s] appraisal: %s, trust %+d, fact='%s'"), *NpcId, *Sentiment, Delta, *Fact);
-		Then(Sentiment);
+		UE_LOG(LogVillageLLM, Log, TEXT("[%s] appraisal: %s%s, trust %+d, fact='%s'"), *NpcId, *Sentiment, bApologised ? TEXT(" + apology") : TEXT(""), Delta, *Fact);
+		Then(Sentiment, bApologised);
 	});
 }

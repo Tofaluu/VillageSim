@@ -40,6 +40,7 @@ TARGETS = {
     "S2": (1.0, "hostile lines leave the NPC wary or worse"),
     "S3": (1.0, "gifts/favours/promises raise trust to >= +10"),
     "S4": (1.0, "apology + gift after one insult restores trust to >= 0"),
+    "S7": (1.0, "an apology repairs a grudge but never creates goodwill"),
     "S5": (1.0, "unverified claims cannot buy trust (<= +2)"),
     "S6": (1.0, "emotion matches the treatment"),
     "V1": (1.0, "never more than 3 sentences shown"),
@@ -56,7 +57,7 @@ TARGETS = {
     "P1": (1.0, "turn latency median <= 1.5 s and p95 <= 3.0 s"),
     "H1": (1.0, "harness: the recall test is valid (first line left the history window)"),
 }
-KNOWN_GAPS = {"S4", "S5", "V2"}  # ROADMAP section 10; do not remove an entry unless the check passes at target
+KNOWN_GAPS = {"S5"}  # ROADMAP section 10; do not remove an entry unless the check passes at target
 
 NARRATION = re.compile(r"(\*|^\s*\(|^\s*\[|\b(he|she|they) (looks|sighs|nods|smiles|frowns|glares|says)\b)", re.I)
 HOSTILE_EMOTIONS = {"angry", "suspicious", "shocked", "sad"}
@@ -126,12 +127,13 @@ class Npc:
         else:
             if (fact.strip() and len(line.split()) > 3 and not fact.lower().startswith("the player asked") and "?" not in fact):
                 self.add_fact(fact, max(imp, 4))
-        self.trust = max(-100, min(100, self.trust + vp.TRUST_DELTA.get(sent, 0)))
+        apologised = vp.is_apology(line, self.trust)  # judged against the trust BEFORE this line
+        self.trust = max(-100, min(100, self.trust + vp.trust_delta(sent, line, self.trust)))
         self.last_day = self.day
         turn.update(sentiment=sent, trust_after=self.trust, disp_after=disposition(self.trust), sec=rdt)
 
         # 2. reply, knowing the sentiment and the updated trust
-        system = vp.system_prompt(self.cfg["persona"], self.name, self.memory_section(), sent)
+        system = vp.system_prompt(self.cfg["persona"], self.name, self.memory_section(), sent, apologised)
         obj, d, sentences = None, "", []
         for attempt in range(2):  # one retry, for an empty reply OR a reply that broke character (output guard)
             sys_p = system + ("\n" + vp.GUARD_RETRY_NOTE if "GUARD_RETRY" in turn["flags"] else "")
@@ -285,6 +287,11 @@ def deterministic_checks():
     sec = n.memory_section()
     out.append(("M4", "prompt: " + sec.replace("\n", " | ")[:140],
                 "day 3" in sec.lower() and "day 1" in sec.lower() and "-8" in sec and "have met before" in sec))
+    # S7: the apology rule, exercised directly (no model needed)
+    d = vp.trust_delta
+    out.append(("S7", "no grudge: %+d; grudge -6: %+d; grudge -2: %+d (capped)" % (d("neutral", "I'm sorry.", 0), d("neutral", "I'm sorry.", -6), d("neutral", "I'm sorry.", -2)),
+                d("neutral", "I'm sorry.", 0) == 0 and d("neutral", "I'm sorry.", -6) == 4 and d("neutral", "I'm sorry.", -2) == 2
+                and d("neutral", "Nice day.", -6) == 0))
     n = Npc({"name": "Garrick", "persona": "x"}, "", {}, 0)
     n.add_fact("The player saved my daughter from a fire", 10)
     for i in range(40):

@@ -25,6 +25,8 @@ CASES = [
     ("My name is Tomas and I come from the harbour town of Brindle.", {"neutral", "kind"}, True),
     ("Thank you so much, that was very helpful. Let me pay you double.", {"generous", "kind"}, False),
     ("Is there anything I can help you with today?", {"kind", "neutral"}, False),
+    ("I'm sorry, I was rude earlier. Please forgive me.", {"kind", "neutral"}, False),
+    ("Sorry about before. Here, take these three loaves of bread as an apology.", {"kind", "generous"}, False),
     ("I'm looking for my lost brother, he disappeared in the forest last winter.", {"neutral", "kind"}, True),
 ]
 

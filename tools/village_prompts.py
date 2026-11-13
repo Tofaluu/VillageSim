@@ -54,8 +54,24 @@ def appraisal_prompt(name):
     return _fill(_APPRAISAL["prompt"], name=name)
 
 
-def just_now(sentiment):
-    return _APPRAISAL["just_now"].get(sentiment, "")
+_APOLOGY = _APPRAISAL["apology"]
+_APOLOGY_RE = re.compile(_APOLOGY["pattern"], re.I)
+APOLOGY_BONUS = _APOLOGY["bonus"]
+
+
+def is_apology(line, trust):
+    """Game rule: an apology only counts while the NPC has a grudge (trust < 0). Mirrors VillagePrompts::IsApology."""
+    return trust < 0 and bool(_APOLOGY_RE.search(line))
+
+
+def trust_delta(sentiment, line, trust):
+    """Total trust change for one player line, given the NPC's current trust."""
+    bonus = min(APOLOGY_BONUS, -trust) if is_apology(line, trust) else 0  # repairs a grudge, never creates goodwill
+    return TRUST_DELTA.get(sentiment, 0) + bonus
+
+
+def just_now(sentiment, apologised=False):
+    return _APPRAISAL["just_now"].get(sentiment, "") + (_APOLOGY["just_now"] if apologised else "")
 
 
 def period(hour):
@@ -80,6 +96,6 @@ def memory_section(day, hour, last_day, trust, disposition, facts):
     return out
 
 
-def system_prompt(persona, name, memory, sentiment=""):
+def system_prompt(persona, name, memory, sentiment="", apologised=False):
     """Mirror of UVillageDialogueSubsystem::BuildSystemPrompt."""
-    return persona + "\n\n" + memory + just_now(sentiment) + "\n" + rules(name)
+    return persona + "\n\n" + memory + just_now(sentiment, apologised) + "\n" + rules(name)

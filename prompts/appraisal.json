@@ -3,18 +3,49 @@
   "prompt": "You are the memory of {name}, a villager. Judge ONLY the words the player just said to {name} (not how {name} feels), then fill in:\nsentiment: how the player treated {name}: threatening (threats, violence), rude (insults, disrespect), neutral (ordinary chat, questions), kind (polite, friendly, promises to help), generous (gives gifts, does favours).\nmemorable_fact: ONE short sentence that restates ONLY what the player said or did, e.g. 'The player said their name is Tomas' or 'The player gave me three iron ore'. Never invent details and never write about yourself. Worth remembering: the player's name, origin, family, a gift, a favour, a promise, a threat. Use an empty string if the exchange was only ordinary chat or a question.\nimportance: 0 if nothing to remember, otherwise 1 (trivial) to 10 (life-changing).",
   "schema": {
     "type": "object",
-    "required": ["sentiment", "memorable_fact", "importance"],
+    "required": [
+      "sentiment",
+      "memorable_fact",
+      "importance"
+    ],
     "properties": {
-      "sentiment": { "type": "string", "enum": ["threatening", "rude", "neutral", "kind", "generous"] },
-      "memorable_fact": { "type": "string" },
-      "importance": { "type": "integer", "minimum": 0, "maximum": 10 }
+      "sentiment": {
+        "type": "string",
+        "enum": [
+          "threatening",
+          "rude",
+          "neutral",
+          "kind",
+          "generous"
+        ]
+      },
+      "memorable_fact": {
+        "type": "string"
+      },
+      "importance": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 10
+      }
     }
   },
-  "trust_delta": { "threatening": -12, "rude": -6, "neutral": 0, "kind": 2, "generous": 8 },
+  "trust_delta": {
+    "threatening": -12,
+    "rude": -6,
+    "neutral": 0,
+    "kind": 2,
+    "generous": 8
+  },
   "just_now": {
     "threatening": "JUST NOW: the player threatened you. React to it.\n",
     "rude": "JUST NOW: the player was rude to you. React to it.\n",
     "kind": "JUST NOW: the player was kind to you.\n",
     "generous": "JUST NOW: the player did something generous for you. Show your gratitude.\n"
+  },
+  "apology": {
+    "_comment": "A game-owned modifier, not a model label (the 3B judge files 'sorry + gift' under plain kindness). If the player's line matches pattern AND the NPC currently has trust < 0 (a grudge to forgive), trust gets bonus on top of the judged sentiment. With nothing to forgive it does nothing, so apologising cannot farm trust.",
+    "pattern": "\\b(sorry|apologi[sz]e[ds]?|apology|forgive me|forgive my|my bad)\\b",
+    "bonus": 4,
+    "just_now": "JUST NOW: the player apologised to you. You may forgive them, but only as much as you honestly feel.\n"
   }
 }

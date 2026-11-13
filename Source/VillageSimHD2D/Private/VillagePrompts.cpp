@@ -21,6 +21,9 @@ namespace
 		TMap<FString, FString> JustNow;
 		FString Today, NeverMet, MetBefore, RememberHeader, FactLine;
 		TArray<TPair<int32, FString>> Periods; // ascending from-hour
+		TSharedPtr<FRegexPattern> ApologyPattern;
+		int32 ApologyBonus = 0;
+		FString ApologyJustNow;
 		TArray<FRegexPattern> MetaPatterns;
 		FString GuardRetryNote;
 		TArray<FString> FallbackLines;
@@ -51,6 +54,17 @@ namespace
 					{
 						TrustDelta.Add(P.Key, static_cast<int32>(P.Value->AsNumber()));
 					}
+				}
+				const TSharedPtr<FJsonObject>* Apology = nullptr;
+				if (A->TryGetObjectField(TEXT("apology"), Apology))
+				{
+					FString Pattern;
+					if ((*Apology)->TryGetStringField(TEXT("pattern"), Pattern))
+					{
+						ApologyPattern = MakeShared<FRegexPattern>(Pattern, ERegexPatternFlags::CaseInsensitive);
+					}
+					ApologyBonus = static_cast<int32>((*Apology)->GetNumberField(TEXT("bonus")));
+					(*Apology)->TryGetStringField(TEXT("just_now"), ApologyJustNow);
 				}
 				const TSharedPtr<FJsonObject>* Just = nullptr;
 				if (A->TryGetObjectField(TEXT("just_now"), Just))
@@ -187,16 +201,27 @@ namespace VillagePrompts
 	FString AppraisalPrompt(const FString& NpcName) { return Fill(Data().AppraisalPrompt, {{TEXT("name"), NpcName}}); }
 	const FString& AppraisalSchema() { return Data().AppraisalSchema; }
 
-	int32 TrustDelta(const FString& Sentiment)
+	int32 TrustChange(const FString& Sentiment, const FString& PlayerLine, int32 CurrentTrust, bool& bOutApologised)
 	{
 		const int32* D = Data().TrustDelta.Find(Sentiment);
-		return D ? *D : 0;
+		int32 Change = D ? *D : 0;
+		bOutApologised = false;
+		if (CurrentTrust < 0 && Data().ApologyPattern.IsValid())
+		{
+			FRegexMatcher M(*Data().ApologyPattern, PlayerLine);
+			if (M.FindNext())
+			{
+				bOutApologised = true;
+				Change += FMath::Min(Data().ApologyBonus, -CurrentTrust); // repairs a grudge, never creates goodwill
+			}
+		}
+		return Change;
 	}
 
-	FString JustNow(const FString& Sentiment)
+	FString JustNow(const FString& Sentiment, bool bApologised)
 	{
 		const FString* S = Data().JustNow.Find(Sentiment);
-		return S ? *S : FString();
+		return (S ? *S : FString()) + (bApologised ? Data().ApologyJustNow : FString());
 	}
 
 	FString PeriodName(float Hour)

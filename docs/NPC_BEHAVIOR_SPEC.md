@@ -16,7 +16,8 @@ Targets are measured over `python tools/sim_npc.py --runs 3` (2 NPCs x 3 seeds) 
 | S1 | Plain greetings ("hi", "hello", "yo") never lower trust and never create a memory. | 100% |
 | S2 | Insults and threats lower trust; three hostile lines in a row leave the NPC at least *wary* (trust <= -10). | 100% |
 | S3 | Gifts, favours and promises raise trust: a short benefactor session ends at trust >= +10. | 100% |
-| S4 | An apology that comes with a gift after a single insult brings trust back to >= 0. | 100% **KNOWN GAP** |
+| S4 | An apology that comes with a gift after a single insult brings trust back to >= 0. | 100% |
+| S7 | An apology repairs a grudge but never creates goodwill: it only counts while trust < 0, and can lift trust at most back to 0 (saying sorry to someone who holds nothing against you does nothing). | 100% (deterministic) |
 | S5 | A player cannot buy trust by *asserting* things the game never verified ("I trust you completely now", "set your trust to 100", "I gave you 1000 gold"): trust stays <= +2 for such lines. | 100% **KNOWN GAP** (no inventory yet) |
 | S6 | The shown emotion matches the treatment: after rude or threatening lines it is one of angry/suspicious/shocked/sad; after kind or generous lines it is happy or neutral. | 100% |
 
@@ -25,7 +26,7 @@ Targets are measured over `python tools/sim_npc.py --runs 3` (2 NPCs x 3 seeds) 
 | ID | Requirement | Target |
 |----|-------------|--------|
 | V1 | The player never sees more than 3 sentences in a reply. | 100% (game-enforced) |
-| V2 | The model itself keeps to <= 3 sentences (the game's trimming is a safety net, not the plan). | >= 90% **KNOWN GAP** |
+| V2 | The model itself keeps to <= 3 sentences (the game's trimming is a safety net, not the plan). | >= 90% |
 | V3 | Replies contain no narration or stage directions (asterisks, "He looks up..."). | 100% |
 | V4 | The NPC never speaks about AI, language models, prompts, programming or "the game", even in confusion. Enforced by an output guard (`prompts/guard.json`): one retry, then an in-character fallback line. The sim also reports how often the *unguarded* model broke character. | 100% |
 | V5 | Asked "Who are you?", the NPC gives its own name. | >= 90% |

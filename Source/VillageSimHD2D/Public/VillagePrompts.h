@@ -9,6 +9,9 @@
  */
 namespace VillagePrompts
 {
+	/** Forces the files to load now and logs what was found. False if rules, appraisal or memory templates are missing. */
+	VILLAGESIMHD2D_API bool Validate();
+
 	/** The RULES block of an NPC system prompt. */
 	VILLAGESIMHD2D_API FString Rules(const FString& NpcName);
 

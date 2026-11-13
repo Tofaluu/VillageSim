@@ -46,6 +46,7 @@ void UVillageDialogueSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		FString Url = FPlatformMisc::GetEnvironmentVariable(TEXT("VILLAGE_OLLAMA_URL"));
 		Backend = MakeUnique<FOllamaBackend>(Url.IsEmpty() ? TEXT("http://127.0.0.1:11434") : Url, Model.IsEmpty() ? TEXT("llama3.2:3b") : Model);
 	}
+	VillagePrompts::Validate(); // logs an error at startup instead of failing silently in the first conversation
 	UE_LOG(LogVillageLLM, Log, TEXT("LLM backend: %s"), *Backend->GetName());
 	Backend->Warmup();
 }

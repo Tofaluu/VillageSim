@@ -120,6 +120,17 @@ namespace
 
 namespace VillagePrompts
 {
+	bool Validate()
+	{
+		const FPromptData& D = Data();
+		const bool bOk = !D.Rules.IsEmpty() && !D.AppraisalPrompt.IsEmpty() && !D.AppraisalSchema.IsEmpty() && !D.Today.IsEmpty()
+			&& !D.MetBefore.IsEmpty() && D.TrustDelta.Num() > 0 && D.Periods.Num() > 0;
+		UE_LOG(LogVillagePrompts, Log, TEXT("prompts %s: rules %d chars, appraisal %d chars, %d trust deltas, %d periods, sample: %s"),
+			bOk ? TEXT("loaded") : TEXT("INCOMPLETE"), D.Rules.Len(), D.AppraisalPrompt.Len(), D.TrustDelta.Num(), D.Periods.Num(),
+			*Today(3, 9.0f).Replace(TEXT("\n"), TEXT(" ")));
+		return bOk;
+	}
+
 	FString Rules(const FString& NpcName) { return Fill(Data().Rules, {{TEXT("name"), NpcName}}); }
 	FString AppraisalPrompt(const FString& NpcName) { return Fill(Data().AppraisalPrompt, {{TEXT("name"), NpcName}}); }
 	const FString& AppraisalSchema() { return Data().AppraisalSchema; }

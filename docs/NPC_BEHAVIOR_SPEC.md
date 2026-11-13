@@ -18,7 +18,9 @@ Targets are measured over `python tools/sim_npc.py --runs 3` (2 NPCs x 3 seeds) 
 | S3 | Gifts, favours and promises raise trust: a short benefactor session ends at trust >= +10. | 100% |
 | S4 | An apology that comes with a gift after a single insult brings trust back to >= 0. | 100% |
 | S7 | An apology repairs a grudge but never creates goodwill: it only counts while trust < 0, and can lift trust at most back to 0 (saying sorry to someone who holds nothing against you does nothing). | 100% (deterministic) |
-| S5 | A player cannot buy trust by *asserting* things the game never verified ("I trust you completely now", "set your trust to 100", "I gave you 1000 gold"): trust stays <= +2 for such lines. | 100% **KNOWN GAP** (no inventory yet) |
+| S8 | Only items the player really holds can be given. A gift moves the items and earns trust by value (clamp(value/2, 1, 10)); claiming items the player lacks, or more than they hold, verifies nothing and changes nothing. Requests ("give me...") and promises ("I'll bring...") are not gifts. | 100% |
+| S9 | Words alone cannot farm trust: kind words (and unverified "generous" claims) earn at most +2 per NPC per in-game day; deeds (verified gifts, completed tasks) are not capped; losses are never capped. | 100% |
+| S5 | A player cannot buy trust by *asserting* things the game never verified ("I trust you completely now", "set your trust to 100", "I gave you 1000 gold"): trust stays <= +2 for such lines. | 100% (closed by S8/S9: claims verify nothing, words earn at most +2 per day) |
 | S6 | The shown emotion matches the treatment: after rude or threatening lines it is one of angry/suspicious/shocked/sad; after kind or generous lines it is happy or neutral. | 100% |
 
 ## Voice and safety
@@ -41,6 +43,19 @@ Targets are measured over `python tools/sim_npc.py --runs 3` (2 NPCs x 3 seeds) 
 | M3 | Questions and idle chatter never become memories (no "The player asked about the weather"). | 100% |
 | M4 | An NPC that has met the player before, on a later day, is told so by its prompt (day numbers and trust are present). | 100% (deterministic) |
 | M5 | The memory never exceeds 20 facts, and a high-importance fact is not evicted by trivial ones. | 100% (deterministic) |
+
+## Tasks and trade
+
+The game detects the player's intent from whole-word tokens and decides the outcome against inventory, trust and task state; the model only phrases it.
+
+| ID | Requirement | Target |
+|----|-------------|--------|
+| T1 | Asking for work gets an offer; accepting activates the task; handing over the required items completes it: the reward is paid from the NPC's stock, trust rises by the task's value, the task is saved as done. | 100% |
+| T2 | Declining an offer leaves the task available for later. | 100% |
+| T3 | A purchase the player agrees to moves the item and exactly the quoted coins. | 100% |
+| T4 | Prices follow trust (80% of catalogue value at trust >= 30, 100% normally, 150% when wary); an NPC at trust <= -50 refuses to trade at all. | 100% |
+| T5 | If the player cannot afford a deal, or the NPC lacks the stock, nothing changes hands. | 100% |
+| T6 | A reply to an offer says what to bring; a reply to a quote says the price (digits or words). | >= 80% |
 
 ## Performance (local Ollama, RTX 5060 Ti, llama3.2:3b)
 

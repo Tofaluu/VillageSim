@@ -29,6 +29,8 @@
       }
     }
   },
+  "word_trust_daily_cap": 2,
+  "word_trust_daily_cap_comment": "Positive trust earned by WORDS alone (kind, or generous without a verified handover) is capped per NPC per in-game day, so flattery cannot buy friendship; deeds (verified gifts, tasks) are uncapped. Negative trust is never capped.",
   "trust_delta": {
     "threatening": -12,
     "rude": -6,

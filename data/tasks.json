@@ -1,0 +1,46 @@
+{
+  "_comment": "Tasks (chores), trade rules, player-intent vocabulary and prompt notes. Read by VillageQuestSubsystem.cpp and tools/village_quests.py (shared). Intents are detected by the game from whole-word tokens, not by the model; the model only phrases what the game decided.",
+  "tasks": [
+    { "id": "smith_ore", "giver": "blacksmith", "title": "Bring iron ore",
+      "offer": "Your forge is out of iron ore; you want the player to bring you 3 iron ore.",
+      "requires": { "iron_ore": 3 }, "reward": { "coin": 15 }, "trust": 6, "min_trust": -9 },
+    { "id": "elder_herbs", "giver": "elder", "title": "Gather healing herbs",
+      "offer": "The village healer is short of healing herbs; you want the player to bring you 2 healing herbs.",
+      "requires": { "healing_herb": 2 }, "reward": { "coin": 20 }, "trust": 6, "min_trust": -9 }
+  ],
+  "trade": {
+    "blacksmith": { "sells": ["horseshoe", "iron_dagger", "charcoal"], "buys": ["iron_ore", "charcoal", "horseshoe", "iron_dagger"] },
+    "elder":      { "sells": ["bread", "healing_herb", "ale"],         "buys": ["healing_herb", "bread", "ale"] }
+  },
+  "pricing": {
+    "_comment": "Prices in percent of catalogue value by the NPC's trust in the player: [min_trust, percent], first match wins. Below refuse_below the NPC will not trade at all. The NPC pays sell_percent of value for items it buys.",
+    "multipliers": [[30, 80], [-9, 100], [-49, 150]],
+    "refuse_below": -49,
+    "sell_percent": 50
+  },
+  "intents": {
+    "ask_work": { "phrases": ["any work", "any jobs", "any job", "a job", "some work", "need help", "need a hand", "anything i can do", "anything else i can do", "can i help", "how can i help", "i can help", "errand", "chore", "task", "quest", "looking for work", "need any help"] },
+    "accept": { "words": ["yes", "yeah", "yep", "sure", "ok", "okay", "deal", "agreed", "fine", "gladly", "alright"], "phrases": ["i accept", "i'll do it", "i will do it", "will do", "sounds good", "i'll take it", "i will take it", "no problem", "of course", "do it", "it's a deal", "i agree"] },
+    "decline": { "words": ["no", "nope", "nah", "pass", "never"], "phrases": ["not now", "no thanks", "no thank you", "too much", "too expensive", "i can't", "i cannot", "i refuse", "forget it", "maybe later", "not interested"] },
+    "buy": { "words": ["buy", "purchase"], "phrases": ["how much", "price of", "i'll take", "i want a", "i want some", "sell me", "can i get", "i'd like a", "i would like a"] },
+    "sell": { "phrases": ["sell you", "i want to sell", "i'd like to sell", "would you buy", "will you buy", "buy my", "buy these", "buy this", "buy some of my"] }
+  },
+  "notes": {
+    "offer": "JUST NOW: the player asked for work. You have a job for them: {offer} Explain it in your own words and ask whether they will do it. They would earn {reward}.\n",
+    "no_work": "JUST NOW: the player asked for work, but you have nothing for them right now.\n",
+    "distrust": "JUST NOW: the player asked for work, but you do not trust them enough to give them any.\n",
+    "accepted": "JUST NOW: the player accepted your job: {offer} Tell them exactly what to bring you.\n",
+    "declined": "JUST NOW: the player turned down your offer.\n",
+    "completed": "JUST NOW: the player finished your job and handed over {items}. You pay them {reward}. Thank them.\n",
+    "quote_sell": "JUST NOW: the player wants to buy {items} from you. You ask {price} coins. Say the price out loud ({price} coins) and ask if they agree.\n",
+    "quote_buy": "JUST NOW: the player wants to sell you {items}. You offer {price} coins. Say the price out loud ({price} coins) and ask if they agree.\n",
+    "refuse_trade": "JUST NOW: the player wants to trade, but you refuse: {reason}.\n",
+    "trade_done": "JUST NOW: the trade is done: {summary}. Confirm it and say goodbye in your own way.\n",
+    "trade_failed": "JUST NOW: the deal cannot happen: {reason}.\n"
+  },
+  "facts": {
+    "accepted": "I gave the player a job: {title}",
+    "completed": "The player finished my job: {title}"
+  },
+  "fact_importance": { "accepted": 6, "completed": 8 }
+}

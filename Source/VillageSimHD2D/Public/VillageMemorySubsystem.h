@@ -17,6 +17,8 @@ struct FVillageRelationship
 {
 	int32 Trust = 0; // -100..100
 	int32 LastInteractionDay = 0;
+	int32 WordGainDay = 0;   // day the counter below belongs to
+	int32 WordGainToday = 0; // trust earned by words alone today (capped, see AddWordTrust)
 };
 
 struct FVillageNPCRecord
@@ -51,6 +53,12 @@ public:
 
 	/** Changes Subject's trust in Target by Delta (clamped) and stamps the interaction day. */
 	void AddTrust(const FString& NpcId, const FString& TargetId, int32 Delta);
+
+	/**
+	 * Trust change caused by WORDS alone. Gains are capped at DailyCap per day (so flattery cannot buy friendship); losses are
+	 * never capped. Returns the change actually applied.
+	 */
+	int32 AddWordTrust(const FString& NpcId, const FString& TargetId, int32 Delta, int32 DailyCap);
 
 	FVillageRelationship GetRelationship(const FString& NpcId, const FString& TargetId) const;
 	const TArray<FVillageMemoryFact>* GetFacts(const FString& NpcId) const;

@@ -92,6 +92,23 @@ void UVillageMemorySubsystem::AddTrust(const FString& NpcId, const FString& Targ
 	Save();
 }
 
+int32 UVillageMemorySubsystem::AddWordTrust(const FString& NpcId, const FString& TargetId, int32 Delta, int32 DailyCap)
+{
+	if (Delta > 0)
+	{
+		FVillageRelationship& Rel = Records.FindOrAdd(NpcId).Relationships.FindOrAdd(TargetId);
+		if (Rel.WordGainDay != CurrentDay)
+		{
+			Rel.WordGainDay = CurrentDay;
+			Rel.WordGainToday = 0;
+		}
+		Delta = FMath::Clamp(DailyCap - Rel.WordGainToday, 0, Delta);
+		Rel.WordGainToday += Delta;
+	}
+	AddTrust(NpcId, TargetId, Delta);
+	return Delta;
+}
+
 FVillageRelationship UVillageMemorySubsystem::GetRelationship(const FString& NpcId, const FString& TargetId) const
 {
 	if (const FVillageNPCRecord* R = Records.Find(NpcId))
@@ -163,6 +180,8 @@ void UVillageMemorySubsystem::Save() const
 			O->SetNumberField(TEXT("trust"), R.Value.Trust);
 			O->SetStringField(TEXT("disposition"), DispositionFor(R.Value.Trust));
 			O->SetNumberField(TEXT("last_interaction_day"), R.Value.LastInteractionDay);
+			O->SetNumberField(TEXT("word_gain_day"), R.Value.WordGainDay);
+			O->SetNumberField(TEXT("word_gain_today"), R.Value.WordGainToday);
 			Rels->SetObjectField(R.Key, O);
 		}
 		N->SetObjectField(TEXT("relationships"), Rels);
@@ -234,6 +253,8 @@ void UVillageMemorySubsystem::Load()
 					FVillageRelationship Rel;
 					Rel.Trust = static_cast<int32>(O->GetNumberField(TEXT("trust")));
 					Rel.LastInteractionDay = static_cast<int32>(O->GetNumberField(TEXT("last_interaction_day")));
+					Rel.WordGainDay = static_cast<int32>(O->GetNumberField(TEXT("word_gain_day")));
+					Rel.WordGainToday = static_cast<int32>(O->GetNumberField(TEXT("word_gain_today")));
 					Rec.Relationships.Add(R.Key, Rel);
 				}
 			}

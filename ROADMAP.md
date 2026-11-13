@@ -64,7 +64,7 @@ Each milestone is done only when its **exit criteria** are met, not when the cod
 
 ### M1: Conversation (IN PROGRESS)
 - Typed player input, player line shown first, model warm-up (built, awaiting playtest)
-- Execute `game_actions` for real (`ACCEPT_TASK`, `REJECT_TASK`, `COMPLETE_TASK`, `TRADE_PROPOSAL`, `MODIFY_RELATIONSHIP`, `RECORD_MEMORY`) against game state
+- **Game actions executed for real (DONE):** the game detects intent (work, accept/decline, buy/sell, gifts, apologies) and runs tasks (`data/tasks.json`: 2 chores), trade with trust-based prices, and inventories (`data/items.json`: 8 items) with persistence. The model no longer decides game state at all.
 - Emotion drives the NPC (sprite tint/bark text for now); audio barks as placeholder text
 - Request queue with priority (player conversation first) so background calls never stall a reply
 - **Eval harness (DONE):** `tools/eval_npc.py` (single-turn quality), `tools/eval_reflect.py` (appraisal accuracy), and `tools/sim_npc.py` (multi-turn scenarios scored against **`docs/NPC_BEHAVIOR_SPEC.md`**). The spec is written from the design, not from current output; unmet requirements are tracked as known gaps in §10 and must never be "fixed" by loosening a check.
@@ -173,7 +173,7 @@ unverified requirements in `docs/NPC_BEHAVIOR_SPEC.md` and stay visible in `tool
 | ID | Edge case | Why it matters | Plan |
 |----|-----------|----------------|------|
 | E1 | ~~Apology + gift after an insult only moved trust -6 to -4.~~ **Fixed** (spec S4, S7): an apology is a game-owned modifier (keyword match in `prompts/appraisal.json`, +4, only while trust < 0, capped at returning to 0). Left over: the keyword match is cheap to game ("sorry" alone repairs a small grudge; "Sorry, I didn't catch that" also counts), it is English-only, and a threat (-12) takes several apologies to repair. | Cheap forgiveness; no way to earn forgiveness through deeds yet. | M3: scale the bonus with the offence and require a verified gift or favour for large grudges; time-based forgiveness (E10). |
-| E2 | **[spec S5]** The judge believes claims like "I gave you 1000 gold"; no inventory exists to verify them. | Trust can be bought with words. | M3: only inventory-backed events change trust by gift. Until then this stays a known gap. |
+| E2 | ~~Fake gift claims bought trust.~~ **Fixed** (spec S5, S8, S9): items only change hands if the player holds them; words earn at most +2 trust per NPC per day. Left over: an NPC does not care whether it wants the item (a gift of bread to the blacksmith counts the same); items have no source in the world yet (the player starts with a fixed stock, plus `village.Give`). | World economy is a closed loop. | M3/M5: NPC wants/needs, pickups, shops, item sources. |
 | E3 | **[spec V2] now passes narrowly (233/258 = 90.3% vs 90%)** after history started storing trimmed replies, but ~10% of replies still exceed 3 sentences and are cut by the game; it may flicker between runs. | Trimming can cut mid-thought; wastes tokens. | M1: tighter prompt, test Qwen2.5-7B / Llama 3.1 8B, or a short fine-tune. |
 | E4 | NPCs invent time ("you arrived yesterday") on day 1. | Breaks the memory illusion. | M3: eval case with explicit day facts; add "do not invent events" rule if it persists. |
 | E5 | The appraisal sees only the current line: "yes", "no", sarcasm and replies to a question are judged without context. | Misjudged trust on short answers. | M3: pass the NPC's last line to the judge, with the bias guard from the sim. |
@@ -198,7 +198,7 @@ unverified requirements in `docs/NPC_BEHAVIOR_SPEC.md` and stay visible in `tool
 | ID | Edge case | Why it matters | Plan |
 |----|-----------|----------------|------|
 | E18 | Jailbreak defence. **[spec V4] now passes (258/258)** via an output guard (`prompts/guard.json`: retry once, then an in-character fallback line); the unguarded model broke character in 3/258 replies. Remaining holes: the guard is vocabulary-based, so role-play compliance without meta words ("Arrr, I be Bob") is not caught, and the fallback line is generic. | Immersion; storefront content rules. | M6: semantic guard (second check call) and a larger adversarial test set. |
-| E19 | A model-emitted `MODIFY_RELATIONSHIP` action can still change trust by up to 15, alongside the game's own appraisal. | Bypasses the game-owned trust table. | M1: ignore model trust actions now that appraisal owns trust. |
+| E19 | ~~Model-emitted `MODIFY_RELATIONSHIP` could change trust.~~ **Fixed**: the game ignores every model-proposed action (logs only) because it owns trust, memory, items and tasks. | | done |
 | E20 | `prompts/` and `schemas/` are read from disk at runtime: if missing, NPCs run without rules (logged as an error only). Packaged staging is configured but untested. | Broken packaged build with no visible error. | M6: startup self-check with an on-screen error; test a packaged build. |
 | E21 | Closing the dialogue while a request is in flight, or two NPCs answering at once, has no cancellation or priority queue (Ollama serialises requests). | Late replies, stalled player replies once gossip exists. | M1: request queue with priority and cancellation. |
 | E22 | Latency was measured with an idle GPU. The game's rendering shares the GPU in play. **[spec P1]** | Real latency may be much worse. | M1: log per-turn timing in the game and add it to the playtest checklist. |
@@ -207,3 +207,13 @@ unverified requirements in `docs/NPC_BEHAVIOR_SPEC.md` and stay visible in `tool
 | E25 | Qwen2.5-3B and the Gemini backend were not re-tested after the judge-first change (Gemini now means 2 calls per turn). | Cost and latency in the cloud path. | M1: run the sim on both; budget cloud tokens. |
 | E26 | Dialogue UI: very long replies can overflow the box; no controller text entry (typed input only); no accessibility options. | Controller and accessibility players. | M6. |
 | E27 | Generative-AI disclosure and content rules for storefronts (Steam asks developers to disclose AI-generated content, including runtime LLM output). | Release blocker if ignored. | M6: policy review before the store page. |
+
+### Economy, tasks and intents
+| ID | Edge case | Why it matters | Plan |
+|----|-----------|----------------|------|
+| E28 | Intents (ask for work, accept, decline, buy, sell, give, apologise) are English keyword rules, so odd phrasing ("got any chores for a stranger?") can be missed and "yes" only counts as accepting on the very next line. | Brittle with real players; no localisation. | M3: wider phrase lists from playtest logs; later an intent classifier (small model or embeddings) checked against the same game rules. |
+| E29 | One task per giver at a time, no failure, expiry, abandoning or multi-step chores; handing over extra items beyond the requirement is kept as a gift. | Thin quest loop. | M3: task states (failed, expired), multi-step chores, requirement-only consumption. |
+| E30 | Trade handles one item type per deal, quantity defaults to 1, no haggling; NPC stock and coins never replenish, so shops and rewards run dry; NPCs buy/sell regardless of need. | The economy is a closed loop that drains. | M3/M5: restocking, daily income, NPC wants/needs, haggling. |
+| E31 | No item sources: the player starts with a fixed stock (`data/items.json`) and the cheat `village.Give`; there are no pickups, shops or crafting. | Tasks and trade cannot be played end to end by a real player yet. | M5: world pickups and a source for every item. |
+| E32 | There is no inventory or task UI: state is visible only through the console (`village.Inv`, `village.Quests`) and NPC dialogue. | The player cannot see what they hold or owe. | M6: HUD with inventory, tasks and day/time. |
+| E33 | The pending offer/quote is per NPC and held in memory only; it is lost on restart and cleared by any unrelated line. | Rare, but surprising. | M3: persist and add a timeout. |

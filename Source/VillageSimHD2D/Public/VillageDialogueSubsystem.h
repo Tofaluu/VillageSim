@@ -14,6 +14,14 @@ struct FVillageGameAction
 	TSharedPtr<FJsonObject> Parameters;
 };
 
+/** What the game concluded about the player's line before the NPC answers (judge + the game's own rules). */
+struct FVillageAppraisal
+{
+	FString Sentiment = TEXT("neutral"); // threatening | rude | neutral | kind | generous (generous only for verified gifts)
+	bool bApologised = false;            // an apology that counted (spec S7)
+	FString Notes;                       // extra "JUST NOW" text, e.g. a verified or fake handover of items
+};
+
 /** A parsed schemas/npc_action_schema.json reply. */
 struct FVillageNPCResponse
 {
@@ -52,11 +60,11 @@ private:
 	/** Executes the model's game_actions against game state. Unimplemented ones are logged. */
 	void ApplyActions(const AVillageCharacter* Npc, const FString& NpcId, const FVillageNPCResponse& R);
 	/** First pass: judges the player's treatment (applies trust and a fact), then calls Then with the sentiment. */
-	void Appraise(const FString& NpcId, const FString& NpcName, const FString& PlayerLine, TFunction<void(const FString& Sentiment, bool bApologised)> Then);
+	void Appraise(const FString& NpcId, const FString& NpcName, const FString& PlayerLine, TFunction<void(const FVillageAppraisal&)> Then);
 	/** Second pass: the in-character reply, written knowing the sentiment and the updated trust. */
 	void SendDialogue(TWeakObjectPtr<const AVillageCharacter> WeakNpc, const FString& Id, const FString& PlayerLine,
-		const FString& Sentiment, bool bApologised, TFunction<void(const FVillageNPCResponse&)> OnDone);
-	FString BuildSystemPrompt(const AVillageCharacter* Npc, const FString& Sentiment, bool bApologised) const;
+		const FVillageAppraisal& Appraisal, TFunction<void(const FVillageNPCResponse&)> OnDone);
+	FString BuildSystemPrompt(const AVillageCharacter* Npc, const FVillageAppraisal& Appraisal) const;
 	/** Game-derived emotion label; the model's own is unreliable at 3B. */
 	static FString EmotionFor(const FString& Sentiment, int32 Trust, const FString& ModelEmotion);
 

@@ -38,6 +38,7 @@ def fallback_line(seed):
 
 APPRAISAL_SCHEMA = _APPRAISAL["schema"]
 TRUST_DELTA = _APPRAISAL["trust_delta"]
+WORD_TRUST_DAILY_CAP = _APPRAISAL["word_trust_daily_cap"]
 
 
 def _fill(template, **values):
@@ -96,6 +97,21 @@ def memory_section(day, hour, last_day, trust, disposition, facts):
     return out
 
 
-def system_prompt(persona, name, memory, sentiment="", apologised=False):
+def system_prompt(persona, name, memory, sentiment="", apologised=False, extra=""):
     """Mirror of UVillageDialogueSubsystem::BuildSystemPrompt."""
-    return persona + "\n\n" + memory + just_now(sentiment, apologised) + "\n" + rules(name)
+    return persona + "\n\n" + memory + just_now(sentiment, apologised) + extra + "\n" + rules(name)
+
+
+def strip_stage_directions(text):
+    """Remove *actions*, (asides) and [notes] from a reply: NPCs speak, they do not narrate. Mirror of ParseResponse."""
+    out, depth, star = [], 0, False
+    for ch in text:
+        if ch == "*":
+            star = not star
+        elif ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth = max(0, depth - 1)
+        elif depth == 0 and not star:
+            out.append(ch)
+    return " ".join("".join(out).split())

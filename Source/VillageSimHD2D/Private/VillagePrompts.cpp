@@ -23,6 +23,7 @@ namespace
 		TArray<TPair<int32, FString>> Periods; // ascending from-hour
 		TSharedPtr<FRegexPattern> ApologyPattern;
 		int32 ApologyBonus = 0;
+		int32 WordTrustDailyCap = 2;
 		FString ApologyJustNow;
 		TArray<FRegexPattern> MetaPatterns;
 		FString GuardRetryNote;
@@ -40,6 +41,7 @@ namespace
 
 			if (TSharedPtr<FJsonObject> A = LoadJson(Dir, TEXT("appraisal.json")))
 			{
+				double WordTrustDailyCapD = 2.0;
 				A->TryGetStringField(TEXT("prompt"), AppraisalPrompt);
 				const TSharedPtr<FJsonObject>* Schema = nullptr;
 				if (A->TryGetObjectField(TEXT("schema"), Schema))
@@ -55,6 +57,8 @@ namespace
 						TrustDelta.Add(P.Key, static_cast<int32>(P.Value->AsNumber()));
 					}
 				}
+				A->TryGetNumberField(TEXT("word_trust_daily_cap"), WordTrustDailyCapD);
+				WordTrustDailyCap = static_cast<int32>(WordTrustDailyCapD);
 				const TSharedPtr<FJsonObject>* Apology = nullptr;
 				if (A->TryGetObjectField(TEXT("apology"), Apology))
 				{
@@ -201,10 +205,16 @@ namespace VillagePrompts
 	FString AppraisalPrompt(const FString& NpcName) { return Fill(Data().AppraisalPrompt, {{TEXT("name"), NpcName}}); }
 	const FString& AppraisalSchema() { return Data().AppraisalSchema; }
 
-	int32 TrustChange(const FString& Sentiment, const FString& PlayerLine, int32 CurrentTrust, bool& bOutApologised)
+	int32 SentimentDelta(const FString& Sentiment)
 	{
 		const int32* D = Data().TrustDelta.Find(Sentiment);
-		int32 Change = D ? *D : 0;
+		return D ? *D : 0;
+	}
+
+	int32 WordTrustDailyCap() { return Data().WordTrustDailyCap; }
+
+	int32 ApologyBonus(const FString& PlayerLine, int32 CurrentTrust, bool& bOutApologised)
+	{
 		bOutApologised = false;
 		if (CurrentTrust < 0 && Data().ApologyPattern.IsValid())
 		{
@@ -212,10 +222,10 @@ namespace VillagePrompts
 			if (M.FindNext())
 			{
 				bOutApologised = true;
-				Change += FMath::Min(Data().ApologyBonus, -CurrentTrust); // repairs a grudge, never creates goodwill
+				return FMath::Min(Data().ApologyBonus, -CurrentTrust); // repairs a grudge, never creates goodwill
 			}
 		}
-		return Change;
+		return 0;
 	}
 
 	FString JustNow(const FString& Sentiment, bool bApologised)

@@ -7,8 +7,10 @@
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "VillageCharacter.h"
+#include "VillageInventorySubsystem.h"
 #include "VillageMemorySubsystem.h"
 #include "VillagePrompts.h"
+#include "VillageQuestSubsystem.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogVillageLLM, Log, All);
 
@@ -65,7 +67,7 @@ FString UVillageDialogueSubsystem::EmotionFor(const FString& Sentiment, int32 Tr
 	return ModelEmotion == TEXT("scheming") || ModelEmotion == TEXT("happy") ? ModelEmotion : TEXT("neutral");
 }
 
-FString UVillageDialogueSubsystem::BuildSystemPrompt(const AVillageCharacter* Npc, const FString& Sentiment, bool bApologised) const
+FString UVillageDialogueSubsystem::BuildSystemPrompt(const AVillageCharacter* Npc, const FVillageAppraisal& Appraisal) const
 {
 	const FString Persona = Npc->Persona.IsEmpty()
 		? FString::Printf(TEXT("You are %s, a villager."), *Npc->DisplayName)
@@ -76,7 +78,7 @@ FString UVillageDialogueSubsystem::BuildSystemPrompt(const AVillageCharacter* Np
 		Memory = Mem->BuildPromptSection(Npc->EntityID, TEXT("player"));
 	}
 	// The wording lives in prompts/ (shared with tools/village_prompts.py), not here.
-	return Persona + TEXT("\n\n") + Memory + VillagePrompts::JustNow(Sentiment, bApologised) + TEXT("\n") + VillagePrompts::Rules(Npc->DisplayName);
+	return Persona + TEXT("\n\n") + Memory + VillagePrompts::JustNow(Appraisal.Sentiment, Appraisal.bApologised) + Appraisal.Notes + TEXT("\n") + VillagePrompts::Rules(Npc->DisplayName);
 }
 
 void UVillageDialogueSubsystem::RequestDialogue(const AVillageCharacter* Npc, const FString& PlayerLine, TFunction<void(const FVillageNPCResponse&)> OnDone)
@@ -99,18 +101,19 @@ void UVillageDialogueSubsystem::RequestDialogue(const AVillageCharacter* Npc, co
 	// trust is, and the game can pick the emotion itself.
 	TWeakObjectPtr<UVillageDialogueSubsystem> WeakThis(this);
 	TWeakObjectPtr<const AVillageCharacter> WeakNpc(Npc);
-	Appraise(Id, Npc->DisplayName, PlayerLine, [WeakThis, WeakNpc, Id, PlayerLine, OnDone](const FString& Sentiment, bool bApologised)
+	Appraise(Id, Npc->DisplayName, PlayerLine, [WeakThis, WeakNpc, Id, PlayerLine, OnDone](const FVillageAppraisal& Appraisal)
 	{
 		if (UVillageDialogueSubsystem* Self = WeakThis.Get())
 		{
-			Self->SendDialogue(WeakNpc, Id, PlayerLine, Sentiment, bApologised, OnDone);
+			Self->SendDialogue(WeakNpc, Id, PlayerLine, Appraisal, OnDone);
 		}
 	});
 }
 
 void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharacter> WeakNpc, const FString& Id, const FString& PlayerLine,
-	const FString& Sentiment, bool bApologised, TFunction<void(const FVillageNPCResponse&)> OnDone)
+	const FVillageAppraisal& Appraisal, TFunction<void(const FVillageNPCResponse&)> OnDone)
 {
+	const FString Sentiment = Appraisal.Sentiment;
 	const AVillageCharacter* Npc = WeakNpc.Get();
 	if (!Npc || !Backend)
 	{
@@ -122,7 +125,7 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 	}
 
 	FVillageLLMRequest Req;
-	Req.SystemPrompt = BuildSystemPrompt(Npc, Sentiment, bApologised);
+	Req.SystemPrompt = BuildSystemPrompt(Npc, Appraisal);
 	Req.Messages = History.FindOrAdd(Id);
 	Req.SchemaJson = SchemaJson;
 
@@ -210,6 +213,27 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 	});
 }
 
+namespace
+{
+	/** Removes *actions*, (asides) and [notes]: NPCs speak, they do not narrate (spec V3). Mirrored in tools/village_prompts.py. */
+	FString StripStageDirections(const FString& Text)
+	{
+		FString Out;
+		int32 Depth = 0;
+		bool bStar = false;
+		for (const TCHAR C : Text)
+		{
+			if (C == TEXT('*')) bStar = !bStar;
+			else if (C == TEXT('(') || C == TEXT('[')) ++Depth;
+			else if (C == TEXT(')') || C == TEXT(']')) Depth = FMath::Max(0, Depth - 1);
+			else if (Depth == 0 && !bStar) Out.AppendChar(C);
+		}
+		TArray<FString> Words;
+		Out.ParseIntoArrayWS(Words);
+		return FString::Join(Words, TEXT(" "));
+	}
+}
+
 FVillageNPCResponse UVillageDialogueSubsystem::ParseResponse(const FString& Json)
 {
 	FVillageNPCResponse R;
@@ -222,6 +246,12 @@ FVillageNPCResponse UVillageDialogueSubsystem::ParseResponse(const FString& Json
 	if (!Obj->TryGetStringField(TEXT("dialogue"), R.Dialogue) || R.Dialogue.IsEmpty())
 	{
 		R.Error = TEXT("reply had no dialogue");
+		return R;
+	}
+	R.Dialogue = StripStageDirections(R.Dialogue);
+	if (R.Dialogue.IsEmpty())
+	{
+		R.Error = TEXT("reply was only stage directions");
 		return R;
 	}
 	Obj->TryGetStringField(TEXT("emotion"), R.Emotion);
@@ -263,34 +293,16 @@ FVillageNPCResponse UVillageDialogueSubsystem::ParseResponse(const FString& Json
 
 void UVillageDialogueSubsystem::ApplyActions(const AVillageCharacter* Npc, const FString& NpcId, const FVillageNPCResponse& R)
 {
-	UVillageMemorySubsystem* Mem = GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>();
-	int32 TrustBudget = 15; // one reply cannot swing trust by more than this, however many actions the model emits
+	// The game owns trust, memory, items and tasks (Appraise, UVillageQuestSubsystem). A 3B model emits actions in only
+	// 0-25% of replies and sometimes wrongly, so anything it proposes is logged and ignored: it can never bypass the rules
+	// (spec S5, S8, S9). A stronger model may be allowed to propose actions later, always validated by the game.
 	for (const FVillageGameAction& A : R.Actions)
 	{
-		if (A.Type == TEXT("RECORD_MEMORY") && Mem && A.Parameters.IsValid())
-		{
-			FString Fact;
-			A.Parameters->TryGetStringField(TEXT("fact"), Fact);
-			double Importance = 5.0;
-			A.Parameters->TryGetNumberField(TEXT("importance"), Importance);
-			Mem->AddFact(NpcId, Fact, static_cast<int32>(Importance));
-		}
-		else if (A.Type == TEXT("MODIFY_RELATIONSHIP") && Mem && A.Parameters.IsValid())
-		{
-			double Delta = 0.0;
-			A.Parameters->TryGetNumberField(TEXT("trust_delta"), Delta);
-			const int32 D = FMath::Clamp(static_cast<int32>(Delta), -TrustBudget, TrustBudget);
-			TrustBudget -= FMath::Abs(D);
-			Mem->AddTrust(NpcId, TEXT("player"), D);
-		}
-		else
-		{
-			UE_LOG(LogVillageLLM, Log, TEXT("[%s] action %s not implemented yet"), *NpcId, *A.Type);
-		}
+		UE_LOG(LogVillageLLM, Log, TEXT("[%s] ignored model action %s (the game decides)"), *NpcId, *A.Type);
 	}
 }
 
-void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& NpcName, const FString& PlayerLine, TFunction<void(const FString& Sentiment, bool bApologised)> Then)
+void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& NpcName, const FString& PlayerLine, TFunction<void(const FVillageAppraisal&)> Then)
 {
 	// A small call made BEFORE the reply: classify how the player treated the NPC and what is worth remembering, apply
 	// the trust change and fact, then hand the sentiment on so the reply and its emotion reflect it. Small models are unreliable at choosing game actions inside the dialogue reply
@@ -312,37 +324,131 @@ void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& Np
 		UVillageMemorySubsystem* Mem = Self ? Self->GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>() : nullptr;
 		if (!Mem)
 		{
-			Then(TEXT("neutral"), false); // never leave the dialogue UI waiting
+			Then(FVillageAppraisal()); // never leave the dialogue UI waiting
 			return;
 		}
+
+		FString Sentiment = TEXT("neutral"), Fact;
+		double Importance = 0.0;
 		TSharedPtr<FJsonObject> Obj;
-		if (!bOk || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Content), Obj) || !Obj.IsValid())
+		const bool bJudged = bOk && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Content), Obj) && Obj.IsValid()
+			&& Obj->TryGetStringField(TEXT("sentiment"), Sentiment);
+		if (bJudged)
+		{
+			Obj->TryGetStringField(TEXT("memorable_fact"), Fact);
+			Obj->TryGetNumberField(TEXT("importance"), Importance);
+		}
+		else
 		{
 			UE_LOG(LogVillageLLM, Warning, TEXT("[%s] appraisal failed (%s); logging the raw line instead"), *NpcId, *Error);
+			Sentiment = TEXT("neutral");
 			Mem->AddFact(NpcId, FString::Printf(TEXT("The player said to me: \"%s\""), *PlayerLine.Left(120)), 2);
-			Mem->AddTrust(NpcId, TEXT("player"), 0);
-			Then(TEXT("neutral"), false);
-			return;
 		}
-		FString Sentiment, Fact;
-		double Importance = 0.0;
-		Obj->TryGetStringField(TEXT("sentiment"), Sentiment);
-		Obj->TryGetStringField(TEXT("memorable_fact"), Fact);
-		Obj->TryGetNumberField(TEXT("importance"), Importance);
 
-		// The game, not the model, decides how much each kind of treatment moves trust.
-		bool bApologised = false;
-		const int32 Delta = VillagePrompts::TrustChange(Sentiment, PlayerLine, Mem->GetRelationship(NpcId, TEXT("player")).Trust, bApologised);
-		Mem->AddTrust(NpcId, TEXT("player"), Delta);
-		TArray<FString> Words;
-		PlayerLine.ParseIntoArrayWS(Words);
-		// "hi", "yo", "it was a joke" are not memories, and neither are questions ("The player asked about the weather")
-		const bool bQuestion = Fact.StartsWith(TEXT("The player asked"), ESearchCase::IgnoreCase) || Fact.Contains(TEXT("?"));
-		if (!Fact.TrimStartAndEnd().IsEmpty() && Words.Num() > 3 && !bQuestion)
+		// The game, not the model, decides what actually happened (spec S5, S7, S8, S9): items only change hands if the
+		// player really holds them, kind words earn a capped amount per day, and an apology only repairs a grudge.
+		UVillageInventorySubsystem* Inv = Self->GetGameInstance()->GetSubsystem<UVillageInventorySubsystem>();
+		const FString Player = TEXT("player");
+		const int32 TrustBefore = Mem->GetRelationship(NpcId, Player).Trust;
+		const FVillageGift Gift = Inv ? Inv->ParseGift(PlayerLine, Player) : FVillageGift();
+		const bool bVerified = Inv && Gift.Items.Num() > 0 && Gift.bVerified;
+
+		FVillageAppraisal A;
+		int32 Delta = 0;
+		if (bVerified)
 		{
-			Mem->AddFact(NpcId, Fact, FMath::Max(static_cast<int32>(Importance), 4)); // the model under-rates names and origins
+			for (const TPair<FString, int32>& It : Gift.Items)
+			{
+				Inv->Transfer(Player, NpcId, It.Key, It.Value);
+			}
+			A.Sentiment = TEXT("generous");
+			Delta = Inv->GiftTrust(Gift.Value); // deeds are not capped
+			A.Notes = Inv->GiftNote(true, Gift.Items);
+			Mem->AddFact(NpcId, Inv->GiftFact(Gift.Items), Inv->GiftFactImportance());
 		}
-		UE_LOG(LogVillageLLM, Log, TEXT("[%s] appraisal: %s%s, trust %+d, fact='%s'"), *NpcId, *Sentiment, bApologised ? TEXT(" + apology") : TEXT(""), Delta, *Fact);
-		Then(Sentiment, bApologised);
+		else
+		{
+			if (Inv && Gift.Items.Num() > 0)
+			{
+				A.Notes = Inv->GiftNote(false, Gift.Items); // a claimed handover that never happened
+			}
+			A.Sentiment = Sentiment == TEXT("generous") ? TEXT("kind") : Sentiment; // generosity needs a verified handover
+			Delta = Mem->AddWordTrust(NpcId, Player, VillagePrompts::SentimentDelta(A.Sentiment), VillagePrompts::WordTrustDailyCap());
+
+			TArray<FString> Words;
+			PlayerLine.ParseIntoArrayWS(Words);
+			// "hi", "yo", "it was a joke" are not memories, and neither are questions or unverified claims
+			const bool bQuestion = Fact.StartsWith(TEXT("The player asked"), ESearchCase::IgnoreCase) || Fact.Contains(TEXT("?"));
+			if (bJudged && !Fact.TrimStartAndEnd().IsEmpty() && Words.Num() > 3 && !bQuestion && Gift.Items.Num() == 0)
+			{
+				Mem->AddFact(NpcId, Fact, FMath::Max(static_cast<int32>(Importance), 4)); // the model under-rates names and origins
+			}
+		}
+		// tasks and trade: the game detects the intent and decides the outcome (VillageQuestSubsystem)
+		FString QuestEvent;
+		if (UVillageQuestSubsystem* Quests = Self->GetGameInstance()->GetSubsystem<UVillageQuestSubsystem>())
+		{
+			const FVillageQuestResult Q = Quests->Handle(NpcId, PlayerLine, TrustBefore, Gift);
+			A.Notes += Q.Notes;
+			for (const TPair<FString, int32>& F : Q.Facts)
+			{
+				Mem->AddFact(NpcId, F.Key, F.Value);
+			}
+			if (Q.bTrustOverride)
+			{
+				Delta = Q.TrustDelta; // a completed task replaces the plain gift trust
+			}
+			QuestEvent = Q.Event;
+		}
+		if (bVerified)
+		{
+			Mem->AddTrust(NpcId, Player, Delta);
+		}
+		const int32 Bonus = VillagePrompts::ApologyBonus(PlayerLine, TrustBefore, A.bApologised);
+		if (Bonus != 0)
+		{
+			Mem->AddTrust(NpcId, Player, Bonus);
+			Delta += Bonus;
+		}
+		UE_LOG(LogVillageLLM, Log, TEXT("[%s] appraisal: judged %s -> %s%s%s, trust %+d, event=%s, fact='%s'"), *NpcId, *Sentiment, *A.Sentiment,
+			A.bApologised ? TEXT(" + apology") : TEXT(""), bVerified ? TEXT(" + verified gift") : TEXT(""), Delta, *QuestEvent, *Fact);
+		Then(A);
 	});
 }
+
+// --- in-engine test hook ----------------------------------------------------------------------------------------------
+// village.Say <entity> <line...>  runs the real conversation pipeline (judge, rules, reply, guard) against a placed NPC and
+// logs the outcome as "[village.Say] ..." so tools/test_in_engine.py can check the C++ against the same expectations as
+// tools/sim_npc.py. Only meaningful during PIE.
+#include "EngineUtils.h"
+#include "HAL/IConsoleManager.h"
+
+static FAutoConsoleCommandWithWorldAndArgs GSayCmd(TEXT("village.Say"), TEXT("village.Say <entity> <line...>: talk to an NPC without the UI"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (!World || Args.Num() < 2)
+		{
+			return;
+		}
+		UVillageDialogueSubsystem* D = World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UVillageDialogueSubsystem>() : nullptr;
+		AVillageCharacter* Target = nullptr;
+		for (TActorIterator<AVillageCharacter> It(World); It; ++It)
+		{
+			if (It->EntityID == Args[0])
+			{
+				Target = *It;
+			}
+		}
+		if (!D || !Target)
+		{
+			UE_LOG(LogVillageLLM, Warning, TEXT("[village.Say] no NPC with entity '%s' in this world"), *Args[0]);
+			return;
+		}
+		TArray<FString> Rest(Args);
+		Rest.RemoveAt(0);
+		const FString Line = FString::Join(Rest, TEXT(" "));
+		D->RequestDialogue(Target, Line, [Id = Args[0], Line](const FVillageNPCResponse& R)
+		{
+			UE_LOG(LogVillageLLM, Log, TEXT("[village.Say] %s | %s | %s | %s"), *Id, *Line, *R.Emotion, *R.Dialogue);
+		});
+	}));

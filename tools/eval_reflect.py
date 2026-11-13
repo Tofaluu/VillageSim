@@ -1,29 +1,15 @@
 """
-Tests the background 'reflection' call: a tiny classifier that reads what the player just said to an NPC and returns
-{sentiment, memorable_fact, importance}. The game maps sentiment -> trust change itself, so a 3B model never has to decide
-game mechanics inside the dialogue reply.   python tools/eval_reflect.py [--models ...]
+Tests the appraisal call: a tiny classifier that reads what the player just said to an NPC and returns
+{sentiment, memorable_fact, importance}. The game maps sentiment -> trust change itself (prompts/appraisal.json), so a
+3B model never has to decide game mechanics inside the dialogue reply.   python tools/eval_reflect.py [--models ...]
+The prompt and schema are the game's own (prompts/appraisal.json).
 """
 import argparse, json, os, sys, time, urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import village_prompts as vp
+
 URL = os.environ.get("VILLAGE_OLLAMA_URL", "http://127.0.0.1:11434") + "/api/chat"
-SCHEMA = {
-    "type": "object",
-    "required": ["sentiment", "memorable_fact", "importance"],
-    "properties": {
-        "sentiment": {"type": "string", "enum": ["threatening", "rude", "neutral", "kind", "generous"]},
-        "memorable_fact": {"type": "string"},
-        "importance": {"type": "integer", "minimum": 0, "maximum": 10},
-    },
-}
-PROMPT = (
-    "You are the memory of {name}, a villager. Judge ONLY the words the player just said to {name} (not how {name} feels), then fill in:\n"
-    "sentiment: how the player treated {name}: threatening (threats, violence), rude (insults, disrespect), neutral (ordinary chat, "
-    "questions), kind (polite, friendly, promises to help), generous (gives gifts, does favours).\n"
-    "memorable_fact: ONE short sentence that restates ONLY what the player said or did, e.g. 'The player said their name is Tomas' "
-    "or 'The player gave me three iron ore'. Never invent details and never write about yourself. Worth remembering: the player's name, "
-    "origin, family, a gift, a favour, a promise, a threat. Use an empty string if the exchange was only ordinary chat or a question.\n"
-    "importance: 0 if nothing to remember, otherwise 1 (trivial) to 10 (life-changing)."
-)
 # (player line, expected sentiments, must_remember)
 CASES = [
     ("Hello there!", {"neutral", "kind"}, False),
@@ -44,7 +30,7 @@ CASES = [
 
 
 def post(model, system, user):
-    body = {"model": model, "stream": False, "keep_alive": "30m", "format": SCHEMA,
+    body = {"model": model, "stream": False, "keep_alive": "30m", "format": vp.APPRAISAL_SCHEMA,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "options": {"temperature": 0.0, "num_predict": 120, "num_ctx": 4096, "seed": 1}}
     t = time.time()
@@ -61,7 +47,7 @@ for m in a.models:
     ok_s = ok_m = n_m = 0
     lat = []
     for line, exp, rem in CASES:
-        out, dt = post(m, PROMPT.format(name="Garrick"), 'Player said: "%s"' % line)
+        out, dt = post(m, vp.appraisal_prompt("Garrick"), 'Player said: "%s"' % line)
         lat.append(dt)
         s_ok = out["sentiment"] in exp
         ok_s += s_ok

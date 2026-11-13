@@ -41,7 +41,10 @@ public:
 	static constexpr int32 MaxFacts = 20;
 
 	int32 GetDay() const { return CurrentDay; }
-	void SetDay(int32 Day) { CurrentDay = FMath::Max(1, Day); }
+	float GetHour() const { return Hour; }
+	/** Called by UVillageClockSubsystem. Cheap (no disk write); Flush() persists it. */
+	void SetTime(int32 Day, float InHour) { CurrentDay = FMath::Max(1, Day); Hour = FMath::Fmod(InHour, 24.0f); }
+	void Flush() const { Save(); }
 
 	/** Adds a fact, merging duplicates and evicting the least important/oldest beyond MaxFacts. */
 	void AddFact(const FString& NpcId, const FString& Fact, int32 Importance);
@@ -63,4 +66,5 @@ private:
 
 	TMap<FString, FVillageNPCRecord> Records;
 	int32 CurrentDay = 1;
+	float Hour = 8.0f; // 0..24, set by the clock
 };

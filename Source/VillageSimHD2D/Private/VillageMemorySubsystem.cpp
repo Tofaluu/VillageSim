@@ -6,6 +6,7 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
+#include "VillagePrompts.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogVillageMemory, Log, All);
 
@@ -112,16 +113,10 @@ const TArray<FVillageMemoryFact>* UVillageMemorySubsystem::GetFacts(const FStrin
 FString UVillageMemorySubsystem::BuildPromptSection(const FString& NpcId, const FString& TargetId) const
 {
 	const FVillageRelationship Rel = GetRelationship(NpcId, TargetId);
-	FString Out = FString::Printf(TEXT("TODAY IS DAY %d.\n"), CurrentDay);
-	if (Rel.LastInteractionDay == 0)
-	{
-		Out += TEXT("You have never met the player before.\n");
-	}
-	else
-	{
-		Out += FString::Printf(TEXT("You and the player have met before (last on day %d). Your trust in the player is %d out of 100 (%s).\n"),
-			Rel.LastInteractionDay, Rel.Trust, *DispositionFor(Rel.Trust));
-	}
+	FString Out = VillagePrompts::Today(CurrentDay, Hour);
+	Out += Rel.LastInteractionDay == 0
+		? VillagePrompts::NeverMet()
+		: VillagePrompts::MetBefore(Rel.LastInteractionDay, Rel.Trust, DispositionFor(Rel.Trust));
 
 	if (const TArray<FVillageMemoryFact>* Facts = GetFacts(NpcId))
 	{
@@ -132,10 +127,10 @@ FString UVillageMemorySubsystem::BuildPromptSection(const FString& NpcId, const 
 			{
 				return A.Importance != B.Importance ? A.Importance > B.Importance : A.Day > B.Day;
 			});
-			Out += TEXT("THINGS YOU REMEMBER (most important first):\n");
+			Out += VillagePrompts::RememberHeader();
 			for (const FVillageMemoryFact& F : Sorted)
 			{
-				Out += FString::Printf(TEXT("- Day %d: %s\n"), F.Day, *F.Fact);
+				Out += VillagePrompts::FactLine(F.Day, F.Fact);
 			}
 		}
 	}
@@ -146,6 +141,7 @@ void UVillageMemorySubsystem::Save() const
 {
 	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
 	Root->SetNumberField(TEXT("day"), CurrentDay);
+	Root->SetNumberField(TEXT("hour"), Hour);
 	TSharedRef<FJsonObject> Npcs = MakeShared<FJsonObject>();
 	for (const TPair<FString, FVillageNPCRecord>& P : Records)
 	{
@@ -194,6 +190,11 @@ void UVillageMemorySubsystem::Load()
 		return;
 	}
 	CurrentDay = FMath::Max(1, static_cast<int32>(Root->GetNumberField(TEXT("day"))));
+	double SavedHour = 0.0;
+	if (Root->TryGetNumberField(TEXT("hour"), SavedHour))
+	{
+		Hour = static_cast<float>(FMath::Fmod(SavedHour, 24.0));
+	}
 	const TSharedPtr<FJsonObject>* Npcs = nullptr;
 	if (!Root->TryGetObjectField(TEXT("npcs"), Npcs))
 	{

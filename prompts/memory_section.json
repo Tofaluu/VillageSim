@@ -1,0 +1,14 @@
+{
+  "_comment": "Templates for the memory block of an NPC's system prompt. Placeholders: {day} {period} {last_day} {trust} {disposition} {fact}.",
+  "today": "TODAY IS DAY {day}, {period}.\n",
+  "never_met": "You have never met the player before.\n",
+  "met_before": "You and the player have met before (last on day {last_day}). Your trust in the player is {trust} out of 100 ({disposition}).\n",
+  "remember_header": "THINGS YOU REMEMBER (most important first):\n",
+  "fact_line": "- Day {day}: {fact}\n",
+  "periods": [
+    { "from_hour": 5, "name": "morning" },
+    { "from_hour": 12, "name": "afternoon" },
+    { "from_hour": 17, "name": "evening" },
+    { "from_hour": 21, "name": "night" }
+  ]
+}

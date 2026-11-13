@@ -1,0 +1,170 @@
+#include "VillagePrompts.h"
+
+#include "Dom/JsonObject.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogVillagePrompts, Log, All);
+
+namespace
+{
+	struct FPromptData
+	{
+		FString Rules;
+		FString AppraisalPrompt;
+		FString AppraisalSchema;
+		TMap<FString, int32> TrustDelta;
+		TMap<FString, FString> JustNow;
+		FString Today, NeverMet, MetBefore, RememberHeader, FactLine;
+		TArray<TPair<int32, FString>> Periods; // ascending from-hour
+
+		FPromptData()
+		{
+			const FString Dir = FPaths::Combine(FPaths::ProjectDir(), TEXT("prompts"));
+			FFileHelper::LoadFileToString(Rules, *FPaths::Combine(Dir, TEXT("npc_rules.txt")));
+			Rules.TrimEndInline();
+			if (Rules.IsEmpty())
+			{
+				UE_LOG(LogVillagePrompts, Error, TEXT("prompts/npc_rules.txt is missing or empty: NPCs will have no rules"));
+			}
+
+			if (TSharedPtr<FJsonObject> A = LoadJson(Dir, TEXT("appraisal.json")))
+			{
+				A->TryGetStringField(TEXT("prompt"), AppraisalPrompt);
+				const TSharedPtr<FJsonObject>* Schema = nullptr;
+				if (A->TryGetObjectField(TEXT("schema"), Schema))
+				{
+					const TSharedRef<TJsonWriter<>> W = TJsonWriterFactory<>::Create(&AppraisalSchema);
+					FJsonSerializer::Serialize((*Schema).ToSharedRef(), W);
+				}
+				const TSharedPtr<FJsonObject>* Deltas = nullptr;
+				if (A->TryGetObjectField(TEXT("trust_delta"), Deltas))
+				{
+					for (const TPair<FString, TSharedPtr<FJsonValue>>& P : (*Deltas)->Values)
+					{
+						TrustDelta.Add(P.Key, static_cast<int32>(P.Value->AsNumber()));
+					}
+				}
+				const TSharedPtr<FJsonObject>* Just = nullptr;
+				if (A->TryGetObjectField(TEXT("just_now"), Just))
+				{
+					for (const TPair<FString, TSharedPtr<FJsonValue>>& P : (*Just)->Values)
+					{
+						JustNow.Add(P.Key, P.Value->AsString());
+					}
+				}
+			}
+			if (AppraisalPrompt.IsEmpty() || AppraisalSchema.IsEmpty())
+			{
+				UE_LOG(LogVillagePrompts, Error, TEXT("prompts/appraisal.json is missing or incomplete: trust and memory will not work"));
+			}
+
+			if (TSharedPtr<FJsonObject> M = LoadJson(Dir, TEXT("memory_section.json")))
+			{
+				M->TryGetStringField(TEXT("today"), Today);
+				M->TryGetStringField(TEXT("never_met"), NeverMet);
+				M->TryGetStringField(TEXT("met_before"), MetBefore);
+				M->TryGetStringField(TEXT("remember_header"), RememberHeader);
+				M->TryGetStringField(TEXT("fact_line"), FactLine);
+				const TArray<TSharedPtr<FJsonValue>>* Ps = nullptr;
+				if (M->TryGetArrayField(TEXT("periods"), Ps))
+				{
+					for (const TSharedPtr<FJsonValue>& V : *Ps)
+					{
+						const TSharedPtr<FJsonObject> O = V->AsObject();
+						FString Name;
+						if (O.IsValid() && O->TryGetStringField(TEXT("name"), Name))
+						{
+							Periods.Add({static_cast<int32>(O->GetNumberField(TEXT("from_hour"))), Name});
+						}
+					}
+					Periods.Sort([](const TPair<int32, FString>& A2, const TPair<int32, FString>& B2) { return A2.Key < B2.Key; });
+				}
+			}
+			else
+			{
+				UE_LOG(LogVillagePrompts, Error, TEXT("prompts/memory_section.json is missing: NPCs will not see their memories"));
+			}
+		}
+
+		static TSharedPtr<FJsonObject> LoadJson(const FString& Dir, const TCHAR* File)
+		{
+			FString Text;
+			TSharedPtr<FJsonObject> Obj;
+			if (FFileHelper::LoadFileToString(Text, *FPaths::Combine(Dir, File)))
+			{
+				FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Obj);
+			}
+			return Obj;
+		}
+	};
+
+	const FPromptData& Data()
+	{
+		static const FPromptData D;
+		return D;
+	}
+
+	FString Fill(FString Template, std::initializer_list<TPair<const TCHAR*, FString>> Values)
+	{
+		for (const TPair<const TCHAR*, FString>& V : Values)
+		{
+			Template.ReplaceInline(*FString::Printf(TEXT("{%s}"), V.Key), *V.Value);
+		}
+		return Template;
+	}
+}
+
+namespace VillagePrompts
+{
+	FString Rules(const FString& NpcName) { return Fill(Data().Rules, {{TEXT("name"), NpcName}}); }
+	FString AppraisalPrompt(const FString& NpcName) { return Fill(Data().AppraisalPrompt, {{TEXT("name"), NpcName}}); }
+	const FString& AppraisalSchema() { return Data().AppraisalSchema; }
+
+	int32 TrustDelta(const FString& Sentiment)
+	{
+		const int32* D = Data().TrustDelta.Find(Sentiment);
+		return D ? *D : 0;
+	}
+
+	FString JustNow(const FString& Sentiment)
+	{
+		const FString* S = Data().JustNow.Find(Sentiment);
+		return S ? *S : FString();
+	}
+
+	FString PeriodName(float Hour)
+	{
+		FString Name = Data().Periods.Num() > 0 ? Data().Periods.Last().Value : FString(); // before the first entry = wraps from the last
+		for (const TPair<int32, FString>& P : Data().Periods)
+		{
+			if (Hour >= P.Key)
+			{
+				Name = P.Value;
+			}
+		}
+		return Name;
+	}
+
+	FString Today(int32 Day, float Hour)
+	{
+		return Fill(Data().Today, {{TEXT("day"), FString::FromInt(Day)}, {TEXT("period"), PeriodName(Hour)}});
+	}
+
+	FString NeverMet() { return Data().NeverMet; }
+
+	FString MetBefore(int32 LastDay, int32 Trust, const FString& Disposition)
+	{
+		return Fill(Data().MetBefore, {{TEXT("last_day"), FString::FromInt(LastDay)}, {TEXT("trust"), FString::FromInt(Trust)}, {TEXT("disposition"), Disposition}});
+	}
+
+	FString RememberHeader() { return Data().RememberHeader; }
+
+	FString FactLine(int32 Day, const FString& Fact)
+	{
+		return Fill(Data().FactLine, {{TEXT("day"), FString::FromInt(Day)}, {TEXT("fact"), Fact}});
+	}
+}

@@ -1,0 +1,32 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+/**
+ * Prompt text and tuning loaded from <Project>/prompts/ (npc_rules.txt, appraisal.json, memory_section.json). The same
+ * files are read by tools/village_prompts.py, so the offline eval/sim harness and the game cannot drift apart.
+ * Loaded once on first use; a missing file is logged as an error and leaves that text empty.
+ */
+namespace VillagePrompts
+{
+	/** The RULES block of an NPC system prompt. */
+	VILLAGESIMHD2D_API FString Rules(const FString& NpcName);
+
+	/** System prompt of the appraisal (judge) call and the JSON schema for its reply. */
+	VILLAGESIMHD2D_API FString AppraisalPrompt(const FString& NpcName);
+	VILLAGESIMHD2D_API const FString& AppraisalSchema();
+
+	/** How far a sentiment moves trust (the game decides this, never the model). */
+	VILLAGESIMHD2D_API int32 TrustDelta(const FString& Sentiment);
+
+	/** "JUST NOW: ..." line telling the NPC how the player just behaved; empty for neutral. */
+	VILLAGESIMHD2D_API FString JustNow(const FString& Sentiment);
+
+	/** Memory block pieces. */
+	VILLAGESIMHD2D_API FString PeriodName(float Hour);
+	VILLAGESIMHD2D_API FString Today(int32 Day, float Hour);
+	VILLAGESIMHD2D_API FString NeverMet();
+	VILLAGESIMHD2D_API FString MetBefore(int32 LastDay, int32 Trust, const FString& Disposition);
+	VILLAGESIMHD2D_API FString RememberHeader();
+	VILLAGESIMHD2D_API FString FactLine(int32 Day, const FString& Fact);
+}

@@ -78,6 +78,23 @@ def trust_of(appraisal):
     return int(m.group(1)) if m else None
 
 
+def end_pie_and_restore():
+    """Stops PIE, waits until it really ended (subsystems flush their saves on shutdown), then puts the user's save back."""
+    ue("import unreal; unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).editor_request_end_play()")
+    t0 = time.time()
+    while time.time() - t0 < 40:
+        if "NOPIE" in ue("import unreal; print('NOPIE' if unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world() is None else 'PIE')"):
+            break
+        time.sleep(1)
+    time.sleep(3)  # shutdown flush
+    if os.path.isdir(BACKUP):
+        for f in glob.glob(os.path.join(SAVE_DIR, "*.json")):
+            os.remove(f)
+        for f in glob.glob(os.path.join(BACKUP, "*")):
+            shutil.copy(f, SAVE_DIR)
+        shutil.rmtree(BACKUP)
+
+
 def main():
     if "Unreal" not in ue("print('Unreal')"):
         print("The editor is not reachable through tools/run_ue_python.py; open it first.")
@@ -175,14 +192,7 @@ def main():
         a, r = run.say("elder", "\U0001F525\U0001F525\U0001F525 ?!?!")
         run.check("V6 odd input still gets a reply", r is not None and len(r.split(" | ")[-1].strip()) > 0)
     finally:
-        ue("import unreal\nunreal.get_editor_subsystem(unreal.LevelEditorSubsystem).editor_request_end_play()")
-        time.sleep(3)
-        if os.path.isdir(BACKUP):
-            for f in glob.glob(os.path.join(SAVE_DIR, "*.json")):
-                os.remove(f)
-            for f in glob.glob(os.path.join(BACKUP, "*")):
-                shutil.copy(f, SAVE_DIR)
-            shutil.rmtree(BACKUP)
+        end_pie_and_restore()
 
     bad = [r for r in run.results if not r[1]]
     print("\n%d/%d in-engine checks passed" % (len(run.results) - len(bad), len(run.results)))

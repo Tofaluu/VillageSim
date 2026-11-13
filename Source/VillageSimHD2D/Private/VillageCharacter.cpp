@@ -16,8 +16,10 @@
 #include "PaperFlipbook.h"
 #include "PaperFlipbookComponent.h"
 #include "EngineUtils.h"
+#include "VillageAIController.h"
 #include "VillageDialogueSubsystem.h"
 #include "VillageDialogueWidget.h"
+#include "VillageScheduleComponent.h"
 
 namespace
 {
@@ -46,6 +48,12 @@ AVillageCharacter::AVillageCharacter()
 	Move->MaxWalkSpeed = 400.f;
 
 	GetCapsuleComponent()->InitCapsuleSize(32.0f, CapsuleHalfHeight);
+
+	// NPCs placed in the level get an AI controller (the player's pawn is spawned by the game mode and possessed by the
+	// player controller, so PlacedInWorld deliberately excludes it) and follow their daily routine.
+	AIControllerClass = AVillageAIController::StaticClass();
+	AutoPossessAI = EAutoPossessAI::PlacedInWorld;
+	Schedule = CreateDefaultSubobject<UVillageScheduleComponent>(TEXT("Schedule"));
 
 	// Paper2D sprites live in the XZ plane. Yaw -90 turns them to face a camera looking down +X
 	// WITHOUT mirroring the art (yaw +90 faces the camera too but renders every sprite left-right
@@ -181,6 +189,10 @@ void AVillageCharacter::OnConstruction(const FTransform& Transform)
 void AVillageCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+	if (!IsPlayerControlled())
+	{
+		GetCharacterMovement()->MaxWalkSpeed = 220.0f; // villagers stroll
+	}
 	if (Flipbooks.Num() == 0)
 	{
 		LoadFlipbooks();

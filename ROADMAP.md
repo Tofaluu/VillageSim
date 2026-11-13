@@ -73,9 +73,9 @@ Each milestone is done only when its **exit criteria** are met, not when the cod
 - *Exit:* 20-turn conversation stays in character; ≥95% schema-valid replies on the eval set; first token or full reply under 2.5 s on the dev machine with the game running
 
 ### M2: Living village
-- NavMesh + StateTree daily routines (wake, work, eat, tavern, sleep) for the 4 NPCs
-- Drive the sun/sky from `UVillageClockSubsystem` (needs a movable sun; today it is a fixed light set by `tools/set_time_of_day.py`) and tie routines to the same clock
-- Remake blacksmith in PixelLab style; 2 new NPC sprites; scale consistency check across all characters
+- **NavMesh + daily routines (DONE for 2 NPCs):** `data/schedules.json` + `UVillageScheduleComponent` walk the elder and the blacksmith between the forge, plaza, well, gate and tavern on a Dynamic navmesh, following the village clock; they stop and face the player in conversation. (StateTree is still the planned home once routines need conditions, events and interruptions; the data-driven version covers the VS1 slice.)
+- **Live day/night (DONE):** `AVillageWorldDirector` drives a movable sun, a moon, the sky light and exposure from the village clock (`tools/setup_navigation.py` made the lights Movable and added the nav volume); routines use the same clock
+- Remake blacksmith in PixelLab style; 2 new NPC sprites (innkeeper, farmer, and their schedules); scale consistency check across all characters
 - *Exit:* 7 in-game days with all NPCs following their schedules and never stuck; 60 fps target on dev PC
 
 ### M3: Memory and agency
@@ -217,3 +217,13 @@ unverified requirements in `docs/NPC_BEHAVIOR_SPEC.md` and stay visible in `tool
 | E31 | No item sources: the player starts with a fixed stock (`data/items.json`) and the cheat `village.Give`; there are no pickups, shops or crafting. | Tasks and trade cannot be played end to end by a real player yet. | M5: world pickups and a source for every item. |
 | E32 | There is no inventory or task UI: state is visible only through the console (`village.Inv`, `village.Quests`) and NPC dialogue. | The player cannot see what they hold or owe. | M6: HUD with inventory, tasks and day/time. |
 | E33 | The pending offer/quote is per NPC and held in memory only; it is lost on restart and cleared by any unrelated line. | Rare, but surprising. | M3: persist and add a timeout. |
+
+### World, schedules and lighting
+| ID | Edge case | Why it matters | Plan |
+|----|-----------|----------------|------|
+| E34 | Routines are fixed by the clock: no weather, no events, no reaction to the player's actions, and nobody sleeps indoors (NPCs bed down outside near their buildings; there are no interiors). | The village feels staged. | M2/M5: StateTree conditions and interrupts, building interiors, doors. |
+| E35 | NPCs do not avoid each other. Two NPCs with the same destination block each other, so each has its own spot and a "close enough" rule (stuck within 150 cm counts as arrived). The walkable terrace is only ~100 cm wide. | Traffic jams as the cast grows. | M2: RVO/crowd avoidance, reservation of spots, a wider terrace. |
+| E36 | Schedule places are hand-written coordinates, checked against the navmesh by hand. The forge yard is not walkable (the blacksmith works outside it) and the forge roof is a walkable navmesh surface. | Silent breakage when the level changes. | M2: place actors/markers in the level; a test that every place is on the navmesh. |
+| E37 | The navmesh generates at the start of play (Dynamic); NPC moves requested in the first ~15 s may fail and are retried quietly. The `RecastNavMesh` warning "Unable to find RecastNavMesh instance ... UCrowdManager" can appear at shutdown. | Cosmetic, but looks like an error. | M6: pre-baked navmesh for packaged builds, then drop Dynamic. |
+| E38 | Lighting: dusk has no coloured twilight (the sky goes dark soon after the sun sets), the moon casts hard shadows, and there is no sunrise colour pass. The clock keeps running during dialogue. | Visual polish and pacing. | M5: sky/exposure tuning, fog and twilight curves; pause time in dialogue (E17). |
+| E39 | The player's own character also carries a schedule component (inactive) and shares the same character class and sprite pipeline; player-controlled detection happens per tick. | Wasted ticks; confusing for modders. | M6: split NPC and player pawns. |

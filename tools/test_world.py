@@ -1,0 +1,127 @@
+"""
+In-engine test of the living village (ROADMAP M2): the day/night director and the NPC daily routines. Starts PIE in the
+open editor, jumps the village clock with village.SetHour and checks the log / NPC positions.
+
+    python tools/test_world.py          # needs the editor open on Demo_Village
+
+Your Saved/Village/*.json are backed up first and restored afterwards. Exit status 1 if a check fails.
+"""
+import glob
+import math
+import os
+import re
+import shutil
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import test_in_engine as te  # noqa: E402  (ue(), console(), Run helpers)
+
+ROOT = te.ROOT
+SAVE_DIR, BACKUP = te.SAVE_DIR, te.BACKUP
+
+
+def set_hour(h):
+    te.console("village.SetHour %s" % h)
+
+
+def npc_positions(run, since):
+    te.console("village.Where")
+    time.sleep(1.2)
+    pos = {}
+    for m in re.finditer(r"\[village\.Where\] (\w+) \| (-?\d+) \| (-?\d+) \| (.*?) \| (\w+)", run.new_log()[since:]):
+        pos[m.group(1)] = (int(m.group(2)), int(m.group(3)), m.group(4), m.group(5))
+    return pos
+
+
+def wait_near(run, entity, target, radius, timeout):
+    """Polls village.Where until the NPC is within radius of target (x, y)."""
+    t0 = time.time()
+    last = None
+    while time.time() - t0 < timeout:
+        mark = len(run.new_log())
+        p = npc_positions(run, mark).get(entity)
+        if p:
+            last = p
+            if math.hypot(p[0] - target[0], p[1] - target[1]) <= radius:
+                return True, p, time.time() - t0
+        time.sleep(1.5)
+    return False, last, time.time() - t0
+
+
+def light_info(run):
+    mark = len(run.new_log())
+    te.console("village.LightInfo")
+    time.sleep(1.0)
+    m = re.search(r"\[village\.LightInfo\] hour=([\d.]+) elevation=(-?[\d.]+) sun=([\d.]+) moon=([\d.]+) sky=([\d.]+)", run.new_log()[mark:])
+    return tuple(float(x) for x in m.groups()) if m else None
+
+
+def main():
+    if "Unreal" not in te.ue("print('Unreal')"):
+        print("The editor is not reachable through tools/run_ue_python.py; open it first.")
+        return 2
+    if os.path.isdir(BACKUP):
+        shutil.rmtree(BACKUP)
+    if os.path.isdir(SAVE_DIR):
+        shutil.copytree(SAVE_DIR, BACKUP)
+        for f in glob.glob(os.path.join(SAVE_DIR, "*.json")):
+            os.remove(f)
+    run = None
+    try:
+        te.ue("import unreal\nunreal.get_editor_subsystem(unreal.LevelEditorSubsystem).editor_request_begin_play()")
+        run = te.Run()
+        t0 = time.time()
+        while "day/night director" not in run.new_log() and time.time() - t0 < 90:
+            time.sleep(1)
+        time.sleep(3)
+        print("PIE started")
+
+        # --- the day/night cycle ------------------------------------------------------------------------------
+        expect = {  # hour: (sun on?, moon on?)  - clear day, clear night
+            12.0: (True, False), 7.0: (True, False), 17.0: (True, False), 19.5: (False, True), 0.0: (False, True),
+        }
+        info = {}
+        for h, (sun_on, moon_on) in expect.items():
+            set_hour(h)
+            time.sleep(1.5)
+            info[h] = light_info(run)
+            li = info[h]
+            ok = li is not None and ((li[2] > 0.5) == sun_on) and ((li[3] > 0.05) == moon_on)
+            run.check("D1 lighting at %05.2f h" % h, ok, "elevation %.0f sun %.2f moon %.2f sky %.2f" % (li[1], li[2], li[3], li[4]) if li else "no LightInfo line")
+        # dusk is a smooth hand-over: at the horizon both lights are partly on, never a pop to black
+        set_hour(18.0)
+        time.sleep(1.5)
+        horizon = light_info(run)
+        run.check("D3 at 18:00 the sun is fading while the moon rises", horizon is not None and 0.1 < horizon[2] < info[17.0][2] and 0.0 < horizon[3] < 0.25,
+                  "sun %.2f moon %.2f" % (horizon[2], horizon[3]) if horizon else "no LightInfo line")
+        if all(info.values()) and horizon:
+            run.check("D2 the sun is dimmer at the horizon than at noon, and the sky is darkest at night", info[12.0][2] > horizon[2] and info[12.0][4] > horizon[4] > info[0.0][4],
+                      "sun noon %.2f horizon %.2f; sky noon %.2f horizon %.2f night %.2f" % (info[12.0][2], horizon[2], info[12.0][4], horizon[4], info[0.0][4]))
+
+        # --- routines -----------------------------------------------------------------------------------------
+        set_hour(6.0)   # blacksmith -> forge_anvil (140, -320)
+        ok, p, dt = wait_near(run, "blacksmith", (140, -320), 100, 60)
+        run.check("R1 06:00 the blacksmith walks to the forge", ok, "%s after %.0f s" % (p, dt))
+        set_hour(12.3)  # blacksmith -> plaza_south (0, -250), elder -> well (110, 0)
+        ok, p, dt = wait_near(run, "blacksmith", (0, -250), 100, 60)
+        run.check("R2 12:30 the blacksmith takes his lunch break in the plaza", ok, "%s after %.0f s" % (p, dt))
+        ok, p, dt = wait_near(run, "elder", (110, 0), 100, 60)
+        run.check("R3 12:30 the elder rests by the well", ok, "%s after %.0f s" % (p, dt))
+        set_hour(18.7)  # both -> tavern terrace (230, 360)
+        ok1, p1, dt1 = wait_near(run, "blacksmith", (235, 350), 100, 90)
+        ok2, p2, dt2 = wait_near(run, "elder", (170, 330), 100, 60)
+        run.check("R4 18:40 both gather at the tavern", ok1 and ok2, "smith %s (%.0f s), elder %s (%.0f s)" % (p1, dt1, p2, dt2))
+        txt = run.new_log()
+        run.check("R5 the navigation mesh exists and paths were found", "Unable to find RecastNavMesh" not in txt and "no navigation path" not in txt,
+                  "RecastNavMesh warnings in the log" if "RecastNavMesh" in txt else "")
+    finally:
+        te.end_pie_and_restore()
+
+    bad = [r for r in run.results if not r[1]] if run else [1]
+    print("\n%d/%d world checks passed" % (len(run.results) - len(bad), len(run.results)) if run else "did not run")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

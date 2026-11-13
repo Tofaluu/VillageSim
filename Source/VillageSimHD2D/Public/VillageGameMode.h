@@ -11,4 +11,6 @@ class VILLAGESIMHD2D_API AVillageGameMode : public AGameModeBase
 
 public:
 	AVillageGameMode();
+
+	virtual void StartPlay() override;
 };

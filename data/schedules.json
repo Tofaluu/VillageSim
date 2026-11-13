@@ -1,0 +1,31 @@
+{
+  "_comment": "Daily routines. Each NPC walks to the place of the latest entry whose from_hour has passed (the last entry wraps over midnight). Places are world positions (cm) read off the Demo_Village layout: well (0,0), forge door (210,-448), anvil (200,-400), tavern door (230,428), gate (-600,0). Read by VillageScheduleComponent.cpp; tests: tools/test_world.py.",
+  "places": {
+    "well":          { "x": 130,  "y": -7,   "note": "east side of the well" },
+    "plaza_south":   { "x": 0,    "y": -250 },
+    "plaza_east":    { "x": 250,  "y": 0 },
+    "forge_anvil":   { "x": 140,  "y": -320, "note": "outside the forge yard (the yard itself is not walkable)" },
+    "forge_door":    { "x": 260,  "y": -320, "note": "by the forge, where he beds down" },
+    "tavern_terrace":{ "x": 235,  "y": 350,  "note": "on the tavern terrace (the walkable pocket is only ~100 wide, so each NPC has its own spot)" },
+    "tavern_bench":  { "x": 170,  "y": 330,  "note": "beside the terrace tables" },
+    "gate":          { "x": -520, "y": 0,    "note": "watching the road from the gate" },
+    "elder_rest":    { "x": -150, "y": -120 }
+  },
+  "schedules": {
+    "blacksmith": [
+      { "from_hour": 5.5,  "place": "forge_anvil",    "what": "works the forge" },
+      { "from_hour": 12.0, "place": "plaza_south",    "what": "takes a lunch break" },
+      { "from_hour": 13.0, "place": "forge_anvil",    "what": "works the forge" },
+      { "from_hour": 18.0, "place": "tavern_terrace", "what": "drinks at the tavern" },
+      { "from_hour": 22.0, "place": "forge_door",     "what": "turns in for the night" }
+    ],
+    "elder": [
+      { "from_hour": 7.0,  "place": "well",           "what": "greets the morning at the well" },
+      { "from_hour": 10.0, "place": "gate",           "what": "watches the road" },
+      { "from_hour": 12.5, "place": "well",           "what": "rests by the well" },
+      { "from_hour": 15.0, "place": "plaza_east",     "what": "takes the afternoon air" },
+      { "from_hour": 18.5, "place": "tavern_bench",   "what": "joins the evening gossip" },
+      { "from_hour": 21.0, "place": "elder_rest",     "what": "retires for the night" }
+    ]
+  }
+}

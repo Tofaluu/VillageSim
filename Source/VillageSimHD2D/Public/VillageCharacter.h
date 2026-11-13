@@ -12,6 +12,7 @@ class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
 class UVillageDialogueWidget;
+class UVillageScheduleComponent;
 
 /**
  * Village character: 4-direction flipbook sprite, Enhanced Input movement for the player,
@@ -69,6 +70,10 @@ public:
 	/** Follow camera angled for the HD-2D perspective */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
 	TObjectPtr<UCameraComponent> FollowCamera;
+
+	/** Daily routine (data/schedules.json); idle on the player's character. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Village|AI")
+	TObjectPtr<UVillageScheduleComponent> Schedule;
 
 	/** How far (uu) the player can talk to an NPC with E. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Village|AI")

@@ -13,6 +13,7 @@ public class VillageSimHD2D : ModuleRules
 			"InputCore",
 			"EnhancedInput",
 			"AIModule",
+			"NavigationSystem",
 			"UMG",
 			"Paper2D",
 			"PaperZD",

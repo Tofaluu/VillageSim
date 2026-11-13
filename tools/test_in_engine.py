@@ -168,6 +168,13 @@ def main():
         run.check("T1 the task is saved as done", "smith_ore=done" in txt)
         run.check("T1 the reward arrived (15 coins)", "blacksmith -> player: 15 coin" in txt or "blacksmith -> player: 15 coins" in txt)
 
+        # --- U1: the HUD reflects game state ----------------------------------------------------------------------
+        console("village.Hud")
+        time.sleep(1.5)
+        hud = [l for l in run.new_log().splitlines() if "[village.Hud]" in l]
+        run.check("U1 HUD shows day/time, items and chore state", bool(hud) and "Day " in hud[-1] and "You carry" in hud[-1] and "Chore" in hud[-1] or "No open chores" in (hud[-1] if hud else ""),
+                  hud[-1].split("] ", 2)[-1][:130] if hud else "no HUD line")
+
         # --- T3: buy ------------------------------------------------------------------------------------------
         a1, r1 = run.say("elder", "Can I buy some bread?")
         a2, r2 = run.say("elder", "Yes, deal.")

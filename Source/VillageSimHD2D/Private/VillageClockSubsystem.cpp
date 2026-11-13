@@ -60,6 +60,10 @@ void UVillageClockSubsystem::Deinitialize()
 
 void UVillageClockSubsystem::Tick(float DeltaTime)
 {
+	if (PauseCount > 0)
+	{
+		return; // a conversation is open: the day waits
+	}
 	const int32 OldDay = Day;
 	Hour += DeltaTime * HoursPerRealSecond;
 	while (Hour >= 24.0f)

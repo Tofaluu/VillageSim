@@ -13,6 +13,7 @@ class UInputAction;
 class UInputMappingContext;
 class UVillageDialogueWidget;
 class UVillageScheduleComponent;
+class UVillageHudWidget;
 
 /**
  * Village character: 4-direction flipbook sprite, Enhanced Input movement for the player,
@@ -125,6 +126,11 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UVillageDialogueWidget> DialogueWidget;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UVillageHudWidget> Hud;
+
+	bool bClockPaused = false;
 
 	/** The NPC the open dialogue is with (player only). */
 	TWeakObjectPtr<AVillageCharacter> TalkingTo;

@@ -18,7 +18,9 @@
 #include "EngineUtils.h"
 #include "VillageAIController.h"
 #include "VillageDialogueSubsystem.h"
+#include "VillageClockSubsystem.h"
 #include "VillageDialogueWidget.h"
+#include "VillageHudWidget.h"
 #include "VillageScheduleComponent.h"
 
 namespace
@@ -268,6 +270,15 @@ void AVillageCharacter::PawnClientRestart()
 {
 	Super::PawnClientRestart();
 
+	if (APlayerController* HudPC = Cast<APlayerController>(GetController()))
+	{
+		if (!Hud)
+		{
+			Hud = CreateWidget<UVillageHudWidget>(HudPC, UVillageHudWidget::StaticClass());
+			Hud->AddToViewport(10);
+		}
+	}
+
 	if (const APlayerController* PC = Cast<APlayerController>(GetController()))
 	{
 		if (const ULocalPlayer* LP = PC->GetLocalPlayer())
@@ -345,6 +356,14 @@ void AVillageCharacter::CloseDialogue()
 		}
 	}
 	TalkingTo.Reset();
+	if (bClockPaused)
+	{
+		if (UVillageClockSubsystem* Clock = GetGameInstance()->GetSubsystem<UVillageClockSubsystem>())
+		{
+			Clock->PopPause();
+		}
+		bClockPaused = false;
+	}
 	if (DialogueWidget)
 	{
 		DialogueWidget->Close();
@@ -373,6 +392,14 @@ void AVillageCharacter::Interact()
 
 	TalkingTo = Npc;
 	Npc->bInConversation = true;
+	if (UVillageClockSubsystem* Clock = GetGameInstance()->GetSubsystem<UVillageClockSubsystem>())
+	{
+		if (!bClockPaused)
+		{
+			Clock->PushPause();
+			bClockPaused = true;
+		}
+	}
 	Npc->FaceToward(GetActorLocation());
 
 	if (!DialogueWidget)

@@ -35,6 +35,8 @@ public:
 	FVillageQuestResult Handle(const FString& NpcId, const FString& Line, int32 Trust, const FVillageGift& Gift);
 
 	FString Summary() const;
+	/** "Bring iron ore (from blacksmith)" for the first active task, empty if none. */
+	FString ActiveTaskLine() const;
 
 	/** Prices, in coins (also used by the tests). */
 	int32 SellPrice(const FString& Item, int32 Qty, int32 Trust) const;

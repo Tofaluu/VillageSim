@@ -37,6 +37,11 @@ public:
 	void SetTime(int32 NewDay, float NewHour);
 	void AdvanceToNextDay() { SetTime(Day + 1, 6.0f); }
 
+	/** Time stands still while any pause is held (an open conversation). Calls must be paired. */
+	void PushPause() { ++PauseCount; }
+	void PopPause() { PauseCount = FMath::Max(0, PauseCount - 1); }
+	bool IsPaused() const { return PauseCount > 0; }
+
 private:
 	void Publish(bool bFlush);
 
@@ -44,4 +49,5 @@ private:
 	float Hour = 8.0f;
 	float HoursPerRealSecond = 24.0f / (20.0f * 60.0f);
 	float SecondsSinceFlush = 0.0f;
+	int32 PauseCount = 0;
 };

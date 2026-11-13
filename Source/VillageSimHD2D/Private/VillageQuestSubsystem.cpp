@@ -173,6 +173,18 @@ void UVillageQuestSubsystem::Load()
 	}
 }
 
+FString UVillageQuestSubsystem::ActiveTaskLine() const
+{
+	for (const FTaskDef& T : Tasks)
+	{
+		if (Status.FindRef(T.Id) == TEXT("active"))
+		{
+			return FString::Printf(TEXT("%s (from %s)"), *T.Title, *T.Giver);
+		}
+	}
+	return FString();
+}
+
 FString UVillageQuestSubsystem::Summary() const
 {
 	if (Status.Num() == 0)

@@ -192,7 +192,7 @@ unverified requirements in `docs/NPC_BEHAVIOR_SPEC.md` and stay visible in `tool
 | E14 | The importance floor of 4 flattens ranking because the 3B model under-rates names and origins. | Eviction order is partly arbitrary. | M3: rule-based importance by fact type. |
 | E15 | The whole memory file is rewritten on every change; no atomic write, versioning or backup; a corrupt file silently starts empty and is then overwritten. | Data loss on a crash; scales poorly past ~10 NPCs. | M3: atomic write + backup + schema version; SQLite or batched saves. |
 | E16 | Clock state lives inside `npc_memory.json`; there are no save slots; resetting memory also resets the calendar. | Save/load design. | M3: real save-slot system. |
-| E17 | The clock keeps running while a dialogue is open or the game is paused. | Time passes during conversations. | M2: pause/slow time in dialogue. |
+| E17 | ~~The clock ran during dialogue.~~ **Fixed:** time stands still while a conversation is open (`UVillageClockSubsystem::PushPause`). Not paused for the game's own pause menu (there is none yet). | | done |
 
 ### Safety, robustness and engineering
 | ID | Edge case | Why it matters | Plan |
@@ -215,7 +215,7 @@ unverified requirements in `docs/NPC_BEHAVIOR_SPEC.md` and stay visible in `tool
 | E29 | One task per giver at a time, no failure, expiry, abandoning or multi-step chores; handing over extra items beyond the requirement is kept as a gift. | Thin quest loop. | M3: task states (failed, expired), multi-step chores, requirement-only consumption. |
 | E30 | Trade handles one item type per deal, quantity defaults to 1, no haggling; NPC stock and coins never replenish, so shops and rewards run dry; NPCs buy/sell regardless of need. | The economy is a closed loop that drains. | M3/M5: restocking, daily income, NPC wants/needs, haggling. |
 | E31 | No item sources: the player starts with a fixed stock (`data/items.json`) and the cheat `village.Give`; there are no pickups, shops or crafting. | Tasks and trade cannot be played end to end by a real player yet. | M5: world pickups and a source for every item. |
-| E32 | There is no inventory or task UI: state is visible only through the console (`village.Inv`, `village.Quests`) and NPC dialogue. | The player cannot see what they hold or owe. | M6: HUD with inventory, tasks and day/time. |
+| E32 | **Partly fixed:** a small top-left HUD shows day/time, what the player carries and the open chore (`UVillageHudWidget`, checked by the in-engine test; its on-screen layout has not been eyeballed). Still missing: a full inventory/quest screen, item icons, and a way to see NPC trust. | Players need to see what they hold and owe. | M6: proper UI pass. |
 | E33 | The pending offer/quote is per NPC and held in memory only; it is lost on restart and cleared by any unrelated line. | Rare, but surprising. | M3: persist and add a timeout. |
 
 ### World, schedules and lighting

@@ -90,7 +90,11 @@ def parse_gift(line, inv, giver="player"):
     """
     if not is_gift_line(line):
         return {"items": [], "verified": False, "value": 0}
-    items = mentioned_items(line)
+    return make_gift(mentioned_items(line), inv, giver)
+
+
+def make_gift(items, inv, giver="player"):
+    """A handover of exactly these items (the buttons use this; typed lines go through parse_gift)."""
     if not items:
         return {"items": [], "verified": False, "value": 0}
     verified = all(count(inv, giver, it) >= q for it, q in items)

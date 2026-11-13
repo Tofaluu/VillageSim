@@ -159,6 +159,18 @@ void UVillageQuestSubsystem::Load()
 			Notes.Add(P.Key, P.Value->AsString());
 		}
 	}
+	const TSharedPtr<FJsonObject>* Al = nullptr;
+	if (Root->TryGetObjectField(TEXT("action_lines"), Al))
+	{
+		for (const TPair<FString, TSharedPtr<FJsonValue>>& P : (*Al)->Values)
+		{
+			FString Line;
+			if (!P.Key.StartsWith(TEXT("_")) && P.Value->TryGetString(Line))
+			{
+				ActionLines.Add(P.Key, Line);
+			}
+		}
+	}
 	const TSharedPtr<FJsonObject>* Fa = nullptr;
 	if (Root->TryGetObjectField(TEXT("facts"), Fa))
 	{
@@ -320,6 +332,106 @@ const UVillageQuestSubsystem::FTaskDef* UVillageQuestSubsystem::ActiveTask(const
 
 FVillageQuestResult UVillageQuestSubsystem::Handle(const FString& Npc, const FString& Line, int32 Trust, const FVillageGift& Gift)
 {
+	// A typed line: work out what the player wants from keywords, then resolve it.
+	FIntent Intent;
+	Intent.bDecline = Has(Line, TEXT("decline"));
+	Intent.bAccept = Has(Line, TEXT("accept"));
+	Intent.bAskWork = Has(Line, TEXT("ask_work"));
+	if (UVillageInventorySubsystem* I = Inv())
+	{
+		Intent.Items = I->MentionedItems(Line);
+		Intent.bSell = Intent.Items.Num() > 0 && Has(Line, TEXT("sell")) && !I->IsGiftLine(Line);
+		Intent.bBuy = Intent.Items.Num() > 0 && Has(Line, TEXT("buy"));
+	}
+	return Resolve(Npc, Trust, Gift, Intent);
+}
+
+FVillageQuestResult UVillageQuestSubsystem::HandleAction(const FString& Npc, const FString& Kind, int32 Trust, const FVillageGift& Gift, const TArray<TPair<FString, int32>>& Items)
+{
+	FIntent Intent;
+	Intent.bDecline = Kind == TEXT("decline");
+	Intent.bAccept = Kind == TEXT("accept");
+	Intent.bAskWork = Kind == TEXT("ask_work");
+	Intent.bSell = Kind == TEXT("sell");
+	Intent.bBuy = Kind == TEXT("buy");
+	Intent.Items = Items;
+	return Resolve(Npc, Trust, Gift, Intent);
+}
+
+FString UVillageQuestSubsystem::ActionLine(const FString& Kind, const TArray<TPair<FString, int32>>& Items) const
+{
+	FString Line = ActionLines.FindRef(Kind);
+	if (Line.IsEmpty())
+	{
+		return Kind;
+	}
+	const UVillageInventorySubsystem* I = Inv();
+	return Line.Replace(TEXT("{items}"), I ? *I->Describe(Items) : TEXT(""));
+}
+
+FString UVillageQuestSubsystem::PendingKind(const FString& Npc) const
+{
+	const FPending* P = Pending.Find(Npc);
+	return P ? P->Kind : FString();
+}
+
+TArray<FVillageItemRow> UVillageQuestSubsystem::ListItems(const FString& Npc, const FString& Mode, int32 Trust) const
+{
+	TArray<FVillageItemRow> Rows;
+	const UVillageInventorySubsystem* I = Inv();
+	if (!I)
+	{
+		return Rows;
+	}
+	auto Add = [&](const FString& Item, int32 Max, const FString& Label)
+	{
+		FVillageItemRow R;
+		R.Item = Item;
+		R.Max = Max;
+		R.Label = Label;
+		Rows.Add(R);
+	};
+	if (Mode == TEXT("give"))
+	{
+		for (const FString& Item : I->ItemsOf(TEXT("player")))
+		{
+			const int32 N = I->Count(TEXT("player"), Item);
+			Add(Item, N, FString::Printf(TEXT("%s  (you have %d)"), *I->ItemName(Item, 1), N));
+		}
+		return Rows;
+	}
+	const FTradeRules* Rules = Trade.Find(Npc);
+	if (!Rules || Trust <= RefuseBelow)
+	{
+		return Rows;
+	}
+	if (Mode == TEXT("buy"))
+	{
+		for (const FString& Item : Rules->Sells)
+		{
+			const int32 N = I->Count(Npc, Item);
+			if (N > 0)
+			{
+				Add(Item, N, FString::Printf(TEXT("%s - %d coins each  (%d in stock)"), *I->ItemName(Item, 1), SellPrice(Item, 1, Trust), N));
+			}
+		}
+	}
+	else if (Mode == TEXT("sell"))
+	{
+		for (const FString& Item : Rules->Buys)
+		{
+			const int32 N = I->Count(TEXT("player"), Item);
+			if (N > 0 && Item != TEXT("coin"))
+			{
+				Add(Item, N, FString::Printf(TEXT("%s - %d coins each  (you have %d)"), *I->ItemName(Item, 1), BuyPrice(Item, 1), N));
+			}
+		}
+	}
+	return Rows;
+}
+
+FVillageQuestResult UVillageQuestSubsystem::Resolve(const FString& Npc, int32 Trust, const FVillageGift& Gift, const FIntent& Intent)
+{
 	FVillageQuestResult Out;
 	UVillageInventorySubsystem* I = Inv();
 	if (!I)
@@ -375,13 +487,13 @@ FVillageQuestResult UVillageQuestSubsystem::Handle(const FString& Npc, const FSt
 	const bool bHadPending = Pending.RemoveAndCopyValue(Npc, Pend);
 	if (bHadPending && !bVerified)
 	{
-		if (Has(Line, TEXT("decline")))
+		if (Intent.bDecline)
 		{
 			Out.Notes = Notes.FindRef(TEXT("declined"));
 			Out.Event = TEXT("declined");
 			return Out;
 		}
-		if (Has(Line, TEXT("accept")))
+		if (Intent.bAccept)
 		{
 			return Accept(Npc, Pend);
 		}
@@ -392,18 +504,17 @@ FVillageQuestResult UVillageQuestSubsystem::Handle(const FString& Npc, const FSt
 	{
 		return Out;
 	}
-	if (Has(Line, TEXT("ask_work")))
+	if (Intent.bAskWork)
 	{
 		return AskWork(Npc, Trust);
 	}
-	const TArray<TPair<FString, int32>> Items = I->MentionedItems(Line);
-	if (Items.Num() > 0 && Has(Line, TEXT("sell")) && !I->IsGiftLine(Line))
+	if (Intent.Items.Num() > 0 && Intent.bSell)
 	{
-		return Quote(Npc, Trust, false, Items);
+		return Quote(Npc, Trust, false, Intent.Items);
 	}
-	if (Items.Num() > 0 && Has(Line, TEXT("buy")))
+	if (Intent.Items.Num() > 0 && Intent.bBuy)
 	{
-		return Quote(Npc, Trust, true, Items);
+		return Quote(Npc, Trust, true, Intent.Items);
 	}
 	return Out;
 }

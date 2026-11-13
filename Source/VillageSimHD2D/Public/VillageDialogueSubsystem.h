@@ -22,6 +22,13 @@ struct FVillageAppraisal
 	FString Notes;                       // extra "JUST NOW" text, e.g. a verified or fake handover of items
 };
 
+/** A dialogue button instead of a typed line (give / ask_work / accept / decline / buy / sell). */
+struct FVillagePlayerAction
+{
+	FString Kind;
+	TArray<TPair<FString, int32>> Items; // for give, buy and sell
+};
+
 /** A parsed schemas/npc_action_schema.json reply. */
 struct FVillageNPCResponse
 {
@@ -51,6 +58,14 @@ public:
 	/** Asks the NPC to answer PlayerLine. OnDone runs on the game thread, always (bOk=false carries a fallback line). */
 	void RequestDialogue(const AVillageCharacter* Npc, const FString& PlayerLine, TFunction<void(const FVillageNPCResponse&)> OnDone);
 
+	/**
+	 * The player pressed a button. The game applies exactly the rules a typed line would, but needs no judge call: it already
+	 * knows what happened. The model then only phrases the NPC's reaction.
+	 */
+	void RequestAction(const AVillageCharacter* Npc, const FVillagePlayerAction& Action, TFunction<void(const FVillageNPCResponse&)> OnDone);
+	/** The sentence shown for a button press. */
+	FString ActionLine(const FVillagePlayerAction& Action) const;
+
 	/** Forgets the working memory of one NPC. */
 	void ClearHistory(const FString& EntityID) { History.Remove(EntityID); }
 
@@ -76,6 +91,8 @@ public:
 private:
 	/** Executes the model's game_actions against game state. Unimplemented ones are logged. */
 	void ApplyActions(const AVillageCharacter* Npc, const FString& NpcId, const FVillageNPCResponse& R);
+	/** The game's own rules for one player turn (gifts, word-trust cap, apology, tasks, trade). Action is null for a typed line. */
+	FVillageAppraisal ApplyRules(const FString& NpcId, const FString& PlayerLine, const FString& Sentiment, const FString& Fact, double Importance, bool bJudged, const FVillagePlayerAction* Action);
 	/** First pass: judges the player's treatment (applies trust and a fact), then calls Then with the sentiment. */
 	void Appraise(const FString& NpcId, const FString& NpcName, const FString& PlayerLine, TFunction<void(const FVillageAppraisal&)> Then);
 	/** Second pass: the in-character reply, written knowing the sentiment and the updated trust. */

@@ -27,6 +27,15 @@
     "buy": { "words": ["buy", "purchase"], "phrases": ["how much", "price of", "i'll take", "i want a", "i want some", "sell me", "can i get", "i'd like a", "i would like a"] },
     "sell": { "phrases": ["sell you", "i want to sell", "i'd like to sell", "would you buy", "will you buy", "buy my", "buy these", "buy this", "buy some of my"] }
   },
+  "action_lines": {
+    "_comment": "What the dialogue box shows (and the NPC's history records) when the player uses a button instead of typing. Each line must read, to the keyword rules above, exactly like the button it came from: tools/sim_npc.py checks that typing it gives the same outcome as pressing the button.",
+    "give": "Here, take {items}.",
+    "ask_work": "Do you have any work for me?",
+    "accept": "Yes, it's a deal.",
+    "decline": "No thanks, not now.",
+    "buy": "I'd like to buy {items}.",
+    "sell": "I'd like to sell you {items}."
+  },
   "notes": {
     "offer": "JUST NOW: the player asked for work. You have a job for them: {offer} Explain it in your own words and ask whether they will do it. They would earn {reward}.\n",
     "no_work": "JUST NOW: the player asked for work, but you have nothing for them right now.\n",

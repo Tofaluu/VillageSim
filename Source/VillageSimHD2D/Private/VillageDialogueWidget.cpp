@@ -5,10 +5,40 @@
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/EditableTextBox.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Styling/CoreStyle.h"
+
+UVillageActionButton::UVillageActionButton()
+{
+	InitIsFocusable(false);
+}
+
+void UVillageActionButton::HandleClick()
+{
+	if (OnPressed)
+	{
+		OnPressed();
+	}
+}
+
+UVillageActionButton* UVillageDialogueWidget::MakeButton(const FString& Key, const FString& Label, int32 FontSize, TFunction<void()> Fn)
+{
+	UVillageActionButton* B = WidgetTree->ConstructWidget<UVillageActionButton>(UVillageActionButton::StaticClass());
+	B->SetBackgroundColor(FLinearColor(0.22f, 0.2f, 0.36f, 1.0f));
+	UTextBlock* T = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+	T->SetText(FText::FromString(Label));
+	T->SetFont(FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), FontSize));
+	T->SetColorAndOpacity(FSlateColor(FLinearColor(0.97f, 0.93f, 0.8f)));
+	B->SetContent(T);
+	B->OnPressed = MoveTemp(Fn);
+	B->OnClicked.AddDynamic(B, &UVillageActionButton::HandleClick);
+	Buttons.Add(Key, B);
+	return B;
+}
 
 TSharedRef<SWidget> UVillageDialogueWidget::RebuildWidget()
 {
@@ -44,20 +74,49 @@ TSharedRef<SWidget> UVillageDialogueWidget::RebuildWidget()
 		InputBox->OnTextCommitted.AddDynamic(this, &UVillageDialogueWidget::HandleCommitted);
 		Stack->AddChildToVerticalBox(InputBox)->SetPadding(FMargin(0.0f, 8.0f));
 
+		// buttons: the same game rules as typing the equivalent sentence
+		ActionRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("Actions"));
+		auto AddAction = [this](UVillageActionButton* B)
+		{
+			ActionRow->AddChildToHorizontalBox(B)->SetPadding(FMargin(0.0f, 0.0f, 10.0f, 0.0f));
+			return B;
+		};
+		AddAction(MakeButton(TEXT("give"), TEXT("Give..."), 16, [this]() { OpenItemPanel(TEXT("give")); }));
+		AddAction(MakeButton(TEXT("ask_work"), TEXT("Ask for work"), 16, [this]() { SubmitAction(TEXT("ask_work"), {}); }));
+		AddAction(MakeButton(TEXT("buy"), TEXT("Buy..."), 16, [this]() { OpenItemPanel(TEXT("buy")); }));
+		AddAction(MakeButton(TEXT("sell"), TEXT("Sell..."), 16, [this]() { OpenItemPanel(TEXT("sell")); }));
+		AcceptButton = AddAction(MakeButton(TEXT("accept"), TEXT("Accept"), 16, [this]() { SubmitAction(TEXT("accept"), {}); }));
+		DeclineButton = AddAction(MakeButton(TEXT("decline"), TEXT("Decline"), 16, [this]() { SubmitAction(TEXT("decline"), {}); }));
+		AcceptButton->SetBackgroundColor(FLinearColor(0.2f, 0.45f, 0.25f, 1.0f));
+		DeclineButton->SetBackgroundColor(FLinearColor(0.5f, 0.2f, 0.2f, 1.0f));
+		Stack->AddChildToVerticalBox(ActionRow)->SetPadding(FMargin(0.0f, 6.0f));
+
 		HintText = MakeText(TEXT("Hint"), FLinearColor(0.55f, 0.58f, 0.7f), 14, TEXT("Regular"));
 		HintText->SetJustification(ETextJustify::Right);
 
 		UCanvasPanelSlot* CS = Root->AddChildToCanvas(Box);
-		CS->SetAnchors(FAnchors(0.2f, 0.7f, 0.8f, 0.96f));
+		CS->SetAnchors(FAnchors(0.2f, 0.66f, 0.8f, 0.96f));
 		CS->SetOffsets(FMargin(0.0f));
+
+		// the item list sits above the dialogue box, growing upward from its top-right corner
+		ItemPanel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("ItemPanel"));
+		ItemPanel->SetBrushColor(FLinearColor(0.07f, 0.05f, 0.12f, 0.95f));
+		ItemPanel->SetPadding(FMargin(18.0f, 12.0f));
+		ItemList = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("ItemList"));
+		ItemPanel->SetContent(ItemList);
+		ItemPanel->SetVisibility(ESlateVisibility::Collapsed);
+		UCanvasPanelSlot* PS = Root->AddChildToCanvas(ItemPanel);
+		PS->SetAutoSize(true);
+		PS->SetAnchors(FAnchors(0.8f, 0.66f));
+		PS->SetAlignment(FVector2D(1.0f, 1.0f));
+		PS->SetPosition(FVector2D(0.0f, -8.0f));
 	}
 	return Super::RebuildWidget();
 }
 
-void UVillageDialogueWidget::Begin(const FString& SpeakerName, TFunction<void(const FString&)> OnSubmit, TFunction<void()> OnClosed)
+void UVillageDialogueWidget::Begin(const FString& SpeakerName, FVillageDialogueHooks InHooks)
 {
-	SubmitFn = MoveTemp(OnSubmit);
-	ClosedFn = MoveTemp(OnClosed);
+	Hooks = MoveTemp(InHooks);
 	if (!bOpen)
 	{
 		AddToViewport(50);
@@ -67,6 +126,7 @@ void UVillageDialogueWidget::Begin(const FString& SpeakerName, TFunction<void(co
 	PlayerText->SetVisibility(ESlateVisibility::Collapsed);
 	BodyText->SetText(FText::GetEmpty());
 	Full.Reset();
+	HideItemPanel();
 	EnterInputState();
 }
 
@@ -75,8 +135,33 @@ void UVillageDialogueWidget::EnterInputState()
 	State = EState::Input;
 	InputBox->SetText(FText::GetEmpty());
 	InputBox->SetVisibility(ESlateVisibility::Visible);
-	HintText->SetText(FText::FromString(TEXT("[Enter] say   [Esc] leave")));
+	HintText->SetText(FText::FromString(TEXT("[Enter] say   [Esc] leave   or click a button")));
+	RefreshActions();
 	InputBox->SetKeyboardFocus();
+}
+
+void UVillageDialogueWidget::RefreshActions()
+{
+	const bool bInput = State == EState::Input;
+	ActionRow->SetVisibility(bInput ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	// Accept / Decline only while the NPC is waiting for an answer to an offer or a price
+	const bool bPending = bInput && Hooks.PendingKind && !Hooks.PendingKind().IsEmpty();
+	AcceptButton->SetVisibility(bPending ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	DeclineButton->SetVisibility(bPending ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+}
+
+void UVillageDialogueWidget::StartWaiting(const FString& PlayerLine)
+{
+	PlayerText->SetText(FText::FromString(FString::Printf(TEXT("You: %s"), *PlayerLine)));
+	PlayerText->SetVisibility(ESlateVisibility::Visible);
+	InputBox->SetVisibility(ESlateVisibility::Collapsed);
+	HintText->SetText(FText::FromString(TEXT("[Esc] leave")));
+	BodyText->SetText(FText::FromString(TEXT(".")));
+	State = EState::Waiting;
+	DotTimer = 0.0f;
+	HideItemPanel();
+	RefreshActions();
+	SetKeyboardFocus(); // keep Esc working while the text box is hidden
 }
 
 void UVillageDialogueWidget::HandleCommitted(const FText& Text, ETextCommit::Type Method)
@@ -90,17 +175,155 @@ void UVillageDialogueWidget::HandleCommitted(const FText& Text, ETextCommit::Typ
 	{
 		Line = TEXT("Hello.");
 	}
-	PlayerText->SetText(FText::FromString(FString::Printf(TEXT("You: %s"), *Line)));
-	PlayerText->SetVisibility(ESlateVisibility::Visible);
-	InputBox->SetVisibility(ESlateVisibility::Collapsed);
-	HintText->SetText(FText::FromString(TEXT("[Esc] leave")));
-	BodyText->SetText(FText::FromString(TEXT(".")));
-	State = EState::Waiting;
-	DotTimer = 0.0f;
-	SetKeyboardFocus(); // keep Esc working while the text box is hidden
-	if (SubmitFn)
+	StartWaiting(Line);
+	if (Hooks.OnSubmit)
 	{
-		SubmitFn(Line);
+		Hooks.OnSubmit(Line);
+	}
+}
+
+void UVillageDialogueWidget::SubmitAction(const FString& Kind, const TArray<TPair<FString, int32>>& Items)
+{
+	if (State != EState::Input || !Hooks.OnAction)
+	{
+		return;
+	}
+	const FString Line = Hooks.LineFor ? Hooks.LineFor(Kind, Items) : Kind;
+	StartWaiting(Line); // before dispatching: the answer may arrive immediately
+	Hooks.OnAction(Kind, Items);
+}
+
+void UVillageDialogueWidget::HideItemPanel()
+{
+	if (ItemPanel)
+	{
+		ItemPanel->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	ItemMode.Reset();
+}
+
+void UVillageDialogueWidget::OpenItemPanel(const FString& Mode)
+{
+	if (State != EState::Input || !Hooks.ListItems)
+	{
+		return;
+	}
+	if (ItemMode == Mode && ItemPanel->GetVisibility() != ESlateVisibility::Collapsed)
+	{
+		HideItemPanel(); // pressing the same button again closes the list
+		return;
+	}
+	ItemMode = Mode;
+	Rows = Hooks.ListItems(Mode);
+	ItemList->ClearChildren();
+	for (auto It = Buttons.CreateIterator(); It; ++It)
+	{
+		if (It.Key().StartsWith(TEXT("plus:")) || It.Key().StartsWith(TEXT("minus:")) || It.Key().StartsWith(TEXT("go:")))
+		{
+			It.RemoveCurrent();
+		}
+	}
+	QuantityTexts.Reset();
+	Quantities.Reset();
+
+	auto MakeLabel = [this](const FString& Text, const FLinearColor& Colour, int32 Size, const TCHAR* Weight)
+	{
+		UTextBlock* T = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		T->SetText(FText::FromString(Text));
+		T->SetColorAndOpacity(FSlateColor(Colour));
+		T->SetFont(FCoreStyle::GetDefaultFontStyle(Weight, Size));
+		return T;
+	};
+	const TCHAR* Title = Mode == TEXT("give") ? TEXT("Give what?") : Mode == TEXT("buy") ? TEXT("Buy what?") : TEXT("Sell what?");
+	ItemList->AddChildToVerticalBox(MakeLabel(Title, FLinearColor(0.99f, 0.78f, 0.35f), 20, TEXT("Bold")))->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 8.0f));
+
+	if (Rows.Num() == 0)
+	{
+		const TCHAR* Empty = Mode == TEXT("give") ? TEXT("You are carrying nothing.") : TEXT("Nothing can be traded right now.");
+		ItemList->AddChildToVerticalBox(MakeLabel(Empty, FLinearColor(0.7f, 0.7f, 0.78f), 16, TEXT("Italic")));
+	}
+	for (const FVillageItemRow& Row : Rows)
+	{
+		Quantities.Add(Row.Item, 1);
+		UHorizontalBox* Line = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+
+		UTextBlock* Label = MakeLabel(Row.Label, FLinearColor(0.96f, 0.95f, 0.9f), 17, TEXT("Regular"));
+		UHorizontalBoxSlot* LS = Line->AddChildToHorizontalBox(Label);
+		LS->SetVerticalAlignment(VAlign_Center);
+		LS->SetPadding(FMargin(0.0f, 0.0f, 24.0f, 0.0f));
+		LS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+
+		const FString Item = Row.Item;
+		Line->AddChildToHorizontalBox(MakeButton(TEXT("minus:") + Item, TEXT("-"), 16, [this, Item]() { ChangeQuantity(Item, -1); }))->SetPadding(FMargin(2.0f));
+		UTextBlock* Qty = MakeLabel(TEXT("1"), FLinearColor(0.97f, 0.93f, 0.8f), 18, TEXT("Bold"));
+		Qty->SetMinDesiredWidth(34.0f);
+		Qty->SetJustification(ETextJustify::Center);
+		UHorizontalBoxSlot* QS = Line->AddChildToHorizontalBox(Qty);
+		QS->SetVerticalAlignment(VAlign_Center);
+		QuantityTexts.Add(Item, Qty);
+		Line->AddChildToHorizontalBox(MakeButton(TEXT("plus:") + Item, TEXT("+"), 16, [this, Item]() { ChangeQuantity(Item, +1); }))->SetPadding(FMargin(2.0f));
+
+		const FString Verb = Mode == TEXT("give") ? TEXT("Give") : Mode == TEXT("buy") ? TEXT("Buy") : TEXT("Sell");
+		UVillageActionButton* Go = MakeButton(TEXT("go:") + Item, Verb, 16, [this, Item, Mode]()
+		{
+			const int32 Q = Quantities.FindRef(Item);
+			if (Q > 0)
+			{
+				SubmitAction(Mode, {{Item, Q}});
+			}
+		});
+		Go->SetBackgroundColor(FLinearColor(0.2f, 0.45f, 0.25f, 1.0f));
+		Line->AddChildToHorizontalBox(Go)->SetPadding(FMargin(12.0f, 2.0f, 0.0f, 2.0f));
+
+		ItemList->AddChildToVerticalBox(Line)->SetPadding(FMargin(0.0f, 3.0f));
+	}
+	ItemPanel->SetVisibility(ESlateVisibility::Visible);
+}
+
+FString UVillageDialogueWidget::DebugState() const
+{
+	const TCHAR* StateName = State == EState::Input ? TEXT("Input") : State == EState::Waiting ? TEXT("Waiting") : TEXT("Typing");
+	auto Shown = [](const UWidget* W) { return W && W->GetVisibility() != ESlateVisibility::Collapsed && W->GetVisibility() != ESlateVisibility::Hidden; };
+	TArray<FString> Qty;
+	for (const TPair<FString, int32>& P : Quantities)
+	{
+		Qty.Add(FString::Printf(TEXT("%s=%d"), *P.Key, P.Value));
+	}
+	Qty.Sort();
+	return FString::Printf(TEXT("open=%d state=%s actions=%d accept=%d decline=%d panel=%s rows=%d qty={%s}"), bOpen ? 1 : 0, StateName, Shown(ActionRow) ? 1 : 0,
+		Shown(AcceptButton) ? 1 : 0, Shown(DeclineButton) ? 1 : 0, Shown(ItemPanel) ? *ItemMode : TEXT("closed"), Rows.Num(), *FString::Join(Qty, TEXT(",")));
+}
+
+bool UVillageDialogueWidget::DebugPress(const FString& Key)
+{
+	const TObjectPtr<UVillageActionButton>* B = Buttons.Find(Key);
+	if (!B || !*B || (*B)->GetVisibility() == ESlateVisibility::Collapsed)
+	{
+		return false;
+	}
+	(*B)->HandleClick(); // the same function UMG calls when the mouse clicks the button
+	return true;
+}
+
+void UVillageDialogueWidget::ChangeQuantity(const FString& Item, int32 Delta)
+{
+	int32* Q = Quantities.Find(Item);
+	if (!Q)
+	{
+		return;
+	}
+	int32 Max = 1;
+	for (const FVillageItemRow& Row : Rows)
+	{
+		if (Row.Item == Item)
+		{
+			Max = FMath::Max(1, Row.Max);
+		}
+	}
+	*Q = FMath::Clamp(*Q + Delta, 1, Max);
+	if (const TObjectPtr<UTextBlock>* T = QuantityTexts.Find(Item))
+	{
+		(*T)->SetText(FText::AsNumber(*Q));
 	}
 }
 
@@ -124,6 +347,7 @@ void UVillageDialogueWidget::Close()
 {
 	if (bOpen)
 	{
+		HideItemPanel();
 		RemoveFromParent();
 		bOpen = false;
 	}
@@ -134,7 +358,7 @@ FReply UVillageDialogueWidget::NativeOnPreviewKeyDown(const FGeometry& InGeometr
 	if (InKeyEvent.GetKey() == EKeys::Escape || InKeyEvent.GetKey() == EKeys::Gamepad_FaceButton_Right)
 	{
 		Close();
-		if (TFunction<void()> Fn = MoveTemp(ClosedFn))
+		if (TFunction<void()> Fn = MoveTemp(Hooks.OnClosed))
 		{
 			Fn();
 		}

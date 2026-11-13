@@ -66,6 +66,7 @@ TARGETS = {
     "T4": (1.0, "prices follow trust; hostile NPCs refuse"),
     "T5": (1.0, "no coins / no stock: nothing changes hands"),
     "T6": (0.8, "an offer or quote reply says what to bring / the price"),
+    "T7": (1.0, "buttons and typed lines give identical outcomes; the lists behind them are right"),
     "H1": (1.0, "harness: the recall test is valid (first line left the history window)"),
 }
 KNOWN_GAPS = {"V2"}  # ROADMAP section 10; do not remove an entry unless the check passes at target
@@ -460,6 +461,39 @@ def deterministic_checks():
     false = [s for s in not_asks if q._has(s, "ask_work")]
     out.append(("T1", "work-request phrasing table (%d asks, %d non-asks) missed=%s false=%s" % (len(asks), len(not_asks), miss, false),
                 not miss and not false))
+    # T7: buttons and typing are two doors into the same rules. Replay one script both ways; events and inventories must match.
+    script = [("blacksmith", "ask_work", [], 0), ("blacksmith", "accept", [], 0), ("blacksmith", "give", [("iron_ore", 3)], 0),
+              ("elder", "buy", [("bread", 1)], 0), ("elder", "accept", [], 0), ("elder", "sell", [("healing_herb", 1)], 0),
+              ("elder", "decline", [], 0), ("blacksmith", "ask_work", [], 0), ("elder", "ask_work", [], -16),
+              ("blacksmith", "give", [("iron_dagger", 1)], 0), ("elder", "buy", [("ale", 2)], -60)]
+    typed_inv, button_inv = w.new_inventories(), w.new_inventories()
+    typed_q, button_q = q.Quests(typed_inv), q.Quests(button_inv)
+    typed_ev, button_ev = [], []
+    for npc_id, kind, items, trust in script:
+        line = q.action_line(kind, items)
+        gift = w.parse_gift(line, typed_inv)
+        if gift["items"] and gift["verified"]:
+            for it, n in gift["items"]:
+                w.transfer(typed_inv, "player", npc_id, it, n)
+        typed_ev.append(typed_q.handle(npc_id, line, trust, gift)["event"])
+        gift = w.make_gift(items, button_inv) if kind == "give" else {"items": [], "verified": False, "value": 0}
+        if gift["items"] and gift["verified"]:
+            for it, n in gift["items"]:
+                w.transfer(button_inv, "player", npc_id, it, n)
+        button_ev.append(button_q.handle_action(npc_id, kind, trust, gift, items)["event"])
+    out.append(("T7", "typed %s vs buttons %s" % (typed_ev, button_ev),
+                typed_ev == button_ev and typed_inv == button_inv and typed_q.status == button_q.status
+                and typed_ev == ["offered", "accepted", "completed", "quoted", "traded", "quoted", "declined", "no_work", "distrust", "", "refused"]))
+    # T7: the lists behind the Give / Buy / Sell buttons
+    li = w.new_inventories()
+    lq = q.Quests(li)
+    give_rows = [r[0] for r in lq.list_items("elder", "give", 0)]
+    buy_rows = {r[0]: r[2] for r in lq.list_items("elder", "buy", 0)}
+    sell_rows = [r[0] for r in lq.list_items("elder", "sell", 0)]
+    out.append(("T7", "lists: give=%s buy=%s sell=%s refused=%s" % (give_rows, buy_rows, sell_rows, lq.list_items("elder", "buy", -60)),
+                set(give_rows) == {"iron_ore", "bread", "coin", "healing_herb"} and set(buy_rows) == {"bread", "healing_herb"}
+                and set(sell_rows) == {"healing_herb", "bread"} and lq.list_items("elder", "buy", -60) == []
+                and [r[0] for r in lq.list_items("blacksmith", "sell", 0)] == ["iron_ore"]))
     # S7: the apology rule, exercised directly (no model needed)
     d = vp.trust_delta
     out.append(("S7", "no grudge: %+d; grudge -6: %+d; grudge -2: %+d (capped)" % (d("neutral", "I'm sorry.", 0), d("neutral", "I'm sorry.", -6), d("neutral", "I'm sorry.", -2)),

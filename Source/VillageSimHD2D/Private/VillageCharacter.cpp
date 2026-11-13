@@ -21,6 +21,8 @@
 #include "VillageDialogueSubsystem.h"
 #include "VillageClockSubsystem.h"
 #include "VillageDialogueWidget.h"
+#include "VillageMemorySubsystem.h"
+#include "VillageQuestSubsystem.h"
 #include "VillageHudWidget.h"
 #include "VillageScheduleComponent.h"
 
@@ -417,6 +419,7 @@ void AVillageCharacter::CloseDialogue()
 	{
 		PC->SetInputMode(FInputModeGameOnly());
 		PC->SetIgnoreMoveInput(false);
+		PC->bShowMouseCursor = false;
 	}
 }
 
@@ -428,9 +431,14 @@ void AVillageCharacter::Interact()
 		return;
 	}
 
-	AVillageCharacter* Npc = FindInteractTarget();
+	StartConversation(FindInteractTarget());
+}
+
+void AVillageCharacter::StartConversation(AVillageCharacter* Npc)
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
 	UVillageDialogueSubsystem* Dialogue = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVillageDialogueSubsystem>() : nullptr;
-	if (!Npc || !Dialogue)
+	if (!PC || !Npc || !Dialogue || (DialogueWidget && DialogueWidget->IsOpen()))
 	{
 		return;
 	}
@@ -456,38 +464,131 @@ void AVillageCharacter::Interact()
 	TWeakObjectPtr<AVillageCharacter> WeakNpc(Npc);
 	TWeakObjectPtr<UVillageDialogueSubsystem> WeakDialogue(Dialogue);
 
-	DialogueWidget->Begin(Npc->DisplayName,
-		[WeakSelf, WeakNpc, WeakDialogue](const FString& PlayerLine)
+	// What the dialogue box can do: type a line, or press a button (same game rules, no guessing from words)
+	auto OnReply = [WeakSelf, WeakNpc](const FVillageNPCResponse& R)
+	{
+		if (AVillageCharacter* Npc2 = WeakNpc.Get())
 		{
-			UVillageDialogueSubsystem* D = WeakDialogue.Get();
-			AVillageCharacter* N = WeakNpc.Get();
-			if (!D || !N)
-			{
-				return;
-			}
-			D->RequestDialogue(N, PlayerLine, [WeakSelf, WeakNpc](const FVillageNPCResponse& R)
-			{
-				if (AVillageCharacter* Npc2 = WeakNpc.Get())
-				{
-					Npc2->CurrentEmotion = R.Emotion;
-				}
-				AVillageCharacter* Self = WeakSelf.Get();
-				if (Self && Self->DialogueWidget && Self->DialogueWidget->IsOpen())
-				{
-					Self->DialogueWidget->ShowLine(R.Dialogue);
-				}
-			});
-		},
-		[WeakSelf]()
+			Npc2->CurrentEmotion = R.Emotion;
+		}
+		AVillageCharacter* Self = WeakSelf.Get();
+		if (Self && Self->DialogueWidget && Self->DialogueWidget->IsOpen())
 		{
-			if (AVillageCharacter* Self = WeakSelf.Get())
-			{
-				Self->CloseDialogue();
-			}
-		});
+			Self->DialogueWidget->ShowLine(R.Dialogue);
+		}
+	};
+	auto Memory = [](const UGameInstance* GI) { return GI ? GI->GetSubsystem<UVillageMemorySubsystem>() : nullptr; };
 
+	FVillageDialogueHooks Hooks;
+	Hooks.OnSubmit = [WeakNpc, WeakDialogue, OnReply](const FString& PlayerLine)
+	{
+		UVillageDialogueSubsystem* D = WeakDialogue.Get();
+		AVillageCharacter* N = WeakNpc.Get();
+		if (D && N)
+		{
+			D->RequestDialogue(N, PlayerLine, OnReply);
+		}
+	};
+	Hooks.LineFor = [WeakDialogue](const FString& Kind, const TArray<TPair<FString, int32>>& Items)
+	{
+		UVillageDialogueSubsystem* D = WeakDialogue.Get();
+		FVillagePlayerAction A;
+		A.Kind = Kind;
+		A.Items = Items;
+		return D ? D->ActionLine(A) : Kind;
+	};
+	Hooks.OnAction = [WeakNpc, WeakDialogue, OnReply](const FString& Kind, const TArray<TPair<FString, int32>>& Items)
+	{
+		UVillageDialogueSubsystem* D = WeakDialogue.Get();
+		AVillageCharacter* N = WeakNpc.Get();
+		if (D && N)
+		{
+			FVillagePlayerAction A;
+			A.Kind = Kind;
+			A.Items = Items;
+			D->RequestAction(N, A, OnReply);
+		}
+	};
+	Hooks.ListItems = [WeakSelf, WeakNpc, Memory](const FString& Mode)
+	{
+		AVillageCharacter* Self = WeakSelf.Get();
+		AVillageCharacter* N = WeakNpc.Get();
+		UGameInstance* GI = Self ? Self->GetGameInstance() : nullptr;
+		UVillageQuestSubsystem* Q = GI ? GI->GetSubsystem<UVillageQuestSubsystem>() : nullptr;
+		const UVillageMemorySubsystem* Mem = Memory(GI);
+		if (!Q || !N)
+		{
+			return TArray<FVillageItemRow>();
+		}
+		return Q->ListItems(N->EntityID, Mode, Mem ? Mem->GetRelationship(N->EntityID, TEXT("player")).Trust : 0);
+	};
+	Hooks.PendingKind = [WeakSelf, WeakNpc]()
+	{
+		AVillageCharacter* Self = WeakSelf.Get();
+		AVillageCharacter* N = WeakNpc.Get();
+		const UVillageQuestSubsystem* Q = Self && Self->GetGameInstance() ? Self->GetGameInstance()->GetSubsystem<UVillageQuestSubsystem>() : nullptr;
+		return Q && N ? Q->PendingKind(N->EntityID) : FString();
+	};
+	Hooks.OnClosed = [WeakSelf]()
+	{
+		if (AVillageCharacter* Self = WeakSelf.Get())
+		{
+			Self->CloseDialogue();
+		}
+	};
+	DialogueWidget->Begin(Npc->DisplayName, MoveTemp(Hooks));
+
+	PC->bShowMouseCursor = true; // the dialogue has buttons
 	PC->SetIgnoreMoveInput(true);
 	FInputModeUIOnly Mode;
 	Mode.SetWidgetToFocus(DialogueWidget->TakeWidget());
 	PC->SetInputMode(Mode);
 }
+
+// --- in-engine test hook ----------------------------------------------------------------------------------------------
+// village.UI open <entity> | state | press <button> | close: drives the real dialogue box (tools/test_in_engine.py, spec U2).
+#include "HAL/IConsoleManager.h"
+
+static FAutoConsoleCommandWithWorldAndArgs GUiCmd(TEXT("village.UI"), TEXT("village.UI open <entity> | state | press <button> | close: drive the dialogue box"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (!World || Args.Num() == 0)
+		{
+			return;
+		}
+		AVillageCharacter* Player = nullptr;
+		AVillageCharacter* Target = nullptr;
+		for (TActorIterator<AVillageCharacter> It(World); It; ++It)
+		{
+			if (It->IsPlayerControlled())
+			{
+				Player = *It;
+			}
+			else if (Args.Num() > 1 && Args[0] == TEXT("open") && It->EntityID == Args[1])
+			{
+				Target = *It;
+			}
+		}
+		if (!Player)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[village.UI] no player character"));
+			return;
+		}
+		const APlayerController* PC = Cast<APlayerController>(Player->GetController());
+		UVillageDialogueWidget* W = Player->GetDialogueWidget();
+		if (Args[0] == TEXT("open"))
+		{
+			Player->StartConversation(Target);
+			W = Player->GetDialogueWidget();
+		}
+		else if (Args[0] == TEXT("press") && Args.Num() > 1)
+		{
+			const bool bOk = W && W->DebugPress(Args[1]);
+			UE_LOG(LogTemp, Log, TEXT("[village.UI] press %s -> %s"), *Args[1], bOk ? TEXT("clicked") : TEXT("no such visible button"));
+		}
+		else if (Args[0] == TEXT("close"))
+		{
+			Player->CloseDialogue();
+		}
+		UE_LOG(LogTemp, Log, TEXT("[village.UI] state %s cursor=%d"), W ? *W->DebugState() : TEXT("no dialogue box"), PC && PC->bShowMouseCursor ? 1 : 0);
+	}));

@@ -464,75 +464,117 @@ void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& Np
 			Mem->AddFact(NpcId, FString::Printf(TEXT("The player said to me: \"%s\""), *PlayerLine.Left(120)), 2);
 		}
 
-		// The game, not the model, decides what actually happened (spec S5, S7, S8, S9): items only change hands if the
-		// player really holds them, kind words earn a capped amount per day, and an apology only repairs a grudge.
-		UVillageInventorySubsystem* Inv = Self->GetGameInstance()->GetSubsystem<UVillageInventorySubsystem>();
-		const FString Player = TEXT("player");
-		const int32 TrustBefore = Mem->GetRelationship(NpcId, Player).Trust;
-		const FVillageGift Gift = Inv ? Inv->ParseGift(PlayerLine, Player) : FVillageGift();
-		const bool bVerified = Inv && Gift.Items.Num() > 0 && Gift.bVerified;
-
-		FVillageAppraisal A;
-		int32 Delta = 0;
-		if (bVerified)
-		{
-			for (const TPair<FString, int32>& It : Gift.Items)
-			{
-				Inv->Transfer(Player, NpcId, It.Key, It.Value);
-			}
-			A.Sentiment = TEXT("generous");
-			Delta = Inv->GiftTrust(Gift.Value); // deeds are not capped
-			A.Notes = Inv->GiftNote(true, Gift.Items);
-			Mem->AddFact(NpcId, Inv->GiftFact(Gift.Items), Inv->GiftFactImportance(), Delta);
-		}
-		else
-		{
-			if (Inv && Gift.Items.Num() > 0)
-			{
-				A.Notes = Inv->GiftNote(false, Gift.Items); // a claimed handover that never happened
-			}
-			A.Sentiment = Sentiment == TEXT("generous") ? TEXT("kind") : Sentiment; // generosity needs a verified handover
-			Delta = Mem->AddWordTrust(NpcId, Player, VillagePrompts::SentimentDelta(A.Sentiment), VillagePrompts::WordTrustDailyCap());
-
-			TArray<FString> Words;
-			PlayerLine.ParseIntoArrayWS(Words);
-			// "hi", "yo", "it was a joke" are not memories, and neither are questions or unverified claims
-			const bool bQuestion = Fact.StartsWith(TEXT("The player asked"), ESearchCase::IgnoreCase) || Fact.Contains(TEXT("?"));
-			if (bJudged && !Fact.TrimStartAndEnd().IsEmpty() && Words.Num() > 3 && !bQuestion && Gift.Items.Num() == 0)
-			{
-				Mem->AddFact(NpcId, Fact, FMath::Max(static_cast<int32>(Importance), 4), Delta); // the model under-rates names and origins
-			}
-		}
-		// tasks and trade: the game detects the intent and decides the outcome (VillageQuestSubsystem)
-		FString QuestEvent;
-		if (UVillageQuestSubsystem* Quests = Self->GetGameInstance()->GetSubsystem<UVillageQuestSubsystem>())
-		{
-			const FVillageQuestResult Q = Quests->Handle(NpcId, PlayerLine, TrustBefore, Gift);
-			A.Notes += Q.Notes;
-			for (const TPair<FString, int32>& F : Q.Facts)
-			{
-				Mem->AddFact(NpcId, F.Key, F.Value, Q.bTrustOverride ? Q.TrustDelta : 0);
-			}
-			if (Q.bTrustOverride)
-			{
-				Delta = Q.TrustDelta; // a completed task replaces the plain gift trust
-			}
-			QuestEvent = Q.Event;
-		}
-		if (bVerified)
-		{
-			Mem->AddTrust(NpcId, Player, Delta);
-		}
-		const int32 Bonus = VillagePrompts::ApologyBonus(PlayerLine, TrustBefore, A.bApologised);
-		if (Bonus != 0)
-		{
-			Mem->AddTrust(NpcId, Player, Bonus);
-			Delta += Bonus;
-		}
-		UE_LOG(LogVillageLLM, Log, TEXT("[%s] appraisal: judged %s -> %s%s%s, trust %+d, event=%s, fact='%s'"), *NpcId, *Sentiment, *A.Sentiment,
-			A.bApologised ? TEXT(" + apology") : TEXT(""), bVerified ? TEXT(" + verified gift") : TEXT(""), Delta, *QuestEvent, *Fact);
-		Then(A);
+		Then(Self->ApplyRules(NpcId, PlayerLine, Sentiment, Fact, Importance, bJudged, nullptr));
 	});
+}
+
+FVillageAppraisal UVillageDialogueSubsystem::ApplyRules(const FString& NpcId, const FString& PlayerLine, const FString& Sentiment, const FString& Fact, double Importance, bool bJudged, const FVillagePlayerAction* Action)
+{
+	UVillageMemorySubsystem* Mem = GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>();
+	if (!Mem)
+	{
+		return FVillageAppraisal();
+	}
+	// The game, not the model, decides what actually happened (spec S5, S7, S8, S9): items only change hands if the
+	// player really holds them, kind words earn a capped amount per day, and an apology only repairs a grudge.
+	UVillageInventorySubsystem* Inv = GetGameInstance()->GetSubsystem<UVillageInventorySubsystem>();
+	const FString Player = TEXT("player");
+	const int32 TrustBefore = Mem->GetRelationship(NpcId, Player).Trust;
+	FVillageGift Gift;
+	if (Inv)
+	{
+		Gift = !Action ? Inv->ParseGift(PlayerLine, Player) : (Action->Kind == TEXT("give") ? Inv->MakeGift(Action->Items, Player) : FVillageGift());
+	}
+	const bool bVerified = Inv && Gift.Items.Num() > 0 && Gift.bVerified;
+
+	FVillageAppraisal A;
+	int32 Delta = 0;
+	if (bVerified)
+	{
+		for (const TPair<FString, int32>& It : Gift.Items)
+		{
+			Inv->Transfer(Player, NpcId, It.Key, It.Value);
+		}
+		A.Sentiment = TEXT("generous");
+		Delta = Inv->GiftTrust(Gift.Value); // deeds are not capped
+		A.Notes = Inv->GiftNote(true, Gift.Items);
+		Mem->AddFact(NpcId, Inv->GiftFact(Gift.Items), Inv->GiftFactImportance(), Delta);
+	}
+	else
+	{
+		if (Inv && Gift.Items.Num() > 0)
+		{
+			A.Notes = Inv->GiftNote(false, Gift.Items); // a claimed handover that never happened
+		}
+		A.Sentiment = Sentiment == TEXT("generous") ? TEXT("kind") : Sentiment; // generosity needs a verified handover
+		Delta = Mem->AddWordTrust(NpcId, Player, VillagePrompts::SentimentDelta(A.Sentiment), VillagePrompts::WordTrustDailyCap());
+
+		TArray<FString> Words;
+		PlayerLine.ParseIntoArrayWS(Words);
+		// "hi", "yo", "it was a joke" are not memories, and neither are questions or unverified claims
+		const bool bQuestion = Fact.StartsWith(TEXT("The player asked"), ESearchCase::IgnoreCase) || Fact.Contains(TEXT("?"));
+		if (bJudged && !Fact.TrimStartAndEnd().IsEmpty() && Words.Num() > 3 && !bQuestion && Gift.Items.Num() == 0)
+		{
+			Mem->AddFact(NpcId, Fact, FMath::Max(static_cast<int32>(Importance), 4), Delta); // the model under-rates names and origins
+		}
+	}
+	// tasks and trade: the game detects the intent and decides the outcome (VillageQuestSubsystem)
+	FString QuestEvent;
+	if (UVillageQuestSubsystem* Quests = GetGameInstance()->GetSubsystem<UVillageQuestSubsystem>())
+	{
+		const FVillageQuestResult Q = Action ? Quests->HandleAction(NpcId, Action->Kind, TrustBefore, Gift, Action->Items) : Quests->Handle(NpcId, PlayerLine, TrustBefore, Gift);
+		A.Notes += Q.Notes;
+		for (const TPair<FString, int32>& F : Q.Facts)
+		{
+			Mem->AddFact(NpcId, F.Key, F.Value, Q.bTrustOverride ? Q.TrustDelta : 0);
+		}
+		if (Q.bTrustOverride)
+		{
+			Delta = Q.TrustDelta; // a completed task replaces the plain gift trust
+		}
+		QuestEvent = Q.Event;
+	}
+	if (bVerified)
+	{
+		Mem->AddTrust(NpcId, Player, Delta);
+	}
+	const int32 Bonus = VillagePrompts::ApologyBonus(PlayerLine, TrustBefore, A.bApologised);
+	if (Bonus != 0)
+	{
+		Mem->AddTrust(NpcId, Player, Bonus);
+		Delta += Bonus;
+	}
+	const FString Source = Action ? FString::Printf(TEXT("action %s"), *Action->Kind) : FString::Printf(TEXT("judged %s"), *Sentiment);
+	UE_LOG(LogVillageLLM, Log, TEXT("[%s] appraisal: %s -> %s%s%s, trust %+d, event=%s, fact='%s'"), *NpcId, *Source, *A.Sentiment,
+		A.bApologised ? TEXT(" + apology") : TEXT(""), bVerified ? TEXT(" + verified gift") : TEXT(""), Delta, *QuestEvent, *Fact);
+	return A;
+}
+
+FString UVillageDialogueSubsystem::ActionLine(const FVillagePlayerAction& Action) const
+{
+	const UVillageQuestSubsystem* Q = GetGameInstance()->GetSubsystem<UVillageQuestSubsystem>();
+	return Q ? Q->ActionLine(Action.Kind, Action.Items) : Action.Kind;
+}
+
+void UVillageDialogueSubsystem::RequestAction(const AVillageCharacter* Npc, const FVillagePlayerAction& Action, TFunction<void(const FVillageNPCResponse&)> OnDone)
+{
+	if (!Npc || !Backend)
+	{
+		FVillageNPCResponse Fail;
+		Fail.Dialogue = TEXT("...");
+		Fail.Error = TEXT("no NPC or backend");
+		OnDone(Fail);
+		return;
+	}
+	const FString Id = Npc->EntityID;
+	const FString Line = ActionLine(Action);
+	UE_LOG(LogVillageLLM, Log, TEXT("[%s] player (button %s): %s"), *Id, *Action.Kind, *Line);
+	History.FindOrAdd(Id).Add({TEXT("user"), Line});
+
+	// No judge call: the button already says what the player did, so the game goes straight to its rules and the model only
+	// has to phrase the NPC's reaction (half the model calls of a typed line).
+	const FVillageAppraisal Appraisal = ApplyRules(Id, Line, TEXT("neutral"), FString(), 0.0, true, &Action);
+	SendDialogue(TWeakObjectPtr<const AVillageCharacter>(Npc), Id, Line, Appraisal, MoveTemp(OnDone));
 }
 
 // --- in-engine test hook ----------------------------------------------------------------------------------------------
@@ -580,4 +622,59 @@ static FAutoConsoleCommandWithWorldAndArgs GBgLoadCmd(TEXT("village.BgLoad"), TE
 		{
 			D->QueueBackgroundLoad(Args.Num() > 0 ? FCString::Atoi(*Args[0]) : 5);
 		}
+	}));
+
+// village.Act <entity> <give|ask_work|accept|decline|buy|sell> [item qty]: press a dialogue button without the UI.
+static FAutoConsoleCommandWithWorldAndArgs GActCmd(TEXT("village.Act"), TEXT("village.Act <entity> <kind> [item qty]: press a dialogue button"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (!World || Args.Num() < 2)
+		{
+			return;
+		}
+		UVillageDialogueSubsystem* D = World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UVillageDialogueSubsystem>() : nullptr;
+		AVillageCharacter* Target = nullptr;
+		for (TActorIterator<AVillageCharacter> It(World); It; ++It)
+		{
+			if (It->EntityID == Args[0])
+			{
+				Target = *It;
+			}
+		}
+		if (!D || !Target)
+		{
+			UE_LOG(LogVillageLLM, Warning, TEXT("[village.Act] no NPC with entity '%s' in this world"), *Args[0]);
+			return;
+		}
+		FVillagePlayerAction Action;
+		Action.Kind = Args[1];
+		if (Args.Num() >= 3)
+		{
+			Action.Items.Add({Args[2], Args.Num() >= 4 ? FMath::Max(1, FCString::Atoi(*Args[3])) : 1});
+		}
+		const FString Line = D->ActionLine(Action);
+		D->RequestAction(Target, Action, [Id = Args[0], Kind = Args[1], Line](const FVillageNPCResponse& R)
+		{
+			UE_LOG(LogVillageLLM, Log, TEXT("[village.Act] %s | %s | %s | %s | %s"), *Id, *Kind, *Line, *R.Emotion, *R.Dialogue);
+		});
+	}));
+
+// village.List <entity> <give|buy|sell>: what the dialogue's item lists would show.
+static FAutoConsoleCommandWithWorldAndArgs GListCmd(TEXT("village.List"), TEXT("village.List <entity> <give|buy|sell>: log the rows behind a dialogue item list"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
+		UVillageQuestSubsystem* Q = GI ? GI->GetSubsystem<UVillageQuestSubsystem>() : nullptr;
+		const UVillageMemorySubsystem* Mem = GI ? GI->GetSubsystem<UVillageMemorySubsystem>() : nullptr;
+		if (!Q || !Mem || Args.Num() < 2)
+		{
+			return;
+		}
+		TArray<FString> Parts;
+		for (const FVillageItemRow& Row : Q->ListItems(Args[0], Args[1], Mem->GetRelationship(Args[0], TEXT("player")).Trust))
+		{
+			Parts.Add(FString::Printf(TEXT("%s x%d"), *Row.Item, Row.Max));
+		}
+		UE_LOG(LogVillageLLM, Log, TEXT("[village.List] %s %s | %s"), *Args[0], *Args[1], Parts.Num() ? *FString::Join(Parts, TEXT(", ")) : TEXT("(nothing)"));
+		UE_LOG(LogVillageLLM, Log, TEXT("[village.List] pending %s | %s"), *Args[0], *Q->PendingKind(Args[0]));
 	}));

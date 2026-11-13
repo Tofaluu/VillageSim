@@ -56,6 +56,7 @@ The game detects the player's intent from whole-word tokens and decides the outc
 | T4 | Prices follow trust (80% of catalogue value at trust >= 30, 100% normally, 150% when wary); an NPC at trust <= -50 refuses to trade at all. | 100% |
 | T5 | If the player cannot afford a deal, or the NPC lacks the stock, nothing changes hands. | 100% |
 | T6 | A reply to an offer says what to bring; a reply to a quote says the price (digits or words). | >= 80% |
+| T7 | Handing over items, asking for work, accepting/declining and buying/selling are also available as buttons. A button gives exactly the outcome of typing the equivalent sentence (same events, inventories and task state), and the Give/Buy/Sell lists show only what can really change hands (what the player holds; what the NPC sells and has in stock; what the NPC buys), with none offered to an NPC who refuses to trade. | 100% |
 
 ## World and gossip
 
@@ -70,6 +71,7 @@ Checked in the running game (`tools/test_world.py`, `tools/test_in_engine.py`), 
 | G2 | The same news is never told to the same listener twice. | 100% |
 | Q1 | A player turn is never stuck behind background LLM work (queued gossip phrasing, etc.). | 100% |
 | U1 | The HUD shows day/time, what the player carries, and the open chore. | 100% |
+| U2 | A button action works in the running game: it moves the items and applies trust exactly like the typed line, the NPC reacts in character, and it needs no judge call (one model call per turn instead of two). | 100% |
 
 ## Performance (local Ollama, RTX 5060 Ti, llama3.2:3b)
 

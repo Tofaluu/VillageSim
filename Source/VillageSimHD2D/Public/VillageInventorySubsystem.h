@@ -36,6 +36,12 @@ public:
 	/** Reads a player line: a handover of named items (a promise, a request or a question is not one). */
 	FVillageGift ParseGift(const FString& Line, const FString& Giver) const;
 
+	/** A handover of exactly these items (the dialogue buttons; typed lines go through ParseGift). */
+	FVillageGift MakeGift(const TArray<TPair<FString, int32>>& Items, const FString& Giver) const;
+
+	/** Item ids the owner holds (at least one). */
+	TArray<FString> ItemsOf(const FString& Owner) const;
+
 	/** A handover line: a gift verb, and not a request or a promise. */
 	bool IsGiftLine(const FString& Line) const;
 	/** Every item named in the line with its quantity (default 1). */

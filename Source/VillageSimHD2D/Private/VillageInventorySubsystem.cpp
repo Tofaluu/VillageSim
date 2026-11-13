@@ -326,18 +326,41 @@ FVillageGift UVillageInventorySubsystem::ParseGift(const FString& Line, const FS
 	{
 		return Result;
 	}
-	Result.Items = MentionedItems(Line);
-	if (Result.Items.Num() == 0)
+	return MakeGift(MentionedItems(Line), Giver);
+}
+
+FVillageGift UVillageInventorySubsystem::MakeGift(const TArray<TPair<FString, int32>>& Items, const FString& Giver) const
+{
+	FVillageGift Result;
+	Result.Items = Items;
+	if (Items.Num() == 0)
 	{
 		return Result;
 	}
 	Result.bVerified = true;
 	for (const TPair<FString, int32>& It : Result.Items)
 	{
-		Result.bVerified &= Count(Giver, It.Key) >= It.Value;
+		Result.bVerified &= It.Value > 0 && Count(Giver, It.Key) >= It.Value;
 		Result.Value += ItemValue(It.Key) * It.Value;
 	}
 	return Result;
+}
+
+TArray<FString> UVillageInventorySubsystem::ItemsOf(const FString& Owner) const
+{
+	TArray<FString> Out;
+	if (const TMap<FString, int32>* Inv = Inventories.Find(Owner))
+	{
+		for (const TPair<FString, int32>& P : *Inv)
+		{
+			if (P.Value > 0)
+			{
+				Out.Add(P.Key);
+			}
+		}
+	}
+	Out.Sort();
+	return Out;
 }
 
 FString UVillageInventorySubsystem::ItemName(const FString& Item, int32 Qty) const

@@ -71,7 +71,22 @@ class Quests:
         """
         -> dict(notes, trust_delta (None = leave to the caller), facts [(text, importance)], event)
         gift is village_world.parse_gift's result; verified gifts have ALREADY been transferred to the NPC.
+        A typed line: the game works out what the player wants from keywords, then resolves it.
         """
+        items = w.mentioned_items(line)
+        intent = {"decline": _has(line, "decline"), "accept": _has(line, "accept"), "ask_work": _has(line, "ask_work"),
+                  "sell": bool(items) and _has(line, "sell") and not w.is_gift_line(line),
+                  "buy": bool(items) and _has(line, "buy"), "items": items}
+        return self.resolve(npc, trust, gift, intent)
+
+    def handle_action(self, npc, kind, trust, gift, items=()):
+        """A button press: the same outcome as the typed line, without guessing from words. kind = give | ask_work | accept | decline | buy | sell."""
+        intent = {"decline": False, "accept": False, "ask_work": False, "sell": False, "buy": False, "items": list(items)}
+        if kind in intent:
+            intent[kind] = True
+        return self.resolve(npc, trust, gift, intent)
+
+    def resolve(self, npc, trust, gift, intent):
         out = {"notes": "", "trust_delta": None, "facts": [], "event": "", "price": None}
         verified = bool(gift["items"]) and gift["verified"]
 
@@ -96,24 +111,53 @@ class Quests:
         # 2. an answer to a pending offer or quote
         pend = self.pending.pop(npc, None)
         if pend and not verified:
-            if _has(line, "decline"):
+            if intent["decline"]:
                 out["notes"] = NOTES["declined"]
                 out["event"] = "declined"
                 return out
-            if _has(line, "accept"):
+            if intent["accept"]:
                 return self._accept(npc, pend, out)
 
         # 3. new requests
         if verified:
             return out
-        if _has(line, "ask_work"):
+        if intent["ask_work"]:
             return self._ask_work(npc, trust, out)
-        items = w.mentioned_items(line)
-        if items and _has(line, "sell") and not w.is_gift_line(line):
-            return self._quote(npc, trust, "sell", items, out)
-        if items and _has(line, "buy"):
-            return self._quote(npc, trust, "buy", items, out)
+        if intent["items"] and intent["sell"]:
+            return self._quote(npc, trust, "sell", intent["items"], out)
+        if intent["items"] and intent["buy"]:
+            return self._quote(npc, trust, "buy", intent["items"], out)
         return out
+
+    # -- what the dialogue buttons offer ------------------------------------------------------------------------------
+    def pending_kind(self, npc):
+        """"" | task | buy | sell: whether the NPC is waiting for the player to accept or decline."""
+        return self.pending.get(npc, {}).get("kind", "")
+
+    def list_items(self, npc, mode, trust):
+        """
+        Rows for the give / buy / sell lists: (item, max quantity, price each or None).
+        give: everything the player holds. buy: what the NPC sells and has in stock. sell: what the NPC buys and the player holds.
+        """
+        rows = []
+        if mode == "give":
+            for it, n in sorted(self.inv.get("player", {}).items()):
+                rows.append((it, n, None))
+        elif mode in ("buy", "sell"):
+            rules = TRADE.get(npc)
+            if rules is None or trust <= PRICING["refuse_below"]:
+                return rows
+            if mode == "buy":
+                for it in rules["sells"]:
+                    n = w.count(self.inv, npc, it)
+                    if n > 0:
+                        rows.append((it, n, sell_price(it, 1, trust)))
+            else:
+                for it in rules["buys"]:
+                    n = w.count(self.inv, "player", it)
+                    if n > 0 and it != "coin":
+                        rows.append((it, n, buy_price(it, 1)))
+        return rows
 
     # -- work ------------------------------------------------------------------------------------------------------
     def _ask_work(self, npc, trust, out):
@@ -200,3 +244,8 @@ class Quests:
                 out["notes"] = _fill(NOTES["trade_done"], summary="you bought %s for %d coins" % (w.describe([(item, qty)]), price))
                 out["event"] = "traded"
         return out
+
+
+def action_line(kind, items=()):
+    """The line the dialogue box shows for a button press (data/tasks.json action_lines)."""
+    return DATA["action_lines"][kind].replace("{items}", w.describe(list(items)))

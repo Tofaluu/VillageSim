@@ -63,6 +63,56 @@ class Run:
         apps = [l for l in lines if "appraisal: judged" in l and "[%s]" % entity in l]
         return (apps[-1] if apps else ""), reply
 
+    def act(self, entity, kind, item=None, qty=1, timeout=40):
+        """Presses a dialogue button (village.Act) and waits for the reply; returns (appraisal_log_line, reply_line, log_since_press)."""
+        before = self.new_log().count("[village.Act]")
+        mark = len(self.new_log())
+        console("village.Act %s %s%s" % (entity, kind, (" %s %d" % (item, qty)) if item else ""))
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            time.sleep(0.4)
+            if self.new_log().count("[village.Act]") > before:
+                break
+        else:
+            return None, None, self.new_log()[mark:]
+        chunk = self.new_log()[mark:]
+        reply = [l for l in chunk.splitlines() if "[village.Act]" in l][-1]
+        apps = [l for l in chunk.splitlines() if "appraisal: action" in l and "[%s]" % entity in l]
+        return (apps[-1] if apps else ""), reply, chunk
+
+    def ui(self, *args):
+        """village.UI <...>: drives the real dialogue box; returns the 'state ...' text it logs."""
+        mark = len(self.new_log())
+        console("village.UI " + " ".join(args))
+        t0 = time.time()
+        while time.time() - t0 < 10:
+            time.sleep(0.5)
+            lines = [l for l in self.new_log()[mark:].splitlines() if "[village.UI] state" in l]
+            if lines:
+                return lines[-1].split("[village.UI] state ", 1)[-1].strip()
+        return ""
+
+    def ui_wait(self, want, timeout=45):
+        """Polls the box until its state text contains want (e.g. 'state=Input')."""
+        t0 = time.time()
+        st = ""
+        while time.time() - t0 < timeout:
+            st = self.ui("state")
+            if want in st:
+                return st
+            time.sleep(1)
+        return st
+
+    def listing(self, entity, mode):
+        """village.List: returns (rows_text, pending_kind)."""
+        mark = len(self.new_log())
+        console("village.List %s %s" % (entity, mode))
+        time.sleep(1.5)
+        chunk = self.new_log()[mark:]
+        rows = [l.split("| ", 1)[-1] for l in chunk.splitlines() if "[village.List] %s %s |" % (entity, mode) in l]
+        pend = [l.split("| ", 1)[-1] for l in chunk.splitlines() if "[village.List] pending %s |" % entity in l]
+        return (rows[-1].strip() if rows else None), (pend[-1].strip() if pend else None)
+
     def check(self, name, ok, detail=""):
         self.results.append((name, ok, detail))
         print("  %s %s %s" % ("PASS" if ok else "FAIL", name, detail))
@@ -186,6 +236,67 @@ def main():
         a2, r2 = run.say("elder", "Yes, deal.")
         run.check("T3 quote then trade", (event_of(a1), event_of(a2)) == ("quoted", "traded"), "%s, %s" % (event_of(a1), event_of(a2)))
         run.check("T3 the coins moved to the elder", "player -> elder: 2 coins" in run.new_log() or "player -> elder: 3 coins" in run.new_log())
+
+        # --- U2: dialogue buttons: same rules as typing, no judge call -----------------------------------------------
+        rows, pend = run.listing("elder", "buy")
+        run.check("U2 Buy list shows what the elder sells and has", rows is not None and "bread" in rows and "healing_herb" in rows and "ale" not in rows, str(rows))
+        rows, pend = run.listing("blacksmith", "sell")
+        run.check("U2 Sell list shows what the smith buys and the player holds", rows is not None and "iron_ore" in rows, str(rows))
+        rows, pend = run.listing("elder", "give")
+        run.check("U2 Give list shows the player's items", rows is not None and "coin" in rows, str(rows))
+
+        a, r, chunk = run.act("blacksmith", "ask_work")
+        run.check("U2 'Ask for work' button: the finished chore is not offered again", event_of(a) == "no_work", str(event_of(a)))
+        run.check("U2 a button turn needs no judge call (one model call)", chunk.count("llm request done") == 1 and "judged" not in chunk, "%d model calls" % chunk.count("llm request done"))
+
+        a, r, chunk = run.act("elder", "buy", "bread", 1)
+        rows, pend = run.listing("elder", "buy")
+        run.check("U2 Buy button quotes a price and the NPC waits for an answer", event_of(a) == "quoted" and pend == "buy", "%s, pending=%s" % (event_of(a), pend))
+        run.check("U2 the quote reply says the price", r is not None and re.search(r"\d+|\b(one|two|three|four|five|six|seven|eight|nine|ten)\b", r.split(" | ", 4)[-1], re.I) is not None, (r or "")[-90:])
+        a, r, chunk = run.act("elder", "accept")
+        run.check("U2 Accept button completes the trade", event_of(a) == "traded" and re.search(r"player -> elder: \d+ coins?", chunk) is not None and "elder -> player: loaf of bread" in chunk, event_of(a) or "no event")
+
+        a, r, chunk = run.act("elder", "sell", "healing_herb", 1)
+        run.check("U2 Sell button quotes", event_of(a) == "quoted", str(event_of(a)))
+        a, r, chunk = run.act("elder", "decline")
+        rows, pend = run.listing("elder", "buy")
+        run.check("U2 Decline button ends the quote and nothing moves", event_of(a) == "declined" and pend == "" and "player -> elder" not in chunk and "elder -> player" not in chunk,"%s, pending=%r" % (event_of(a), pend))
+
+        console("village.Give iron_ore 2")
+        time.sleep(1)
+        a, r, chunk = run.act("blacksmith", "give", "iron_ore", 2)
+        run.check("U2 Give button: items move and the gift is verified", "verified gift" in (a or "") and "player -> blacksmith: 2 iron ore" in chunk and (trust_of(a) or 0) >= 2, (a or "").split("] ", 1)[-1][:110])
+        a, r, chunk = run.act("blacksmith", "give", "iron_ore", 50)
+        run.check("U2 Give button cannot hand over what the player lacks", "verified gift" not in (a or "") and "player -> blacksmith" not in chunk, (a or "").split("] ", 1)[-1][:110])
+        run.check("U2 the NPC answers a button in character", r is not None and len(r.split(" | ", 4)[-1].strip()) > 0 and not re.search(r"\b(chat ?bot|language model|prompt)\b", r, re.I), (r or "")[-90:])
+
+        # --- U2: the real dialogue box: open it, click its buttons --------------------------------------------------
+        st = run.ui("open", "blacksmith")
+        run.check("U2 the box opens with the action buttons and a mouse cursor", "open=1" in st and "state=Input" in st and "actions=1" in st and "accept=0" in st and "cursor=1" in st, st)
+        st = run.ui("press", "buy")
+        m = re.search(r"rows=(\d+)", st)
+        run.check("U2 clicking Buy opens the item list", "panel=buy" in st and m is not None and int(m.group(1)) >= 1, st)
+        st = run.ui("press", "plus:horseshoe")
+        run.check("U2 the + button raises the quantity", "horseshoe=2" in st, st)
+        st = run.ui("press", "minus:horseshoe")
+        st = run.ui("press", "plus:horseshoe")
+        mark = len(run.new_log())
+        st = run.ui("press", "go:horseshoe")
+        run.check("U2 picking an item hands the turn to the NPC", "state=Waiting" in st and "panel=closed" in st, st)
+        st = run.ui_wait("state=Input")
+        chunk = run.new_log()[mark:]
+        run.check("U2 the quote comes back and Accept / Decline appear", "event=quoted" in chunk and "accept=1" in st and "decline=1" in st, st)
+        mark = len(run.new_log())
+        st = run.ui("press", "accept")
+        st = run.ui_wait("state=Input")
+        chunk = run.new_log()[mark:]
+        run.check("U2 clicking Accept completes the trade", "event=traded" in chunk and "blacksmith -> player: 2 horseshoes" in chunk and "accept=0" in st, st)
+        st = run.ui("press", "give")
+        run.check("U2 clicking Give opens the player's items", "panel=give" in st, st)
+        st = run.ui("press", "give")
+        run.check("U2 clicking Give again closes the list", "panel=closed" in st, st)
+        st = run.ui("close")
+        run.check("U2 closing the box hides the cursor", "open=0" in st and "cursor=0" in st, st)
 
         # --- Q1: a player is never stuck behind background work ------------------------------------------------
         console("village.BgLoad 6")

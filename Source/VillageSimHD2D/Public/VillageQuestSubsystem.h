@@ -16,6 +16,14 @@ struct FVillageQuestResult
 	int32 Price = 0;      // for quotes
 };
 
+/** One row of the Give / Buy / Sell lists behind the dialogue buttons. */
+struct FVillageItemRow
+{
+	FString Item;
+	FString Label; // e.g. "Bread - 2 coins each (3 in stock)"
+	int32 Max = 0; // most the player can pick
+};
+
 /**
  * Tasks (chores) and trade, from data/tasks.json (shared with tools/village_quests.py). The GAME detects what the player
  * wants from whole-word tokens (asking for work, accepting, declining, buying, selling) and decides every outcome against
@@ -33,6 +41,21 @@ public:
 
 	/** Gift is the parsed player line; a verified gift has ALREADY been moved into the NPC's inventory. */
 	FVillageQuestResult Handle(const FString& NpcId, const FString& Line, int32 Trust, const FVillageGift& Gift);
+
+	/**
+	 * A button press instead of a typed line. Kind = give | ask_work | accept | decline | buy | sell; Items for give/buy/sell.
+	 * Same outcome as typing ActionLine(Kind, Items) (checked by tools/sim_npc.py T7 and tools/test_in_engine.py U2).
+	 */
+	FVillageQuestResult HandleAction(const FString& NpcId, const FString& Kind, int32 Trust, const FVillageGift& Gift, const TArray<TPair<FString, int32>>& Items);
+
+	/** The sentence the dialogue box shows for a button press (data/tasks.json action_lines). */
+	FString ActionLine(const FString& Kind, const TArray<TPair<FString, int32>>& Items) const;
+
+	/** "" | task | buy | sell: the NPC is waiting for the player to accept or decline. */
+	FString PendingKind(const FString& NpcId) const;
+
+	/** Rows for Mode = give | buy | sell: what the player may pick. Empty if nothing can change hands. */
+	TArray<FVillageItemRow> ListItems(const FString& NpcId, const FString& Mode, int32 Trust) const;
 
 	FString Summary() const;
 	/** "Bring iron ore (from blacksmith)" for the first active task, empty if none. */
@@ -60,6 +83,14 @@ private:
 		int32 Qty = 0, Price = 0;
 	};
 
+	/** What the player wants, found from keywords (a typed line) or set directly (a button). */
+	struct FIntent
+	{
+		bool bDecline = false, bAccept = false, bAskWork = false, bSell = false, bBuy = false;
+		TArray<TPair<FString, int32>> Items;
+	};
+	FVillageQuestResult Resolve(const FString& Npc, int32 Trust, const FVillageGift& Gift, const FIntent& Intent);
+
 	bool Has(const FString& Line, const TCHAR* Intent) const;
 	const FTaskDef* TaskFor(const FString& Npc) const;
 	const FTaskDef* ActiveTask(const FString& Npc) const;
@@ -79,6 +110,7 @@ private:
 	int32 SellPercent = 50;
 	TMap<FString, TArray<FString>> IntentWords, IntentPhrases;
 	TMap<FString, FString> Notes;
+	TMap<FString, FString> ActionLines;
 	FString FactAccepted, FactCompleted;
 	int32 ImportanceAccepted = 6, ImportanceCompleted = 8;
 

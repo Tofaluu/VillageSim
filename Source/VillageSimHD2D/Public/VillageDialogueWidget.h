@@ -2,15 +2,53 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "Components/Button.h"
+#include "VillageQuestSubsystem.h"
 #include "VillageDialogueWidget.generated.h"
 
 class UTextBlock;
 class UEditableTextBox;
+class UHorizontalBox;
+class UVerticalBox;
+class UBorder;
+
+/** A button that runs a lambda (UMG's OnClicked only takes UFUNCTIONs). It never takes keyboard focus, so typing keeps working after a click. */
+UCLASS()
+class VILLAGESIMHD2D_API UVillageActionButton : public UButton
+{
+	GENERATED_BODY()
+
+public:
+	UVillageActionButton();
+
+	TFunction<void()> OnPressed;
+
+	UFUNCTION()
+	void HandleClick();
+};
+
+/** Everything the dialogue box needs from the game; the character supplies it when a conversation starts. */
+struct FVillageDialogueHooks
+{
+	/** The player typed a line. */
+	TFunction<void(const FString&)> OnSubmit;
+	/** The player pressed a button (kind = give | ask_work | accept | decline | buy | sell). LineFor gives the sentence shown for it. */
+	TFunction<FString(const FString& Kind, const TArray<TPair<FString, int32>>& Items)> LineFor;
+	TFunction<void(const FString& Kind, const TArray<TPair<FString, int32>>& Items)> OnAction;
+	/** Rows for the give / buy / sell lists. */
+	TFunction<TArray<FVillageItemRow>(const FString& Mode)> ListItems;
+	/** "" | task | buy | sell: whether the NPC is waiting for Accept / Decline. */
+	TFunction<FString()> PendingKind;
+	/** The player pressed Esc. */
+	TFunction<void()> OnClosed;
+};
 
 /**
  * JRPG dialogue box along the bottom of the screen, built entirely in code (no widget blueprint).
- * Flow: Input (player types) -> Waiting (their line shown, NPC "thinking") -> Typing (typewriter) -> Input ...
- * Enter sends, Esc leaves, Enter/Space/E skips the typewriter.
+ * Flow: Input (player types or presses a button) -> Waiting (their line shown, NPC "thinking") -> Typing (typewriter) -> Input ...
+ * Enter sends, Esc leaves, Enter/Space/E skips the typewriter. While it is the player's turn a row of buttons offers
+ * Give / Ask for work / Buy / Sell, plus Accept / Decline when the NPC is waiting for an answer; Give, Buy and Sell open
+ * an item list with quantity pickers. Buttons call the same game rules as typing the equivalent sentence (spec T7, U2).
  */
 UCLASS()
 class VILLAGESIMHD2D_API UVillageDialogueWidget : public UUserWidget
@@ -18,14 +56,18 @@ class VILLAGESIMHD2D_API UVillageDialogueWidget : public UUserWidget
 	GENERATED_BODY()
 
 public:
-	/** Opens the box for a new conversation. OnSubmit gets the player's line; OnClosed runs when the player presses Esc. */
-	void Begin(const FString& SpeakerName, TFunction<void(const FString&)> OnSubmit, TFunction<void()> OnClosed);
+	/** Opens the box for a new conversation. */
+	void Begin(const FString& SpeakerName, FVillageDialogueHooks InHooks);
 	/** The NPC's answer: starts the typewriter. */
 	void ShowLine(const FString& Text);
 	/** Removes the box (does not call OnClosed). */
 	void Close();
 
 	bool IsOpen() const { return bOpen; }
+
+	/** Test hooks (village.UI): what the box shows, and a click on a named button (give, ask_work, buy, sell, accept, decline, plus:<item>, minus:<item>, go:<item>). */
+	FString DebugState() const;
+	bool DebugPress(const FString& Key);
 
 	/** Characters revealed per second. */
 	float CharsPerSecond = 45.0f;
@@ -43,7 +85,15 @@ private:
 	void HandleCommitted(const FText& Text, ETextCommit::Type Method);
 
 	void EnterInputState();
+	void StartWaiting(const FString& PlayerLine);
 	void FinishTyping();
+
+	UVillageActionButton* MakeButton(const FString& Key, const FString& Label, int32 FontSize, TFunction<void()> Fn);
+	void RefreshActions();
+	void OpenItemPanel(const FString& Mode);
+	void HideItemPanel();
+	void SubmitAction(const FString& Kind, const TArray<TPair<FString, int32>>& Items);
+	void ChangeQuantity(const FString& Item, int32 Delta);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> NameText;
@@ -60,8 +110,33 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> HintText;
 
-	TFunction<void(const FString&)> SubmitFn;
-	TFunction<void()> ClosedFn;
+	// the always-visible action buttons
+	UPROPERTY(Transient)
+	TObjectPtr<UHorizontalBox> ActionRow;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UVillageActionButton> AcceptButton;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UVillageActionButton> DeclineButton;
+
+	// the item list opened by Give / Buy / Sell
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> ItemPanel;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UVerticalBox> ItemList;
+
+	UPROPERTY(Transient)
+	TMap<FString, TObjectPtr<UTextBlock>> QuantityTexts;
+
+	UPROPERTY(Transient)
+	TMap<FString, TObjectPtr<UVillageActionButton>> Buttons;
+
+	FVillageDialogueHooks Hooks;
+	FString ItemMode;
+	TArray<FVillageItemRow> Rows;
+	TMap<FString, int32> Quantities;
 
 	FString Full;
 	float Revealed = 0.0f;

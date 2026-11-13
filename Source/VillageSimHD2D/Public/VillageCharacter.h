@@ -95,6 +95,11 @@ public:
 	/** Facing: 'd' (toward camera), 'u' (away), 'l', 'r'. */
 	TCHAR GetFacing() const { return Facing; }
 
+	/** Opens the dialogue box with this NPC (E finds the one in front of the player; the village.UI test hook names one). */
+	void StartConversation(AVillageCharacter* Npc);
+	void CloseDialogue();
+	UVillageDialogueWidget* GetDialogueWidget() const { return DialogueWidget; }
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -104,7 +109,6 @@ protected:
 	/** E: talk to the NPC in front of you, skip the typewriter, or close the box. */
 	void Interact();
 	AVillageCharacter* FindInteractTarget() const;
-	void CloseDialogue();
 
 	void LoadFlipbooks();
 	void UpdateAnimation(bool bForce);

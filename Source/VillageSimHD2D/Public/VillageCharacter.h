@@ -14,6 +14,7 @@ class UInputMappingContext;
 class UVillageDialogueWidget;
 class UVillageScheduleComponent;
 class UVillageHudWidget;
+class UTextRenderComponent;
 
 /**
  * Village character: 4-direction flipbook sprite, Enhanced Input movement for the player,
@@ -84,6 +85,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Village|AI")
 	bool bInConversation = false;
 
+	/** Floating line of text above the head (overheard gossip, barks). */
+	void ShowBubble(const FString& Text, float Seconds);
+	FString GetBubbleText() const;
+
 	/** Turns the sprite toward a world position (4 directions, used when talking). */
 	void FaceToward(const FVector& WorldPos);
 
@@ -129,6 +134,11 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UVillageHudWidget> Hud;
+
+	UPROPERTY(VisibleAnywhere, Category = "Village|AI")
+	TObjectPtr<UTextRenderComponent> Bubble;
+
+	double BubbleUntil = 0.0;
 
 	bool bClockPaused = false;
 

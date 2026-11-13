@@ -97,7 +97,7 @@ namespace
 				if (const UVillageScheduleComponent* S = It->FindComponentByClass<UVillageScheduleComponent>())
 				{
 					const FVector L = It->GetActorLocation();
-					UE_LOG(LogVillageSchedule, Log, TEXT("[village.Where] %s | %.0f | %.0f | %s | %s"), *It->EntityID, L.X, L.Y, *S->Describe(), It->IsPlayerControlled() ? TEXT("player") : TEXT("npc"));
+					UE_LOG(LogVillageSchedule, Log, TEXT("[village.Where] %s | %.0f | %.0f | %s | %s | %s"), *It->EntityID, L.X, L.Y, *S->Describe(), It->IsPlayerControlled() ? TEXT("player") : TEXT("npc"), *It->GetBubbleText());
 				}
 			}
 		}));

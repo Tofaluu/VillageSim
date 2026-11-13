@@ -33,7 +33,7 @@ FString UVillageMemorySubsystem::DispositionFor(int32 Trust)
 	return TEXT("allied");
 }
 
-void UVillageMemorySubsystem::AddFact(const FString& NpcId, const FString& Fact, int32 Importance)
+void UVillageMemorySubsystem::AddFact(const FString& NpcId, const FString& Fact, int32 Importance, int32 Valence, int32 Hops, const FString& Source, const FString& Origin)
 {
 	const FString Clean = Fact.TrimStartAndEnd().Left(200);
 	if (NpcId.IsEmpty() || Clean.IsEmpty())
@@ -49,6 +49,11 @@ void UVillageMemorySubsystem::AddFact(const FString& NpcId, const FString& Fact,
 		if (F.Fact.Equals(Clean, ESearchCase::IgnoreCase))
 		{
 			F.Importance = FMath::Max(F.Importance, Importance);
+			if (FMath::Abs(Valence) > FMath::Abs(F.Valence))
+			{
+				F.Valence = Valence;
+			}
+			F.Hops = FMath::Min(F.Hops, Hops);
 			F.Day = CurrentDay;
 			bMerged = true;
 			break;
@@ -56,7 +61,15 @@ void UVillageMemorySubsystem::AddFact(const FString& NpcId, const FString& Fact,
 	}
 	if (!bMerged)
 	{
-		Facts.Add({CurrentDay, Clean, Importance});
+		FVillageMemoryFact NewFact;
+		NewFact.Day = CurrentDay;
+		NewFact.Fact = Clean;
+		NewFact.Importance = Importance;
+		NewFact.Valence = Valence;
+		NewFact.Hops = Hops;
+		NewFact.Source = Source;
+		NewFact.Origin = Origin.IsEmpty() ? Clean : Origin;
+		Facts.Add(NewFact);
 	}
 
 	while (Facts.Num() > MaxFacts)
@@ -107,6 +120,34 @@ int32 UVillageMemorySubsystem::AddWordTrust(const FString& NpcId, const FString&
 	}
 	AddTrust(NpcId, TargetId, Delta);
 	return Delta;
+}
+
+bool UVillageMemorySubsystem::KnowsEvent(const FString& NpcId, const FString& OriginalFact) const
+{
+	if (const FVillageNPCRecord* R = Records.Find(NpcId))
+	{
+		for (const FVillageMemoryFact& F : R->Facts)
+		{
+			if (F.Origin.Equals(OriginalFact, ESearchCase::IgnoreCase) || F.Fact.Equals(OriginalFact, ESearchCase::IgnoreCase))
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+FString UVillageMemorySubsystem::DescribeNpc(const FString& NpcId) const
+{
+	FString Out = FString::Printf(TEXT("trust %d"), GetRelationship(NpcId, TEXT("player")).Trust);
+	if (const FVillageNPCRecord* R = Records.Find(NpcId))
+	{
+		for (const FVillageMemoryFact& F : R->Facts)
+		{
+			Out += FString::Printf(TEXT(" ## (imp %d, val %+d, hops %d) %s"), F.Importance, F.Valence, F.Hops, *F.Fact);
+		}
+	}
+	return Out;
 }
 
 FVillageRelationship UVillageMemorySubsystem::GetRelationship(const FString& NpcId, const FString& TargetId) const
@@ -170,6 +211,10 @@ void UVillageMemorySubsystem::Save() const
 			O->SetNumberField(TEXT("day"), F.Day);
 			O->SetStringField(TEXT("fact"), F.Fact);
 			O->SetNumberField(TEXT("importance"), F.Importance);
+			O->SetNumberField(TEXT("valence"), F.Valence);
+			O->SetNumberField(TEXT("hops"), F.Hops);
+			O->SetStringField(TEXT("source"), F.Source);
+			O->SetStringField(TEXT("origin"), F.Origin);
 			Facts.Add(MakeShared<FJsonValueObject>(O));
 		}
 		N->SetArrayField(TEXT("episodic_memory"), Facts);
@@ -238,6 +283,12 @@ void UVillageMemorySubsystem::Load()
 				{
 					F.Day = static_cast<int32>(O->GetNumberField(TEXT("day")));
 					F.Importance = static_cast<int32>(O->GetNumberField(TEXT("importance")));
+					double Num = 0.0;
+					if (O->TryGetNumberField(TEXT("valence"), Num)) F.Valence = static_cast<int32>(Num);
+					if (O->TryGetNumberField(TEXT("hops"), Num)) F.Hops = static_cast<int32>(Num);
+					O->TryGetStringField(TEXT("source"), F.Source);
+					O->TryGetStringField(TEXT("origin"), F.Origin);
+					if (F.Origin.IsEmpty()) F.Origin = F.Fact;
 					Rec.Facts.Add(F);
 				}
 			}

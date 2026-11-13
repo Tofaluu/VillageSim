@@ -10,6 +10,10 @@ struct FVillageMemoryFact
 	int32 Day = 1;
 	FString Fact;
 	int32 Importance = 5; // 1..10
+	int32 Valence = 0;    // how good/bad the event was for the NPC's view of the player (the trust change it caused)
+	int32 Hops = 0;       // 0 = seen first-hand, n = heard through n gossips
+	FString Source;       // who told the NPC (empty = first-hand)
+	FString Origin;       // the original first-hand wording, used to avoid telling someone what they already know
 };
 
 /** How one entity feels about another (schemas/npc_memory_schema.json: relationships). */
@@ -49,7 +53,7 @@ public:
 	void Flush() const { Save(); }
 
 	/** Adds a fact, merging duplicates and evicting the least important/oldest beyond MaxFacts. */
-	void AddFact(const FString& NpcId, const FString& Fact, int32 Importance);
+	void AddFact(const FString& NpcId, const FString& Fact, int32 Importance, int32 Valence = 0, int32 Hops = 0, const FString& Source = FString(), const FString& Origin = FString());
 
 	/** Changes Subject's trust in Target by Delta (clamped) and stamps the interaction day. */
 	void AddTrust(const FString& NpcId, const FString& TargetId, int32 Delta);
@@ -62,6 +66,10 @@ public:
 
 	FVillageRelationship GetRelationship(const FString& NpcId, const FString& TargetId) const;
 	const TArray<FVillageMemoryFact>* GetFacts(const FString& NpcId) const;
+	/** Does this NPC already know (first-hand or by gossip) the event with this original wording? */
+	bool KnowsEvent(const FString& NpcId, const FString& OriginalFact) const;
+	/** One line per fact and the trust, for logs and tests. */
+	FString DescribeNpc(const FString& NpcId) const;
 
 	static FString DispositionFor(int32 Trust);
 

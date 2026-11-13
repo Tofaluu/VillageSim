@@ -65,6 +65,9 @@ public:
 	/** Drops queued (not yet started) requests tagged with this NPC, e.g. when the player walks away from a conversation. */
 	void CancelPending(const FString& Tag);
 
+	/** Asks the model, at background priority, to phrase what Speaker tells Listener. OnLine gets "" if it fails or breaks character. */
+	void RequestGossipLine(const AVillageCharacter* Speaker, const FString& ListenerName, const FString& Fact, TFunction<void(const FString&)> OnLine);
+
 	/** Test hook (village.BgLoad): queue N cheap background requests. */
 	void QueueBackgroundLoad(int32 Count);
 

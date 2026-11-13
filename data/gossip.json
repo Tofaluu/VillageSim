@@ -1,0 +1,15 @@
+{
+  "_comment": "Evening gossip (ROADMAP M4). When two villagers stand at gossip places in the evening, each tells the other ONE firsthand-or-recent fact about the player that the listener does not know. The GAME moves the fact and shifts the listener's trust toward the player (reputation); the model only phrases the overheard line, at background priority. Read by VillageGossipSubsystem.cpp.",
+  "from_hour": 18.5,
+  "to_hour": 22.5,
+  "places": ["tavern_terrace", "tavern_bench"],
+  "max_distance": 450,
+  "min_importance_to_share": 4,
+  "max_hops": 2,
+  "importance_decay": 2,
+  "trust_shift_divisor": 3,
+  "trust_shift_cap": 4,
+  "bubble_seconds": 9,
+  "heard_template": "I heard from {speaker}: {fact}",
+  "fallback_line": "Between us: {fact}"
+}

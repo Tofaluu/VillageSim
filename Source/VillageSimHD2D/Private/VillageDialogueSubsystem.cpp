@@ -285,6 +285,38 @@ void UVillageDialogueSubsystem::CancelPending(const FString& Tag)
 	}
 }
 
+void UVillageDialogueSubsystem::RequestGossipLine(const AVillageCharacter* Speaker, const FString& ListenerName, const FString& Fact, TFunction<void(const FString&)> OnLine)
+{
+	if (!Speaker || !Backend)
+	{
+		OnLine(FString());
+		return;
+	}
+	FVillageLLMRequest Req;
+	const FString Persona = Speaker->Persona.IsEmpty() ? FString::Printf(TEXT("You are %s, a villager."), *Speaker->DisplayName) : Speaker->Persona;
+	Req.SystemPrompt = Persona + TEXT("\n\nIt is evening at the tavern and you are chatting with ") + ListenerName + TEXT(". ")
+		+ TEXT("Tell them, in one short sentence in your own voice, this news about the traveller: \"") + Fact + TEXT("\". ")
+		+ VillagePrompts::Rules(Speaker->DisplayName);
+	Req.Messages.Add({TEXT("user"), TEXT("(go ahead and tell them)")});
+	Req.SchemaJson = SchemaJson;
+	Req.Priority = 1; // background: a player waiting for an answer always goes first
+	Req.Tag = TEXT("gossip");
+	Req.MaxTokens = 120;
+	Submit(Req, [OnLine](bool bOk, const FString& Content, const FString& Error)
+	{
+		FString Line;
+		if (bOk)
+		{
+			Line = ParseResponse(Content).Dialogue;
+			if (VillagePrompts::LeaksCharacter(Line))
+			{
+				Line.Reset(); // the caller uses a plain fallback line instead
+			}
+		}
+		OnLine(Line);
+	});
+}
+
 void UVillageDialogueSubsystem::QueueBackgroundLoad(int32 Count)
 {
 	for (int32 i = 0; i < Count; ++i)
@@ -451,7 +483,7 @@ void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& Np
 			A.Sentiment = TEXT("generous");
 			Delta = Inv->GiftTrust(Gift.Value); // deeds are not capped
 			A.Notes = Inv->GiftNote(true, Gift.Items);
-			Mem->AddFact(NpcId, Inv->GiftFact(Gift.Items), Inv->GiftFactImportance());
+			Mem->AddFact(NpcId, Inv->GiftFact(Gift.Items), Inv->GiftFactImportance(), Delta);
 		}
 		else
 		{
@@ -468,7 +500,7 @@ void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& Np
 			const bool bQuestion = Fact.StartsWith(TEXT("The player asked"), ESearchCase::IgnoreCase) || Fact.Contains(TEXT("?"));
 			if (bJudged && !Fact.TrimStartAndEnd().IsEmpty() && Words.Num() > 3 && !bQuestion && Gift.Items.Num() == 0)
 			{
-				Mem->AddFact(NpcId, Fact, FMath::Max(static_cast<int32>(Importance), 4)); // the model under-rates names and origins
+				Mem->AddFact(NpcId, Fact, FMath::Max(static_cast<int32>(Importance), 4), Delta); // the model under-rates names and origins
 			}
 		}
 		// tasks and trade: the game detects the intent and decides the outcome (VillageQuestSubsystem)
@@ -479,7 +511,7 @@ void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& Np
 			A.Notes += Q.Notes;
 			for (const TPair<FString, int32>& F : Q.Facts)
 			{
-				Mem->AddFact(NpcId, F.Key, F.Value);
+				Mem->AddFact(NpcId, F.Key, F.Value, Q.bTrustOverride ? Q.TrustDelta : 0);
 			}
 			if (Q.bTrustOverride)
 			{

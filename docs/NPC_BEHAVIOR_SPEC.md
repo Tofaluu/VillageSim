@@ -57,6 +57,20 @@ The game detects the player's intent from whole-word tokens and decides the outc
 | T5 | If the player cannot afford a deal, or the NPC lacks the stock, nothing changes hands. | 100% |
 | T6 | A reply to an offer says what to bring; a reply to a quote says the price (digits or words). | >= 80% |
 
+## World and gossip
+
+Checked in the running game (`tools/test_world.py`, `tools/test_in_engine.py`), not by the Python simulator.
+
+| ID | Requirement | Target |
+|----|-------------|--------|
+| D1 | The sun is up by day and the moon by night; at the horizon the sun is dimmer than at noon and the sky is darkest at night, with no pop to black at dusk. | 100% |
+| R1 | Each NPC walks to the place of its current schedule entry over the navmesh and stops there; routines follow the village clock. | 100% |
+| R2 | An NPC in conversation stops, faces the player, and resumes its routine afterwards; the village clock stands still during a conversation. | 100% |
+| G1 | In the evening, two NPCs at the tavern exchange news about the player: the listener gains the fact (third person, importance decayed) and trust moves by a third of the event's valence. | 100% |
+| G2 | The same news is never told to the same listener twice. | 100% |
+| Q1 | A player turn is never stuck behind background LLM work (queued gossip phrasing, etc.). | 100% |
+| U1 | The HUD shows day/time, what the player carries, and the open chore. | 100% |
+
 ## Performance (local Ollama, RTX 5060 Ti, llama3.2:3b)
 
 | ID | Requirement | Target |

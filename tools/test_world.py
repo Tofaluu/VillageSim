@@ -29,9 +29,12 @@ def npc_positions(run, since):
     te.console("village.Where")
     time.sleep(1.2)
     pos = {}
-    for m in re.finditer(r"\[village\.Where\] (\w+) \| (-?\d+) \| (-?\d+) \| (.*?) \| (\w+)", run.new_log()[since:]):
-        pos[m.group(1)] = (int(m.group(2)), int(m.group(3)), m.group(4), m.group(5))
+    for m in re.finditer(r"\[village\.Where\] (\w+) \| (-?\d+) \| (-?\d+) \| (.*?) \| (\w+) \| (.*)", run.new_log()[since:]):
+        pos[m.group(1)] = (int(m.group(2)), int(m.group(3)), m.group(4), m.group(5), m.group(6).strip())
     return pos
+
+
+BUBBLES = []  # every speech bubble seen while polling (they only last a few seconds)
 
 
 def wait_near(run, entity, target, radius, timeout):
@@ -40,7 +43,11 @@ def wait_near(run, entity, target, radius, timeout):
     last = None
     while time.time() - t0 < timeout:
         mark = len(run.new_log())
-        p = npc_positions(run, mark).get(entity)
+        every = npc_positions(run, mark)
+        for ent, v in every.items():
+            if len(v) > 4 and v[4]:
+                BUBBLES.append(ent + ": " + v[4])
+        p = every.get(entity)
         if p:
             last = p
             if math.hypot(p[0] - target[0], p[1] - target[1]) <= radius:
@@ -77,6 +84,10 @@ def main():
         time.sleep(3)
         print("PIE started")
 
+        # seed a piece of news for the gossip test: the blacksmith is insulted (trust -6, a negative fact he will share)
+        a, r = run.say("blacksmith", "You're a worthless old fool.")
+        run.check("G0 seed: the insult is remembered by the blacksmith", a is not None and "rude" in a, a.split("] ", 1)[-1][:90] if a else "no reply")
+
         # --- the day/night cycle ------------------------------------------------------------------------------
         expect = {  # hour: (sun on?, moon on?)  - clear day, clear night
             12.0: (True, False), 7.0: (True, False), 17.0: (True, False), 19.5: (False, True), 0.0: (False, True),
@@ -112,6 +123,22 @@ def main():
         ok1, p1, dt1 = wait_near(run, "blacksmith", (235, 350), 100, 90)
         ok2, p2, dt2 = wait_near(run, "elder", (170, 330), 100, 60)
         run.check("R4 18:40 both gather at the tavern", ok1 and ok2, "smith %s (%.0f s), elder %s (%.0f s)" % (p1, dt1, p2, dt2))
+        # --- gossip: the news reaches the elder, and moves his trust -------------------------------------------------
+        t0 = time.time()
+        while "[gossip] blacksmith -> elder" not in run.new_log() and time.time() - t0 < 40:
+            time.sleep(1.5)
+        run.check("G1 the blacksmith tells the elder at the tavern", "[gossip] blacksmith -> elder" in run.new_log(), "%.0f s" % (time.time() - t0))
+        mark = len(run.new_log())
+        te.console("village.Facts elder")
+        time.sleep(1.2)
+        facts = run.new_log()[mark:]
+        run.check("G2 the elder now holds the news, in third person", "I heard from Garrick: The player called Garrick a worthless old fool" in facts, facts.split("[village.Facts] ", 1)[-1][:170])
+        run.check("G3 and his trust in the player dropped by a third of the insult", "trust -2" in facts, facts.split("| ", 1)[-1][:20])
+        bubble = BUBBLES[0] if BUBBLES else ""
+        run.check("G4 an overheard line floats above the speaker", bool(bubble) and "tag=gossip priority=1" in run.new_log(), bubble[:120])
+        gossips = run.new_log().count("[gossip] blacksmith -> elder")
+        set_hour(7.0); time.sleep(8); set_hour(18.7); time.sleep(30)
+        run.check("G5 the same news is not told twice", run.new_log().count("[gossip] blacksmith -> elder") == gossips, "%d tellings" % run.new_log().count("[gossip] blacksmith -> elder"))
         txt = run.new_log()
         run.check("R5 the navigation mesh exists and paths were found", "Unable to find RecastNavMesh" not in txt and "no navigation path" not in txt,
                   "RecastNavMesh warnings in the log" if "RecastNavMesh" in txt else "")

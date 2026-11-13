@@ -1,0 +1,43 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "VillageGossipSubsystem.generated.h"
+
+class AVillageCharacter;
+
+/**
+ * Evening gossip (ROADMAP M4, data/gossip.json). When two villagers stand at gossip places in the evening, each tells the
+ * other one fact about the player that the listener does not know yet. The GAME moves the fact (with its importance
+ * decayed and its hop count raised) and shifts the listener's trust toward the player by a fraction of the event's valence,
+ * so bullying one villager costs you with the others. The model only phrases the overheard line (background priority) for
+ * the speech bubble above the speaker.
+ *
+ *   console: village.Facts <npc>      log an NPC's trust and remembered facts (used by tests)
+ */
+UCLASS()
+class VILLAGESIMHD2D_API UVillageGossipSubsystem : public UTickableWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void Tick(float DeltaTime) override;
+	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UVillageGossipSubsystem, STATGROUP_Tickables); }
+
+	/** "The player called me a fool" told by Garrick -> "The player called Garrick a fool". */
+	static FString ToThirdPerson(const FString& Fact, const FString& Name);
+
+private:
+	/** Speaker tells Listener one thing they do not know. Returns true if something was shared. */
+	bool Exchange(AVillageCharacter* Speaker, AVillageCharacter* Listener);
+
+	float Accum = 0.0f;
+	TSet<FString> Done; // "speaker|listener|day"
+
+	float FromHour = 18.5f, ToHour = 22.5f, MaxDistance = 450.0f, BubbleSeconds = 9.0f;
+	int32 MinImportance = 4, MaxHops = 2, ImportanceDecay = 2, ShiftDivisor = 3, ShiftCap = 4;
+	TArray<FString> Places;
+	FString HeardTemplate, FallbackLine;
+};

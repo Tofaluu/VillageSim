@@ -86,7 +86,7 @@ Each milestone is done only when its **exit criteria** are met, not when the cod
 - *Exit:* an NPC correctly refers to something the player did on day 1 when talked to on day 5, measured by the eval set; save/load round-trips with no memory loss
 
 ### M4: Gossip and social simulation
-- Night-time NPC↔NPC exchange at the tavern/plaza per `schemas/npc_gossip_schema.json`; valence-weighted propagation
+- **Evening gossip (DONE for 2 NPCs):** `data/gossip.json` + `UVillageGossipSubsystem`: when two villagers stand at tavern spots in the evening, each tells the other one thing about the player the listener does not know (importance decays 2 per hop, max 2 hops); the listener's trust in the player shifts by a third of the event's valence (cap 4). The game moves facts and trust; the model only phrases the overheard line (background-priority queue) shown in a speech bubble. Checked in-engine by `tools/test_world.py` (G0-G5).
 - Reputation effects: prices, available chores, what NPCs are willing to tell you
 - *Exit:* a fact seeded with one NPC reaches all four within 3 days in ≥80% of seeded test runs; the player can see a consequence of it (changed dialogue or price)
 
@@ -227,3 +227,12 @@ unverified requirements in `docs/NPC_BEHAVIOR_SPEC.md` and stay visible in `tool
 | E37 | The navmesh generates at the start of play (Dynamic); NPC moves requested in the first ~15 s may fail and are retried quietly. The `RecastNavMesh` warning "Unable to find RecastNavMesh instance ... UCrowdManager" can appear at shutdown. | Cosmetic, but looks like an error. | M6: pre-baked navmesh for packaged builds, then drop Dynamic. |
 | E38 | Lighting: dusk has no coloured twilight (the sky goes dark soon after the sun sets), the moon casts hard shadows, and there is no sunrise colour pass. The clock keeps running during dialogue. | Visual polish and pacing. | M5: sky/exposure tuning, fog and twilight curves; pause time in dialogue (E17). |
 | E39 | The player's own character also carries a schedule component (inactive) and shares the same character class and sprite pipeline; player-controlled detection happens per tick. | Wasted ticks; confusing for modders. | M6: split NPC and player pawns. |
+
+### Gossip
+| ID | Edge case | Why it matters | Plan |
+|----|-----------|----------------|------|
+| E40 | Gossip is one-fact-per-meeting, only in the evening at the tavern, only between NPCs that both stand at gossip spots; it does not use `schemas/npc_gossip_schema.json` yet, and nothing is exchanged about other NPCs (only about the player). | Thin rumour system; no NPC-NPC relationships. | M4: NPC-to-NPC relationship metrics, rumours about third parties, market-square gossip. |
+| E41 | The exit criterion (a seeded fact reaches all four NPCs in 3 days in >= 80% of runs) is tested with two NPCs and one hop; the innkeeper and farmer do not exist yet. | Cannot claim the M4 exit yet. | M4: add the two NPCs, then a multi-day seeded-propagation test. |
+| E42 | Facts are first-person strings rewritten to third person with a word swap (me/my/I -> name), so awkward phrasing is possible; gossip about gifts or tasks reads oddly. | Immersion. | M4: structured facts (subject, verb, object) rendered per speaker. |
+| E43 | The overheard line is phrased by the 3B model and sometimes reads as a reaction instead of news; it is a cosmetic bubble only, not a conversation the player can join. | The most visible gossip moment is the weakest. | M4: dedicated gossip prompt and eval, an actual two-line NPC exchange. |
+| E44 | A gossip meeting can fall during the player's own conversation (the NPC is skipped while `bInConversation`), and the player cannot ask an NPC "what have you heard?" except through the normal memory section. | Gossip is hard to discover. | M4: gossip-aware dialogue hooks and a journal. |

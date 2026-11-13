@@ -12,6 +12,7 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
+#include "Components/TextRenderComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "PaperFlipbook.h"
 #include "PaperFlipbookComponent.h"
@@ -71,6 +72,20 @@ AVillageCharacter::AVillageCharacter()
 	Sprite->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Sprite->SetGenerateOverlapEvents(false);
 	Sprite->SetCastShadow(true);
+
+	// Speech bubble: text floating above the head, readable from the camera (which looks down +X)
+	Bubble = CreateDefaultSubobject<UTextRenderComponent>(TEXT("Bubble"));
+	Bubble->SetupAttachment(RootComponent);
+	Bubble->SetRelativeLocation(FVector(0.0f, 0.0f, 150.0f));
+	Bubble->SetRelativeRotation(FRotator(0.0f, 180.0f, 0.0f));
+	Bubble->SetHorizontalAlignment(EHTA_Center);
+	Bubble->SetVerticalAlignment(EVRTA_TextBottom);
+	Bubble->SetWorldSize(26.0f);
+	Bubble->SetTextRenderColor(FColor(255, 232, 160));
+	Bubble->SetText(FText::GetEmpty());
+	Bubble->SetVisibility(false);
+	Bubble->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Bubble->SetCastShadow(false);
 
 	// Camera boom: 30 degrees down, long arm + narrow FOV for the flattened HD-2D look.
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
@@ -203,9 +218,39 @@ void AVillageCharacter::BeginPlay()
 	ApplySpriteMaterial();
 }
 
+void AVillageCharacter::ShowBubble(const FString& Text, float Seconds)
+{
+	// wrap into short lines so the bubble stays narrow
+	TArray<FString> Words;
+	Text.ParseIntoArrayWS(Words);
+	FString Wrapped, Line;
+	for (const FString& W : Words)
+	{
+		if (Line.Len() + W.Len() + 1 > 30 && !Line.IsEmpty())
+		{
+			Wrapped += Line + TEXT("\n");
+			Line.Reset();
+		}
+		Line += (Line.IsEmpty() ? TEXT("") : TEXT(" ")) + W;
+	}
+	Wrapped += Line;
+	Bubble->SetText(FText::FromString(Wrapped));
+	Bubble->SetVisibility(true);
+	BubbleUntil = GetWorld()->GetTimeSeconds() + Seconds;
+}
+
+FString AVillageCharacter::GetBubbleText() const
+{
+	return Bubble && Bubble->IsVisible() ? Bubble->Text.ToString().Replace(TEXT("\n"), TEXT(" ")) : FString();
+}
+
 void AVillageCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	if (Bubble && Bubble->IsVisible() && GetWorld()->GetTimeSeconds() > BubbleUntil)
+	{
+		Bubble->SetVisibility(false);
+	}
 	UpdateAnimation(false);
 }
 

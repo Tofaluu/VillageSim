@@ -84,7 +84,8 @@ private:
 	UFUNCTION()
 	void HandleCommitted(const FText& Text, ETextCommit::Type Method);
 
-	void EnterInputState();
+	/** bFocus: put the keyboard focus in the text box now (not when opening: see Begin / NativeTick). */
+	void EnterInputState(bool bFocus = true);
 	void StartWaiting(const FString& PlayerLine);
 	void FinishTyping();
 
@@ -137,6 +138,9 @@ private:
 	FString ItemMode;
 	TArray<FVillageItemRow> Rows;
 	TMap<FString, int32> Quantities;
+
+	/** Frames left before the text box takes the keyboard focus after the box opens. */
+	int32 FocusDelayTicks = 0;
 
 	FString Full;
 	float Revealed = 0.0f;

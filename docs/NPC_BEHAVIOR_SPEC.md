@@ -73,6 +73,7 @@ Checked in the running game (`tools/test_world.py`, `tools/test_in_engine.py`), 
 | Q1 | A player turn is never stuck behind background LLM work (queued gossip phrasing, etc.). | 100% |
 | U1 | The HUD shows day/time, what the player carries, and the open chore. | 100% |
 | U2 | A button action works in the running game: it moves the items and applies trust exactly like the typed line, the NPC reacts in character, and it needs no judge call (one model call per turn instead of two). | 100% |
+| U3 | When the dialogue box opens (E), the text box has keyboard focus and the player can type straight away; the key press that opened the box does not type a letter into it. | 100% |
 | A1 | Every character's sprite is drawn the same way: its world yaw is 90 regardless of the character's own yaw, so left/right art is never mirrored for some characters (the player and NPCs used to differ, which swapped every NPC's left and right). Checked in the running game; the art's direction itself was verified by forcing the `r-idle` flipbook and comparing with the sheet. | 100% |
 
 ## Performance (local Ollama, RTX 5060 Ti, llama3.2:3b)

@@ -286,6 +286,9 @@ def main():
         # --- U2: the real dialogue box: open it, click its buttons --------------------------------------------------
         st = run.ui("open", "blacksmith")
         run.check("U2 the box opens with the action buttons and a mouse cursor", "open=1" in st and "state=Input" in st and "actions=1" in st and "accept=0" in st and "cursor=1" in st, st)
+        time.sleep(2.0)
+        st = run.ui("state")
+        run.check("U2 the text box already has keyboard focus when the box opens (no click needed to type)", "input_focus=1" in st, st)
         st = run.ui("press", "buy")
         m = re.search(r"rows=(\d+)", st)
         run.check("U2 clicking Buy opens the item list", "panel=buy" in st and m is not None and int(m.group(1)) >= 1, st)

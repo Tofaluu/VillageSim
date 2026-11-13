@@ -127,17 +127,24 @@ void UVillageDialogueWidget::Begin(const FString& SpeakerName, FVillageDialogueH
 	BodyText->SetText(FText::GetEmpty());
 	Full.Reset();
 	HideItemPanel();
-	EnterInputState();
+	// Do not focus the text box in this call. The box is opened from the E key press: the character event for that "e" arrives right
+	// after the key-down, so a focused text box would type it, and the caller then sets the input mode (which moves focus to the
+	// widget itself). NativeTick gives the text box the focus a few frames later.
+	EnterInputState(false);
+	FocusDelayTicks = 3;
 }
 
-void UVillageDialogueWidget::EnterInputState()
+void UVillageDialogueWidget::EnterInputState(bool bFocus)
 {
 	State = EState::Input;
 	InputBox->SetText(FText::GetEmpty());
 	InputBox->SetVisibility(ESlateVisibility::Visible);
 	HintText->SetText(FText::FromString(TEXT("[Enter] say   [Esc] leave   or click a button")));
 	RefreshActions();
-	InputBox->SetKeyboardFocus();
+	if (bFocus)
+	{
+		InputBox->SetKeyboardFocus();
+	}
 }
 
 void UVillageDialogueWidget::RefreshActions()
@@ -290,8 +297,9 @@ FString UVillageDialogueWidget::DebugState() const
 		Qty.Add(FString::Printf(TEXT("%s=%d"), *P.Key, P.Value));
 	}
 	Qty.Sort();
-	return FString::Printf(TEXT("open=%d state=%s actions=%d accept=%d decline=%d panel=%s rows=%d qty={%s}"), bOpen ? 1 : 0, StateName, Shown(ActionRow) ? 1 : 0,
-		Shown(AcceptButton) ? 1 : 0, Shown(DeclineButton) ? 1 : 0, Shown(ItemPanel) ? *ItemMode : TEXT("closed"), Rows.Num(), *FString::Join(Qty, TEXT(",")));
+	return FString::Printf(TEXT("open=%d state=%s input_focus=%d actions=%d accept=%d decline=%d panel=%s rows=%d qty={%s}"), bOpen ? 1 : 0, StateName,
+		InputBox && InputBox->HasKeyboardFocus() ? 1 : 0, Shown(ActionRow) ? 1 : 0, Shown(AcceptButton) ? 1 : 0, Shown(DeclineButton) ? 1 : 0,
+		Shown(ItemPanel) ? *ItemMode : TEXT("closed"), Rows.Num(), *FString::Join(Qty, TEXT(",")));
 }
 
 bool UVillageDialogueWidget::DebugPress(const FString& Key)
@@ -387,6 +395,11 @@ void UVillageDialogueWidget::NativeTick(const FGeometry& MyGeometry, float InDel
 	if (!bOpen)
 	{
 		return;
+	}
+	if (FocusDelayTicks > 0 && --FocusDelayTicks == 0 && State == EState::Input)
+	{
+		InputBox->SetText(FText::GetEmpty()); // in case the opening key press still got through
+		InputBox->SetKeyboardFocus();
 	}
 	if (State == EState::Waiting)
 	{

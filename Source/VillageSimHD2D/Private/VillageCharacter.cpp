@@ -308,8 +308,31 @@ AVillageCharacter* AVillageCharacter::FindInteractTarget() const
 	return Best;
 }
 
+void AVillageCharacter::FaceToward(const FVector& WorldPos)
+{
+	const FVector To = WorldPos - GetActorLocation();
+	if (FMath::Abs(To.Y) >= FMath::Abs(To.X))
+	{
+		Facing = To.Y > 0.0f ? TEXT('r') : TEXT('l');
+	}
+	else
+	{
+		Facing = To.X > 0.0f ? TEXT('u') : TEXT('d');
+	}
+	UpdateAnimation(true);
+}
+
 void AVillageCharacter::CloseDialogue()
 {
+	if (AVillageCharacter* Npc = TalkingTo.Get())
+	{
+		Npc->bInConversation = false;
+		if (UVillageDialogueSubsystem* D = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVillageDialogueSubsystem>() : nullptr)
+		{
+			D->CancelPending(Npc->EntityID); // an answer nobody will read is not worth the GPU time
+		}
+	}
+	TalkingTo.Reset();
 	if (DialogueWidget)
 	{
 		DialogueWidget->Close();
@@ -335,6 +358,10 @@ void AVillageCharacter::Interact()
 	{
 		return;
 	}
+
+	TalkingTo = Npc;
+	Npc->bInConversation = true;
+	Npc->FaceToward(GetActorLocation());
 
 	if (!DialogueWidget)
 	{

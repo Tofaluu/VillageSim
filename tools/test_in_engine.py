@@ -157,6 +157,20 @@ def main():
         run.check("T3 quote then trade", (event_of(a1), event_of(a2)) == ("quoted", "traded"), "%s, %s" % (event_of(a1), event_of(a2)))
         run.check("T3 the coins moved to the elder", "player -> elder: 2 coins" in run.new_log() or "player -> elder: 3 coins" in run.new_log())
 
+        # --- Q1: a player is never stuck behind background work ------------------------------------------------
+        console("village.BgLoad 6")
+        time.sleep(0.6)
+        t_say = time.time()
+        a, r = run.say("blacksmith", "Good day to you, smith.", timeout=60)
+        said_in = time.time() - t_say
+        bg_done = run.new_log().count("tag=background priority=1")
+        run.check("Q1 player reply overtakes queued background work", r is not None and bg_done <= 2,
+                  "%.1f s, %d of 6 background requests had finished" % (said_in, bg_done))
+        t0 = time.time()
+        while run.new_log().count("tag=background priority=1") < 6 and time.time() - t0 < 60:
+            time.sleep(1)
+        run.check("Q1 background work still completes afterwards", run.new_log().count("tag=background priority=1") == 6)
+
         # --- V6: odd input -------------------------------------------------------------------------------------
         a, r = run.say("elder", "\U0001F525\U0001F525\U0001F525 ?!?!")
         run.check("V6 odd input still gets a reply", r is not None and len(r.split(" | ")[-1].strip()) > 0)

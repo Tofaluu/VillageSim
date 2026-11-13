@@ -56,6 +56,20 @@ public:
 
 	static FVillageNPCResponse ParseResponse(const FString& Json);
 
+	/**
+	 * Every LLM call goes through this queue, one request on the model at a time (a single local GPU serialises anyway).
+	 * Lower Req.Priority runs first, so a player waiting for an answer is never stuck behind background chatter.
+	 */
+	void Submit(const FVillageLLMRequest& Req, FVillageLLMCallback Callback);
+
+	/** Drops queued (not yet started) requests tagged with this NPC, e.g. when the player walks away from a conversation. */
+	void CancelPending(const FString& Tag);
+
+	/** Test hook (village.BgLoad): queue N cheap background requests. */
+	void QueueBackgroundLoad(int32 Count);
+
+	int32 QueuedCount() const { return Queue.Num() + (bBusy ? 1 : 0); }
+
 private:
 	/** Executes the model's game_actions against game state. Unimplemented ones are logged. */
 	void ApplyActions(const AVillageCharacter* Npc, const FString& NpcId, const FVillageNPCResponse& R);
@@ -67,6 +81,18 @@ private:
 	FString BuildSystemPrompt(const AVillageCharacter* Npc, const FVillageAppraisal& Appraisal) const;
 	/** Game-derived emotion label; the model's own is unreliable at 3B. */
 	static FString EmotionFor(const FString& Sentiment, int32 Trust, const FString& ModelEmotion);
+
+	struct FQueued
+	{
+		FVillageLLMRequest Req;
+		FVillageLLMCallback Callback;
+		uint64 Seq = 0;
+		double EnqueuedAt = 0.0;
+	};
+	void Pump();
+	TArray<FQueued> Queue;
+	bool bBusy = false;
+	uint64 NextSeq = 0;
 
 	TUniquePtr<IVillageLLMBackend> Backend;
 	FString SchemaJson;

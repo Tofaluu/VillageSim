@@ -74,6 +74,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Village|AI")
 	float InteractRange = 300.0f;
 
+	/** True while the player is talking to this NPC: schedules and wandering pause. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Village|AI")
+	bool bInConversation = false;
+
+	/** Turns the sprite toward a world position (4 directions, used when talking). */
+	void FaceToward(const FVector& WorldPos);
+
 	/** Facing: 'd' (toward camera), 'u' (away), 'l', 'r'. */
 	TCHAR GetFacing() const { return Facing; }
 
@@ -113,6 +120,9 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UVillageDialogueWidget> DialogueWidget;
+
+	/** The NPC the open dialogue is with (player only). */
+	TWeakObjectPtr<AVillageCharacter> TalkingTo;
 
 private:
 	void EnsureInputAssets();

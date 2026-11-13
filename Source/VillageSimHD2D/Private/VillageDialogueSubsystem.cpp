@@ -128,6 +128,7 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 	Req.SystemPrompt = BuildSystemPrompt(Npc, Appraisal);
 	Req.Messages = History.FindOrAdd(Id);
 	Req.SchemaJson = SchemaJson;
+	Req.Tag = Id;
 
 	TWeakObjectPtr<UVillageDialogueSubsystem> WeakThis(this);
 	const FVillageLLMCallback Finish = [WeakThis, WeakNpc, Id, Sentiment, OnDone](bool bOk, const FString& Content, const FString& Error)
@@ -190,7 +191,7 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 	// A 3B model occasionally returns valid JSON with an empty dialogue (~1 in 80 in tools/sim_npc.py). One quick retry
 	// beats a "*stares silently*" and a lost turn (the player's introduction would never reach reflection).
 	// The same single retry covers an out-of-character reply (output guard, spec V4): the second attempt is told what went wrong.
-	Backend->Request(Req, [WeakThis, Req, Finish](bool bOk, const FString& Content, const FString& Error)
+	Submit(Req, [WeakThis, Req, Finish](bool bOk, const FString& Content, const FString& Error)
 	{
 		UVillageDialogueSubsystem* Self = WeakThis.Get();
 		if (Self && Self->Backend && bOk)
@@ -205,12 +206,97 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 				{
 					Retry.SystemPrompt += TEXT("\n") + VillagePrompts::GuardRetryNote();
 				}
-				Self->Backend->Request(Retry, Finish);
+				Self->Submit(Retry, Finish);
 				return;
 			}
 		}
 		Finish(bOk, Content, Error);
 	});
+}
+
+// --- request queue ------------------------------------------------------------------------------------------------------
+void UVillageDialogueSubsystem::Submit(const FVillageLLMRequest& Req, FVillageLLMCallback Callback)
+{
+	FQueued Q;
+	Q.Req = Req;
+	Q.Callback = MoveTemp(Callback);
+	Q.Seq = NextSeq++;
+	Q.EnqueuedAt = FPlatformTime::Seconds();
+	Queue.Add(MoveTemp(Q));
+	Pump();
+}
+
+void UVillageDialogueSubsystem::Pump()
+{
+	if (bBusy || Queue.Num() == 0 || !Backend)
+	{
+		return;
+	}
+	int32 Best = 0;
+	for (int32 i = 1; i < Queue.Num(); ++i)
+	{
+		if (Queue[i].Req.Priority < Queue[Best].Req.Priority || (Queue[i].Req.Priority == Queue[Best].Req.Priority && Queue[i].Seq < Queue[Best].Seq))
+		{
+			Best = i;
+		}
+	}
+	FQueued Item = MoveTemp(Queue[Best]);
+	Queue.RemoveAt(Best);
+	bBusy = true;
+
+	const double Started = FPlatformTime::Seconds();
+	const double Waited = Started - Item.EnqueuedAt;
+	const int32 Priority = Item.Req.Priority;
+	const FString Tag = Item.Req.Tag;
+	TWeakObjectPtr<UVillageDialogueSubsystem> WeakThis(this);
+	Backend->Request(Item.Req, [WeakThis, Callback = MoveTemp(Item.Callback), Started, Waited, Priority, Tag](bool bOk, const FString& Content, const FString& Error)
+	{
+		UE_LOG(LogVillageLLM, Log, TEXT("llm request done: tag=%s priority=%d waited=%.0f ms ran=%.0f ms ok=%d queued_behind=%d"), *Tag, Priority, Waited * 1000.0,
+			(FPlatformTime::Seconds() - Started) * 1000.0, bOk ? 1 : 0, WeakThis.IsValid() ? WeakThis->Queue.Num() : 0);
+		Callback(bOk, Content, Error);
+		if (UVillageDialogueSubsystem* Self = WeakThis.Get())
+		{
+			Self->bBusy = false; // cleared after the callback so anything it enqueues competes by priority
+			Self->Pump();
+		}
+	});
+}
+
+void UVillageDialogueSubsystem::CancelPending(const FString& Tag)
+{
+	int32 Removed = 0;
+	for (int32 i = Queue.Num() - 1; i >= 0; --i)
+	{
+		if (Queue[i].Req.Tag == Tag)
+		{
+			Queue.RemoveAt(i);
+			++Removed;
+		}
+	}
+	if (Removed > 0)
+	{
+		// the dropped turn never got an answer: do not leave its user line dangling in the working history
+		TArray<FVillageChatMessage>& H = History.FindOrAdd(Tag);
+		if (H.Num() > 0 && H.Last().Role == TEXT("user"))
+		{
+			H.Pop();
+		}
+		UE_LOG(LogVillageLLM, Log, TEXT("[%s] cancelled %d queued request(s)"), *Tag, Removed);
+	}
+}
+
+void UVillageDialogueSubsystem::QueueBackgroundLoad(int32 Count)
+{
+	for (int32 i = 0; i < Count; ++i)
+	{
+		FVillageLLMRequest Req;
+		Req.SystemPrompt = TEXT("You are a villager. Answer in one sentence.");
+		Req.Messages.Add({TEXT("user"), FString::Printf(TEXT("Tell me a long, rambling story about the village, version %d."), i)});
+		Req.Priority = 1;
+		Req.Tag = TEXT("background");
+		Req.MaxTokens = 200; // ~2 s each, so the queue is visibly busy
+		Submit(Req, [](bool, const FString&, const FString&) {});
+	}
 }
 
 namespace
@@ -315,10 +401,11 @@ void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& Np
 	Req.SchemaJson = VillagePrompts::AppraisalSchema();
 	Req.Temperature = 0.0f;
 	Req.MaxTokens = 120;
+	Req.Tag = NpcId;
 	// NumCtx must stay equal to the dialogue call's: a different num_ctx makes Ollama reload the model (~6 s per switch).
 
 	TWeakObjectPtr<UVillageDialogueSubsystem> WeakThis(this);
-	Backend->Request(Req, [WeakThis, NpcId, PlayerLine, Then](bool bOk, const FString& Content, const FString& Error)
+	Submit(Req, [WeakThis, NpcId, PlayerLine, Then](bool bOk, const FString& Content, const FString& Error)
 	{
 		UVillageDialogueSubsystem* Self = WeakThis.Get();
 		UVillageMemorySubsystem* Mem = Self ? Self->GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>() : nullptr;
@@ -451,4 +538,14 @@ static FAutoConsoleCommandWithWorldAndArgs GSayCmd(TEXT("village.Say"), TEXT("vi
 		{
 			UE_LOG(LogVillageLLM, Log, TEXT("[village.Say] %s | %s | %s | %s"), *Id, *Line, *R.Emotion, *R.Dialogue);
 		});
+	}));
+
+static FAutoConsoleCommandWithWorldAndArgs GBgLoadCmd(TEXT("village.BgLoad"), TEXT("village.BgLoad <n>: queue n background LLM requests (queue test)"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		UVillageDialogueSubsystem* D = World && World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UVillageDialogueSubsystem>() : nullptr;
+		if (D)
+		{
+			D->QueueBackgroundLoad(Args.Num() > 0 ? FCString::Atoi(*Args[0]) : 5);
+		}
 	}));

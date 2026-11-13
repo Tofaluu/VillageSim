@@ -19,6 +19,10 @@ struct FVillageLLMRequest
 	int32 MaxTokens = 220;
 	/** Context window to allocate. Ollama's own default is small and silently truncates long prompts; ~2k tokens are used per NPC call. */
 	int32 NumCtx = 4096;
+	/** Queue priority (UVillageDialogueSubsystem::Submit): 0 = a player is waiting, 1 = background (gossip, idle chatter). */
+	int32 Priority = 0;
+	/** Groups requests so they can be cancelled together, e.g. the NPC's entity id. */
+	FString Tag;
 };
 
 /** Always invoked on the game thread. Content is the raw JSON text the model produced. */

@@ -53,6 +53,8 @@
     "anger_base": 0.25,
     "anger_per_temper": 0.6,
     "fear_per_threat": 1.1,
+    "anger_per_threat_bravery": 0.45,
+    "_fight_or_flight": "a threat frightens in proportion to timidity (1.2 - bravery) and angers at its source in proportion to bravery: the timid flee, the brave confront, from one rule",
     "relationship_fear_per_threat": 0.6,
     "affection_per_desirability": 0.15,
     "witness_radius": 500,

@@ -16,6 +16,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "VillageCharacter.h"
 #include "VillageMemorySubsystem.h"
+#include "VillageLifeSubsystem.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogVillageSchedule, Log, All);
 
@@ -113,7 +114,7 @@ namespace
 				if (const UVillageScheduleComponent* S = It->FindComponentByClass<UVillageScheduleComponent>())
 				{
 					const FVector L = It->GetActorLocation();
-					UE_LOG(LogVillageSchedule, Log, TEXT("[village.Where] %s | %.0f | %.0f | %s | %s | %s"), *It->EntityID, L.X, L.Y, *S->Describe(), It->IsPlayerControlled() ? TEXT("player") : TEXT("npc"), *It->GetBubbleText());
+					UE_LOG(LogVillageSchedule, Log, TEXT("[village.Where] %s | %.0f | %.0f | %s | %s | %s"), *It->EntityID, L.X, L.Y, *(S->Describe() + (It->IsHidden() ? TEXT(" hidden") : TEXT(""))), It->IsPlayerControlled() ? TEXT("player") : TEXT("npc"), *It->GetBubbleText());
 				}
 			}
 		}));
@@ -149,6 +150,12 @@ void UVillageScheduleComponent::SnapToSchedule(float Hour)
 	AVillageCharacter* Owner = Cast<AVillageCharacter>(GetOwner());
 	FString Place;
 	FVector Pos;
+	if (UVillageLifeSubsystem* Life = Owner && GetWorld() ? GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr; Life && Life->Manages(Owner->EntityID))
+	{
+		Life->CatchUp(); // the life rules run over the skipped time and put the villager where it ends up (spec LG3)
+		CurrentPlace = FString();
+		return;
+	}
 	if (!Owner || !PlaceAtHour(Owner->EntityID, Hour, Place, Pos))
 	{
 		return;
@@ -179,6 +186,40 @@ void UVillageScheduleComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	AVillageCharacter* Owner = Cast<AVillageCharacter>(GetOwner());
 	if (!Owner || Owner->IsPlayerControlled() || Owner->EntityID.IsEmpty() || !GetWorld() || !GetWorld()->IsGameWorld())
 	{
+		return;
+	}
+	// a villager with a life (data/life.json) goes where its life rules send it (spec LG2); the timetable is the fallback
+	if (const UVillageLifeSubsystem* Life = GetWorld()->GetSubsystem<UVillageLifeSubsystem>(); Life && Life->Manages(Owner->EntityID))
+	{
+		FVector Goal;
+		FString Place, What;
+		if (Life->GetGoal(Owner, Goal, Place, What))
+		{
+			const FString Key = Place.IsEmpty() ? What : Place;
+			if (Key != CurrentPlace || What != Activity || FVector::Dist2D(Goal, Destination) > 150.0f)
+			{
+				if (Key != CurrentPlace || What != Activity)
+				{
+					UE_LOG(LogVillageSchedule, Log, TEXT("[%s] life: %s -> %s"), *Owner->EntityID, *What, *Key);
+				}
+				CurrentPlace = Key;
+				Activity = What;
+				Destination = FVector(Goal.X, Goal.Y, Owner->GetActorLocation().Z);
+				bHasDestination = true;
+				bArrived = false;
+				StuckTime = 0.0f;
+				RepathCooldown = 0.0f;
+			}
+			if (Owner->bInConversation || Owner->IsHidden())
+			{
+				if (AAIController* AI = Cast<AAIController>(Owner->GetController()))
+				{
+					AI->StopMovement();
+				}
+				return;
+			}
+			MoveTowardDestination(DeltaTime);
+		}
 		return;
 	}
 	const TArray<FEntry>* List = ScheduleData().Schedules.Find(Owner->EntityID);

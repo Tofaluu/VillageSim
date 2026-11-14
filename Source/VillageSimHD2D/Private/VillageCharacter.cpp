@@ -340,6 +340,34 @@ void AVillageCharacter::Tick(float DeltaTime)
 	}
 }
 
+void AVillageCharacter::SetDebugText(const FString& Text)
+{
+	if (Text.IsEmpty())
+	{
+		if (DebugText)
+		{
+			DebugText->SetVisibility(false);
+		}
+		return;
+	}
+	if (!DebugText)
+	{
+		DebugText = NewObject<UTextRenderComponent>(this, TEXT("DebugText"));
+		DebugText->SetupAttachment(RootComponent);
+		DebugText->RegisterComponent();
+		DebugText->SetRelativeLocation(FVector(0.0f, 0.0f, 230.0f));
+		DebugText->SetRelativeRotation(FRotator(0.0f, 180.0f, 0.0f));
+		DebugText->SetHorizontalAlignment(EHTA_Center);
+		DebugText->SetVerticalAlignment(EVRTA_TextBottom);
+		DebugText->SetWorldSize(14.0f);
+		DebugText->SetTextRenderColor(FColor(160, 230, 255));
+		DebugText->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		DebugText->SetCastShadow(false);
+	}
+	DebugText->SetText(FText::FromString(Text));
+	DebugText->SetVisibility(true);
+}
+
 void AVillageCharacter::SetRunning(bool bRun)
 {
 	UCharacterMovementComponent* M = GetCharacterMovement();
@@ -463,9 +491,9 @@ AVillageCharacter* AVillageCharacter::FindInteractTarget() const
 	for (TActorIterator<AVillageCharacter> It(GetWorld()); It; ++It)
 	{
 		AVillageCharacter* Other = *It;
-		if (Other == this || Other->IsPlayerControlled() || Other->EntityID.IsEmpty())
+		if (Other == this || Other->IsPlayerControlled() || Other->EntityID.IsEmpty() || Other->IsHidden())
 		{
-			continue;
+			continue; // a villager asleep indoors is out of reach (spec LG2)
 		}
 		const FVector To = (Other->GetActorLocation() - GetActorLocation()) * FVector(1.0f, 1.0f, 0.0f);
 		const float Dist = To.Size();

@@ -599,6 +599,27 @@ def main():
         run.check("V9 every number in the replies was given by the game (goods list or the player's line)", all(not x[3] for x in replies),
                   " | ".join("%s: %s %s" % (x[0], x[2][:60], x[3]) for x in replies))
 
+        # --- LG1: the game's life rules are the mirror's, line for line (seeds 1-3, 3 days) -----------------------------
+        import village_life as vl
+        bad = []
+        for seed in (1, 2, 3):
+            out = os.path.join(ROOT, "Saved", "life_cpp_%d.txt" % seed)
+            if os.path.exists(out):
+                os.remove(out)
+            console("village.LifeSim %d 3 %s" % (seed, out.replace("\\", "/")))
+            t0 = time.time()
+            while not os.path.exists(out) and time.time() - t0 < 20:
+                time.sleep(0.5)
+            cpp = open(out, encoding="utf-8").read().splitlines() if os.path.exists(out) else []
+            sim = vl.Sim(seed=seed)
+            sim.run(3 * 1440)
+            py = vl.canonical(sim.log).splitlines()
+            diff = next((i for i, (a, b) in enumerate(zip(py, cpp)) if a != b), None)
+            if diff is not None or len(py) != len(cpp):
+                bad.append("seed %d: %d vs %d lines, first difference %s" % (seed, len(py), len(cpp),
+                           ("%r / %r" % (py[diff], cpp[diff])) if diff is not None else "(one is longer)"))
+        run.check("LG1 the game's life rules write the same day log as tools/village_life.py (3 seeds x 3 days)", not bad, "; ".join(bad))
+
         # --- V11: the game's trim cuts only at real sentence ends (the same table as sim_npc's deterministic check) ---------
         sys.path.insert(0, os.path.join(ROOT, "tools"))
         import sim_npc as sn

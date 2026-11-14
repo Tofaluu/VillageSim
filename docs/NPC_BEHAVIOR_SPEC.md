@@ -78,7 +78,7 @@ Checked in the running game (`tools/test_world.py`, `tools/test_in_engine.py`), 
 |----|-------------|--------|
 | D1 | The sun is up by day and the moon by night; at the horizon the sun is dimmer than at noon and the sky is darkest at night, with no pop to black at dusk. | 100% |
 | D4 | A character's shadow is visible at every hour the sun is up. Sprites are flat planes facing the camera, so the sun must keep shining toward the camera (cos(yaw) <= -0.45 at 07:00, 12:00 and 17:00); a sun sweeping across the screen collapses the shadow to a line at noon. | 100% |
-| R1 | Each NPC walks to the place of its current schedule entry over the navmesh and stops there; routines follow the village clock. | 100% |
+| R1 | Each NPC walks over the navmesh to the place of its current activity and stops there, following the village clock: a villager with a life (data/life.json) goes where its life rules send it (spec LG2); one without a life follows data/schedules.json. | 100% |
 | R2 | An NPC in conversation stops, faces the player, and resumes its routine afterwards. The village clock keeps running during a conversation (the world does not wait for the player). | 100% |
 | N1 | Villagers talk to each other wherever they meet, not only at the tavern in the evening: two villagers who are free and close together start a conversation now and then (at most once per pair per 90 game minutes); how likely depends on how they get on. | 100% (mechanism) |
 | N2 | The game decides what a conversation is about and what comes of it: news one of them has that the other lacks (moved under the gossip rules G1/G2), otherwise small talk about an interest they share (data/life.json); a pleasant talk raises their regard for each other, an unpleasant one lowers it, so pairs that get on talk more often. The model never decides the topic or invents news. | 100% |
@@ -125,6 +125,12 @@ relationships, utility scoring of actions). The checks therefore use *different*
 | L6 | Friendships emerge: in the last 10 of 30 days the most compatible pair talks more often than in the first 10, ends with higher affection than the least compatible pair, and the relationship graph is not uniform. | >= 80% of seeds |
 | L7 | Every decision is explainable: each action a villager starts is logged with the consideration that won (e.g. `hungry`, `night`, `afraid of player`). | 100% |
 | L8 | The simulation is deterministic per seed (same seed, same log) and different seeds give different days. | 100% |
+| LG1 | The game runs the same life rules as the mirror: for the same seed, the game's port (FVillageLife, console village.LifeSim) and tools/village_life.py write the same day log, line for line (seeds 1-3, 3 days). | 100% (deterministic) |
+| LG2 | In the game, villagers live by those rules: at night every villager with a life is asleep at its own home, out of sight and out of reach (E finds no one to talk to); in the morning it is up and at the place its rules chose. Skipped time (sleeping, village.SetHour) runs the same rules, then puts everyone where they ended up. | 100% |
+| LG3 | What the player says is an event in the villager's life, through the judge's label only (data/life.json judge_to_event): a threat makes the timid elder break off any conversation and flee home out of sight within 15 game minutes, and makes the brave, hot-tempered blacksmith walk up to the player (confront) instead. No code names either villager or the player's words. | 100% |
+| LG4 | Mood shows in behaviour and speech: a frightened villager walks faster and an unhappy one slower (data/life.json mood_effects), and while its mood is not content its reply prompt says how it feels and why (prompts/life.json mood_line); while content, nothing is added. | 100% |
+| LG5 | Villager-to-villager talks in the game (spec N1-N4) count in their lives: the talk is in the life log and their need for company rises. | 100% |
+| LG6 | Testing aid: village.Debug 1 shows each villager's mood (with its cause), activity (with its reason), needs and trust above its head; village.Debug 0 hides it. Players never see it. | 100% |
 
 ## Performance (local Ollama, RTX 5060 Ti, llama3.2:3b)
 

@@ -1,4 +1,5 @@
 #include "VillageTalkSubsystem.h"
+#include "VillageLifeSubsystem.h"
 
 #include "Dom/JsonObject.h"
 #include "Engine/GameInstance.h"
@@ -164,7 +165,7 @@ bool UVillageTalkSubsystem::IsFree(const AVillageCharacter* C) const
 {
 	const UVillageScheduleComponent* S = C ? C->FindComponentByClass<UVillageScheduleComponent>() : nullptr;
 	const double* Until = TalkingUntil.Find(C ? C->EntityID : FString());
-	return C && !C->IsPlayerControlled() && !C->EntityID.IsEmpty() && !C->bInConversation && S && S->IsAtDestination()
+	return C && !C->IsPlayerControlled() && !C->EntityID.IsEmpty() && !C->bInConversation && !C->IsHidden() && S && S->IsAtDestination()
 		&& (!Until || FPlatformTime::Seconds() > *Until);
 }
 
@@ -289,6 +290,10 @@ void UVillageTalkSubsystem::Meet(AVillageCharacter* A, AVillageCharacter* B, boo
 	const int32 Step = Outcome >= 0.0f ? RegardStep : -RegardStep;
 	Mem->AddTrust(A->EntityID, B->EntityID, Step);
 	Mem->AddTrust(B->EntityID, A->EntityID, Step);
+	if (UVillageLifeSubsystem* Life = World->GetSubsystem<UVillageLifeSubsystem>())
+	{
+		Life->Talked(A->EntityID, B->EntityID, FMath::Clamp(static_cast<double>(Outcome), -1.0, 1.0)); // company and regard in their lives (spec LG5)
+	}
 
 	const APawn* Player = UGameplayStatics::GetPlayerPawn(World, 0);
 	const FVector Mid = (A->GetActorLocation() + B->GetActorLocation()) * 0.5f;

@@ -1,0 +1,1181 @@
+#include "VillageLife.h"
+
+#include "Dom/JsonObject.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+
+#include <cmath>
+
+DEFINE_LOG_CATEGORY_STATIC(LogVillageLife, Log, All);
+
+// Port of tools/village_life.py. Keep the two in step: tools/test_in_engine.py LG1 runs both with the same seed and
+// requires the same log, line for line. Order of iteration and of floating-point operations follows the Python.
+namespace
+{
+	const TCHAR* GNeedNames[3] = {TEXT("energy"), TEXT("satiety"), TEXT("social")};
+	const TCHAR* GEmoNames[4] = {TEXT("joy"), TEXT("sadness"), TEXT("anger"), TEXT("fear")};
+	constexpr double WalkCmPerMin = 120.0;
+	constexpr double NearPlaceCm = 300.0;
+
+	struct FLifeData
+	{
+		TSharedPtr<FJsonObject> Root;
+		TArray<FString> PlaceOrder;
+		TMap<FString, TArray<double>> PlaceXY;
+		TMap<FString, TArray<FString>> PlaceKinds;
+		TArray<FString> VillagerOrder;
+
+		FLifeData()
+		{
+			FString Text;
+			if (!FFileHelper::LoadFileToString(Text, *FPaths::Combine(FPaths::ProjectDir(), TEXT("data"), TEXT("life.json")))
+				|| !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid())
+			{
+				UE_LOG(LogVillageLife, Error, TEXT("data/life.json is missing or unreadable: villagers have no lives"));
+				Root.Reset();
+				return;
+			}
+			for (const TPair<FString, TSharedPtr<FJsonValue>>& P : Root->GetObjectField(TEXT("places"))->Values)
+			{
+				const TSharedPtr<FJsonObject> O = P.Value->AsObject();
+				PlaceOrder.Add(P.Key);
+				PlaceXY.Add(P.Key, {O->GetNumberField(TEXT("x")), O->GetNumberField(TEXT("y"))});
+				TArray<FString> K;
+				O->TryGetStringArrayField(TEXT("kinds"), K);
+				PlaceKinds.Add(P.Key, K);
+			}
+			for (const TPair<FString, TSharedPtr<FJsonValue>>& P : Root->GetObjectField(TEXT("villagers"))->Values)
+			{
+				VillagerOrder.Add(P.Key);
+			}
+		}
+
+		const TSharedPtr<FJsonObject>& Obj(const TCHAR* A) const { return Root->GetObjectField(A); }
+		double Num(const TCHAR* A, const TCHAR* B) const { return Obj(A)->GetNumberField(B); }
+		double Num(const TCHAR* A, const TCHAR* B, const TCHAR* C) const { return Obj(A)->GetObjectField(B)->GetNumberField(C); }
+		bool Has(const TCHAR* A, const TCHAR* B, const TCHAR* C) const
+		{
+			const TSharedPtr<FJsonObject>* O = nullptr;
+			return Obj(A)->TryGetObjectField(B, O) && (*O)->HasField(C);
+		}
+	};
+
+	const FLifeData& Data()
+	{
+		static FLifeData D;
+		return D;
+	}
+
+	double Clamp(double V, double Lo, double Hi) { return V < Lo ? Lo : (V > Hi ? Hi : V); }
+
+	double Dist(const double* A, const double* B)
+	{
+		const double Dx = A[0] - B[0], Dy = A[1] - B[1];
+		return std::sqrt(Dx * Dx + Dy * Dy);
+	}
+
+	/** Python's a % b for floats (the result takes the sign of b). */
+	double PyMod(double A, double B)
+	{
+		const double R = std::fmod(A, B);
+		return (R != 0.0 && ((R < 0.0) != (B < 0.0))) ? R + B : R;
+	}
+
+	bool InWindow(double H, double A, double B)
+	{
+		A = PyMod(A, 24.0);
+		B = PyMod(B, 24.0);
+		return A <= B ? (A <= H && H < B) : (H >= A || H < B);
+	}
+
+	/** FNV-1a 64 + SplitMix64 finaliser, top 53 bits: tools/village_life.py hash01, bit for bit. */
+	double Hash01(const FString& Text)
+	{
+		const FTCHARToUTF8 Utf8(*Text);
+		uint64 H = 0xCBF29CE484222325ull;
+		for (int32 i = 0; i < Utf8.Length(); ++i)
+		{
+			H = (H ^ static_cast<uint8>(Utf8.Get()[i])) * 0x100000001B3ull;
+		}
+		H = H + 0x9E3779B97F4A7C15ull;
+		H = (H ^ (H >> 30)) * 0xBF58476D1CE4E5B9ull;
+		H = (H ^ (H >> 27)) * 0x94D049BB133111EBull;
+		H ^= H >> 31;
+		return static_cast<double>(H >> 11) / 9007199254740992.0;
+	}
+
+	/** Python round(x, 2): both round the exact binary value to the nearest, ties to even. */
+	double Round2(double X) { return FCString::Atod(*FString::Printf(TEXT("%.2f"), X)); }
+	FString F(double X) { return FString::Printf(TEXT("%.4f"), X); }
+	FString I(int64 X) { return FString::Printf(TEXT("%lld"), X); }
+
+	// village.LifeSim <seed> <days> <out file>: run the core headless and write its canonical log (spec LG1)
+	FAutoConsoleCommand GLifeSimCmd(TEXT("village.LifeSim"), TEXT("village.LifeSim <seed> <days> <out file>: run the life rules headless and write the log (tests, spec LG1)"),
+		FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
+		{
+			if (Args.Num() < 3)
+			{
+				return;
+			}
+			FVillageLife Sim(FCString::Atoi(*Args[0]));
+			Sim.Run(static_cast<int64>(FCString::Atoi(*Args[1])) * 1440);
+			TArray<FString> PathParts(Args);
+			PathParts.RemoveAt(0, 2); // the path may contain spaces ("Unreal Projects")
+			const FString Path = FString::Join(PathParts, TEXT(" "));
+			FFileHelper::SaveStringToFile(Sim.CanonicalLog(), *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+			UE_LOG(LogVillageLife, Log, TEXT("[village.LifeSim] seed %s, %s days: %d entries -> %s"), *Args[0], *Args[1], Sim.Log.Num(), *Path);
+		}));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+FVillageLife::FRel& FVillageLife::FVillager::R(const FString& Other)
+{
+	for (TPair<FString, FRel>& P : Rel)
+	{
+		if (P.Key == Other)
+		{
+			return P.Value;
+		}
+	}
+	return Rel.Add_GetRef(TPair<FString, FRel>(Other, FRel())).Value;
+}
+
+const FVillageLife::FRel* FVillageLife::FVillager::FindRel(const FString& Other) const
+{
+	for (const TPair<FString, FRel>& P : Rel)
+	{
+		if (P.Key == Other)
+		{
+			return &P.Value;
+		}
+	}
+	return nullptr;
+}
+
+bool FVillageLife::DataLoaded() { return Data().Root.IsValid(); }
+
+TArray<FString> FVillageLife::AllVillagers(bool bInGameOnly)
+{
+	TArray<FString> Out;
+	if (!DataLoaded())
+	{
+		return Out;
+	}
+	for (const FString& N : Data().VillagerOrder)
+	{
+		bool bInGame = true;
+		Data().Obj(TEXT("villagers"))->GetObjectField(N)->TryGetBoolField(TEXT("in_game"), bInGame);
+		if (bInGame || !bInGameOnly)
+		{
+			Out.Add(N);
+		}
+	}
+	return Out;
+}
+
+bool FVillageLife::PlacePos(const FString& Place, double& X, double& Y)
+{
+	const TArray<double>* P = DataLoaded() ? Data().PlaceXY.Find(Place) : nullptr;
+	if (!P)
+	{
+		return false;
+	}
+	X = (*P)[0];
+	Y = (*P)[1];
+	return true;
+}
+
+double FVillageLife::MoodSpeed(const FString& Mood)
+{
+	double S = 1.0;
+	if (DataLoaded())
+	{
+		Data().Obj(TEXT("mood_effects"))->GetObjectField(TEXT("speed"))->TryGetNumberField(Mood, S);
+	}
+	return S;
+}
+
+bool FVillageLife::JudgeToEvent(const FString& Sentiment, double& Desirability, double& Threat)
+{
+	const TSharedPtr<FJsonObject>* O = nullptr;
+	if (!DataLoaded() || !Data().Obj(TEXT("judge_to_event"))->TryGetObjectField(Sentiment, O))
+	{
+		return false;
+	}
+	Desirability = (*O)->GetNumberField(TEXT("desirability"));
+	Threat = (*O)->GetNumberField(TEXT("threat"));
+	return true;
+}
+
+FVillageLife::FVillageLife(int32 InSeed, const TArray<FString>& Names, int32 FirstDay)
+	: Seed(InSeed)
+{
+	if (!DataLoaded())
+	{
+		return;
+	}
+	Order = Names.Num() > 0 ? Names : AllVillagers(false);
+	const TSharedPtr<FJsonObject>& Vs = Data().Obj(TEXT("villagers"));
+	for (const FString& N : Order)
+	{
+		const TSharedPtr<FJsonObject> D = Vs->GetObjectField(N);
+		FVillager Vil;
+		Vil.Name = N;
+		Vil.Home = D->GetStringField(TEXT("home"));
+		Vil.Work = D->GetStringField(TEXT("work"));
+		for (const TPair<FString, TSharedPtr<FJsonValue>>& T : D->GetObjectField(TEXT("traits"))->Values)
+		{
+			Vil.Traits.Add(T.Key, T.Value->AsNumber());
+		}
+		D->TryGetStringArrayField(TEXT("interests"), Vil.Interests);
+		Vil.Wake = D->GetNumberField(TEXT("wake"));
+		Vil.Bed = D->GetNumberField(TEXT("bed"));
+		const TArray<TSharedPtr<FJsonValue>>* WH = nullptr;
+		if (D->TryGetArrayField(TEXT("work_hours"), WH) && WH->Num() == 2)
+		{
+			Vil.bHasWork = true;
+			Vil.WorkFrom = (*WH)[0]->AsNumber();
+			Vil.WorkTo = (*WH)[1]->AsNumber();
+		}
+		const TArray<double>& P = Data().PlaceXY[Vil.Home];
+		Vil.Pos[0] = P[0];
+		Vil.Pos[1] = P[1];
+		for (int32 n = 0; n < 3; ++n)
+		{
+			Vil.Needs[n] = Data().Num(TEXT("needs"), GNeedNames[n], TEXT("start"));
+		}
+		Vil.Place = Vil.Home;
+		Vil.WakeToday = Vil.Wake;
+		Vil.BedToday = Vil.Bed;
+		V.Add(N, Vil);
+	}
+	Minute = static_cast<int64>(FirstDay - 1) * 1440 + 4 * 60;
+	for (const FString& N : Order)
+	{
+		StartDay(V[N]);
+	}
+}
+
+double FVillageLife::Rnd(const TArray<FString>& Keys) const
+{
+	return Hash01(FString::FromInt(Seed) + TEXT("|") + FString::Join(Keys, TEXT("|")));
+}
+
+void FVillageLife::Emit(const FString& Who, const FString& Kind, const TArray<TPair<FString, FString>>& Fields)
+{
+	FLogEntry E;
+	E.Minute = Minute;
+	E.Who = Who;
+	E.Kind = Kind;
+	E.Fields = Fields;
+	Log.Add(MoveTemp(E));
+}
+
+const double* FVillageLife::PosOf(const FString& Name) const
+{
+	if (const FVillager* Vil = V.Find(Name))
+	{
+		return Vil->Pos;
+	}
+	for (const TPair<FString, TArray<double>>& S : Sources)
+	{
+		if (S.Key == Name)
+		{
+			return S.Value.GetData();
+		}
+	}
+	return nullptr;
+}
+
+void FVillageLife::SetSource(const FString& Name, const double* XY)
+{
+	for (int32 i = 0; i < Sources.Num(); ++i)
+	{
+		if (Sources[i].Key == Name)
+		{
+			if (XY)
+			{
+				Sources[i].Value.SetNum(2);
+				Sources[i].Value[0] = XY[0];
+				Sources[i].Value[1] = XY[1];
+			}
+			else
+			{
+				Sources.RemoveAt(i);
+			}
+			return;
+		}
+	}
+	if (XY)
+	{
+		TArray<double> P;
+		P.Add(XY[0]);
+		P.Add(XY[1]);
+		Sources.Add(TPair<FString, TArray<double>>(Name, P));
+	}
+}
+
+// ---------- the day ----------
+void FVillageLife::StartDay(FVillager& Vil)
+{
+	const FLifeData& D = Data();
+	const int32 Dd = Day();
+	Vil.WakeToday = Vil.Wake + D.Num(TEXT("day"), TEXT("wake_jitter_minutes")) / 60.0 * (Rnd({TEXT("wake"), Vil.Name, I(Dd)}) * 2 - 1);
+	Vil.BedToday = Vil.Bed + D.Num(TEXT("day"), TEXT("bed_jitter_minutes")) / 60.0 * (Rnd({TEXT("bed"), Vil.Name, I(Dd)}) * 2 - 1);
+	const double Roll = (Rnd({TEXT("mood"), Vil.Name, I(Dd)}) * 2 - 1) * D.Num(TEXT("day"), TEXT("mood_roll")) * (1.3 - Vil.Trait(TEXT("stability")));
+	Vil.DayBase = D.Num(TEXT("day"), TEXT("mood_carry")) * Vil.DayBase + Roll;
+	Vil.SleepAdj = 0.0;
+	const FString W = Weather();
+	const double WMood = D.Obj(TEXT("weather"))->GetObjectField(TEXT("kinds"))->GetObjectField(W)->GetNumberField(TEXT("mood")) * (1.3 - Vil.Trait(TEXT("stability")));
+	Vil.DayMood = Vil.DayBase + WMood;
+	if (FMath::Abs(WMood) >= FMath::Abs(Roll) && FMath::Abs(WMood) > 0.08)
+	{
+		Vil.DayCause = (WMood > 0 ? TEXT("enjoying the ") : TEXT("dreary ")) + D.Obj(TEXT("weather"))->GetObjectField(TEXT("kinds"))->GetObjectField(W)->GetStringField(TEXT("noun"));
+	}
+	else
+	{
+		Vil.DayCause = Roll > 0.12 ? TEXT("a good start to the day") : (Roll < -0.12 ? TEXT("a bad start to the day") : TEXT(""));
+	}
+}
+
+FString FVillageLife::Weather(int32 ForDay) const
+{
+	const int32 Dd = ForDay < 0 ? Day() : ForDay;
+	double X = Rnd({TEXT("weather"), I(Dd)});
+	FString Name;
+	for (const TPair<FString, TSharedPtr<FJsonValue>>& K : Data().Obj(TEXT("weather"))->GetObjectField(TEXT("kinds"))->Values)
+	{
+		Name = K.Key;
+		X -= K.Value->AsObject()->GetNumberField(TEXT("odds"));
+		if (X < 0)
+		{
+			return Name;
+		}
+	}
+	return Name;
+}
+
+void FVillageLife::OnWake(FVillager& Vil)
+{
+	if (Vil.Needs[0] < Data().Num(TEXT("day"), TEXT("poor_sleep_energy")))
+	{
+		Vil.SleepAdj = -0.25;
+		Vil.DayMood += Vil.SleepAdj;
+		Vil.DayCause = TEXT("a poor night's sleep");
+	}
+	Emit(Vil.Name, TEXT("wake"), {{TEXT("hour"), F(Round2(Hour()))}});
+}
+
+// ---------- events and appraisal ----------
+void FVillageLife::Event(const FString& Source, const FString& Target, double Desirability, double Threat, const FString& What)
+{
+	const FLifeData& D = Data();
+	const double* TPos = PosOf(Target);
+	double TP[2] = {0.0, 0.0};
+	const bool bHasT = TPos != nullptr;
+	if (bHasT)
+	{
+		TP[0] = TPos[0];
+		TP[1] = TPos[1];
+	}
+	Emit(Target, TEXT("event"), {{TEXT("source"), Source}, {TEXT("what"), What}, {TEXT("desirability"), F(Desirability)}, {TEXT("threat"), F(Threat)}});
+	for (const FString& N : Order)
+	{
+		FVillager& Vil = V[N];
+		if (Vil.Name == Source)
+		{
+			continue;
+		}
+		double K = 0.0;
+		if (Vil.Name == Target)
+		{
+			K = 1.0;
+		}
+		else if (bHasT && !Vil.bAsleep && Dist(Vil.Pos, TP) <= D.Num(TEXT("appraisal"), TEXT("witness_radius")))
+		{
+			K = D.Num(TEXT("appraisal"), TEXT("witness_scale"));
+		}
+		else
+		{
+			continue;
+		}
+		Appraise(Vil, Source, Desirability * K, Threat * K, FString());
+	}
+}
+
+void FVillageLife::Appraise(FVillager& Vil, const FString& Source, double Desirability, double Threat, const FString& Cause)
+{
+	const FLifeData& D = Data();
+	auto A = [&D](const TCHAR* K) { return D.Num(TEXT("appraisal"), K); };
+	if (Desirability > 0)
+	{
+		Feel(Vil, 0, Desirability * A(TEXT("joy_per_desirability")), !Source.IsEmpty() ? Source : (!Cause.IsEmpty() ? Cause : FString(TEXT("something good"))));
+		if (!Source.IsEmpty())
+		{
+			Affect(Vil, Source, Desirability * A(TEXT("affection_per_desirability")));
+		}
+	}
+	else if (Desirability < 0)
+	{
+		const double Loss = -Desirability;
+		if (!Source.IsEmpty())
+		{
+			Feel(Vil, 2, Loss * (A(TEXT("anger_base")) + A(TEXT("anger_per_temper")) * Vil.Trait(TEXT("temper"))), Source);
+			Affect(Vil, Source, -Loss * A(TEXT("affection_per_desirability")));
+		}
+		else
+		{
+			Feel(Vil, 1, Loss * A(TEXT("sadness_per_loss")), !Cause.IsEmpty() ? Cause : FString(TEXT("something bad")));
+		}
+	}
+	if (Threat > 0)
+	{
+		const double Timid = 1.2 - Vil.Trait(TEXT("bravery"));
+		Feel(Vil, 3, Threat * A(TEXT("fear_per_threat")) * Timid, !Source.IsEmpty() ? Source : FString(TEXT("danger")));
+		if (!Source.IsEmpty())
+		{
+			Feel(Vil, 2, Threat * A(TEXT("anger_per_threat_bravery")) * Vil.Trait(TEXT("bravery")), Source); // fight or flight
+			FRel& R = Vil.R(Source);
+			R.Fear = Clamp(R.Fear + Threat * A(TEXT("relationship_fear_per_threat")) * Timid, 0.0, 1.0);
+		}
+	}
+	Vil.bForceDecide = true;
+}
+
+void FVillageLife::Feel(FVillager& Vil, int32 Emo, double Amount, const FString& Source)
+{
+	Vil.Emo[Emo] = Clamp(Vil.Emo[Emo] + Amount, 0.0, 1.0);
+	Vil.EmoSource[Emo] = Source;
+}
+
+void FVillageLife::Affect(FVillager& Vil, const FString& Other, double Amount)
+{
+	FRel& R = Vil.R(Other);
+	R.Affection = Clamp(R.Affection + Amount * (1.0 - FMath::Abs(R.Affection)), -1.0, 1.0);
+}
+
+// ---------- mood ----------
+void FVillageLife::UpdateMood(FVillager& Vil)
+{
+	const FLifeData& D = Data();
+	auto M = [&D](const TCHAR* K) { return D.Num(TEXT("moods"), K); };
+	const double* E = Vil.Emo;
+	static const double Floors[3] = {40.0, 40.0, 20.0};
+	double Stress = -1e300;
+	for (int32 n = 0; n < 3; ++n)
+	{
+		Stress = FMath::Max(Stress, Clamp(1.0 - Vil.Needs[n] / Floors[n], 0.0, 1.0));
+	}
+	Vil.Mood = Clamp(Vil.DayMood + 0.6 * (E[0] - E[1]) - 0.4 * E[2] - 0.4 * E[3] - 0.3 * Stress, -1.0, 1.0);
+	FString Label, Cause;
+	if (E[3] >= M(TEXT("scared_fear")))
+	{
+		Label = TEXT("scared");
+		Cause = TEXT("afraid of ") + Vil.EmoSource[3];
+	}
+	else if (E[2] >= M(TEXT("irritable_anger")))
+	{
+		Label = TEXT("irritable");
+		Cause = TEXT("angry at ") + Vil.EmoSource[2];
+	}
+	else if (Vil.Needs[0] <= M(TEXT("tired_energy")))
+	{
+		Label = TEXT("tired");
+		Cause = TEXT("low on energy");
+	}
+	else if (E[1] >= M(TEXT("sad_sadness")) || Vil.Mood <= M(TEXT("sad_mood")))
+	{
+		Label = TEXT("sad");
+		Cause = E[1] >= M(TEXT("sad_sadness")) ? TEXT("sad about ") + Vil.EmoSource[1] : LowCause(Vil, Stress, Floors);
+	}
+	else if (Vil.Mood >= M(TEXT("cheerful_mood")))
+	{
+		Label = TEXT("cheerful");
+		Cause = E[0] > 0.15 ? TEXT("happy about ") + Vil.EmoSource[0] : (!Vil.DayCause.IsEmpty() ? Vil.DayCause : FString(TEXT("a good day")));
+	}
+	else
+	{
+		Label = TEXT("content");
+	}
+	if (Label != Vil.MoodLabel)
+	{
+		Emit(Vil.Name, TEXT("mood"), {{TEXT("mood"), Label}, {TEXT("cause"), Cause}});
+	}
+	Vil.MoodLabel = Label;
+	Vil.MoodCause = Cause;
+}
+
+FString FVillageLife::LowCause(const FVillager& Vil, double Stress, const double* Floors) const
+{
+	if (Stress > 0.3)
+	{
+		int32 Worst = 0;
+		for (int32 n = 1; n < 3; ++n)
+		{
+			if (Vil.Needs[n] / Floors[n] < Vil.Needs[Worst] / Floors[Worst])
+			{
+				Worst = n;
+			}
+		}
+		static const TCHAR* Names[3] = {TEXT("exhausted"), TEXT("hungry"), TEXT("lonely")};
+		return Names[Worst];
+	}
+	return !Vil.DayCause.IsEmpty() ? Vil.DayCause : FString(TEXT("a bad day"));
+}
+
+// ---------- utility ----------
+bool FVillageLife::Night(const FVillager& Vil) const { return InWindow(Hour(), Vil.BedToday, Vil.WakeToday); }
+
+double FVillageLife::PlacePenalty(const FVillager& Vil, const FString& Place) const
+{
+	const FLifeData& D = Data();
+	const double W = D.Num(TEXT("utility"), TEXT("place_dislike_penalty"));
+	const double Tol = D.Num(TEXT("utility"), TEXT("dislike_tolerance"));
+	const double* PP = D.PlaceXY[Place].GetData();
+	double Pen = 0.0;
+	TArray<FString> Others = Order;
+	for (const TPair<FString, TArray<double>>& S : Sources)
+	{
+		Others.Add(S.Key);
+	}
+	for (const FString& Other : Others)
+	{
+		const FRel* R = Vil.FindRel(Other);
+		if (Other == Vil.Name || !R)
+		{
+			continue;
+		}
+		const double* OP = PosOf(Other);
+		const FVillager* OV = V.Find(Other);
+		if (!OP || (OV && OV->bAsleep))
+		{
+			continue;
+		}
+		if (Dist(OP, PP) <= NearPlaceCm)
+		{
+			Pen += W * (R->Fear + FMath::Max(0.0, -R->Affection - Tol));
+		}
+	}
+	return Pen;
+}
+
+double FVillageLife::CompanyAt(const FVillager& Vil, const FString& Place) const
+{
+	const double W = Data().Num(TEXT("utility"), TEXT("company_pull"));
+	const double* PP = Data().PlaceXY[Place].GetData();
+	double Pull = 0.0;
+	TArray<FString> Others = Order;
+	for (const TPair<FString, TArray<double>>& S : Sources)
+	{
+		Others.Add(S.Key);
+	}
+	for (const FString& Other : Others)
+	{
+		if (Other == Vil.Name)
+		{
+			continue;
+		}
+		const double* OP = PosOf(Other);
+		const FVillager* OV = V.Find(Other);
+		if (!OP || (OV && OV->bAsleep) || Dist(OP, PP) > NearPlaceCm)
+		{
+			continue;
+		}
+		const FRel* R = Vil.FindRel(Other);
+		const double Aff = R ? R->Affection : 0.0;
+		Pull += W * (1.0 + Aff);
+	}
+	return FMath::Min(Pull, 2.5 * W);
+}
+
+bool FVillageLife::BestPlace(const FVillager& Vil, const FString& Activity, double& OutScore, FString& OutPlace) const
+{
+	const FLifeData& D = Data();
+	const TSharedPtr<FJsonObject> Spec = D.Obj(TEXT("activities"))->GetObjectField(Activity);
+	TArray<FString> Kinds;
+	Spec->TryGetStringArrayField(TEXT("kinds"), Kinds);
+	bool bOwn = false;
+	Spec->TryGetBoolField(TEXT("own"), bOwn);
+	bool bFound = false;
+	for (const FString& Name : D.PlaceOrder)
+	{
+		const TArray<FString>& PK = D.PlaceKinds[Name];
+		bool bOk = false;
+		for (const FString& K : Kinds)
+		{
+			bOk |= PK.Contains(K);
+		}
+		if (Activity == TEXT("eat") && Name == Vil.Home)
+		{
+			bOk = true;
+		}
+		if (bOwn && Name != Vil.Home && Name != Vil.Work)
+		{
+			bOk = false;
+		}
+		if ((Activity == TEXT("sleep") || Activity == TEXT("flee")) && Name != Vil.Home)
+		{
+			bOk = false;
+		}
+		if (Activity == TEXT("work") && Name != Vil.Work)
+		{
+			bOk = false;
+		}
+		if (!bOk)
+		{
+			continue;
+		}
+		const double* P = D.PlaceXY[Name].GetData();
+		double Score = -D.Num(TEXT("utility"), TEXT("distance_cost_per_m")) * Dist(Vil.Pos, P) / 100.0 - PlacePenalty(Vil, Name);
+		if (Activity == TEXT("socialise") || Activity == TEXT("idle"))
+		{
+			Score += CompanyAt(Vil, Name);
+		}
+		if (Name == Vil.Place && Activity == Vil.Activity)
+		{
+			Score += 0.05;
+		}
+		if (!bFound || Score > OutScore)
+		{
+			bFound = true;
+			OutScore = Score;
+			OutPlace = Name;
+		}
+	}
+	return bFound;
+}
+
+FString FVillageLife::ThreatNearby(const FVillager& Vil, int32 Emo, double Radius) const
+{
+	const FString& Src = Vil.EmoSource[Emo];
+	const double* P = Src.IsEmpty() ? nullptr : PosOf(Src);
+	if (!P || Dist(Vil.Pos, P) > Radius)
+	{
+		return FString();
+	}
+	return Src;
+}
+
+TArray<FVillageLife::FOption> FVillageLife::Options(const FVillager& Vil) const
+{
+	const FLifeData& D = Data();
+	auto U = [&D](const TCHAR* A, const TCHAR* B) { return D.Num(TEXT("utility"), A, B); };
+	const double* N = Vil.Needs;
+	const double* E = Vil.Emo;
+	const double H = Hour();
+	const double Tired = std::pow(1.0 - N[0] / 100.0, 2);
+	const double Hungry = std::pow(1.0 - N[1] / 100.0, 1.5);
+	const double Lonely = 1.0 - N[2] / 100.0;
+	const double NightV = Night(Vil) ? 1.0 : 0.0;
+	TArray<FOption> Opts;
+
+	const bool bOnShift = Vil.bHasWork && InWindow(H, Vil.WorkFrom, Vil.WorkTo);
+	const double Duty = bOnShift ? 1.0 - U(TEXT("work"), TEXT("leisure_discount")) * Vil.Trait(TEXT("diligence")) : 1.0;
+
+	auto Add = [&](const FString& Activity, double Score, const FString& Reason, const FString& Target)
+	{
+		if (Activity == TEXT("socialise") || Activity == TEXT("idle") || Activity == TEXT("visit"))
+		{
+			Score *= Duty;
+		}
+		if (Activity == TEXT("visit") || Activity == TEXT("confront"))
+		{
+			Opts.Add({Score, Activity, FString(), Target, Reason});
+			return;
+		}
+		double BS = 0.0;
+		FString BP;
+		if (!BestPlace(Vil, Activity, BS, BP))
+		{
+			return;
+		}
+		Opts.Add({Score + FMath::Min(0.0, BS), Activity, BP, Target, Reason});
+	};
+
+	const bool bExhausted = N[0] < U(TEXT("sleep"), TEXT("nap_below"));
+	if (NightV > 0.0 || bExhausted || (Vil.Activity == TEXT("sleep") && N[0] < U(TEXT("sleep"), TEXT("nap_until"))))
+	{
+		const double ST = U(TEXT("sleep"), TEXT("tired")) * Tired, SN = U(TEXT("sleep"), TEXT("night")) * NightV;
+		Add(TEXT("sleep"), ST + SN + (bExhausted && NightV == 0.0 ? U(TEXT("sleep"), TEXT("exhausted")) : 0.0), SN >= ST ? TEXT("night") : TEXT("exhausted"), FString());
+	}
+	double Mealtime = 0.0;
+	for (const TSharedPtr<FJsonValue>& W : D.Obj(TEXT("utility"))->GetObjectField(TEXT("eat"))->GetArrayField(TEXT("meal_hours")))
+	{
+		const TArray<TSharedPtr<FJsonValue>>& AB = W->AsArray();
+		if (AB[0]->AsNumber() <= H && H < AB[1]->AsNumber())
+		{
+			Mealtime = 1.0;
+			break;
+		}
+	}
+	if (N[1] < U(TEXT("eat"), TEXT("full")))
+	{
+		Add(TEXT("eat"), U(TEXT("eat"), TEXT("hungry")) * Hungry + U(TEXT("eat"), TEXT("mealtime")) * Mealtime, Mealtime == 0.0 ? TEXT("hungry") : TEXT("mealtime"), FString());
+	}
+	if (bOnShift)
+	{
+		Add(TEXT("work"), U(TEXT("work"), TEXT("duty")) * Vil.Trait(TEXT("diligence")) - U(TEXT("work"), TEXT("sadness_penalty")) * E[1] - U(TEXT("work"), TEXT("tired_penalty")) * Tired, TEXT("work hours"), FString());
+	}
+	const TArray<TSharedPtr<FJsonValue>>& Ev = D.Obj(TEXT("utility"))->GetObjectField(TEXT("socialise"))->GetArrayField(TEXT("evening_hours"));
+	const double Evening = (Ev[0]->AsNumber() <= H && H < Ev[1]->AsNumber() && !bOnShift) ? 1.0 : 0.0;
+	Add(TEXT("socialise"), U(TEXT("socialise"), TEXT("lonely")) * std::pow(Lonely, 1.5) * Vil.Trait(TEXT("sociability")) + U(TEXT("socialise"), TEXT("evening")) * Evening * Vil.Trait(TEXT("sociability")),
+		Evening == 0.0 ? TEXT("lonely") : TEXT("evening company"), FString());
+	FString BestFriend;
+	double BestAff = U(TEXT("visit"), TEXT("min_affection"));
+	for (const TPair<FString, FRel>& P : Vil.Rel)
+	{
+		const FVillager* O = V.Find(P.Key);
+		if (O && !O->bAsleep && P.Value.Affection > BestAff)
+		{
+			BestFriend = P.Key;
+			BestAff = P.Value.Affection;
+		}
+	}
+	if (!BestFriend.IsEmpty())
+	{
+		Add(TEXT("visit"), U(TEXT("visit"), TEXT("lonely_friend")) * Lonely * BestAff, TEXT("misses ") + BestFriend, BestFriend);
+	}
+	FString Src = ThreatNearby(Vil, 3, U(TEXT("flee"), TEXT("danger_radius")));
+	if (!Src.IsEmpty())
+	{
+		Add(TEXT("flee"), U(TEXT("flee"), TEXT("afraid")) * E[3], TEXT("afraid of ") + Src, Src);
+	}
+	Src = ThreatNearby(Vil, 2, U(TEXT("confront"), TEXT("danger_radius")));
+	if (!Src.IsEmpty() && E[2] >= U(TEXT("confront"), TEXT("min")))
+	{
+		Opts.Add({U(TEXT("confront"), TEXT("angry")) * E[2] * (0.5 + Vil.Trait(TEXT("temper"))), TEXT("confront"), FString(), Src, TEXT("angry at ") + Src});
+	}
+	Add(TEXT("idle"), U(TEXT("idle"), TEXT("base")), TEXT("nothing to do"), FString());
+	return Opts;
+}
+
+void FVillageLife::Decide(FVillager& Vil)
+{
+	const TArray<FOption> Opts = Options(Vil);
+	const double Keep = Data().Num(TEXT("utility"), TEXT("keep_bonus"));
+	const FOption* Best = nullptr;
+	double BestS = 0.0;
+	for (const FOption& O : Opts)
+	{
+		const double S = O.Score + ((O.Activity == Vil.Activity && O.Place == Vil.Place && O.Target == Vil.TargetAgent) ? Keep : 0.0);
+		if (!Best || S > BestS)
+		{
+			Best = &O;
+			BestS = S;
+		}
+	}
+	if (!Best)
+	{
+		return;
+	}
+	if (Best->Activity != Vil.Activity || Best->Place != Vil.Place || Best->Target != Vil.TargetAgent)
+	{
+		Vil.Activity = Best->Activity;
+		Vil.Place = Best->Place;
+		Vil.TargetAgent = Best->Target;
+		Vil.Reason = Best->Reason;
+		Vil.bEating = false;
+		Vil.BusyUntil = 0;
+		Emit(Vil.Name, TEXT("start"), {{TEXT("activity"), Vil.Activity}, {TEXT("place"), Vil.Place}, {TEXT("target"), Vil.TargetAgent}, {TEXT("reason"), Vil.Reason}});
+	}
+}
+
+// ---------- encounters ----------
+bool FVillageLife::Free(const FVillager& Vil) const
+{
+	return !Vil.bAsleep && !Vil.bEating && Vil.Activity != TEXT("flee") && Vil.Activity != TEXT("confront") && Vil.Activity != TEXT("talk") && Vil.Activity != TEXT("sleep");
+}
+
+void FVillageLife::Encounters()
+{
+	const FLifeData& D = Data();
+	auto C = [&D](const TCHAR* K) { return D.Num(TEXT("encounters"), K); };
+	TArray<FString> Names = Order;
+	Names.Sort([](const FString& A, const FString& B) { return A.Compare(B, ESearchCase::CaseSensitive) < 0; });
+	for (int32 i = 0; i < Names.Num(); ++i)
+	{
+		for (int32 j = i + 1; j < Names.Num(); ++j)
+		{
+			FVillager& VA = V[Names[i]];
+			FVillager& VB = V[Names[j]];
+			if (!(Free(VA) && Free(VB)) || Dist(VA.Pos, VB.Pos) > C(TEXT("radius")))
+			{
+				continue;
+			}
+			const FString Key = Names[i] + TEXT("|") + Names[j];
+			const int64* CD = PairCooldown.Find(Key);
+			if (Minute < (CD ? *CD : -1))
+			{
+				continue;
+			}
+			FRel& RA = VA.R(Names[j]);
+			FRel& RB = VB.R(Names[i]);
+			const double Lonely = (2.0 - VA.Needs[2] / 100.0 - VB.Needs[2] / 100.0) / 2.0;
+			const double Aff = (RA.Affection + RB.Affection) / 2.0;
+			const double Fam = (RA.Familiarity + RB.Familiarity) / 2.0;
+			double P = C(TEXT("start_base")) + C(TEXT("start_lonely")) * Lonely + C(TEXT("start_affection")) * Aff + C(TEXT("start_familiarity")) * Fam;
+			P *= std::sqrt(VA.Trait(TEXT("sociability")) * VB.Trait(TEXT("sociability")));
+			if (VA.Activity == TEXT("work") || VB.Activity == TEXT("work"))
+			{
+				P *= C(TEXT("working_factor"));
+			}
+			P -= 0.5 * (RA.Fear + RB.Fear);
+			if (Rnd({TEXT("enc"), Names[i], Names[j], I(Minute)}) >= P)
+			{
+				continue;
+			}
+			PairCooldown.Add(Key, Minute + static_cast<int64>(C(TEXT("cooldown_minutes"))));
+			Talk(VA, VB, Aff);
+		}
+	}
+}
+
+double FVillageLife::Compat(const FVillager& A, const FVillager& B) const
+{
+	TSet<FString> IA(A.Interests), IB(B.Interests);
+	const double Shared = static_cast<double>(IA.Intersect(IB).Num()) / static_cast<double>(IA.Union(IB).Num());
+	return 2.0 * Shared - 0.2 - 0.5 * A.Trait(TEXT("temper")) * B.Trait(TEXT("temper"));
+}
+
+void FVillageLife::Talk(FVillager& A, FVillager& B, double Aff)
+{
+	const FLifeData& D = Data();
+	auto C = [&D](const TCHAR* K) { return D.Num(TEXT("encounters"), K); };
+	const double Noise = (Rnd({TEXT("talk"), A.Name, B.Name, I(Minute)}) * 2 - 1) * C(TEXT("outcome_noise"));
+	double Outcome = C(TEXT("outcome_compat")) * Compat(A, B) + C(TEXT("outcome_mood")) * (A.Mood + B.Mood) / 2.0 + C(TEXT("outcome_affection")) * Aff + Noise + C(TEXT("outcome_bias"));
+	Outcome = Clamp(Outcome, -1.0, 1.0);
+	TArray<FString> Shared;
+	for (const FString& X : A.Interests)
+	{
+		if (B.Interests.Contains(X))
+		{
+			Shared.AddUnique(X);
+		}
+	}
+	Shared.Sort([](const FString& L, const FString& R) { return L.Compare(R, ESearchCase::CaseSensitive) < 0; });
+	TArray<FString> Pool = Shared;
+	TArray<FString> Topics;
+	D.Obj(TEXT("encounters"))->TryGetStringArrayField(TEXT("topics"), Topics);
+	Pool.Append(Topics);
+	const FString Topic = Pool[static_cast<int32>(Rnd({TEXT("topic"), A.Name, B.Name, I(Minute)}) * Pool.Num())];
+	FVillager* Pair[2][2] = {{&A, &B}, {&B, &A}};
+	for (auto& MO : Pair)
+	{
+		FVillager& Me = *MO[0];
+		FVillager& Other = *MO[1];
+		FRel& R = Me.R(Other.Name);
+		double Lift = 0.2 + (1.0 - Me.Needs[2] / 100.0);
+		Lift *= 1.0 - 0.6 * R.Familiarity;
+		R.Affection = Clamp(R.Affection + C(TEXT("affection_step")) * Outcome * (1.0 - FMath::Abs(R.Affection)), -1.0, 1.0);
+		R.Familiarity = Clamp(R.Familiarity + C(TEXT("familiarity_step")), 0.0, 1.0);
+		Me.Needs[2] = Clamp(Me.Needs[2] + C(TEXT("social_gain")) * (0.5 + 0.5 * FMath::Max(0.0, Outcome)), 0.0, 100.0);
+		if (Outcome > 0)
+		{
+			Feel(Me, 0, C(TEXT("emotion_gain")) * Outcome * Lift, TEXT("a chat with ") + Other.Name);
+		}
+		else
+		{
+			Feel(Me, 2, C(TEXT("emotion_gain")) * -Outcome, Other.Name);
+		}
+		Me.Activity = TEXT("talk");
+		Me.TargetAgent = Other.Name;
+		Me.Reason = TEXT("talking with ") + Other.Name;
+		Me.BusyUntil = Minute + static_cast<int64>(C(TEXT("minutes")));
+	}
+	Emit(A.Name, TEXT("talk"), {{TEXT("other"), B.Name}, {TEXT("topic"), Topic}, {TEXT("outcome"), F(Round2(Outcome))}});
+}
+
+void FVillageLife::OnTalked(const FString& AName, const FString& BName, double Outcome)
+{
+	FVillager* A = V.Find(AName);
+	FVillager* B = V.Find(BName);
+	if (!A || !B)
+	{
+		return;
+	}
+	const FLifeData& D = Data();
+	auto C = [&D](const TCHAR* K) { return D.Num(TEXT("encounters"), K); };
+	FVillager* Pair[2][2] = {{A, B}, {B, A}};
+	for (auto& MO : Pair)
+	{
+		FVillager& Me = *MO[0];
+		FRel& R = Me.R(MO[1]->Name);
+		double Lift = (0.2 + (1.0 - Me.Needs[2] / 100.0)) * (1.0 - 0.6 * R.Familiarity);
+		R.Affection = Clamp(R.Affection + C(TEXT("affection_step")) * Outcome * (1.0 - FMath::Abs(R.Affection)), -1.0, 1.0);
+		R.Familiarity = Clamp(R.Familiarity + C(TEXT("familiarity_step")), 0.0, 1.0);
+		Me.Needs[2] = Clamp(Me.Needs[2] + C(TEXT("social_gain")) * (0.5 + 0.5 * FMath::Max(0.0, Outcome)), 0.0, 100.0);
+		if (Outcome > 0)
+		{
+			Feel(Me, 0, C(TEXT("emotion_gain")) * Outcome * Lift, TEXT("a chat with ") + MO[1]->Name);
+		}
+		else
+		{
+			Feel(Me, 2, C(TEXT("emotion_gain")) * -Outcome, MO[1]->Name);
+		}
+	}
+	Emit(AName, TEXT("talk"), {{TEXT("other"), BName}, {TEXT("topic"), TEXT("(talk system)")}, {TEXT("outcome"), F(Round2(Outcome))}});
+}
+
+// ---------- everyday ups and downs ----------
+void FVillageLife::SmallEvents()
+{
+	TArray<FString> Names = Order;
+	Names.Sort([](const FString& A, const FString& B) { return A.Compare(B, ESearchCase::CaseSensitive) < 0; });
+	const TArray<TSharedPtr<FJsonValue>>& List = Data().Obj(TEXT("small_events"))->GetArrayField(TEXT("list"));
+	for (const FString& Name : Names)
+	{
+		FVillager& Vil = V[Name];
+		if (Vil.bAsleep)
+		{
+			continue;
+		}
+		for (int32 i = 0; i < List.Num(); ++i)
+		{
+			const TSharedPtr<FJsonObject> Ev = List[i]->AsObject();
+			if (Ev->GetStringField(TEXT("during")) != Vil.Activity)
+			{
+				continue;
+			}
+			FString ScaleBy;
+			const double Chance = Ev->GetNumberField(TEXT("chance_per_hour")) * (Ev->TryGetStringField(TEXT("scale_by"), ScaleBy) && !ScaleBy.IsEmpty() ? (Vil.Traits.Contains(ScaleBy) ? Vil.Traits[ScaleBy] : 1.0) : 1.0);
+			if (Rnd({TEXT("small"), Name, I(i), I(Minute)}) < Chance)
+			{
+				Emit(Name, TEXT("small_event"), {{TEXT("what"), Ev->GetStringField(TEXT("what"))}});
+				Appraise(Vil, FString(), Ev->GetNumberField(TEXT("desirability")), 0.0, Ev->GetStringField(TEXT("what")));
+			}
+		}
+	}
+}
+
+// ---------- the minute step ----------
+void FVillageLife::Step()
+{
+	if (!DataLoaded())
+	{
+		return;
+	}
+	const FLifeData& D = Data();
+	++Minute;
+	if (Minute % 1440 == 4 * 60)
+	{
+		for (const FString& N : Order)
+		{
+			StartDay(V[N]);
+		}
+	}
+	const double RelHl = D.Num(TEXT("appraisal"), TEXT("relationship_fear_half_life_days")) * 1440.0;
+	const int64 DecideEvery = static_cast<int64>(D.Num(TEXT("utility"), TEXT("decide_minutes")));
+	TArray<FString> Names = Order;
+	Names.Sort([](const FString& A, const FString& B) { return A.Compare(B, ESearchCase::CaseSensitive) < 0; });
+	TArray<FString> All = Order;
+	for (const TPair<FString, TArray<double>>& S : Sources)
+	{
+		All.Add(S.Key);
+	}
+	for (const FString& Name : Names)
+	{
+		FVillager& Vil = V[Name];
+		for (int32 n = 0; n < 3; ++n)
+		{
+			double Rate = D.Num(TEXT("needs"), GNeedNames[n], TEXT("decay")) * ((Vil.bAsleep && n != 0) ? 0.4 : 1.0);
+			if (n == 2)
+			{
+				Rate *= 0.4 + 0.8 * Vil.Trait(TEXT("sociability"));
+			}
+			if (!(Vil.bAsleep && n == 0))
+			{
+				Vil.Needs[n] -= Rate / 60.0;
+			}
+		}
+		for (int32 e = 0; e < 4; ++e)
+		{
+			Vil.Emo[e] *= std::pow(0.5, 1.0 / (D.Num(TEXT("emotions"), TEXT("half_life_hours"), GEmoNames[e]) * 60.0));
+		}
+		for (TPair<FString, FRel>& R : Vil.Rel)
+		{
+			R.Value.Fear *= std::pow(0.5, 1.0 / RelHl);
+		}
+		Act(Vil);
+		if (!Vil.bAsleep)
+		{
+			int32 Company = 0;
+			for (const FString& O : All)
+			{
+				if (O == Name)
+				{
+					continue;
+				}
+				const double* OP = PosOf(O);
+				const FVillager* OV = V.Find(O);
+				if (OP && !(OV && OV->bAsleep) && Dist(Vil.Pos, OP) <= NearPlaceCm)
+				{
+					++Company;
+				}
+			}
+			Vil.Needs[2] += D.Num(TEXT("needs"), TEXT("social"), TEXT("company_per_hour")) * FMath::Min(2, Company) / 60.0;
+		}
+		for (int32 n = 0; n < 3; ++n)
+		{
+			Vil.Needs[n] = Clamp(Vil.Needs[n], 0.0, 100.0);
+		}
+		UpdateMood(Vil);
+		if (Vil.bForceDecide || (Minute % DecideEvery == 0 && Minute >= Vil.BusyUntil))
+		{
+			Vil.bForceDecide = false;
+			Decide(Vil);
+		}
+	}
+	if (Minute % DecideEvery == 0 && !bLive)
+	{
+		Encounters();
+	}
+	if (Minute % 60 == 30)
+	{
+		SmallEvents();
+	}
+}
+
+void FVillageLife::Act(FVillager& Vil)
+{
+	const FLifeData& D = Data();
+	const FString A = Vil.Activity;
+	const TSharedPtr<FJsonObject>* SpecP = nullptr;
+	D.Obj(TEXT("activities"))->TryGetObjectField(A, SpecP);
+	if (A == TEXT("talk"))
+	{
+		if (Minute >= Vil.BusyUntil)
+		{
+			Vil.bForceDecide = true;
+		}
+		return;
+	}
+	double Goal[2] = {0.0, 0.0};
+	bool bGoal = false;
+	if ((A == TEXT("visit") || A == TEXT("confront") || A == TEXT("flee")) && !Vil.TargetAgent.IsEmpty())
+	{
+		const double* TP = PosOf(Vil.TargetAgent);
+		if (A == TEXT("flee"))
+		{
+			if (!Vil.Place.IsEmpty())
+			{
+				const TArray<double>& P = D.PlaceXY[Vil.Place];
+				Goal[0] = P[0];
+				Goal[1] = P[1];
+				bGoal = true;
+			}
+		}
+		else if (TP)
+		{
+			Goal[0] = TP[0];
+			Goal[1] = TP[1];
+			bGoal = true;
+		}
+	}
+	else if (!Vil.Place.IsEmpty())
+	{
+		const TArray<double>& P = D.PlaceXY[Vil.Place];
+		Goal[0] = P[0];
+		Goal[1] = P[1];
+		bGoal = true;
+	}
+	if (!bGoal)
+	{
+		Vil.bForceDecide = A == TEXT("visit") || A == TEXT("confront");
+		return;
+	}
+	const double Dd = Dist(Vil.Pos, Goal);
+	const double Stop = (A == TEXT("visit") || A == TEXT("confront")) ? (bLive ? FMath::Max(150.0, ArriveCm) : 150.0) : ArriveCm;
+	if (Dd > Stop)
+	{
+		Vil.bIndoors = false;
+		if (Vil.bAsleep)
+		{
+			Vil.bAsleep = false;
+			OnWake(Vil);
+		}
+		if (!bLive) // in the game the navmesh walks the actor; its position is read back each minute
+		{
+			const double Speed = WalkCmPerMin * MoodSpeed(Vil.MoodLabel);
+			const double K = FMath::Min(1.0, Speed / Dd);
+			Vil.Pos[0] += (Goal[0] - Vil.Pos[0]) * K;
+			Vil.Pos[1] += (Goal[1] - Vil.Pos[1]) * K;
+		}
+		return;
+	}
+	// arrived
+	Vil.bIndoors = (A == TEXT("sleep") || A == TEXT("flee")) && Vil.Place == Vil.Home;
+	if (A == TEXT("sleep"))
+	{
+		if (!Vil.bAsleep)
+		{
+			Vil.bAsleep = true;
+			Emit(Vil.Name, TEXT("asleep"), {{TEXT("place"), Vil.Place}});
+		}
+		Vil.Needs[0] += (*SpecP)->GetNumberField(TEXT("energy")) / 60.0;
+		return;
+	}
+	if (Vil.bAsleep)
+	{
+		Vil.bAsleep = false;
+		OnWake(Vil);
+	}
+	if (A == TEXT("eat"))
+	{
+		const double Mins = (*SpecP)->GetNumberField(TEXT("minutes"));
+		if (!Vil.bEating)
+		{
+			Vil.bEating = true;
+			Vil.BusyUntil = Minute + static_cast<int64>(Mins);
+			Emit(Vil.Name, TEXT("meal"), {{TEXT("place"), Vil.Place}});
+		}
+		Vil.Needs[1] += (*SpecP)->GetNumberField(TEXT("satiety")) / Mins;
+		if (Minute >= Vil.BusyUntil)
+		{
+			Vil.bEating = false;
+			Vil.Activity = TEXT("done eating");
+			Vil.bForceDecide = true;
+		}
+		return;
+	}
+	if (A == TEXT("work"))
+	{
+		Vil.Needs[0] += (*SpecP)->GetNumberField(TEXT("energy")) / 60.0;
+		return;
+	}
+	if (A == TEXT("confront"))
+	{
+		Emit(Vil.Name, TEXT("confronts"), {{TEXT("target"), Vil.TargetAgent}});
+		Vil.Emo[2] *= 0.4;
+		if (V.Contains(Vil.TargetAgent))
+		{
+			Event(Vil.Name, Vil.TargetAgent, -0.3, 0.4 * Vil.Trait(TEXT("bravery")), TEXT("was confronted"));
+		}
+		Vil.bForceDecide = true;
+	}
+}
+
+void FVillageLife::Run(int64 Minutes)
+{
+	for (int64 i = 0; i < Minutes; ++i)
+	{
+		Step();
+	}
+}
+
+FString FVillageLife::CanonicalLog() const
+{
+	FString Out;
+	for (const FLogEntry& E : Log)
+	{
+		Out += I(E.Minute) + TEXT(" ") + E.Who + TEXT(" ") + E.Kind;
+		for (const TPair<FString, FString>& F : E.Fields)
+		{
+			Out += TEXT(" ") + F.Key + TEXT("=") + F.Value;
+		}
+		Out += TEXT("\n");
+	}
+	return Out;
+}

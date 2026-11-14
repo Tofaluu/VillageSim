@@ -1,0 +1,15 @@
+{
+  "_comment": "Wording for the living world in the game (UVillageLifeSubsystem). The game decides the mood, the activity and what happens; these only let the model phrase it. mood_line goes into the reply prompt when the mood is not content (spec LG4). remark is one background call for a line a villager says unprompted (a confrontation now; later, speaking first to the player).",
+  "mood_line": "HOW YOU FEEL RIGHT NOW: {mood} ({cause}). Let it colour how you speak; do not explain it unless asked.\n",
+  "moods": {
+    "scared": "frightened",
+    "irritable": "angry",
+    "tired": "tired",
+    "sad": "low",
+    "cheerful": "cheerful"
+  },
+  "remark": "{persona}\n\n{memory}JUST NOW: {situation} Say ONE short sentence, in your own voice, straight to them. Only mention what you know from above.\n{rules}",
+  "situations": {
+    "confront": "you have marched up to the player, angry about what they just did to you (the newest of your memories above). Tell them so."
+  }
+}

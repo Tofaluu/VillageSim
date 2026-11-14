@@ -1,0 +1,125 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+/**
+ * Living world, stage L1 (ROADMAP 8b, spec L1-L8, LG1-LG5): the rules of tools/village_life.py, ported line for line.
+ * Villagers have needs that run down, emotions that fade, a relationship with everyone they meet, and general activities
+ * scored by utility. Anything that happens is an event with general features (desirability, threat, who caused it);
+ * nothing here knows a specific situation. Data: data/life.json (shared with the Python mirror).
+ *
+ * Plain C++ (no UObject): the same core runs headless (village.LifeSim, the parity test LG1, skipped time) and live in
+ * the game (UVillageLifeSubsystem), where positions come from the actors and movement is done by the navmesh.
+ */
+class VILLAGESIMHD2D_API FVillageLife
+{
+public:
+	struct FRel
+	{
+		double Affection = 0.0, Familiarity = 0.0, Fear = 0.0;
+	};
+
+	struct FVillager
+	{
+		FString Name, Home, Work;
+		TMap<FString, double> Traits;
+		TArray<FString> Interests;
+		double Wake = 6.0, Bed = 22.0;
+		bool bHasWork = false;
+		double WorkFrom = 0.0, WorkTo = 0.0;
+
+		double Pos[2] = {0.0, 0.0};
+		double Needs[3] = {0.0, 0.0, 0.0}; // energy, satiety, social
+		double Emo[4] = {0.0, 0.0, 0.0, 0.0}; // joy, sadness, anger, fear
+		FString EmoSource[4];
+		TArray<TPair<FString, FRel>> Rel; // insertion order matters (ties), as in the Python dict
+		FString Activity = TEXT("sleep"), Reason = TEXT("night"), Place, TargetAgent;
+		int64 BusyUntil = 0;
+		bool bAsleep = true, bForceDecide = false, bEating = false, bIndoors = true;
+		double WakeToday = 6.0, BedToday = 22.0, DayMood = 0.0, DayBase = 0.0, SleepAdj = 0.0, Mood = 0.0;
+		FString DayCause, MoodLabel = TEXT("content"), MoodCause;
+
+		FRel& R(const FString& Other);
+		const FRel* FindRel(const FString& Other) const;
+		double Trait(const TCHAR* K) const { const double* Val = Traits.Find(K); return Val ? *Val : 0.0; }
+	};
+
+	struct FLogEntry
+	{
+		int64 Minute = 0;
+		FString Who, Kind;
+		TArray<TPair<FString, FString>> Fields; // already formatted, in emit order
+	};
+
+	/** Names = villagers to simulate (empty = all in data/life.json). Days start at 04:00 of StartDay. */
+	FVillageLife(int32 InSeed, const TArray<FString>& Names = TArray<FString>(), int32 FirstDay = 1);
+
+	static bool DataLoaded();
+	/** Every villager in data/life.json, in file order; bInGameOnly drops those marked "in_game": false. */
+	static TArray<FString> AllVillagers(bool bInGameOnly);
+	static bool PlacePos(const FString& Place, double& X, double& Y);
+	static double MoodSpeed(const FString& Mood);
+	/** data/life.json judge_to_event: the appraisal label of a player line as general event features. */
+	static bool JudgeToEvent(const FString& Sentiment, double& Desirability, double& Threat);
+
+	// time
+	int64 Minute = 0;
+	int32 Day() const { return static_cast<int32>(Minute / 1440 + 1); }
+	double Hour() const { return static_cast<double>(Minute % 1440) / 60.0; }
+
+	// state
+	int32 Seed = 1;
+	TArray<FString> Order; // villagers in insertion order
+	TMap<FString, FVillager> V;
+	TArray<TPair<FString, TArray<double>>> Sources; // non-villagers that can be near ("player", "wolf"), insertion order
+	TArray<FLogEntry> Log;
+	TMap<FString, int64> PairCooldown;
+
+	/** Live mode (in the game): the core does not move anyone (the navmesh does), counts "arrived" within ArriveCm of the
+	 *  goal, and leaves villager-to-villager meetings to the talk system (spec N1-N4). */
+	bool bLive = false;
+	double ArriveCm = 25.0;
+
+	double Rnd(const TArray<FString>& Keys) const;
+	void Emit(const FString& Who, const FString& Kind, const TArray<TPair<FString, FString>>& Fields);
+	const double* PosOf(const FString& Name) const;
+	void SetSource(const FString& Name, const double* XY);
+
+	void Event(const FString& Source, const FString& Target, double Desirability, double Threat, const FString& What);
+	/** A conversation between two villagers happened elsewhere (the talk system): company and a lift, as in Talk(). */
+	void OnTalked(const FString& A, const FString& B, double Outcome);
+
+	FString Weather(int32 ForDay = -1) const;
+	void Step();
+	void Run(int64 Minutes);
+
+	/** "minute who kind k=v ..." per entry, the same text tools/village_life.py canonical() prints (spec LG1). */
+	FString CanonicalLog() const;
+
+private:
+	void StartDay(FVillager& Vil);
+	void OnWake(FVillager& Vil);
+	void Appraise(FVillager& Vil, const FString& Source, double Desirability, double Threat, const FString& Cause);
+	void Feel(FVillager& Vil, int32 Emo, double Amount, const FString& Source);
+	void Affect(FVillager& Vil, const FString& Other, double Amount);
+	void UpdateMood(FVillager& Vil);
+	FString LowCause(const FVillager& Vil, double Stress, const double* Floors) const;
+	bool Night(const FVillager& Vil) const;
+	double PlacePenalty(const FVillager& Vil, const FString& Place) const;
+	double CompanyAt(const FVillager& Vil, const FString& Place) const;
+	bool BestPlace(const FVillager& Vil, const FString& Activity, double& OutScore, FString& OutPlace) const;
+	FString ThreatNearby(const FVillager& Vil, int32 Emo, double Radius) const;
+	struct FOption
+	{
+		double Score = 0.0;
+		FString Activity, Place, Target, Reason;
+	};
+	TArray<FOption> Options(const FVillager& Vil) const;
+	void Decide(FVillager& Vil);
+	bool Free(const FVillager& Vil) const;
+	void Encounters();
+	double Compat(const FVillager& A, const FVillager& B) const;
+	void Talk(FVillager& A, FVillager& B, double Aff);
+	void SmallEvents();
+	void Act(FVillager& Vil);
+};

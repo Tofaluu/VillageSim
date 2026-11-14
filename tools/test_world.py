@@ -57,6 +57,27 @@ def wait_near(run, entity, target, radius, timeout):
     return False, last, time.time() - t0
 
 
+def life_state(run):
+    """village.Life -> {name: dict(mood, activity, place, asleep, speed, company, raw)} (spec LG2-LG6)."""
+    mark = len(run.new_log())
+    te.console("village.Life")
+    time.sleep(1.0)
+    out = {}
+    for m in re.finditer(r"\[village\.Life\] (\w+) \| (.*)", run.new_log()[mark:]):
+        raw = m.group(2)
+        parts = [p.strip() for p in raw.split(" | ")]
+        act = re.match(r"([\w ]+?)(?: @(\w+))?(?: -> (\w+))? \((.*)\)$", parts[1])
+        out[m.group(1)] = {"mood": parts[0].split(" ")[0], "activity": act.group(1) if act else parts[1], "place": act.group(2) if act else None,
+                           "target": act.group(3) if act else None, "asleep": "asleep" in parts, "indoors": "indoors" in parts,
+                           "speed": float(re.search(r"speed (\d+)", raw).group(1)) if re.search(r"speed (\d+)", raw) else 0.0,
+                           "company": float(re.search(r"company (\d+)", raw).group(1)) if re.search(r"company (\d+)", raw) else 0.0, "raw": raw}
+    return out
+
+
+def life_log(run, since):
+    return re.findall(r"\[life\] (.*)", run.new_log()[since:])
+
+
 def light_info(run):
     mark = len(run.new_log())
     te.console("village.LightInfo")
@@ -120,22 +141,37 @@ def main():
             run.check("D2 the sun is dimmer at the horizon than at noon, and the sky is darkest at night", info[12.0][2] > horizon[2] and info[12.0][4] > horizon[4] > info[0.0][4],
                       "sun noon %.2f horizon %.2f; sky noon %.2f horizon %.2f night %.2f" % (info[12.0][2], horizon[2], info[12.0][4], horizon[4], info[0.0][4]))
 
-        # --- routines -----------------------------------------------------------------------------------------
-        with open(os.path.join(te.ROOT, "data", "schedules.json"), encoding="utf-8") as f:
+        # --- routines: the villagers' lives (data/life.json) choose where they go; the navmesh gets them there (R1, LG2) ---
+        with open(os.path.join(te.ROOT, "data", "life.json"), encoding="utf-8") as f:
             PL = {k: (v["x"], v["y"]) for k, v in json.load(f)["places"].items()}
-        set_hour(6.0)   # blacksmith -> forge_anvil
-        ok, p, dt = wait_near(run, "blacksmith", PL["forge_anvil"], 100, 60)
-        run.check("R1 06:00 the blacksmith walks to the forge", ok, "%s after %.0f s" % (p, dt))
-        set_hour(12.3)  # blacksmith -> plaza_south, elder -> well
-        ok, p, dt = wait_near(run, "blacksmith", PL["plaza_south"], 100, 60)
-        run.check("R2 12:30 the blacksmith takes his lunch break in the plaza", ok, "%s after %.0f s" % (p, dt))
-        ok, p, dt = wait_near(run, "elder", PL["well"], 100, 60)
-        run.check("R3 12:30 the elder rests by the well", ok, "%s after %.0f s" % (p, dt))
-        te.console("village.TeleportPlayer 450 0")   # within earshot of the tavern terrace, to overhear (spec N3)
-        set_hour(18.7)  # both -> the tavern terrace
-        ok1, p1, dt1 = wait_near(run, "blacksmith", PL["tavern_terrace"], 100, 90)
-        ok2, p2, dt2 = wait_near(run, "elder", PL["tavern_bench"], 100, 60)
-        run.check("R4 18:40 both gather at the tavern", ok1 and ok2, "smith %s (%.0f s), elder %s (%.0f s)" % (p1, dt1, p2, dt2))
+
+        def at_life_places(label, timeout=60):
+            """Every villager reaches the place its life names now (or is asleep at home, out of sight)."""
+            st = life_state(run)
+            res = []
+            for who in ("blacksmith", "elder"):
+                s = st.get(who)
+                if not s or not s["place"]:
+                    res.append((who, False, "no place: %s" % (s["raw"][:80] if s else "no life")))
+                    continue
+                ok, p, dt = wait_near(run, who, PL[s["place"]], 170, timeout)
+                res.append((who, ok, "%s %s@%s -> %s after %.0f s" % (who, s["activity"], s["place"], p[:3] if p else None, dt)))
+            run.check("R1 %s every villager walks to the place its life chose and stops there" % label, all(r[1] for r in res), " | ".join(r[2] for r in res))
+            return st
+
+        set_hour(6.0)
+        st = life_state(run)
+        ok, p, dt = wait_near(run, "blacksmith", PL["forge_anvil"], 170, 60)
+        run.check("R1 06:00 the blacksmith starts work at the forge (his life: work hours, diligent)", ok and st.get("blacksmith", {}).get("activity") == "work",
+                  "%s, %s after %.0f s" % (st.get("blacksmith", {}).get("raw", "")[:90], p, dt))
+        set_hour(12.3)
+        at_life_places("12:20")
+        te.console("village.TeleportPlayer 450 0")   # within earshot of the tavern, to overhear (spec N3)
+        set_hour(18.7)
+        st = at_life_places("18:40", 90)
+        both = [st.get(w, {}).get("place") for w in ("blacksmith", "elder")]
+        run.check("R4 18:40 nobody sends them, yet both spend the evening in company at the tavern (company pull, data/life.json)",
+                  all(b and b.startswith("tavern") for b in both), str(both))
         # --- gossip: the news reaches the elder, and moves his trust -------------------------------------------------
         t0 = time.time()
         while "[gossip] blacksmith -> elder" not in run.new_log() and time.time() - t0 < 40:
@@ -145,7 +181,11 @@ def main():
             # meetings are chance-based (spec N1); the rules for what the news does are what G1-G3 check, so meet now
             forced = " (meeting forced: no chance meeting within 40 s)"
             te.console("village.Talk blacksmith elder")
-            time.sleep(3.0)
+            # a chance meeting may be under way just then (the forced one is skipped), and the log file is written a little
+            # late: keep watching for the news instead of reading once
+            t1 = time.time()
+            while "[gossip] blacksmith -> elder" not in run.new_log() and time.time() - t1 < 20:
+                time.sleep(1.0)
         run.check("G1 the blacksmith tells the elder when they meet", "[gossip] blacksmith -> elder" in run.new_log(), "%.0f s%s" % (time.time() - t0, forced))
         # The overheard line is phrased by the model at background priority and then shows for 9 s, so keep watching for it
         # (earlier this was only collected while waiting for the NPCs to walk, which made G4 miss it now and then).
@@ -186,12 +226,16 @@ def main():
                 time.sleep(1.0)
             return re.findall(r"\[bubble\] (\w+): (.+)", run.new_log()[mk:])
 
-        set_hour(12.3)
-        te.console("village.TeleportPlayer -250 0")
-        wait_near(run, "blacksmith", PL["plaza_south"], 100, 40)
-        wait_near(run, "elder", PL["well"], 100, 40)
+        set_hour(19.0)
+        te.console("village.TeleportPlayer 450 0")
+        at_life_places("19:00 (talks)", 60)
         mk = len(run.new_log())
         te.console("village.Talk blacksmith elder")
+        t0 = time.time()
+        while "(watched, forced)" not in run.new_log()[mk:] and time.time() - t0 < 10:
+            time.sleep(0.5)
+        # count only this conversation's lines: the villagers also chat on their own, and a line from an earlier talk may still be playing
+        mk = mk + run.new_log()[mk:].find("[talk] blacksmith & elder (watched, forced)") if "(watched, forced)" in run.new_log()[mk:] else mk
         got = bubbles_since(mk, 35, 2)
         seg = run.new_log()[mk:]
         speakers = {w for w, _ in got}
@@ -203,7 +247,18 @@ def main():
         time.sleep(1.0)
         mk = len(run.new_log())
         te.console("village.Talk elder blacksmith")
-        got = bubbles_since(mk, 40, 2)
+        # all of THIS conversation's lines (the game logs each as soon as the model wrote them; the news may come in any line),
+        # not the first bubbles seen: the villagers also chat on their own, so an earlier talk's line may still be on screen
+        t0 = time.time()
+        got = []
+        while time.time() - t0 < 40 and not got:
+            seg = run.new_log()[mk:]
+            at = seg.find("[talk] elder & blacksmith (watched, forced)")
+            if at >= 0:
+                body = seg[at:].split("\n", 1)[1] if "\n" in seg[at:] else ""
+                nxt = re.search(r"\[talk\] (?!line )", body)
+                got = re.findall(r"\[talk\] line \d+ (\w+): (.+)", body[:nxt.start()] if nxt else body)
+            time.sleep(1.0)
         seg = run.new_log()[mk:]
         said = " ".join(t for _, t in got).lower()
         run.check("N4 a conversation about news carries it (key words of the told fact appear)",
@@ -217,14 +272,12 @@ def main():
         seg = run.new_log()[mk:]
         run.check("N3 out of earshot a conversation is silent: no model call, no bubbles", "(unwatched, forced)" in seg and "tag=talk" not in seg and "[bubble] blacksmith" not in seg and "[bubble] elder" not in seg,
                   re.findall(r"\[talk\].*", seg)[:1])
-        te.console("village.TeleportPlayer -400 0")
+        te.console("village.TeleportPlayer 450 0")
         # N1: the meeting mechanism (free, close together, past the cooldown) with the chance fixed at 1, so the check does
-        # not depend on a dice roll; the chance itself (data/talk.json) is a design value
-        # 12:30-13:00 is when their routines put both on the plaza (smith's lunch, elder at the well); jumping the clock back
-        # to it also clears the cooldown left by the forced talks above (a meeting 'in the future' does not count)
-        set_hour(12.5)
-        wait_near(run, "blacksmith", PL["plaza_south"], 100, 30)
-        wait_near(run, "elder", PL["well"], 100, 30)
+        # not depend on a dice roll; the chance itself (data/talk.json) is a design value. In the evening their lives bring
+        # both to the tavern; jumping the clock back also clears the cooldown left by the forced talks above.
+        set_hour(18.9)
+        at_life_places("18:55 (N1)", 60)
         mk = len(run.new_log())
         te.console("village.TalkChance 1")
         t0 = time.time()
@@ -234,6 +287,120 @@ def main():
         natural = [l for l in run.new_log()[mk:].splitlines() if "[talk] " in l and "atched" in l and "forced" not in l]
         run.check("N1 two free villagers close together start talking on their own", len(natural) >= 1,
                   natural[0].split("[talk] ", 1)[-1][:140] if natural else "no unforced talk within 30 s")
+
+        # --- LG5: a talk between villagers counts in their lives -----------------------------------------------------------
+        before = life_state(run)
+        mk = len(run.new_log())
+        te.console("village.Talk blacksmith elder")
+        time.sleep(2.0)
+        after = life_state(run)
+        lg = life_log(run, mk)
+        run.check("LG5 a villagers' talk is in their life log and their need for company rises",
+                  any("talk other=" in l for l in lg) and all(after[w]["company"] >= before[w]["company"] for w in ("blacksmith", "elder"))
+                  and any(after[w]["company"] > before[w]["company"] for w in ("blacksmith", "elder")),
+                  "company %s -> %s; %s" % ({w: before[w]["company"] for w in before}, {w: after[w]["company"] for w in after}, [l for l in lg if "talk" in l][:1]))
+
+        # --- LG6: the debug overlay (testing aid) -----------------------------------------------------------------------------
+        def overlay():
+            out = te.ue("import unreal\nw = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world()\n"
+                        "for a in unreal.GameplayStatics.get_all_actors_of_class(w, unreal.Actor):\n"
+                        "    if 'VillageCharacter' in a.get_class().get_name():\n"
+                        "        for c in a.get_components_by_class(unreal.TextRenderComponent):\n"
+                        "            if c.get_name() == 'DebugText':\n"
+                        "                print('OVERLAY', a.get_editor_property('entity_id'), c.is_visible(), str(c.get_editor_property('text')).replace(chr(10), ' / ')[:120])")
+            return re.findall(r"OVERLAY (\w+) (True|False) (.*)", out)
+        te.console("village.Debug 1")
+        time.sleep(1.5)
+        on = overlay()
+        te.console("village.Debug 0")
+        time.sleep(1.0)
+        off = overlay()
+        moods = {w: s["mood"] for w, s in life_state(run).items()}
+        run.check("LG6 village.Debug 1 shows each villager's mood and activity above its head; 0 hides it",
+                  {w for w, v, _ in on if v == "True"} >= {"blacksmith", "elder"} and all(t.startswith(moods.get(w, "?")) for w, v, t in on if v == "True")
+                  and not any(v == "True" for _, v, _ in off), "on %s | off %s" % ([(w, t[:50]) for w, v, t in on], [(w, v) for w, v, _ in off]))
+
+        # --- LG2: night: asleep at home, out of sight and out of reach; morning: up and where the rules say ---------------
+        set_hour(23.5)
+        time.sleep(6.0)
+        st = life_state(run)
+        pos = npc_positions(run, len(run.new_log()))
+        homes = {"blacksmith": "forge_bed", "elder": "elder_bed"}
+        asleep = {w: st.get(w, {}).get("asleep") and "hidden" in (pos.get(w) or ("", "", "", ""))[2]
+                  and math.hypot(pos[w][0] - PL[homes[w]][0], pos[w][1] - PL[homes[w]][1]) < 200 for w in homes}
+        run.check("LG2 23:30 every villager is asleep in its own home, out of sight", all(asleep.values()),
+                  "; ".join("%s: %s %s" % (w, st.get(w, {}).get("raw", "")[:60], pos.get(w, ("?",))[:3]) for w in homes))
+        te.console("village.TeleportPlayer %d %d" % (PL["elder_bed"][0] - 60, PL["elder_bed"][1]))
+        time.sleep(1.0)
+        te.console("village.Interact")
+        time.sleep(1.5)
+        state = run.ui("state")
+        run.check("LG2 a sleeping villager is out of reach: E beside its bed starts no conversation", "open=0" in state or "no dialogue box" in state, state[:80])
+        set_hour(9.0)
+        time.sleep(4.0)
+        st = life_state(run)
+        pos = npc_positions(run, len(run.new_log()))
+        up = {w: not st.get(w, {}).get("asleep") and "hidden" not in (pos.get(w) or ("", "", "", ""))[2] for w in homes}
+        run.check("LG2 09:00 they are up and visible again", all(up.values()), "; ".join("%s: %s" % (w, st.get(w, {}).get("raw", "")[:70]) for w in homes))
+        at_life_places("09:00", 60)
+
+        # --- LG3/LG4: a threat. The timid elder breaks off the conversation and flees home; the brave smith confronts ----------
+        st = life_state(run)
+        mk = len(run.new_log())
+        te.console("village.Mood elder")
+        time.sleep(0.8)
+        calm_line = re.findall(r"\[village\.Mood\] elder \| (.*)", run.new_log()[mk:])
+        ex, ey = [int(v) for v in (pos.get("elder") or (0, 0))[:2]]
+        te.console("village.TeleportPlayer %d %d" % (ex - 120, ey))
+        time.sleep(1.0)
+        run.ui("open", "elder")
+        speed0 = st.get("elder", {}).get("speed", 0)
+        mk = len(run.new_log())
+        a, r = run.say("elder", "I will burn your house to the ground with you inside it, old man.")
+        t0 = time.time()
+        fled = hidden = broke = False
+        scared = {}
+        while time.time() - t0 < 25 and not hidden:
+            lg = life_log(run, mk)
+            fled = fled or any(l.startswith(("0", "1", "2")) and "elder start activity=flee" in l for l in lg)
+            broke = broke or any("elder breaks off the conversation" in l for l in lg)
+            hidden = any("elder goes inside (hidden)" in l for l in lg)
+            if fled and not scared:
+                s = life_state(run).get("elder", {})
+                if s.get("mood") == "scared":
+                    scared = s
+            time.sleep(1.0)
+        state = run.ui("state")
+        run.check("LG3 a threat: the timid elder breaks off the conversation and flees home, out of sight",
+                  fled and broke and hidden and "open=0" in state, "judged %s; fled %s, broke off %s, hidden %s; box %s" % (te.event_of(a) if a else None, fled, broke, hidden, state[:30]))
+        mk2 = len(run.new_log())
+        te.console("village.Mood elder")
+        time.sleep(0.8)
+        scared_line = re.findall(r"\[village\.Mood\] elder \| (.*)", run.new_log()[mk2:])
+        run.check("LG4 a frightened villager walks faster, and its reply prompt says how it feels and why; a content one gets nothing",
+                  bool(scared) and scared.get("speed", 0) > speed0 * 1.2 and scared_line and "frightened" in scared_line[0] and "player" in scared_line[0]
+                  and (calm_line == [""] or st.get("elder", {}).get("mood") != "content"),
+                  "speed %s -> %s; content prompt %r; scared prompt %r" % (speed0, scared.get("speed"), calm_line[:1], scared_line[:1]))
+
+        st = life_state(run)
+        pos = npc_positions(run, len(run.new_log()))
+        bx, by = [int(v) for v in (pos.get("blacksmith") or (0, 0))[:2]]
+        te.console("village.TeleportPlayer %d %d" % (bx - 350, by))
+        time.sleep(1.0)
+        mk = len(run.new_log())
+        a, r = run.say("blacksmith", "I will burn your forge to the ground with you inside it, smith.")
+        t0 = time.time()
+        came = confronted = False
+        while time.time() - t0 < 30 and not confronted:
+            lg = life_log(run, mk)
+            came = came or any("blacksmith start activity=confront" in l and "target=player" in l for l in lg)
+            confronted = any("blacksmith confronts target=player" in l for l in lg)
+            time.sleep(1.0)
+        p = npc_positions(run, len(run.new_log())).get("blacksmith")
+        run.check("LG3 the same threat makes the brave, hot-tempered blacksmith walk up to the player instead",
+                  came and confronted and not any("blacksmith start activity=flee" in l for l in life_log(run, mk)),
+                  "judged %s; came %s, confronted %s, now at %s; %s" % (te.event_of(a) if a else None, came, confronted, p[:2] if p else None,
+                                                                      [l for l in life_log(run, mk) if "blacksmith" in l][:3]))
 
         txt = run.new_log()
         run.check("R5 the navigation mesh exists and paths were found", "Unable to find RecastNavMesh" not in txt and "no navigation path" not in txt,

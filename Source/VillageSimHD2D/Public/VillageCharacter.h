@@ -101,6 +101,8 @@ public:
 
 	/** Floating line of text above the head (overheard gossip, barks). */
 	void ShowBubble(const FString& Text, float Seconds);
+	/** village.Debug: a second, smaller text above the head (mood, needs, activity); empty hides it. */
+	void SetDebugText(const FString& Text);
 	FString GetBubbleText() const;
 
 	/** Turns the sprite toward a world position (4 directions, used when talking). */
@@ -172,6 +174,9 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, Category = "Village|AI")
 	TObjectPtr<UTextRenderComponent> Bubble;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextRenderComponent> DebugText;
 
 	double BubbleUntil = 0.0;
 

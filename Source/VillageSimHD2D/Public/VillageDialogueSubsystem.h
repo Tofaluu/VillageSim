@@ -87,6 +87,9 @@ public:
 	/** Asks the model, at background priority, to phrase what Speaker tells Listener. OnLine gets "" if it fails or breaks character. */
 	void RequestGossipLine(const AVillageCharacter* Speaker, const FString& ListenerName, const FString& Fact, TFunction<void(const FString&)> OnLine);
 
+	/** One line a villager says unprompted about a situation the game decided (prompts/life.json remark), at background
+	 *  priority. OnLine gets "" if it fails, breaks character or makes something up (spec V4, V8, V9). */
+	void RequestRemark(const AVillageCharacter* Speaker, const FString& Situation, TFunction<void(const FString&)> OnLine);
 	/** Test hook (village.BgLoad): queue N cheap background requests. */
 	void QueueBackgroundLoad(int32 Count);
 

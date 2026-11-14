@@ -7,6 +7,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "EngineUtils.h"
+#include "VillageLifeSubsystem.h"
 #include "HAL/IConsoleManager.h"
 #include "VillageCharacter.h"
 #include "VillageInventorySubsystem.h"
@@ -99,7 +100,13 @@ FString UVillageDialogueSubsystem::BuildSystemPrompt(const AVillageCharacter* Np
 	Others.Sort();
 	const FString Neighbours = VillagePrompts::Neighbours(FString::Join(Others, TEXT(", ")));
 	// The wording lives in prompts/ (shared with tools/village_prompts.py), not here.
-	return Persona + TEXT("\n\n") + Neighbours + Memory + Goods + VillagePrompts::JustNow(Appraisal.Sentiment, Appraisal.bApologised) + Appraisal.Notes + TEXT("\n") + VillagePrompts::Rules(Npc->DisplayName);
+	// how the villager feels right now, from its life (spec LG4): empty when content
+	FString Mood;
+	if (const UVillageLifeSubsystem* Life = Npc->GetWorld() ? Npc->GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr)
+	{
+		Mood = Life->MoodLine(Npc->EntityID);
+	}
+	return Persona + TEXT("\n\n") + Neighbours + Memory + Goods + Mood + VillagePrompts::JustNow(Appraisal.Sentiment, Appraisal.bApologised) + Appraisal.Notes + TEXT("\n") + VillagePrompts::Rules(Npc->DisplayName);
 }
 
 void UVillageDialogueSubsystem::RequestDialogue(const AVillageCharacter* Npc, const FString& PlayerLine, TFunction<void(const FVillageNPCResponse&)> OnDone)
@@ -124,6 +131,14 @@ void UVillageDialogueSubsystem::RequestDialogue(const AVillageCharacter* Npc, co
 	TWeakObjectPtr<const AVillageCharacter> WeakNpc(Npc);
 	Appraise(Id, Npc->DisplayName, PlayerLine, [WeakThis, WeakNpc, Id, PlayerLine, OnDone](const FVillageAppraisal& Appraisal)
 	{
+		// what the player said is an event in the villager's life: a threat frightens or angers it, kindness cheers it (spec LG3)
+		if (const AVillageCharacter* N = WeakNpc.Get())
+		{
+			if (UVillageLifeSubsystem* Life = N->GetWorld() ? N->GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr)
+			{
+				Life->PlayerEvent(Id, Appraisal.Sentiment);
+			}
+		}
 		if (UVillageDialogueSubsystem* Self = WeakThis.Get())
 		{
 			Self->SendDialogue(WeakNpc, Id, PlayerLine, Appraisal, OnDone);
@@ -413,6 +428,52 @@ void UVillageDialogueSubsystem::RequestGossipLine(const AVillageCharacter* Speak
 			{
 				Line.Reset(); // the caller uses a plain fallback line instead
 			}
+		}
+		OnLine(Line);
+	});
+}
+
+void UVillageDialogueSubsystem::RequestRemark(const AVillageCharacter* Speaker, const FString& Situation, TFunction<void(const FString&)> OnLine)
+{
+	if (!Speaker || !Backend)
+	{
+		OnLine(FString());
+		return;
+	}
+	static TSharedPtr<FJsonObject> P;
+	if (!P.IsValid())
+	{
+		FString Text;
+		FFileHelper::LoadFileToString(Text, *FPaths::Combine(FPaths::ProjectDir(), TEXT("prompts"), TEXT("life.json")));
+		FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), P);
+		if (!P.IsValid())
+		{
+			P = MakeShared<FJsonObject>();
+		}
+	}
+	FString Template;
+	P->TryGetStringField(TEXT("remark"), Template);
+	FString Memory;
+	if (const UVillageMemorySubsystem* Mem = GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>())
+	{
+		Memory = Mem->BuildPromptSection(Speaker->EntityID, TEXT("player"));
+	}
+	const FString Persona = Speaker->Persona.IsEmpty() ? FString::Printf(TEXT("You are %s, a villager."), *Speaker->DisplayName) : Speaker->Persona;
+	FVillageLLMRequest Req;
+	Req.SystemPrompt = Template.Replace(TEXT("{persona}"), *Persona).Replace(TEXT("{memory}"), *Memory).Replace(TEXT("{situation}"), *Situation)
+		.Replace(TEXT("{rules}"), *VillagePrompts::Rules(Speaker->DisplayName));
+	Req.Messages.Add({TEXT("user"), TEXT("(say it)")});
+	Req.SchemaJson = SchemaJson;
+	Req.Priority = 1;
+	Req.Tag = TEXT("remark");
+	Req.MaxTokens = 120;
+	const FString Context = Req.SystemPrompt;
+	Submit(Req, [OnLine, Context](bool bOk, const FString& Content, const FString& Error)
+	{
+		FString Line = bOk ? TrimToSentences(ParseResponse(Content).Dialogue, 1) : FString();
+		if (VillagePrompts::LeaksCharacter(Line) || VillagePrompts::Ungrounded(Line, Context).Num() > 0)
+		{
+			Line.Reset(); // nothing is better than an out-of-character or made-up line
 		}
 		OnLine(Line);
 	});

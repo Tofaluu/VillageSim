@@ -36,7 +36,9 @@ def clamp(v, lo, hi):
 
 
 def dist(a, b):
-    return math.hypot(a[0] - b[0], a[1] - b[1])
+    # sqrt of the sum of squares, not math.hypot: the game's port (VillageLife.cpp) must give the same bits (spec LG1)
+    dx, dy = a[0] - b[0], a[1] - b[1]
+    return math.sqrt(dx * dx + dy * dy)
 
 
 def in_window(h, a, b):
@@ -216,7 +218,8 @@ class Sim:
         if threat > 0:
             timid = 1.2 - t["bravery"]
             self._feel(vil, "fear", threat * a["fear_per_threat"] * timid, source or "danger")
-            if source:
+            if source:  # fight or flight: the brave are angered by whoever threatens them
+                self._feel(vil, "anger", threat * a["anger_per_threat_bravery"] * t["bravery"], source)
                 r = vil.r(source)
                 r["fear"] = clamp(r["fear"] + threat * a["relationship_fear_per_threat"] * timid, 0.0, 1.0)
         vil.force_decide = True
@@ -588,6 +591,18 @@ class Sim:
     def run_until(self, day, hour, on_minute=None):
         target = (day - 1) * 1440 + int(round(hour * 60))
         self.run(max(0, target - self.minute), on_minute)
+
+
+def canonical(log):
+    """One line per entry: 'minute who kind k=v ...', numbers as %.4f. The game's port writes the same text
+    (FVillageLife::CanonicalLog, console village.LifeSim); tools/test_in_engine.py LG1 compares the two."""
+    out = []
+    for minute, who, kind, kw in log:
+        parts = ["%d %s %s" % (minute, who, kind)]
+        for k, v in kw.items():
+            parts.append("%s=%s" % (k, ("%.4f" % v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v))
+        out.append(" ".join(parts))
+    return "\n".join(out) + ("\n" if out else "")
 
 
 def fmt_time(minute):

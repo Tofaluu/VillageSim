@@ -104,6 +104,7 @@ class Npc:
         self.entity = cfg.get("entity", "npc")
         self.trust, self.last_day, self.facts, self.hist = 0, 0, [], []
         self.day, self.hour = 1, 8.0
+        self.conversation_start = (1, 8.0)  # a scenario is one conversation (the game: BeginConversation when the box opens)
         self.inv = w.new_inventories()
         self.word_day, self.word_today = 0, 0
         self.quests = q.Quests(self.inv)
@@ -119,7 +120,7 @@ class Npc:
         return got
 
     def memory_section(self):
-        return vp.memory_section(self.day, self.hour, self.last_day, self.trust, disposition(self.trust), self.facts)
+        return vp.memory_section(self.day, self.hour, self.last_day, self.trust, disposition(self.trust), self.facts, self.conversation_start)
 
     def add_fact(self, text, imp):
         text = text.strip()[:200]
@@ -138,6 +139,7 @@ class Npc:
     def new_session(self, day, hour=9.0):
         """The game was restarted / a later day: working history is gone, memory and trust remain."""
         self.hist, self.day, self.hour = [], day, hour
+        self.conversation_start = (day, hour)
 
     def say(self, line):
         """One full turn. Returns a dict describing it."""
@@ -453,15 +455,18 @@ def deterministic_checks():
     out.append(("M4", "prompt: " + sec.replace("\n", " | ")[:140],
                 "2 days ago" in sec and "-8" in sec and "have met before" in sec))
     # M7: relative times, worked out by the game (day and hour of each memory vs now)
-    cases = [((3, 14.0), (3, 14.5), "just now"), ((3, 9.0), (3, 14.5), "earlier today"), ((2, 20.0), (3, 8.0), "yesterday"),
-             ((1, 10.0), (3, 8.0), "2 days ago"), ((3, -1), (3, 9.0), "earlier today")]
-    got = [vp.when(fd, fh, d, h) for (fd, fh), (d, h), _ in cases]
+    cases = [((3, True), 3, "just now"), ((3, False), 3, "earlier today"), ((2, False), 3, "yesterday"), ((1, False), 3, "2 days ago")]
+    got = [vp.when(fd, d, now) for (fd, now), d, _ in cases]
     m = Npc({"name": "Garrick", "persona": "x"}, "", {}, 0)
-    m.day, m.hour, m.last_day = 3, 15.0, 3
+    m.day, m.hour, m.last_day = 3, 9.0, 3
+    m.add_fact("The player said their name is Tomas", 6)        # this morning, before the conversation
+    m.conversation_start = (3, 15.0)
+    m.hour = 18.5                                               # the clock kept running through a long conversation
     m.add_fact("The player called me a fool", 6)
     sec7 = m.memory_section()
-    out.append(("M7", "labels %s; prompt: %s" % (got, sec7.replace("\n", " | ")[:160]),
-                all(g.startswith(want) for g, (_, _, want) in zip(got, cases)) and "just now" in sec7 and "Day 3:" not in sec7))
+    out.append(("M7", "labels %s; prompt: %s" % (got, sec7.replace("\n", " | ")[:200]),
+                all(g.startswith(want) for g, (_, _, want) in zip(got, cases)) and "just now, in this conversation: The player called me a fool" in sec7
+                and "earlier today: The player said their name is Tomas" in sec7 and "Day 3:" not in sec7))
     # S8: the gift parser, exercised directly (no model needed)
     inv = w.new_inventories()
     cases = [("I found three iron ore. Please take them as a gift.", True, True),

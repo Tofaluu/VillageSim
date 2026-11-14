@@ -1,6 +1,9 @@
 #include "VillageMemorySubsystem.h"
 
 #include "Dom/JsonObject.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
@@ -12,6 +15,16 @@ DEFINE_LOG_CATEGORY_STATIC(LogVillageMemory, Log, All);
 
 namespace
 {
+	FAutoConsoleCommandWithWorldAndArgs GMemoryCmd(TEXT("village.Memory"), TEXT("village.Memory <npc>: log the memory section of the NPC's prompt (tests)"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			const UVillageMemorySubsystem* M = World && World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>() : nullptr;
+			if (M && Args.Num() > 0)
+			{
+				UE_LOG(LogVillageMemory, Log, TEXT("[village.Memory] %s | %s"), *Args[0], *M->BuildPromptSection(Args[0], TEXT("player")).Replace(TEXT("\n"), TEXT(" || ")));
+			}
+		}));
+
 	FString SavePath()
 	{
 		return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Village"), TEXT("npc_memory.json"));
@@ -64,6 +77,7 @@ void UVillageMemorySubsystem::AddFact(const FString& NpcId, const FString& Fact,
 	{
 		FVillageMemoryFact NewFact;
 		NewFact.Day = CurrentDay;
+		NewFact.Hour = Hour;
 		NewFact.Fact = Clean;
 		NewFact.Importance = Importance;
 		NewFact.Valence = Valence;
@@ -175,7 +189,7 @@ FString UVillageMemorySubsystem::BuildPromptSection(const FString& NpcId, const 
 	FString Out = VillagePrompts::Today(CurrentDay, Hour);
 	Out += Rel.LastInteractionDay == 0
 		? VillagePrompts::NeverMet()
-		: VillagePrompts::MetBefore(VillagePrompts::When(Rel.LastInteractionDay, -1.0f, CurrentDay, Hour), Rel.Trust, DispositionFor(Rel.Trust));
+		: VillagePrompts::MetBefore(VillagePrompts::When(Rel.LastInteractionDay, CurrentDay, false), Rel.Trust, DispositionFor(Rel.Trust));
 
 	if (const TArray<FVillageMemoryFact>* Facts = GetFacts(NpcId))
 	{
@@ -189,7 +203,9 @@ FString UVillageMemorySubsystem::BuildPromptSection(const FString& NpcId, const 
 			Out += VillagePrompts::RememberHeader();
 			for (const FVillageMemoryFact& F : Sorted)
 			{
-				Out += VillagePrompts::FactLine(VillagePrompts::When(F.Day, F.Hour, CurrentDay, Hour), F.Fact);
+				const double* Since = ConversationStart.Find(NpcId);
+				const bool bNow = Since && F.Hour >= 0.0f && TimeKey(F.Day, F.Hour) >= *Since - 1e-3;
+				Out += VillagePrompts::FactLine(VillagePrompts::When(F.Day, CurrentDay, bNow), F.Fact);
 			}
 		}
 	}

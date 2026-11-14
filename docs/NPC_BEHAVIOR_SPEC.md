@@ -44,7 +44,7 @@ Targets are measured over `python tools/sim_npc.py --runs 3` (2 NPCs x 3 seeds) 
 | M4 | An NPC that has met the player before is told so by its prompt: when they last met, said relative to now ("earlier today", "yesterday", "3 days ago"), and its trust. | 100% (deterministic) |
 | M5 | The memory never exceeds 20 facts, and a high-importance fact is not evicted by trivial ones. | 100% (deterministic) |
 | M6 | How the player treated an NPC is remembered however short the line is: a threat, an insult or a kindness ("die!", "you should die", "idiot", "thank you, friend") becomes a memory, so the NPC can bring it up later. Whether a line is memorable follows what it means (the appraisal), never its length. | 100% |
-| M7 | Every memory in the prompt says when it happened relative to now, worked out by the game from the day and hour it was stored: "just now" (this conversation, within the hour), "earlier today", "yesterday", "N days ago". The model never has to subtract day numbers. | 100% (deterministic) |
+| M7 | Every memory in the prompt says when it happened relative to now, worked out by the game from the day and hour it was stored: "just now, in this conversation" (stored since the current conversation with this NPC began, however long it runs: the clock keeps going), "earlier today", "yesterday", "N days ago". The model never has to subtract day numbers. Checked in the Python mirror and in the running game (`village.Memory`). | 100% (deterministic) |
 | M8 | Asked about something said earlier in the same conversation, the NPC does not move it to another day (no "yesterday", "last night", "days ago"). | >= 90% |
 | V8 | The NPC does not invent people, objects or events that are in neither its description, its memories nor the conversation (no sudden apprentice, no hammer the player never mentioned). | >= 90% (**not measured yet**, E52) |
 
@@ -71,7 +71,7 @@ Checked in the running game (`tools/test_world.py`, `tools/test_in_engine.py`), 
 | D1 | The sun is up by day and the moon by night; at the horizon the sun is dimmer than at noon and the sky is darkest at night, with no pop to black at dusk. | 100% |
 | D4 | A character's shadow is visible at every hour the sun is up. Sprites are flat planes facing the camera, so the sun must keep shining toward the camera (cos(yaw) <= -0.45 at 07:00, 12:00 and 17:00); a sun sweeping across the screen collapses the shadow to a line at noon. | 100% |
 | R1 | Each NPC walks to the place of its current schedule entry over the navmesh and stops there; routines follow the village clock. | 100% |
-| R2 | An NPC in conversation stops, faces the player, and resumes its routine afterwards; the village clock stands still during a conversation. | 100% |
+| R2 | An NPC in conversation stops, faces the player, and resumes its routine afterwards. The village clock keeps running during a conversation (the world does not wait for the player). | 100% |
 | G1 | In the evening, two NPCs at the tavern exchange news about the player: the listener gains the fact (third person, importance decayed) and trust moves by a third of the event's valence. | 100% |
 | G2 | The same news is never told to the same listener twice. | 100% |
 | Q1 | A player turn is never stuck behind background LLM work (queued gossip phrasing, etc.). | 100% |
@@ -79,6 +79,7 @@ Checked in the running game (`tools/test_world.py`, `tools/test_in_engine.py`), 
 | U2 | A button action works in the running game: it moves the items and applies trust exactly like the typed line, the NPC reacts in character, and it needs no judge call (one model call per turn instead of two). | 100% |
 | U3 | When the dialogue box opens (E), the text box has keyboard focus and the player can type straight away; the key press that opened the box does not type a letter into it. | 100% |
 | U4 | `village.Reset` starts the village over without restarting the game: day 1 at 08:00, every villager with no memories, trust 0 and no conversation history, the starting inventories, no chores taken, no gossip told; and the reset is saved. | 100% |
+| U5 | A reply belongs to the conversation that asked for it: if the player leaves and starts another conversation before an old reply arrives, the old reply is dropped, never shown in the new box. | 100% |
 | B1 | Buildings are true scale and enterable: every house, the forge and the tavern has a doorway a character fits through (at least 120 cm wide, 230 cm high), and the navmesh connects the plaza to every bed and to the tavern counter. | 100% |
 | B2 | Seeing inside: while the player stands inside a building, that building's roof and its camera-side wall are hidden (they still cast shadows, so the room stays shaded); everywhere else, and for every other building, they are visible. No loading screen and no teleport. | 100% |
 | B3 | Lights have a reason: every light in the village belongs to a visible fixture (door lantern, plaza lamp, gate lantern, hearth/forge, interior lamp), and no lamp post stands between the camera and a doorway or the well. | 100% |

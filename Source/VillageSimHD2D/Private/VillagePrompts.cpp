@@ -22,7 +22,6 @@ namespace
 		FString Today, NeverMet, MetBefore, RememberHeader, FactLine;
 		TArray<TPair<int32, FString>> Periods; // ascending from-hour
 		FString WhenJustNow, WhenToday, WhenYesterday, WhenDaysAgo;
-		float JustNowHours = 1.0f;
 		TSharedPtr<FRegexPattern> ApologyPattern;
 		int32 ApologyBonus = 0;
 		int32 WordTrustDailyCap = 2;
@@ -100,11 +99,6 @@ namespace
 					(*W)->TryGetStringField(TEXT("today"), WhenToday);
 					(*W)->TryGetStringField(TEXT("yesterday"), WhenYesterday);
 					(*W)->TryGetStringField(TEXT("days_ago"), WhenDaysAgo);
-					double JH = 1.0;
-					if ((*W)->TryGetNumberField(TEXT("just_now_hours"), JH))
-					{
-						JustNowHours = static_cast<float>(JH);
-					}
 				}
 				const TArray<TSharedPtr<FJsonValue>>* Ps = nullptr;
 				if (M->TryGetArrayField(TEXT("periods"), Ps))
@@ -269,13 +263,17 @@ namespace VillagePrompts
 
 	FString NeverMet() { return PromptData().NeverMet; }
 
-	FString When(int32 FactDay, float FactHour, int32 Day, float Hour)
+	FString When(int32 FactDay, int32 Day, bool bThisConversation)
 	{
 		const auto& D = PromptData();
+		if (bThisConversation)
+		{
+			return D.WhenJustNow;
+		}
 		const int32 Ago = FMath::Max(0, Day - FactDay);
 		if (Ago == 0)
 		{
-			return (FactHour >= 0.0f && Hour - FactHour <= D.JustNowHours) ? D.WhenJustNow : D.WhenToday;
+			return D.WhenToday;
 		}
 		if (Ago == 1)
 		{

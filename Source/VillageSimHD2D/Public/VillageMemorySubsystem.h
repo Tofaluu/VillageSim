@@ -53,7 +53,11 @@ public:
 	void SetTime(int32 Day, float InHour) { CurrentDay = FMath::Max(1, Day); Hour = FMath::Fmod(InHour, 24.0f); }
 	void Flush() const { Save(); }
 	/** village.Reset: forget everything (facts, relationships) and go back to day 1, 08:00; saved at once. */
-	void ResetAll() { Records.Empty(); CurrentDay = 1; Hour = 8.0f; Save(); }
+	void ResetAll() { Records.Empty(); ConversationStart.Empty(); CurrentDay = 1; Hour = 8.0f; Save(); }
+
+	/** A conversation with this NPC starts / ends: what is stored in between is "just now, in this conversation" (spec M7). */
+	void BeginConversation(const FString& NpcId) { ConversationStart.Add(NpcId, TimeKey(CurrentDay, Hour)); }
+	void EndConversation(const FString& NpcId) { ConversationStart.Remove(NpcId); }
 
 	/** Adds a fact, merging duplicates and evicting the least important/oldest beyond MaxFacts. */
 	void AddFact(const FString& NpcId, const FString& Fact, int32 Importance, int32 Valence = 0, int32 Hops = 0, const FString& Source = FString(), const FString& Origin = FString());
@@ -84,6 +88,8 @@ private:
 	void Save() const;
 
 	TMap<FString, FVillageNPCRecord> Records;
+	static double TimeKey(int32 Day, float H) { return Day * 24.0 + H; }
+	TMap<FString, double> ConversationStart; // npc -> day*24+hour when the open conversation began
 	int32 CurrentDay = 1;
 	float Hour = 8.0f; // 0..24, set by the clock
 };

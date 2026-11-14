@@ -333,6 +333,53 @@ def main():
         a, r = run.say("elder", "\U0001F525\U0001F525\U0001F525 ?!?!")
         run.check("V6 odd input still gets a reply", r is not None and len(r.split(" | ")[-1].strip()) > 0)
 
+        # --- R2 / M7 in the running game: the clock keeps going while we talk; "just now" means this conversation ------
+        def hour_now():
+            mk = len(run.new_log())
+            console("village.LightInfo")
+            time.sleep(1.0)
+            m = re.search(r"\[village\.LightInfo\] hour=([\d.]+)", run.new_log()[mk:])
+            return float(m.group(1)) if m else None
+
+        def memory_of(npc):
+            mk = len(run.new_log())
+            console("village.Memory " + npc)
+            time.sleep(1.0)
+            m = re.search(r"\[village\.Memory\] \w+ \| (.*)", run.new_log()[mk:])
+            return m.group(1) if m else ""
+
+        console("village.SetHour 10")
+        run.ui("open", "elder")
+        h0 = hour_now()
+        time.sleep(4.0)
+        h1 = hour_now()
+        run.check("R2 the village clock keeps running during a conversation", h0 is not None and h1 is not None and h1 > h0 + 0.03, "%s -> %s" % (h0, h1))
+        a, r = run.say("elder", "You are a useless old fool.")
+        mem_in = memory_of("elder")
+        run.ui("close")
+        mem_after = memory_of("elder")
+        run.check("M7 in the game: said in this conversation -> 'just now'; after it ends -> 'earlier today'",
+                  "just now, in this conversation: The player" in mem_in and "earlier today: The player" in mem_after and "just now" not in mem_after,
+                  "during: %s ... after: %s" % (mem_in[-140:], mem_after[-140:]))
+
+        # --- U5: a late reply from a closed conversation never shows up in the next one ---------------------------------
+        run.ui("open", "blacksmith")
+        mk = len(run.new_log())
+        ue("import unreal\nw = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world()\n"
+           "for c in ('village.UI press ask_work', 'village.UI close', 'village.UI open elder'):\n"
+           "    unreal.SystemLibrary.execute_console_command(w, c)")
+        t0 = time.time()
+        while "dropped a late reply" not in run.new_log()[mk:] and time.time() - t0 < 20:
+            time.sleep(0.5)
+        time.sleep(1.0)
+        st = run.ui("state")
+        late = run.new_log()[mk:]
+        reply = re.findall(r"\[blacksmith\] (?!player|appraisal)(.+?) \(\w+/\w+\) actions=", late)
+        shown = any(x[:30] in st for x in reply)
+        run.check("U5 a reply that arrives after its conversation closed is dropped, not shown in the next box",
+                  "dropped a late reply" in late and not shown and "state=Input" in st, "%s | late reply: %s" % (st[:160], reply[:1]))
+        run.ui("close")
+
         # --- U4: village.Reset starts the village over (the suite restores the user's save afterwards) --------------------
         mark = len(run.new_log())
         console("village.SetHour 15")

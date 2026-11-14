@@ -144,7 +144,8 @@ protected:
 
 	double BubbleUntil = 0.0;
 
-	bool bClockPaused = false;
+	/** Bumped for every conversation; a reply carries the number it was asked under and is dropped if it no longer matches (spec U5). */
+	int32 ConversationSerial = 0;
 
 	/** The NPC the open dialogue is with (player only). */
 	TWeakObjectPtr<AVillageCharacter> TalkingTo;

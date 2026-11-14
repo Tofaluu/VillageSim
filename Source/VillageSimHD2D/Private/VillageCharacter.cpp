@@ -408,15 +408,15 @@ void AVillageCharacter::CloseDialogue()
 			D->CancelPending(Npc->EntityID); // an answer nobody will read is not worth the GPU time
 		}
 	}
-	TalkingTo.Reset();
-	if (bClockPaused)
+	if (AVillageCharacter* Npc = TalkingTo.Get())
 	{
-		if (UVillageClockSubsystem* Clock = GetGameInstance()->GetSubsystem<UVillageClockSubsystem>())
+		if (UVillageMemorySubsystem* Mem = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>() : nullptr)
 		{
-			Clock->PopPause();
+			Mem->EndConversation(Npc->EntityID);
 		}
-		bClockPaused = false;
 	}
+	TalkingTo.Reset();
+	++ConversationSerial; // any reply still on its way belongs to the conversation that just ended
 	if (DialogueWidget)
 	{
 		DialogueWidget->Close();
@@ -451,13 +451,11 @@ void AVillageCharacter::StartConversation(AVillageCharacter* Npc)
 
 	TalkingTo = Npc;
 	Npc->bInConversation = true;
-	if (UVillageClockSubsystem* Clock = GetGameInstance()->GetSubsystem<UVillageClockSubsystem>())
+	++ConversationSerial;
+	// the village clock keeps running while we talk (spec R2); the memory notes when this conversation began (spec M7)
+	if (UVillageMemorySubsystem* Mem = GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>())
 	{
-		if (!bClockPaused)
-		{
-			Clock->PushPause();
-			bClockPaused = true;
-		}
+		Mem->BeginConversation(Npc->EntityID);
 	}
 	Npc->FaceToward(GetActorLocation());
 
@@ -471,14 +469,20 @@ void AVillageCharacter::StartConversation(AVillageCharacter* Npc)
 	TWeakObjectPtr<UVillageDialogueSubsystem> WeakDialogue(Dialogue);
 
 	// What the dialogue box can do: type a line, or press a button (same game rules, no guessing from words)
-	auto OnReply = [WeakSelf, WeakNpc](const FVillageNPCResponse& R)
+	const int32 Serial = ConversationSerial;
+	auto OnReply = [WeakSelf, WeakNpc, Serial](const FVillageNPCResponse& R)
 	{
+		AVillageCharacter* Self = WeakSelf.Get();
+		if (!Self || Self->ConversationSerial != Serial)
+		{
+			UE_LOG(LogTemp, Log, TEXT("[dialogue] dropped a late reply from an earlier conversation"));
+			return; // spec U5: never show an old reply in a new conversation
+		}
 		if (AVillageCharacter* Npc2 = WeakNpc.Get())
 		{
 			Npc2->CurrentEmotion = R.Emotion;
 		}
-		AVillageCharacter* Self = WeakSelf.Get();
-		if (Self && Self->DialogueWidget && Self->DialogueWidget->IsOpen())
+		if (Self->DialogueWidget && Self->DialogueWidget->IsOpen())
 		{
 			Self->DialogueWidget->ShowLine(R.Dialogue);
 		}

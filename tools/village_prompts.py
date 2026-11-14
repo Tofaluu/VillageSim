@@ -83,28 +83,31 @@ def period(hour):
     return name
 
 
-def when(fact_day, fact_hour, day, hour):
-    """When something happened, relative to now (spec M7). fact_hour < 0 or None = unknown."""
+def when(fact_day, day, this_conversation=False):
+    """When something happened, relative to now (spec M7); this_conversation = stored since the open conversation began."""
     w = _MEMORY["when"]
+    if this_conversation:
+        return w["just_now"]
     ago = max(0, day - fact_day)
     if ago == 0:
-        return w["just_now"] if fact_hour is not None and fact_hour >= 0 and hour - fact_hour <= w["just_now_hours"] else w["today"]
+        return w["today"]
     if ago == 1:
         return w["yesterday"]
     return _fill(w["days_ago"], n=ago)
 
 
-def memory_section(day, hour, last_day, trust, disposition, facts):
-    """last_day == 0 means never met. facts: [{day, hour, fact, imp}]"""
+def memory_section(day, hour, last_day, trust, disposition, facts, conversation_start=None):
+    """last_day == 0 means never met. facts: [{day, hour, fact, imp}]; conversation_start = (day, hour) the open conversation began."""
     out = _fill(_MEMORY["today"], day=day, period=period(hour))
     if last_day == 0:
         out += _MEMORY["never_met"]
     else:
-        out += _fill(_MEMORY["met_before"], last_when=when(last_day, -1, day, hour), trust=trust, disposition=disposition)
+        out += _fill(_MEMORY["met_before"], last_when=when(last_day, day), trust=trust, disposition=disposition)
     if facts:
         out += _MEMORY["remember_header"]
         for f in sorted(facts, key=lambda f: (-f["imp"], -f["day"])):
-            out += _fill(_MEMORY["fact_line"], when=when(f["day"], f.get("hour"), day, hour), fact=f["fact"])
+            now = conversation_start is not None and f.get("hour") is not None and f["day"] * 24 + f["hour"] >= conversation_start[0] * 24 + conversation_start[1]
+            out += _fill(_MEMORY["fact_line"], when=when(f["day"], day, now), fact=f["fact"])
     return out
 
 

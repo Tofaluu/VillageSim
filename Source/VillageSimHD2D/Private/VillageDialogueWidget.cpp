@@ -297,9 +297,9 @@ FString UVillageDialogueWidget::DebugState() const
 		Qty.Add(FString::Printf(TEXT("%s=%d"), *P.Key, P.Value));
 	}
 	Qty.Sort();
-	return FString::Printf(TEXT("open=%d state=%s input_focus=%d actions=%d accept=%d decline=%d panel=%s rows=%d qty={%s}"), bOpen ? 1 : 0, StateName,
+	return FString::Printf(TEXT("open=%d state=%s input_focus=%d actions=%d accept=%d decline=%d panel=%s rows=%d qty={%s} body=<%s>"), bOpen ? 1 : 0, StateName,
 		InputBox && InputBox->HasKeyboardFocus() ? 1 : 0, Shown(ActionRow) ? 1 : 0, Shown(AcceptButton) ? 1 : 0, Shown(DeclineButton) ? 1 : 0,
-		Shown(ItemPanel) ? *ItemMode : TEXT("closed"), Rows.Num(), *FString::Join(Qty, TEXT(",")));
+		Shown(ItemPanel) ? *ItemMode : TEXT("closed"), Rows.Num(), *FString::Join(Qty, TEXT(",")), BodyText ? *BodyText->GetText().ToString().Left(80) : TEXT(""));
 }
 
 bool UVillageDialogueWidget::DebugPress(const FString& Key)

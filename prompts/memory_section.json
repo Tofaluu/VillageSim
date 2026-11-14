@@ -24,8 +24,7 @@
     }
   ],
   "when": {
-    "_comment": "just_now: same day and at most just_now_hours earlier (a conversation pauses the clock, so everything said in it is 'just now').",
-    "just_now_hours": 1.0,
+    "_comment": "just_now: stored since the current conversation with this NPC began (the clock keeps running while you talk, so this is not an hour count).",
     "just_now": "just now, in this conversation",
     "today": "earlier today",
     "yesterday": "yesterday",

@@ -34,9 +34,36 @@
 #include "VillageQuestSubsystem.h"
 #include "VillageHudWidget.h"
 #include "VillageScheduleComponent.h"
+#include "HAL/IConsoleManager.h"
+#include "TimerManager.h"
 
 namespace
 {
+	// village.Move <x> <y> <seconds> [run]: push the player's stick (x = right, y = up the screen) and log speed and animation after (spec A3)
+	FAutoConsoleCommandWithWorldAndArgs GMoveCmd(TEXT("village.Move"), TEXT("village.Move <x> <y> <seconds> [run 0|1]: move the player as input would (tests)"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+			AVillageCharacter* P = PC ? Cast<AVillageCharacter>(PC->GetPawn()) : nullptr;
+			if (!P || Args.Num() < 3)
+			{
+				return;
+			}
+			const float Secs = FCString::Atof(*Args[2]);
+			P->SetRunning(Args.Num() > 3 && Args[3] == TEXT("1"));
+			P->TestMove(FVector2D(FCString::Atof(*Args[0]), FCString::Atof(*Args[1])), Secs);
+			TWeakObjectPtr<AVillageCharacter> Weak(P);
+			FTimerHandle H;
+			World->GetTimerManager().SetTimer(H, [Weak]()
+			{
+				if (AVillageCharacter* Q = Weak.Get())
+				{
+					UE_LOG(LogTemp, Log, TEXT("[village.Move] speed=%.0f anim=%s"), Q->GetVelocity().Size2D(), *Q->GetAnimTag().ToString());
+					Q->SetRunning(false);
+				}
+			}, FMath::Max(0.1f, Secs - 0.2f), false);
+		}));
+
 	// 48 px sprite * 4 = 192 uu tall; capsule is sized to match so feet sit on the floor.
 	constexpr float SpriteWorldScale = 4.0f;
 	constexpr float CapsuleHalfHeight = 96.0f;
@@ -135,7 +162,7 @@ void AVillageCharacter::LoadFlipbooks()
 	}
 
 	static const TCHAR Dirs[] = {TEXT('d'), TEXT('u'), TEXT('l'), TEXT('r')};
-	static const TCHAR* States[] = {TEXT("idle"), TEXT("walk")};
+	static const TCHAR* States[] = {TEXT("idle"), TEXT("walk"), TEXT("run")};
 
 	for (const TCHAR Dir : Dirs)
 	{
@@ -148,7 +175,7 @@ void AVillageCharacter::LoadFlipbooks()
 			{
 				Flipbooks.Add(FName(*Tag), FB);
 			}
-			else
+			else if (FCString::Strcmp(State, TEXT("run")) != 0) // run is optional: without it the walk plays faster
 			{
 				UE_LOG(LogTemp, Warning, TEXT("VillageCharacter: missing flipbook %s"), *Path);
 			}
@@ -175,7 +202,9 @@ void AVillageCharacter::UpdateAnimation(bool bForce)
 		}
 	}
 
-	const FName Tag(*FString::Printf(TEXT("%c-%s"), Facing, bMoving ? TEXT("walk") : TEXT("idle")));
+	// fast enough to be running and it has a run animation: run; otherwise walk (spec A3)
+	const bool bRun = bMoving && Speed > RunAnimThreshold && Flipbooks.Contains(FName(*FString::Printf(TEXT("%c-run"), Facing)));
+	const FName Tag(*FString::Printf(TEXT("%c-%s"), Facing, bRun ? TEXT("run") : (bMoving ? TEXT("walk") : TEXT("idle"))));
 	if (!bForce && Tag == CurrentTag)
 	{
 		return;
@@ -269,12 +298,34 @@ void AVillageCharacter::Tick(float DeltaTime)
 	{
 		Bubble->SetVisibility(false);
 	}
+	if (TestMoveUntil > 0.0)
+	{
+		if (GetWorld()->GetTimeSeconds() < TestMoveUntil)
+		{
+			AddMovementInput(FVector(1.0f, 0.0f, 0.0f), TestMoveDir.Y);
+			AddMovementInput(FVector(0.0f, 1.0f, 0.0f), TestMoveDir.X);
+		}
+		else
+		{
+			TestMoveUntil = 0.0;
+		}
+	}
 	UpdateAnimation(false);
+}
+
+void AVillageCharacter::SetRunning(bool bRun)
+{
+	UCharacterMovementComponent* M = GetCharacterMovement();
+	if (WalkSpeed <= 0.0f)
+	{
+		WalkSpeed = M->MaxWalkSpeed;
+	}
+	M->MaxWalkSpeed = bRun ? RunSpeed : WalkSpeed;
 }
 
 void AVillageCharacter::EnsureInputAssets()
 {
-	if (MoveAction && MoveContext && InteractAction)
+	if (MoveAction && MoveContext && InteractAction && RunAction)
 	{
 		return;
 	}
@@ -315,6 +366,11 @@ void AVillageCharacter::EnsureInputAssets()
 	MoveContext->MapKey(MoveAction, EKeys::Gamepad_Left2D);
 	MoveContext->MapKey(InteractAction, EKeys::E);
 	MoveContext->MapKey(InteractAction, EKeys::Gamepad_FaceButton_Bottom);
+
+	RunAction = NewObject<UInputAction>(this, TEXT("IA_Run"));
+	RunAction->ValueType = EInputActionValueType::Boolean;
+	MoveContext->MapKey(RunAction, EKeys::LeftShift);
+	MoveContext->MapKey(RunAction, EKeys::Gamepad_FaceButton_Left);
 }
 
 void AVillageCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -326,6 +382,8 @@ void AVillageCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 	{
 		EIC->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AVillageCharacter::Move);
 		EIC->BindAction(InteractAction, ETriggerEvent::Started, this, &AVillageCharacter::Interact);
+		EIC->BindAction(RunAction, ETriggerEvent::Started, this, &AVillageCharacter::RunStarted);
+		EIC->BindAction(RunAction, ETriggerEvent::Completed, this, &AVillageCharacter::RunStopped);
 	}
 }
 

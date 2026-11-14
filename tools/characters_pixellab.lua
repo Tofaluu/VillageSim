@@ -142,6 +142,8 @@ do
     name = "player_walk",
     src = HERO,
     walkFrames = 6,
+    runFrames = 6,  -- running-6-frames (2026-11-14), player_src/run/
+    runDur = 0.08,
     cutY = 40,
     idleDur = 0.45,
     walkDur = 0.1,

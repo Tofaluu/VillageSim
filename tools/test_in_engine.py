@@ -312,6 +312,19 @@ def main():
         run.check("A1 every character's sprite has the same world yaw, whatever way the character itself faces", len(rows) >= 3 and len(world) == 1 and world == {90},
                   "actor yaw / sprite yaw: " + ", ".join("%s/%s" % (r[1], r[2]) for r in rows))
 
+        # --- A3: running (Shift): faster, with the run animation; without it, the walk ---------------------------------------
+        moves = []
+        for run_flag in ("0", "1"):
+            mk = len(run.new_log())
+            console("village.Move 1 0 1.5 " + run_flag)
+            time.sleep(2.5)
+            m = re.search(r"\[village\.Move\] speed=(\d+) anim=(\S+)", run.new_log()[mk:])
+            moves.append((int(m.group(1)), m.group(2)) if m else None)
+            console("village.Move -1 0 1.5 " + run_flag)  # and back, so the player ends where it started
+            time.sleep(2.5)
+        run.check("A3 walking plays the walk; holding run is faster and plays the run animation", None not in moves
+                  and moves[0][1] == "r-walk" and moves[1][1] == "r-run" and moves[1][0] > moves[0][0] * 1.3, str(moves))
+
         # --- U2: the real dialogue box: open it, click its buttons --------------------------------------------------
         st = run.ui("open", "blacksmith")
         run.check("U2 the box opens with the action buttons and a mouse cursor", "open=1" in st and "state=Input" in st and "actions=1" in st and "accept=0" in st and "cursor=1" in st, st)

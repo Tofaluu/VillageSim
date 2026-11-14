@@ -61,6 +61,20 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Village|Animation")
 	float WalkSpeedThreshold;
 
+	/** Speed (uu/s) while the run key is held (spec A3). Anyone moving faster than RunAnimThreshold plays its run flipbooks, if it has them. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Village|Animation")
+	float RunSpeed = 650.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Village|Animation")
+	float RunAnimThreshold = 520.0f;
+
+	/** Run (Shift) on or off: sets the movement speed between the walking and the running speed (spec A3). */
+	void SetRunning(bool bRun);
+
+	/** Test hook (village.Move): push the stick in Dir for Seconds, as the player's input does. */
+	void TestMove(const FVector2D& Dir, float Seconds) { TestMoveDir = Dir; TestMoveUntil = GetWorld()->GetTimeSeconds() + Seconds; }
+	FName GetAnimTag() const { return CurrentTag; }
+
 	/** The 4-direction sprite (32 px art scaled to world size). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Village|Animation")
 	TObjectPtr<UPaperFlipbookComponent> Sprite;
@@ -140,6 +154,14 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> InteractAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> RunAction;
+	void RunStarted() { SetRunning(true); }
+	void RunStopped() { SetRunning(false); }
+	float WalkSpeed = 0.0f; // MaxWalkSpeed when not running (read at BeginPlay)
+	FVector2D TestMoveDir = FVector2D::ZeroVector;
+	double TestMoveUntil = 0.0;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UVillageDialogueWidget> DialogueWidget;

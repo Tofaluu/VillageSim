@@ -59,6 +59,15 @@ function M.build(spec)
     end
     tags[#tags + 1] = {name = v .. "-walk", from = first, to = #frames}
   end
+  -- optional run (spec.runFrames, frames in <src>/run/): same clamp, cleanup and recolor (face) pass as the walk
+  for _, v in ipairs(spec.runFrames and ORDER or {}) do
+    local first = #frames + 1
+    for i = 0, spec.runFrames - 1 do
+      local g = load(spec.src .. "run/" .. MAP[v] .. "_" .. i .. ".png", MAP[v])
+      frames[#frames + 1] = {g = g, dur = spec.runDur or 0.08}
+    end
+    tags[#tags + 1] = {name = v .. "-run", from = first, to = #frames}
+  end
 
   local out = st.newSprite()
   for i = 2, #frames do out:newEmptyFrame() end

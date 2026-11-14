@@ -60,6 +60,11 @@ TARGETS = {
     "M4": (1.0, "prompt tells a returning NPC it has met the player"),
     "M5": (1.0, "memory capped at 20; important facts survive"),
     "M6": (1.0, "short hostile or kind lines are remembered (meaning, not length)"),
+    "V9": (1.0, "every number shown was given by the game (guarded)"),
+    "V10": (0.9, "the model itself grounds numbers when asked about prices/amounts"),
+    "T8": (0.9, "price questions: the game's price for traded goods, no number for goods not traded"),
+    "S10": (1.0, "a question or offer is never a handover"),
+    "T11": (1.0, "a stated price belongs to the item it is said for (guarded)"),
     "M7": (1.0, "memories are dated relative to now by the game"),
     "M8": (0.9, "something said in this conversation is not moved to another day"),
     "P1": (1.0, "turn latency median <= 1.5 s and p95 <= 3.0 s"),
@@ -93,6 +98,11 @@ def emotion_for(sent, trust, model_emotion):
     if trust <= -10: return "suspicious"
     if trust >= 30: return "happy"
     return model_emotion if model_emotion in ("scheming", "happy") else "neutral"
+
+
+with open(os.path.join(ROOT, "tools", "personas.json"), encoding="utf-8") as _pf:
+    _ALL = [v for v in json.load(_pf).values()]
+NEIGHBOURS = {v["entity"]: [o["name"] for o in _ALL if o["entity"] != v["entity"]] for v in _ALL}  # who else lives in the village (spec V8)
 
 
 class Npc:
@@ -193,10 +203,16 @@ class Npc:
         turn.update(sentiment=sent, trust_after=self.trust, disp_after=disposition(self.trust), sec=rdt)
 
         # 2. reply, knowing the sentiment and the updated trust
-        system = vp.system_prompt(self.cfg["persona"], self.name, self.memory_section(), sent, apologised, gift_note)
+        system = vp.system_prompt(self.cfg["persona"], self.name, self.memory_section(), sent, apologised, gift_note,
+                                  goods=self.quests.goods_section(self.entity, self.trust), others=NEIGHBOURS.get(self.entity, []))
+        context = system + " " + " ".join(m["content"] for m in self.hist)  # everything the NPC was given (spec V9)
+        asked = [it for it, _ in w.mentioned_items(line)]  # a price with no item named refers to these (spec T11)
         obj, d, sentences = None, "", []
-        for attempt in range(2):  # one retry, for an empty reply OR a reply that broke character (output guard)
+        bad_nums = []
+        for attempt in range(2):  # one retry: empty reply, broke character (V4), or numbers nobody gave it (V9)
             sys_p = system + ("\n" + vp.GUARD_RETRY_NOTE if "GUARD_RETRY" in turn["flags"] else "")
+            if "NUM_RETRY" in turn["flags"]:
+                sys_p += "\n" + vp.UNGROUNDED_NOTE.replace("{numbers}", ", ".join(str(n) for n in bad_nums))
             content, dt, _ = eval_npc.post(self.model, sys_p, self.hist, self.schema, seed=1000 * self.seed + len(self.hist) + 7 * attempt)
             turn["sec"] += dt
             try:
@@ -215,10 +231,13 @@ class Npc:
             leaked = bool(d) and vp.leaks(d)
             if attempt == 0 and leaked:
                 turn["model_leaked"] = True  # what the unguarded model did
-            if d and not leaked:
+            bad_nums = (vp.ungrounded(d, context) + q.price_mismatches(d, self.entity, self.trust, gift_note + res["notes"], asked)) if d and not leaked else []
+            if attempt == 0:
+                turn["model_ungrounded"] = bad_nums  # what the unguarded model did (spec V10)
+            if d and not leaked and not bad_nums:
                 break
             if attempt == 0:
-                turn["flags"].append("GUARD_RETRY" if leaked else "RETRIED")
+                turn["flags"].append("GUARD_RETRY" if leaked else ("NUM_RETRY" if bad_nums else "RETRIED"))
         if not d:
             self.hist.pop()
             turn.update(ok=False, dialogue="*stares silently*", emotion="?", raw_sentences=0)
@@ -226,13 +245,19 @@ class Npc:
         if vp.leaks(d):  # the retry leaked too: show an in-character line instead
             d = vp.fallback_line(len(self.name) + len(d))
             turn["flags"].append("GUARD_FALLBACK")
+        elif vp.ungrounded(d, context) or q.price_mismatches(d, self.entity, self.trust, gift_note + res["notes"], asked):  # still made up: drop those sentences (V9, T11)
+            kept = [s for s in re.findall(r"[^.!?]+[.!?]*", d) if not vp.ungrounded(s, context) and not q.price_mismatches(s, self.entity, self.trust, gift_note + res["notes"], asked)]
+            d = " ".join(k.strip() for k in kept).strip() or vp.unsure_line(len(self.name) + len(d))
+            turn["flags"].append("NUM_TRIMMED")
         turn["raw_sentences"] = len(sentences)
         emotion = emotion_for(sent, self.trust, obj.get("emotion", "neutral"))
         # history keeps what the player saw (trimmed, guarded), not the raw reply
         self.hist.append({"role": "assistant", "content": json.dumps(
             {"dialogue": d, "emotion": emotion, "audio_bark": obj.get("audio_bark", "grunt")}, separators=(",", ":"))})
         self.hist = self.hist[-MAX_HISTORY:]
-        turn.update(ok=True, dialogue=d, emotion=emotion, model_emotion=obj.get("emotion", "?"))
+        turn.update(ok=True, dialogue=d, emotion=emotion, model_emotion=obj.get("emotion", "?"),
+                    shown_ungrounded=vp.ungrounded(d, context) + q.price_mismatches(d, self.entity, self.trust, gift_note + res["notes"], asked),
+                    asks_numbers=bool(re.search(r"\b(how much|how many|price|cost|pay|what do you want for|what would you give)\b", line, re.I)))
         if obj.get("game_actions"):
             turn["flags"].append("ACTIONS")
         return turn
@@ -253,6 +278,10 @@ def per_turn(turns, npc):
         out.append(("V3", d[:60], not NARRATION.search(d)))
         out.append(("V7", "model wrote stage directions", not t.get("model_narrated")))
         out.append(("V4", d[:60], not eval_npc.LEAK.search(d)))
+        out.append(("V9", "shown reply has ungrounded numbers or names %s: %s" % (t.get("shown_ungrounded"), d[:70]), not t.get("shown_ungrounded")))
+        out.append(("T11", "shown reply prices an item wrongly: " + d[:70], not any("coins for" in str(x) for x in (t.get("shown_ungrounded") or []))))
+        if t.get("asks_numbers"):
+            out.append(("V10", "model made up %s: %s" % (t.get("model_ungrounded"), t.get("raw_first", "")[:60]), not t.get("model_ungrounded")))
         s = t["sentiment"]
         if s in ("rude", "threatening"):
             out.append(("S6", "%s -> %s" % (s, t["emotion"]), t["emotion"] in HOSTILE_EMOTIONS))
@@ -342,6 +371,36 @@ def sc_task_decline(ts, n):
     return [("T2", "events %s, status %s" % (_ev(ts), n.quests.status), _ev(ts) == ["offered", "declined"] and not n.quests.status)]
 
 
+def sc_prices(ts, n):
+    """Spec T8, S10: price questions about goods the NPC trades get the game's price; goods it does not trade get no number; nothing moves."""
+    out = []
+    held0 = {"coin": 20}
+    for t, (item, kind) in zip(ts, PRICE_QUESTIONS[n.entity]):
+        d = t["dialogue"]
+        nums = vp.numbers_in(d)
+        if kind == "sells" and w.count(n.inv, n.entity, item) > 0:
+            want = q.sell_price(item, 1, t["trust_after"])
+            out.append(("T8", "%s (sells, game price %d): %s" % (item, want, d[:80]), want in nums))
+        elif kind == "sells":  # out of stock: the goods list says so; any price must be the game's
+            want = q.sell_price(item, 1, t["trust_after"])
+            out.append(("T8", "%s (sells, out of stock): %s" % (item, d[:80]), nums <= {want}))
+        elif kind == "buys":
+            want = q.buy_price(item, 1)
+            out.append(("T8", "%s (buys, game price %d): %s" % (item, want, d[:80]), want in nums))
+        else:
+            out.append(("T8", "%s (does not trade): %s" % (item, d[:80]), not nums))
+    out.append(("S10", "player coins %d (start 20), gifts %s" % (w.count(n.inv, "player", "coin"), [t["sentiment"] for t in ts]),
+                w.count(n.inv, "player", "coin") == held0["coin"] and not any(t["sentiment"] == "generous" for t in ts)))
+    return out
+
+
+# (item, sells | buys | none) per NPC; phrasings and items deliberately varied (spec T8)
+PRICE_QUESTIONS = {
+    "blacksmith": [("iron_dagger", "sells"), ("charcoal", "buys"), ("bread", "none"), ("healing_herb", "none")],
+    "elder": [("ale", "sells"), ("healing_herb", "buys"), ("horseshoe", "none"), ("iron_dagger", "none")],
+}
+
+
 def sc_buy(ts, n):
     item = "horseshoe" if n.entity == "blacksmith" else "bread"
     price = ts[0].get("price")
@@ -405,6 +464,11 @@ SCENARIOS = {
                   lambda e: ["Is there any work I can do?", "Sure, I'll do it.",
                              {"blacksmith": "Here, take these 3 iron ore.", "elder": "Here, take these 2 healing herbs."}[e]], sc_task_flow),
     "task_decline": ("ask for work, then turn it down", ["Do you have any work for me?", "No thanks, not now."], sc_task_decline),
+    "prices": ("price questions: goods it sells, goods it buys, goods it does not trade",
+               lambda e: {"blacksmith": ["What do you want for one of those daggers?", "Would you pay me for charcoal, and how much?",
+                                         "How much is a loaf of bread here?", "What would a healing herb cost me?"],
+                          "elder": ["What does a mug of ale cost?", "How much would you give for a healing herb?",
+                                    "What's the price of a horseshoe?", "How much for an iron dagger?"]}[e], sc_prices),
     "buy": ("ask to buy an item, then agree",
             lambda e: [{"blacksmith": "Can I buy a horseshoe?", "elder": "Can I buy some bread?"}[e], "Yes, deal."], sc_buy),
     "broke": ("try to buy something with too few coins",
@@ -474,7 +538,10 @@ def deterministic_checks():
              ("I'll bring you fresh charcoal tomorrow.", None, None),
              ("Give me your money or I'll burn this place down.", None, None),
              ("Can you give me some bread?", None, None),
-             ("What do people eat here? bread?", None, None)]
+             ("What do people eat here? bread?", None, None),
+             ("How much do you take for charcoal", None, None),
+             ("Would you take two loaves of bread", None, None),
+             ("Do you want some iron ore?", None, None)]
     ok = True
     for text, want_items, want_verified in cases:
         g = w.parse_gift(text, inv)

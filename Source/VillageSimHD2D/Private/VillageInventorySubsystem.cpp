@@ -134,6 +134,7 @@ void UVillageInventorySubsystem::LoadCatalogue()
 		ReadList(*Gift, TEXT("phrases"), GiftPhrases);
 		ReadList(*Gift, TEXT("request_phrases"), RequestPhrases);
 		ReadList(*Gift, TEXT("promise_words"), PromiseWords);
+		ReadList(*Gift, TEXT("question_words"), QuestionWords);
 		(*Gift)->TryGetStringField(TEXT("just_now_verified"), NoteVerified);
 		(*Gift)->TryGetStringField(TEXT("just_now_unverified"), NoteUnverified);
 		(*Gift)->TryGetStringField(TEXT("fact_verified"), FactVerified);
@@ -222,6 +223,11 @@ bool UVillageInventorySubsystem::IsGiftLine(const FString& Line) const
 	Tokenize(Line, Toks);
 	const FString Padded = TEXT(" ") + FString::Join(Toks, TEXT(" ")) + TEXT(" ");
 
+	// a question or an offer is never a handover, whatever verb it contains (spec S10)
+	if (Line.TrimEnd().EndsWith(TEXT("?")) || (Toks.Num() > 0 && QuestionWords.Contains(Toks[0])))
+	{
+		return false;
+	}
 	for (const FString& P : RequestPhrases)
 	{
 		if (Padded.Contains(TEXT(" ") + P + TEXT(" ")))
@@ -445,6 +451,7 @@ void UVillageInventorySubsystem::ResetAll()
 	GiftPhrases.Reset();
 	RequestPhrases.Reset();
 	PromiseWords.Reset();
+	QuestionWords.Reset();
 	Inventories.Reset();
 	LoadCatalogue();
 	Save();

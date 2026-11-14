@@ -64,6 +64,10 @@ public:
 	FString ActiveTaskLine() const;
 
 	/** Prices, in coins (also used by the tests). */
+	/** What the NPC really trades, at the game's prices and with its stock, for its prompt (spec T8, prompts/goods.json). */
+	FString GoodsSection(const FString& Npc, int32 Trust) const;
+	/** Spec T11: coin amounts said for an item in Reply that are not that item's game price (nor a total in Notes). */
+	TArray<FString> PriceMismatches(const FString& Reply, const FString& Npc, int32 Trust, const FString& JustNowNotes, const TArray<FString>& Asked = TArray<FString>()) const;
 	int32 SellPrice(const FString& Item, int32 Qty, int32 Trust) const;
 	int32 BuyPrice(const FString& Item, int32 Qty) const;
 
@@ -88,7 +92,7 @@ private:
 	/** What the player wants, found from keywords (a typed line) or set directly (a button). */
 	struct FIntent
 	{
-		bool bDecline = false, bAccept = false, bAskWork = false, bSell = false, bBuy = false;
+		bool bDecline = false, bAccept = false, bAskWork = false, bSell = false, bBuy = false, bAskPrice = false, bPricePays = false;
 		TArray<TPair<FString, int32>> Items;
 	};
 	FVillageQuestResult Resolve(const FString& Npc, int32 Trust, const FVillageGift& Gift, const FIntent& Intent);
@@ -98,6 +102,9 @@ private:
 	const FTaskDef* ActiveTask(const FString& Npc) const;
 	FVillageQuestResult AskWork(const FString& Npc, int32 Trust);
 	FVillageQuestResult Quote(const FString& Npc, int32 Trust, bool bBuy, const TArray<TPair<FString, int32>>& Items);
+	/** Spec T8: the game's answer to a price question, item by item; no deal is opened. */
+	FVillageQuestResult PriceAnswer(const FString& Npc, int32 Trust, const TArray<TPair<FString, int32>>& Items, bool bPays);
+	TArray<FString> PricePaysPhrases;
 	FVillageQuestResult Accept(const FString& Npc, const FPending& Pend);
 	FString Note(const TCHAR* Key, std::initializer_list<TPair<const TCHAR*, FString>> Values) const;
 	int32 PercentFor(int32 Trust) const;

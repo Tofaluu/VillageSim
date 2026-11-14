@@ -6,6 +6,7 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
+#include "EngineUtils.h"
 #include "VillageCharacter.h"
 #include "VillageInventorySubsystem.h"
 #include "VillageMemorySubsystem.h"
@@ -77,8 +78,26 @@ FString UVillageDialogueSubsystem::BuildSystemPrompt(const AVillageCharacter* Np
 	{
 		Memory = Mem->BuildPromptSection(Npc->EntityID, TEXT("player"));
 	}
+	// What it really trades, from the game (spec T8): the model never has to make up stock or prices.
+	FString Goods;
+	if (const UVillageQuestSubsystem* Q = GetGameInstance()->GetSubsystem<UVillageQuestSubsystem>())
+	{
+		const UVillageMemorySubsystem* Mem = GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>();
+		Goods = Q->GoodsSection(Npc->EntityID, Mem ? Mem->GetRelationship(Npc->EntityID, TEXT("player")).Trust : 0);
+	}
+	// Who else lives here, from the game's own characters: the NPC may name its neighbours, nobody else (spec V8)
+	TArray<FString> Others;
+	for (TActorIterator<AVillageCharacter> It(Npc->GetWorld()); It; ++It)
+	{
+		if (*It != Npc && !It->IsPlayerControlled() && !It->DisplayName.IsEmpty())
+		{
+			Others.AddUnique(It->DisplayName);
+		}
+	}
+	Others.Sort();
+	const FString Neighbours = VillagePrompts::Neighbours(FString::Join(Others, TEXT(", ")));
 	// The wording lives in prompts/ (shared with tools/village_prompts.py), not here.
-	return Persona + TEXT("\n\n") + Memory + VillagePrompts::JustNow(Appraisal.Sentiment, Appraisal.bApologised) + Appraisal.Notes + TEXT("\n") + VillagePrompts::Rules(Npc->DisplayName);
+	return Persona + TEXT("\n\n") + Neighbours + Memory + Goods + VillagePrompts::JustNow(Appraisal.Sentiment, Appraisal.bApologised) + Appraisal.Notes + TEXT("\n") + VillagePrompts::Rules(Npc->DisplayName);
 }
 
 void UVillageDialogueSubsystem::RequestDialogue(const AVillageCharacter* Npc, const FString& PlayerLine, TFunction<void(const FVillageNPCResponse&)> OnDone)
@@ -130,8 +149,38 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 	Req.SchemaJson = SchemaJson;
 	Req.Tag = Id;
 
+	// Everything the NPC was given: a number or name in its reply must appear here (spec V8, V9); prices must belong to
+	// the item they are said for (T11)
+	const UVillageQuestSubsystem* Quests = GetGameInstance()->GetSubsystem<UVillageQuestSubsystem>();
+	const UVillageMemorySubsystem* MemNow = GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>();
+	const int32 TrustNow = MemNow ? MemNow->GetRelationship(Id, TEXT("player")).Trust : 0;
+	const FString Notes = Appraisal.Notes;
+	TArray<FString> Asked; // a price said without naming an item refers to what the player asked about (spec T11)
+	if (const UVillageInventorySubsystem* InvNow = GetGameInstance()->GetSubsystem<UVillageInventorySubsystem>())
+	{
+		for (const TPair<FString, int32>& It : InvNow->MentionedItems(PlayerLine))
+		{
+			Asked.AddUnique(It.Key);
+		}
+	}
+	TWeakObjectPtr<const UVillageQuestSubsystem> WeakQuests(Quests);
+	auto MadeUp = [WeakQuests, Id, TrustNow, Notes, Asked](const FString& Text, const FString& Ctx)
+	{
+		TArray<FString> Made = VillagePrompts::Ungrounded(Text, Ctx);
+		if (const UVillageQuestSubsystem* Q = WeakQuests.Get())
+		{
+			Made.Append(Q->PriceMismatches(Text, Id, TrustNow, Notes, Asked));
+		}
+		return Made;
+	};
+	FString Context = Req.SystemPrompt;
+	for (const FVillageChatMessage& M : Req.Messages)
+	{
+		Context += TEXT(" ") + M.Content;
+	}
+
 	TWeakObjectPtr<UVillageDialogueSubsystem> WeakThis(this);
-	const FVillageLLMCallback Finish = [WeakThis, WeakNpc, Id, Sentiment, OnDone](bool bOk, const FString& Content, const FString& Error)
+	const FVillageLLMCallback Finish = [WeakThis, WeakNpc, Id, Sentiment, OnDone, Context, MadeUp](bool bOk, const FString& Content, const FString& Error)
 	{
 		FVillageNPCResponse R;
 		if (bOk)
@@ -155,6 +204,20 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 			UE_LOG(LogVillageLLM, Warning, TEXT("[%s] guard: replacing out-of-character reply: %s"), *Id, *R.Dialogue);
 			R.Dialogue = VillagePrompts::FallbackLine(Id.Len() + R.Dialogue.Len());
 			R.Actions.Reset();
+		}
+		else if (MadeUp(R.Dialogue, Context).Num() > 0)
+		{
+			// the retry still made something up: drop those sentences, never show a made-up price or name (spec V8, V9, T11)
+			FString Kept;
+			for (const FString& S : VillagePrompts::Sentences(R.Dialogue))
+			{
+				if (MadeUp(S, Context).Num() == 0)
+				{
+					Kept += (Kept.IsEmpty() ? TEXT("") : TEXT(" ")) + S;
+				}
+			}
+			UE_LOG(LogVillageLLM, Warning, TEXT("[%s] guard: removed made-up numbers or names from: %s"), *Id, *R.Dialogue);
+			R.Dialogue = Kept.IsEmpty() ? VillagePrompts::UnsureLine(Id.Len() + R.Dialogue.Len()) : Kept;
 		}
 		if (UVillageDialogueSubsystem* Self = WeakThis.Get())
 		{
@@ -190,20 +253,25 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 	// A 3B model occasionally returns valid JSON with an empty dialogue (~1 in 80 in tools/sim_npc.py). One quick retry
 	// beats a "*stares silently*" and a lost turn (the player's introduction would never reach reflection).
 	// The same single retry covers an out-of-character reply (output guard, spec V4): the second attempt is told what went wrong.
-	Submit(Req, [WeakThis, Req, Finish](bool bOk, const FString& Content, const FString& Error)
+	Submit(Req, [WeakThis, Req, Finish, Context, MadeUp](bool bOk, const FString& Content, const FString& Error)
 	{
 		UVillageDialogueSubsystem* Self = WeakThis.Get();
 		if (Self && Self->Backend && bOk)
 		{
 			const FString Dialogue = ParseResponse(Content).Dialogue;
 			const bool bLeak = !Dialogue.IsEmpty() && VillagePrompts::LeaksCharacter(Dialogue);
-			if (Dialogue.IsEmpty() || bLeak)
+			const TArray<FString> Made = Dialogue.IsEmpty() || bLeak ? TArray<FString>() : MadeUp(Dialogue, Context);
+			if (Dialogue.IsEmpty() || bLeak || Made.Num() > 0)
 			{
-				UE_LOG(LogVillageLLM, Log, TEXT("%s; retrying once"), bLeak ? TEXT("reply broke character") : TEXT("empty dialogue"));
+				UE_LOG(LogVillageLLM, Log, TEXT("%s; retrying once"), bLeak ? TEXT("reply broke character") : (Made.Num() > 0 ? TEXT("reply named numbers or names nobody gave it") : TEXT("empty dialogue")));
 				FVillageLLMRequest Retry = Req;
 				if (bLeak)
 				{
 					Retry.SystemPrompt += TEXT("\n") + VillagePrompts::GuardRetryNote();
+				}
+				else if (Made.Num() > 0)
+				{
+					Retry.SystemPrompt += TEXT("\n") + VillagePrompts::UngroundedNote(Made);
 				}
 				Self->Submit(Retry, Finish);
 				return;

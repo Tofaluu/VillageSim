@@ -111,9 +111,83 @@ def memory_section(day, hour, last_day, trust, disposition, facts, conversation_
     return out
 
 
-def system_prompt(persona, name, memory, sentiment="", apologised=False, extra=""):
+def neighbours(names):
+    """Mirror of VillagePrompts::Neighbours: who else lives in the village (spec V8)."""
+    return _MEMORY["neighbours"].replace("{names}", ", ".join(sorted(names))) if names else ""
+
+
+def system_prompt(persona, name, memory, sentiment="", apologised=False, extra="", goods="", others=()):
     """Mirror of UVillageDialogueSubsystem::BuildSystemPrompt."""
-    return persona + "\n\n" + memory + just_now(sentiment, apologised) + extra + "\n" + rules(name)
+    return persona + "\n\n" + neighbours(others) + memory + goods + just_now(sentiment, apologised) + extra + "\n" + rules(name)
+
+
+NUMBER_WORDS = _GUARD["number_words"]
+UNGROUNDED_NOTE = _GUARD["ungrounded_note"]
+_NUM_TOKEN = re.compile(r"[a-z]+|\d+(?:,\d{3})*")
+
+
+def numbers_in(text):
+    """Numbers stated in a text: digits, or number words (not 'one'/'a', too common to mean a claim). Mirror of VillagePrompts::NumbersIn."""
+    out = set()
+    for t in _NUM_TOKEN.findall(text.lower()):
+        if t[0].isdigit():
+            out.add(int(t.replace(",", "")))
+        elif t in NUMBER_WORDS:
+            out.add(NUMBER_WORDS[t])
+    return out
+
+
+NAME_EXEMPT = set(_GUARD["name_exempt"])
+_NAME = re.compile(r"(?<![.!?]\s)(?<!^)\b([A-Z][a-z]+)\b")
+
+
+def names_in(text):
+    """Capitalised words in the middle of a sentence (names of people, places, events). Mirror of VillagePrompts::NamesIn."""
+    out = set()
+    for sentence in re.findall(r"[^.!?]+[.!?]*", text):
+        words = re.findall(r"[A-Za-z']+", sentence)
+        for wd in words[1:]:
+            if wd.startswith("I'"):
+                continue  # I'll, I'm, I've: never a name
+            wd = re.sub(r"'s$|'$", "", wd)  # Garrick's -> Garrick
+            if len(wd) > 1 and wd[0].isupper() and wd[1:].islower() and wd not in NAME_EXEMPT:
+                out.add(wd)
+    return out
+
+
+def ungrounded(reply, context):
+    """Spec V8/V9: numbers and names in the reply that the NPC was never given (not in the prompt or the conversation)."""
+    ctx_words = set(re.findall(r"[a-z']+", context.lower()))
+    names = sorted(n for n in names_in(reply) if n.lower() not in ctx_words)
+    return sorted(numbers_in(reply) - numbers_in(context)) + names
+
+
+CURRENCY = set(_GUARD["currency_words"])
+
+
+def price_claims(sentence):
+    """Amounts of coins stated in a sentence: '<number> coins' (digits or number words, 'one'/'a' included here)."""
+    out = []
+    toks = re.findall(r"[a-z]+|\d+", sentence.lower())
+    for i, t in enumerate(toks[:-1]):
+        if toks[i + 1] in CURRENCY:
+            n = int(t) if t.isdigit() else NUMBER_WORDS.get(t, {"one": 1}.get(t))  # not 'a'/'an': "not a penny less" is no price
+            if n is not None:
+                out.append(n)
+    return out
+
+
+UNSURE_LINES = _GUARD["unsure_lines"]
+
+
+def unsure_line(seed):
+    return UNSURE_LINES[seed % len(UNSURE_LINES)]
+
+
+def drop_ungrounded(reply, context):
+    """Remove the sentences carrying ungrounded numbers (what the game shows if the retry is still ungrounded)."""
+    keep = [s for s in re.findall(r"[^.!?]+[.!?]*", reply) if not ungrounded(s, context)]
+    return " ".join(k.strip() for k in keep).strip()
 
 
 def strip_stage_directions(text):

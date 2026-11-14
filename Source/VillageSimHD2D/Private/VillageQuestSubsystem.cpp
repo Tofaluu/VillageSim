@@ -1,4 +1,6 @@
 #include "VillageQuestSubsystem.h"
+#include "VillagePrompts.h"
+#include "VillageMemorySubsystem.h"
 
 #include "Dom/JsonObject.h"
 #include "Engine/GameInstance.h"
@@ -27,6 +29,18 @@ namespace
 			if (UVillageQuestSubsystem* Q = GI ? GI->GetSubsystem<UVillageQuestSubsystem>() : nullptr)
 			{
 				UE_LOG(LogVillageQuest, Log, TEXT("tasks: %s"), *Q->Summary());
+			}
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs GGoodsCmd(TEXT("village.Goods"), TEXT("village.Goods <npc>: log what the NPC is told it trades (tests, spec T8/V9)"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
+			const UVillageQuestSubsystem* Q = GI ? GI->GetSubsystem<UVillageQuestSubsystem>() : nullptr;
+			const UVillageMemorySubsystem* M = GI ? GI->GetSubsystem<UVillageMemorySubsystem>() : nullptr;
+			if (Q && M && Args.Num() > 0)
+			{
+				UE_LOG(LogVillageQuest, Log, TEXT("[village.Goods] %s | %s"), *Args[0], *Q->GoodsSection(Args[0], M->GetRelationship(Args[0], TEXT("player")).Trust).Replace(TEXT("\n"), TEXT(" || ")));
 			}
 		}));
 
@@ -148,6 +162,10 @@ void UVillageQuestSubsystem::Load()
 			{
 				ReadStrings(O, TEXT("words"), IntentWords.FindOrAdd(P.Key));
 				ReadStrings(O, TEXT("phrases"), IntentPhrases.FindOrAdd(P.Key));
+				if (P.Key == TEXT("ask_price"))
+				{
+					ReadStrings(O, TEXT("pays_phrases"), PricePaysPhrases);
+				}
 			}
 		}
 	}
@@ -343,8 +361,86 @@ FVillageQuestResult UVillageQuestSubsystem::Handle(const FString& Npc, const FSt
 		Intent.Items = I->MentionedItems(Line);
 		Intent.bSell = Intent.Items.Num() > 0 && Has(Line, TEXT("sell")) && !I->IsGiftLine(Line);
 		Intent.bBuy = Intent.Items.Num() > 0 && Has(Line, TEXT("buy"));
+		TArray<FString> Toks;
+		FString Cur;
+		for (const TCHAR Ch : Line.ToLower())
+		{
+			if (FChar::IsAlnum(Ch) || Ch == TEXT('\''))
+			{
+				Cur.AppendChar(Ch);
+			}
+			else if (!Cur.IsEmpty())
+			{
+				Toks.Add(Cur);
+				Cur.Reset();
+			}
+		}
+		if (!Cur.IsEmpty())
+		{
+			Toks.Add(Cur);
+		}
+		const FString Padded = TEXT(" ") + FString::Join(Toks, TEXT(" ")) + TEXT(" ");
+		for (const FString& P : PricePaysPhrases)
+		{
+			Intent.bPricePays |= Padded.Contains(TEXT(" ") + P + TEXT(" "));
+		}
+		if (Intent.Items.Num() > 0 && Intent.bPricePays && Has(Line, TEXT("ask_price")) && !Intent.bSell)
+		{
+			Intent.bBuy = false; // "how much would you give for X": what the NPC pays, not what it charges
+		}
+		Intent.bAskPrice = Intent.Items.Num() > 0 && Has(Line, TEXT("ask_price")) && !Intent.bBuy && !Intent.bSell;
 	}
 	return Resolve(Npc, Trust, Gift, Intent);
+}
+
+FVillageQuestResult UVillageQuestSubsystem::PriceAnswer(const FString& Npc, int32 Trust, const TArray<TPair<FString, int32>>& Items, bool bPays)
+{
+	FVillageQuestResult Out;
+	const UVillageInventorySubsystem* I = Inv();
+	const FTradeRules* Rules = Trade.Find(Npc);
+	if (!I)
+	{
+		return Out;
+	}
+	if (!Rules || Trust <= RefuseBelow)
+	{
+		const FString* Refuse = Notes.Find(TEXT("refuse_trade"));
+		Out.Notes = Refuse ? Refuse->Replace(TEXT("{reason}"), Rules ? TEXT("you do not deal with someone you despise") : TEXT("you have nothing to trade")) : FString();
+		Out.Event = TEXT("refused");
+		return Out;
+	}
+	auto Note = [this](const TCHAR* Key) { const FString* N = Notes.Find(Key); return N ? *N : FString(); };
+	for (const TPair<FString, int32>& It : Items)
+	{
+		FString Name = I->ItemName(It.Key, 2);
+		FString Rest;
+		if (Name.Split(TEXT(" "), nullptr, &Rest))
+		{
+			Name = Rest;
+		}
+		const bool bSells = Rules->Sells.Contains(It.Key);
+		const bool bBuys = Rules->Buys.Contains(It.Key);
+		const int32 Stock = I->Count(Npc, It.Key);
+		if (bBuys && (bPays || !bSells))
+		{
+			Out.Notes += Note(TEXT("price_buys")).Replace(TEXT("{item}"), *Name).Replace(TEXT("{price}"), *FString::FromInt(BuyPrice(It.Key, 1)));
+		}
+		else if (bSells && Stock > 0)
+		{
+			Out.Notes += Note(TEXT("price_sells")).Replace(TEXT("{item}"), *Name).Replace(TEXT("{price}"), *FString::FromInt(SellPrice(It.Key, 1, Trust)))
+				.Replace(TEXT("{stock}"), *(Stock == 1 ? TEXT("1 ") + I->ItemName(It.Key, 1) : I->ItemName(It.Key, Stock)));
+		}
+		else if (bSells)
+		{
+			Out.Notes += Note(TEXT("price_out")).Replace(TEXT("{item}"), *Name);
+		}
+		else
+		{
+			Out.Notes += Note(TEXT("price_none")).Replace(TEXT("{item}"), *Name);
+		}
+	}
+	Out.Event = TEXT("priced");
+	return Out;
 }
 
 FVillageQuestResult UVillageQuestSubsystem::HandleAction(const FString& Npc, const FString& Kind, int32 Trust, const FVillageGift& Gift, const TArray<TPair<FString, int32>>& Items)
@@ -374,6 +470,107 @@ FString UVillageQuestSubsystem::PendingKind(const FString& Npc) const
 {
 	const FPending* P = Pending.Find(Npc);
 	return P ? P->Kind : FString();
+}
+
+TArray<FString> UVillageQuestSubsystem::PriceMismatches(const FString& Reply, const FString& Npc, int32 Trust, const FString& JustNowNotes, const TArray<FString>& Asked) const
+{
+	TArray<FString> Out;
+	const UVillageInventorySubsystem* I = Inv();
+	if (!I)
+	{
+		return Out;
+	}
+	const TArray<int32> FromNotes = VillagePrompts::UngroundedNumbers(JustNowNotes, FString()); // every number the notes state (all are "ungrounded" in an empty context)
+	auto Plural = [I](const FString& Item) { FString P = I->ItemName(Item, 2); FString Rest; return P.Split(TEXT(" "), nullptr, &Rest) ? Rest : P; };
+	for (const FString& Sentence : VillagePrompts::Sentences(Reply))
+	{
+		TArray<FString> Items;
+		for (const TPair<FString, int32>& It : I->MentionedItems(Sentence))
+		{
+			if (It.Key != TEXT("coin"))
+			{
+				Items.AddUnique(It.Key);
+			}
+		}
+		if (Items.Num() == 0)
+		{
+			Items = Asked; // an answer that names no item is about what the player asked (spec T11)
+			Items.Remove(TEXT("coin"));
+		}
+		if (Items.Num() == 0)
+		{
+			continue;
+		}
+		bool bAnswered = false; // the game gave this turn's price for an item asked about: only that price counts
+		for (const FString& Item : Items)
+		{
+			bAnswered |= !JustNowNotes.TrimStartAndEnd().IsEmpty() && Asked.Contains(Item); // the game answered about it this turn: only what it said counts
+		}
+		for (const int32 Amount : VillagePrompts::PriceClaims(Sentence))
+		{
+			if (FromNotes.Contains(Amount))
+			{
+				continue;
+			}
+			bool bOk = false;
+			TArray<FString> Real;
+			for (const FString& Item : Items)
+			{
+				bOk |= !(bAnswered && Asked.Contains(Item)) && (Amount == SellPrice(Item, 1, Trust) || Amount == BuyPrice(Item, 1));
+				Real.Add(FString::Printf(TEXT("%s: sells at %d, buys at %d"), *Plural(Item), SellPrice(Item, 1, Trust), BuyPrice(Item, 1)));
+			}
+			if (!bOk)
+			{
+				Out.Add(FString::Printf(TEXT("%d coins for %s (the game's prices: %s)"), Amount, *FString::Join(Items, TEXT(" / ")), *FString::Join(Real, TEXT("; "))));
+			}
+		}
+	}
+	return Out;
+}
+
+FString UVillageQuestSubsystem::GoodsSection(const FString& Npc, int32 Trust) const
+{
+	static TSharedPtr<FJsonObject> G;
+	if (!G.IsValid())
+	{
+		FString Text;
+		FFileHelper::LoadFileToString(Text, *FPaths::Combine(FPaths::ProjectDir(), TEXT("prompts"), TEXT("goods.json")));
+		FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), G);
+		if (!G.IsValid())
+		{
+			UE_LOG(LogTemp, Error, TEXT("prompts/goods.json is missing: NPCs do not know what they trade"));
+			G = MakeShared<FJsonObject>();
+		}
+	}
+	auto Str = [](const TCHAR* K) { FString V; G->TryGetStringField(K, V); return V; };
+	const UVillageInventorySubsystem* I = Inv();
+	const FTradeRules* Rules = Trade.Find(Npc);
+	if (!Rules || !I)
+	{
+		return Str(TEXT("none"));
+	}
+	if (Trust <= RefuseBelow)
+	{
+		return Str(TEXT("refuse"));
+	}
+	auto Plural = [I](const FString& Item) { FString P = I->ItemName(Item, 2); FString Rest; return P.Split(TEXT(" "), nullptr, &Rest) ? Rest : P; };
+	auto Amount = [I](const FString& Item, int32 N) { return N == 1 ? TEXT("1 ") + I->ItemName(Item, 1) : I->ItemName(Item, N); };
+	FString Out = Str(TEXT("header"));
+	for (const FString& Item : Rules->Sells)
+	{
+		const int32 N = I->Count(Npc, Item);
+		Out += N > 0
+			? Str(TEXT("sells")).Replace(TEXT("{item}"), *Plural(Item)).Replace(TEXT("{price}"), *FString::FromInt(SellPrice(Item, 1, Trust))).Replace(TEXT("{stock}"), *Amount(Item, N))
+			: Str(TEXT("sells_out")).Replace(TEXT("{item}"), *Plural(Item));
+	}
+	for (const FString& Item : Rules->Buys)
+	{
+		if (Item != TEXT("coin"))
+		{
+			Out += Str(TEXT("buys")).Replace(TEXT("{item}"), *Plural(Item)).Replace(TEXT("{price}"), *FString::FromInt(BuyPrice(Item, 1)));
+		}
+	}
+	return Out + Str(TEXT("footer"));
 }
 
 TArray<FVillageItemRow> UVillageQuestSubsystem::ListItems(const FString& Npc, const FString& Mode, int32 Trust) const
@@ -516,6 +713,10 @@ FVillageQuestResult UVillageQuestSubsystem::Resolve(const FString& Npc, int32 Tr
 	if (Intent.Items.Num() > 0 && Intent.bBuy)
 	{
 		return Quote(Npc, Trust, true, Intent.Items);
+	}
+	if (Intent.Items.Num() > 0 && Intent.bAskPrice)
+	{
+		return PriceAnswer(Npc, Trust, Intent.Items, Intent.bPricePays);
 	}
 	return Out;
 }

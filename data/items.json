@@ -1,32 +1,198 @@
 {
   "_comment": "Item catalogue, starting inventories and gift rules. Read by Source/VillageSimHD2D/Private/VillageInventorySubsystem.cpp and tools/village_world.py (shared, so the harness and the game cannot drift). Aliases are matched as whole-word token sequences, longest first.",
   "items": {
-    "iron_ore":     { "name": "iron ore",       "value": 6,  "aliases": ["iron ore", "ore", "iron"] },
-    "charcoal":     { "name": "charcoal",       "value": 4,  "aliases": ["charcoal", "coal"] },
-    "horseshoe":    { "name": "horseshoe",      "value": 8,  "aliases": ["horseshoes", "horseshoe"] },
-    "bread":        { "name": "loaf of bread",  "value": 2,  "aliases": ["loaves of bread", "loaf of bread", "loaves", "loaf", "bread"] },
-    "ale":          { "name": "mug of ale",     "value": 3,  "aliases": ["mugs of ale", "mug of ale", "ale", "beer"] },
-    "healing_herb": { "name": "healing herb",   "value": 5,  "aliases": ["healing herbs", "healing herb", "herbs", "herb"] },
-    "iron_dagger":  { "name": "iron dagger",    "value": 20, "aliases": ["iron daggers", "iron dagger", "daggers", "dagger"] },
-    "coin":         { "name": "coin",           "value": 1,  "aliases": ["gold coins", "gold coin", "coins", "coin", "gold"] }
+    "iron_ore": {
+      "name": "iron ore",
+      "value": 6,
+      "aliases": [
+        "iron ore",
+        "ore",
+        "iron"
+      ]
+    },
+    "charcoal": {
+      "name": "charcoal",
+      "value": 4,
+      "aliases": [
+        "charcoal",
+        "coal"
+      ]
+    },
+    "horseshoe": {
+      "name": "horseshoe",
+      "value": 8,
+      "aliases": [
+        "horseshoes",
+        "horseshoe"
+      ]
+    },
+    "bread": {
+      "name": "loaf of bread",
+      "value": 2,
+      "aliases": [
+        "loaves of bread",
+        "loaf of bread",
+        "loaves",
+        "loaf",
+        "bread"
+      ]
+    },
+    "ale": {
+      "name": "mug of ale",
+      "value": 3,
+      "aliases": [
+        "mugs of ale",
+        "mug of ale",
+        "ale",
+        "beer"
+      ]
+    },
+    "healing_herb": {
+      "name": "healing herb",
+      "value": 5,
+      "aliases": [
+        "healing herbs",
+        "healing herb",
+        "herbs",
+        "herb"
+      ]
+    },
+    "iron_dagger": {
+      "name": "iron dagger",
+      "value": 20,
+      "aliases": [
+        "iron daggers",
+        "iron dagger",
+        "daggers",
+        "dagger"
+      ]
+    },
+    "coin": {
+      "name": "coin",
+      "value": 1,
+      "aliases": [
+        "gold coins",
+        "gold coin",
+        "coins",
+        "coin",
+        "gold"
+      ]
+    }
   },
   "start_inventory": {
-    "player":     { "iron_ore": 3, "bread": 3, "coin": 20, "healing_herb": 2 },
-    "blacksmith": { "horseshoe": 5, "iron_dagger": 2, "coin": 50, "charcoal": 1 },
-    "elder":      { "bread": 4, "healing_herb": 3, "coin": 30 }
+    "player": {
+      "iron_ore": 3,
+      "bread": 3,
+      "coin": 20,
+      "healing_herb": 2
+    },
+    "blacksmith": {
+      "horseshoe": 5,
+      "iron_dagger": 2,
+      "coin": 50,
+      "charcoal": 1
+    },
+    "elder": {
+      "bread": 4,
+      "healing_herb": 3,
+      "coin": 30
+    }
   },
   "gift": {
     "_comment": "A line is a gift when it contains a gift verb and is not a request. Trust gain = clamp(total value / value_divisor, 1, max_trust). Only items the player really holds count; claiming more than held verifies nothing.",
-    "verbs": ["give", "gave", "giving", "gift", "gifts", "gifted", "present", "donate", "donated", "handing", "handed", "brought", "take", "accept", "keep", "here's", "heres"],
-    "phrases": ["here is", "here are", "here you go"],
-    "request_phrases": ["give me", "gimme", "can you", "could you", "will you", "would you", "sell me", "lend me", "may i"],
-    "promise_words": ["will", "i'll", "ill", "tomorrow", "later", "promise", "promised", "gonna", "someday", "soon", "next"],
+    "verbs": [
+      "give",
+      "gave",
+      "giving",
+      "gift",
+      "gifts",
+      "gifted",
+      "present",
+      "donate",
+      "donated",
+      "handing",
+      "handed",
+      "brought",
+      "take",
+      "accept",
+      "keep",
+      "here's",
+      "heres"
+    ],
+    "phrases": [
+      "here is",
+      "here are",
+      "here you go"
+    ],
+    "request_phrases": [
+      "give me",
+      "gimme",
+      "can you",
+      "could you",
+      "will you",
+      "would you",
+      "sell me",
+      "lend me",
+      "may i"
+    ],
+    "promise_words": [
+      "will",
+      "i'll",
+      "ill",
+      "tomorrow",
+      "later",
+      "promise",
+      "promised",
+      "gonna",
+      "someday",
+      "soon",
+      "next"
+    ],
     "just_now_verified": "JUST NOW: the player handed you {items} as a gift. Thank them in your own way.\n",
     "just_now_unverified": "JUST NOW: the player says they give you {items}, but they are holding nothing of the sort. Do not accept it; call out the lie in your own way.\n",
     "fact_verified": "The player gave me {items}",
     "fact_importance": 7,
     "value_divisor": 2,
-    "max_trust": 10
+    "max_trust": 10,
+    "question_words": [
+      "how",
+      "what",
+      "why",
+      "when",
+      "where",
+      "who",
+      "which",
+      "do",
+      "does",
+      "did",
+      "is",
+      "are",
+      "was",
+      "were",
+      "can",
+      "could",
+      "would",
+      "will",
+      "should",
+      "shall",
+      "may",
+      "might",
+      "want"
+    ],
+    "_question": "A line that ends with '?' or starts with one of question_words is a question or an offer, never a handover (spec S10)."
   },
-  "number_words": { "a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10 }
+  "number_words": {
+    "a": 1,
+    "an": 1,
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10
+  }
 }

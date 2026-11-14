@@ -29,5 +29,6 @@
     "today": "earlier today",
     "yesterday": "yesterday",
     "days_ago": "{n} days ago"
-  }
+  },
+  "neighbours": "THE VILLAGE: you live in Thornwick. The other villagers are: {names}. Nobody else lives here.\n"
 }

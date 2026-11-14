@@ -36,13 +36,31 @@ namespace VillagePrompts
 	VILLAGESIMHD2D_API bool LeaksCharacter(const FString& Dialogue);
 	/** Extra system-prompt text for the one retry after a leak. */
 	VILLAGESIMHD2D_API FString GuardRetryNote();
+	/** Spec V9: numbers in Reply (digits or number words from prompts/guard.json) that do not appear in Context (the prompt and the conversation). */
+	VILLAGESIMHD2D_API TArray<int32> UngroundedNumbers(const FString& Reply, const FString& Context);
+	/** Spec V8: names (capitalised mid-sentence words) in Reply that appear nowhere in Context. */
+	VILLAGESIMHD2D_API TArray<FString> UngroundedNames(const FString& Reply, const FString& Context);
+	/** Both, as text: what the reply made up. Empty = grounded. */
+	VILLAGESIMHD2D_API TArray<FString> Ungrounded(const FString& Reply, const FString& Context);
+	/** Reply without the sentences that carry ungrounded numbers (may be empty). */
+	VILLAGESIMHD2D_API FString DropUngrounded(const FString& Reply, const FString& Context);
+	/** The note for the one retry, listing the made-up numbers. */
+	VILLAGESIMHD2D_API FString UngroundedNote(const TArray<FString>& Made);
+	/** The sentences of a text (split after . ! ?). */
+	VILLAGESIMHD2D_API TArray<FString> Sentences(const FString& Text);
+	/** Spec T11: '<number> <currency word>' amounts in a sentence ('one' counts here, 'a' does not). */
+	VILLAGESIMHD2D_API TArray<int32> PriceClaims(const FString& Sentence);
 	/** In-character line shown if the retry leaked too. Seed picks one deterministically. */
 	VILLAGESIMHD2D_API FString FallbackLine(int32 Seed);
+	/** Spec V9: a neutral line for when a reply was nothing but made-up parts (prompts/guard.json unsure_lines). */
+	VILLAGESIMHD2D_API FString UnsureLine(int32 Seed);
 
 	/** Memory block pieces. */
 	VILLAGESIMHD2D_API FString PeriodName(float Hour);
 	VILLAGESIMHD2D_API FString Today(int32 Day, float Hour);
 	VILLAGESIMHD2D_API FString NeverMet();
+	/** prompts/memory_section.json neighbours: who else lives in the village (spec V8). */
+	VILLAGESIMHD2D_API FString Neighbours(const FString& Names);
 	/** When something happened, relative to now (spec M7): "just now, in this conversation" (bThisConversation), "earlier today", "yesterday", "3 days ago". */
 	VILLAGESIMHD2D_API FString When(int32 FactDay, int32 Day, bool bThisConversation);
 	VILLAGESIMHD2D_API FString MetBefore(const FString& LastWhen, int32 Trust, const FString& Disposition);

@@ -1,0 +1,10 @@
+{
+  "_comment": "What an NPC really trades, from the game (data/tasks.json trade, data/items.json, its inventory and its trust in the player), stated in every reply prompt so it never has to make up stock or prices (spec T8, V9). Read by VillageQuestSubsystem.cpp (GoodsSection) and tools/village_quests.py (goods_section).",
+  "header": "WHAT YOU TRADE (the game's prices; these are the only prices you may name):\n",
+  "sells": "- You sell {item} at {price} coins each. You have {stock}.\n",
+  "sells_out": "- You sell {item}, but you have none left right now.\n",
+  "buys": "- You buy {item} from the player at {price} coins each.\n",
+  "footer": "You do not sell or buy anything else. If asked about anything else, say you do not deal in it.\n",
+  "refuse": "WHAT YOU TRADE: you refuse to trade with the player at all until they mend their ways.\n",
+  "none": "WHAT YOU TRADE: nothing. You are not a trader.\n"
+}

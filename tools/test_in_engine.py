@@ -497,6 +497,38 @@ def main():
                   "passed unwatched" in seg and "I heard from Garrick" in facts and "tag=background" not in seg,
                   re.findall(r"\[gossip\][^\n]*", seg)[:2])
 
+        # --- S10 / T8 / V9: questions never hand anything over; numbers only from what the NPC was given ---------------
+        mk = len(run.new_log())
+        console("village.Inv")
+        time.sleep(1.0)
+        inv_before = re.findall(r"player holds: (.*)", run.new_log()[mk:])
+        sold = {}
+        replies = []
+        for npc, line in (("blacksmith", "How much do you take for charcoal"), ("blacksmith", "What would an iron dagger cost me?"),
+                          ("elder", "What's a loaf of bread go for these days?"), ("elder", "Do you deal in horseshoes, and for how much?")):
+            mk = len(run.new_log())
+            console("village.Goods " + npc)
+            time.sleep(1.0)
+            goods = re.findall(r"\[village\.Goods\] \w+ \| (.*)", run.new_log()[mk:])
+            a, r = run.say(npc, line)
+            reply = r.split("] ", 1)[-1] if r else ""
+            # what the NPC was given (spec V9): its description, its goods list and the player's line (memories are empty here
+            # for prices); read with the same number reader as the game's guard (tools/village_prompts.py mirrors it)
+            import village_prompts as vp
+            with open(os.path.join(ROOT, "tools", "personas.json"), encoding="utf-8") as f:
+                persona = " ".join(v["persona"] for v in json.load(f).values() if v["entity"] == npc)
+            given = vp.numbers_in(persona + " " + (goods[0] if goods else "") + " " + line)
+            said = vp.numbers_in(reply.split(" | ")[-1])
+            replies.append((npc, line, reply[:90], sorted(said - given), a and "verified gift" in a))
+        mk = len(run.new_log())
+        console("village.Inv")
+        time.sleep(1.0)
+        inv_after = re.findall(r"player holds: (.*)", run.new_log()[mk:])
+        run.check("S10 questions about prices hand nothing over (no gift, inventory unchanged)", inv_before == inv_after and not any(x[4] for x in replies),
+                  "%s -> %s" % (inv_before[:1], inv_after[:1]))
+        run.check("V9 every number in the replies was given by the game (goods list or the player's line)", all(not x[3] for x in replies),
+                  " | ".join("%s: %s %s" % (x[0], x[2][:60], x[3]) for x in replies))
+
         # --- U4: village.Reset starts the village over (the suite restores the user's save afterwards) --------------------
         mark = len(run.new_log())
         console("village.SetHour 15")

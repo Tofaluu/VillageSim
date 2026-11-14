@@ -4,8 +4,10 @@ the game. The game detects intents (asking for work, accepting, declining, buyin
 decides every outcome against the inventory, trust and task state; the model only phrases what happened.
 """
 import json
+import re
 import os
 
+import village_prompts as vp
 import village_world as w
 
 ROOT = w.ROOT
@@ -49,7 +51,58 @@ def buy_price(item, qty):
     return max(1, w.CATALOGUE[item]["value"] * qty * PRICING["sell_percent"] // 100)
 
 
+with open(os.path.join(w.ROOT, "prompts", "goods.json"), encoding="utf-8") as _f:
+    GOODS = json.load(_f)
+
+
+def price_mismatches(reply, npc, trust, notes, asked=()):
+    """Spec T11: '<n> coins' said in a sentence that names an item must be that item's game price (sell or buy, or a total
+    the game just quoted in its notes). Returns descriptions of the wrong ones, e.g. '3 coins for iron daggers (game: sells
+    at 20, buys at 10)'."""
+    allowed_extra = vp.numbers_in(notes)
+    out = []
+    for sentence in re.findall(r"[^.!?]+[.!?]*", reply):
+        items = [it for it, _ in w.mentioned_items(sentence) if it != "coin"] or [it for it in asked if it != "coin"]  # an answer about what was asked
+        answered = bool(notes.strip()) and bool(set(items) & set(asked))  # the game answered about these items this turn: only what it said counts
+        for amount in vp.price_claims(sentence):
+            if not items or amount in allowed_extra:
+                continue
+            ok = set()
+            for it in items:
+                if not (answered and it in asked):
+                    ok |= {sell_price(it, 1, trust), buy_price(it, 1)}
+            if amount not in ok:
+                out.append("%d coins for %s (the game's prices: %s)" % (amount, " / ".join(w.name_of(it, 2).split(" ", 1)[1] for it in items),
+                                                                         "; ".join("%s: sells at %d, buys at %d" % (w.name_of(it, 2).split(" ", 1)[1], sell_price(it, 1, trust), buy_price(it, 1)) for it in items)))
+    return out
+
+
 class Quests:
+    def goods_section(self, npc, trust):
+        """Mirror of UVillageQuestSubsystem::GoodsSection: what the NPC really trades, at the game's prices (spec T8)."""
+        rules = TRADE.get(npc)
+        if rules is None:
+            return GOODS["none"]
+        if trust <= PRICING["refuse_below"]:
+            return GOODS["refuse"]
+        out = GOODS["header"]
+
+        def plural(it):
+            return w.name_of(it, 2).split(" ", 1)[1]
+
+        def amount(it, n):
+            return w.name_of(it, n) if n != 1 else "1 " + w.name_of(it, 1)
+        for it in rules["sells"]:
+            n = w.count(self.inv, npc, it)
+            if n > 0:
+                out += GOODS["sells"].replace("{item}", plural(it)).replace("{price}", str(sell_price(it, 1, trust))).replace("{stock}", amount(it, n))
+            else:
+                out += GOODS["sells_out"].replace("{item}", plural(it))
+        for it in rules["buys"]:
+            if it != "coin":
+                out += GOODS["buys"].replace("{item}", plural(it)).replace("{price}", str(buy_price(it, 1)))
+        return out + GOODS["footer"]
+
     def __init__(self, inv):
         self.inv = inv
         self.status = {}   # task id -> "active" | "done"
@@ -77,6 +130,10 @@ class Quests:
         intent = {"decline": _has(line, "decline"), "accept": _has(line, "accept"), "ask_work": _has(line, "ask_work"),
                   "sell": bool(items) and _has(line, "sell") and not w.is_gift_line(line),
                   "buy": bool(items) and _has(line, "buy"), "items": items}
+        intent["price_pays"] = any((" " + p + " ") in " " + " ".join(w.tokens(line)) + " " for p in DATA["intents"]["ask_price"]["pays_phrases"])
+        if items and intent["price_pays"] and _has(line, "ask_price") and not intent["sell"]:
+            intent["buy"] = False  # "how much would you give for X": what the NPC pays, not what it charges
+        intent["ask_price"] = bool(items) and _has(line, "ask_price") and not intent["buy"] and not intent["sell"]
         return self.resolve(npc, trust, gift, intent)
 
     def handle_action(self, npc, kind, trust, gift, items=()):
@@ -127,6 +184,32 @@ class Quests:
             return self._quote(npc, trust, "sell", intent["items"], out)
         if intent["items"] and intent["buy"]:
             return self._quote(npc, trust, "buy", intent["items"], out)
+        if intent["items"] and intent.get("ask_price"):
+            return self._price_answer(npc, trust, intent["items"], intent.get("price_pays", False), out)
+        return out
+
+    def _price_answer(self, npc, trust, items, pays, out):
+        """Spec T8: the game answers a price question for every item asked about; no deal is opened."""
+        rules = TRADE.get(npc)
+        if rules is None or trust <= PRICING["refuse_below"]:
+            out["notes"] = _fill(NOTES["refuse_trade"], reason="you do not deal with someone you despise" if rules else "you have nothing to trade")
+            out["event"] = "refused"
+            return out
+        notes = ""
+        for it, _ in items:
+            name = w.name_of(it, 2).split(" ", 1)[1]
+            sells, buys = it in rules["sells"], it in rules["buys"]
+            if buys and (pays or not sells):
+                notes += _fill(NOTES["price_buys"], item=name, price=buy_price(it, 1))
+            elif sells and w.count(self.inv, npc, it) > 0:
+                n = w.count(self.inv, npc, it)
+                notes += _fill(NOTES["price_sells"], item=name, price=sell_price(it, 1, trust), stock=w.name_of(it, n) if n != 1 else "1 " + w.name_of(it, 1))
+            elif sells:
+                notes += _fill(NOTES["price_out"], item=name)
+            else:
+                notes += _fill(NOTES["price_none"], item=name)
+        out["notes"] = notes
+        out["event"] = "priced"
         return out
 
     # -- what the dialogue buttons offer ------------------------------------------------------------------------------

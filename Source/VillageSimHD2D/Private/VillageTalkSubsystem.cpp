@@ -339,7 +339,8 @@ void UVillageTalkSubsystem::Speak(AVillageCharacter* A, AVillageCharacter* B, co
 	Req.MaxTokens = 260;
 	TWeakObjectPtr<UVillageTalkSubsystem> WeakThis(this);
 	TWeakObjectPtr<AVillageCharacter> WA(A), WB(B);
-	D->Submit(Req, [WeakThis, WA, WB, Fallback, NumLines](bool bOk, const FString& Content, const FString&)
+	const FString Context = Req.SystemPrompt; // everything the speakers were given (spec V8, V9)
+	D->Submit(Req, [WeakThis, WA, WB, Fallback, NumLines, Context](bool bOk, const FString& Content, const FString&)
 	{
 		UVillageTalkSubsystem* Self = WeakThis.Get();
 		if (!Self || !WA.IsValid() || !WB.IsValid())
@@ -358,6 +359,12 @@ void UVillageTalkSubsystem::Speak(AVillageCharacter* A, AVillageCharacter* B, co
 				if (L.IsValid() && L->TryGetStringField(TEXT("speaker"), Who) && L->TryGetStringField(TEXT("text"), Text))
 				{
 					Text = StripActions(Text).TrimStartAndEnd();
+					const TArray<FString> Made = VillagePrompts::Ungrounded(Text, Context);
+					if (Made.Num() > 0)
+					{
+						UE_LOG(LogVillageTalk, Log, TEXT("[talk] dropped a line that made up %s: %s"), *FString::Join(Made, TEXT(", ")), *Text);
+						continue;
+					}
 					if (!Text.IsEmpty() && !VillagePrompts::LeaksCharacter(Text) && Lines.Num() < NumLines + 1)
 					{
 						Lines.Add({Who == TEXT("B") ? 1 : 0, Text});

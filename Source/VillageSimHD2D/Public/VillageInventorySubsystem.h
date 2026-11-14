@@ -78,7 +78,7 @@ private:
 	TMap<FString, FItemDef> Catalogue;
 	TArray<TPair<TArray<FString>, FString>> Aliases; // token sequence -> item id, longest first
 	TMap<FString, int32> NumberWords;
-	TArray<FString> GiftVerbs, GiftPhrases, RequestPhrases, PromiseWords;
+	TArray<FString> GiftVerbs, GiftPhrases, RequestPhrases, PromiseWords, QuestionWords;
 	FString NoteVerified, NoteUnverified, FactVerified;
 	int32 FactImportance = 7;
 	int32 ValueDivisor = 2;

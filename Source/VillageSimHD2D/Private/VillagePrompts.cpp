@@ -19,7 +19,7 @@ namespace
 		FString AppraisalSchema;
 		TMap<FString, int32> TrustDelta;
 		TMap<FString, FString> JustNow;
-		FString Today, NeverMet, MetBefore, RememberHeader, FactLine;
+		FString Today, NeverMet, MetBefore, RememberHeader, FactLine, NeighboursLine;
 		TArray<TPair<int32, FString>> Periods; // ascending from-hour
 		FString WhenJustNow, WhenToday, WhenYesterday, WhenDaysAgo;
 		TSharedPtr<FRegexPattern> ApologyPattern;
@@ -29,6 +29,11 @@ namespace
 		TArray<FRegexPattern> MetaPatterns;
 		FString GuardRetryNote;
 		TArray<FString> FallbackLines;
+		TMap<FString, int32> NumberWords;
+		TSet<FString> NameExempt;
+		TSet<FString> CurrencyWords;
+		TArray<FString> UnsureLines;
+		FString UngroundedNote;
 
 		FPromptData()
 		{
@@ -92,6 +97,7 @@ namespace
 				M->TryGetStringField(TEXT("met_before"), MetBefore);
 				M->TryGetStringField(TEXT("remember_header"), RememberHeader);
 				M->TryGetStringField(TEXT("fact_line"), FactLine);
+				M->TryGetStringField(TEXT("neighbours"), NeighboursLine);
 				const TSharedPtr<FJsonObject>* W = nullptr;
 				if (M->TryGetObjectField(TEXT("when"), W))
 				{
@@ -123,6 +129,22 @@ namespace
 			if (TSharedPtr<FJsonObject> G = LoadJson(Dir, TEXT("guard.json")))
 			{
 				G->TryGetStringField(TEXT("retry_note"), GuardRetryNote);
+				G->TryGetStringField(TEXT("ungrounded_note"), UngroundedNote);
+				TArray<FString> Exempt;
+				G->TryGetStringArrayField(TEXT("name_exempt"), Exempt);
+				NameExempt = TSet<FString>(Exempt);
+				TArray<FString> Cur;
+				G->TryGetStringArrayField(TEXT("currency_words"), Cur);
+				CurrencyWords = TSet<FString>(Cur);
+				G->TryGetStringArrayField(TEXT("unsure_lines"), UnsureLines);
+				const TSharedPtr<FJsonObject>* NW = nullptr;
+				if (G->TryGetObjectField(TEXT("number_words"), NW))
+				{
+					for (const TPair<FString, TSharedPtr<FJsonValue>>& P : (*NW)->Values)
+					{
+						NumberWords.Add(P.Key, static_cast<int32>(P.Value->AsNumber()));
+					}
+				}
 				const TArray<TSharedPtr<FJsonValue>>* Pats = nullptr;
 				if (G->TryGetArrayField(TEXT("meta_patterns"), Pats))
 				{
@@ -204,6 +226,235 @@ namespace VillagePrompts
 
 	FString GuardRetryNote() { return PromptData().GuardRetryNote; }
 
+	static TSet<int32> NumbersIn(const FString& Text)
+	{
+		// digits (1,000 style allowed) and number words; "one" and "a" are not in the list: too common to be a claim
+		TSet<int32> Out;
+		const FString L = Text.ToLower();
+		int32 i = 0;
+		while (i < L.Len())
+		{
+			if (FChar::IsDigit(L[i]))
+			{
+				FString Digits;
+				while (i < L.Len() && (FChar::IsDigit(L[i]) || (L[i] == TEXT(',') && i + 3 < L.Len() + 1 && i + 1 < L.Len() && FChar::IsDigit(L[i + 1]))))
+				{
+					if (L[i] != TEXT(','))
+					{
+						Digits.AppendChar(L[i]);
+					}
+					++i;
+				}
+				Out.Add(FCString::Atoi(*Digits.Left(9)));
+			}
+			else if (FChar::IsAlpha(L[i]))
+			{
+				FString Word;
+				while (i < L.Len() && FChar::IsAlpha(L[i]))
+				{
+					Word.AppendChar(L[i++]);
+				}
+				if (const int32* N = PromptData().NumberWords.Find(Word))
+				{
+					Out.Add(*N);
+				}
+			}
+			else
+			{
+				++i;
+			}
+		}
+		return Out;
+	}
+
+	/** Capitalised words in the middle of a sentence: names of people, places, events (spec V8). */
+	static TArray<FString> NamesIn(const FString& Text)
+	{
+		TArray<FString> Out;
+		bool bSentenceStart = true;
+		int32 i = 0;
+		while (i < Text.Len())
+		{
+			const TCHAR Ch = Text[i];
+			if (FChar::IsAlpha(Ch))
+			{
+				FString Word;
+				while (i < Text.Len() && (FChar::IsAlpha(Text[i]) || Text[i] == TEXT('\'')))
+				{
+					Word.AppendChar(Text[i++]);
+				}
+				if (Word.EndsWith(TEXT("'s")))
+				{
+					Word.LeftChopInline(2); // Garrick's -> Garrick
+				}
+				Word.RemoveFromEnd(TEXT("'"));
+				bool bName = !bSentenceStart && Word.Len() > 1 && FChar::IsUpper(Word[0]) && !Word.StartsWith(TEXT("I'")) && !Word.Contains(TEXT("'"))
+					&& !PromptData().NameExempt.Contains(Word);
+				for (int32 k = 1; bName && k < Word.Len(); ++k)
+				{
+					bName = !FChar::IsUpper(Word[k]);
+				}
+				if (bName)
+				{
+					Out.AddUnique(Word);
+				}
+				bSentenceStart = false;
+				continue;
+			}
+			if (Ch == TEXT('.') || Ch == TEXT('!') || Ch == TEXT('?'))
+			{
+				bSentenceStart = true;
+			}
+			++i;
+		}
+		return Out;
+	}
+
+	TArray<int32> UngroundedNumbers(const FString& Reply, const FString& Context)
+	{
+		const TSet<int32> Given = NumbersIn(Context);
+		TArray<int32> Out = NumbersIn(Reply).Difference(Given).Array();
+		Out.Sort();
+		return Out;
+	}
+
+	TArray<FString> UngroundedNames(const FString& Reply, const FString& Context)
+	{
+		const FString Lower = TEXT(" ") + Context.ToLower() + TEXT(" ");
+		TArray<FString> Out;
+		for (const FString& N : NamesIn(Reply))
+		{
+			// whole word, any case, anywhere in what the NPC was given
+			bool bFound = false;
+			int32 From = 0;
+			const FString L = N.ToLower();
+			while (!bFound)
+			{
+				const int32 At = Lower.Find(L, ESearchCase::CaseSensitive, ESearchDir::FromStart, From);
+				if (At == INDEX_NONE)
+				{
+					break;
+				}
+				bFound = !FChar::IsAlpha(Lower[At - 1]) && (At + L.Len() >= Lower.Len() || !FChar::IsAlpha(Lower[At + L.Len()]));
+				From = At + 1;
+			}
+			if (!bFound)
+			{
+				Out.Add(N);
+			}
+		}
+		return Out;
+	}
+
+	TArray<FString> Ungrounded(const FString& Reply, const FString& Context)
+	{
+		TArray<FString> Out;
+		for (const int32 N : UngroundedNumbers(Reply, Context))
+		{
+			Out.Add(FString::FromInt(N));
+		}
+		Out.Append(UngroundedNames(Reply, Context));
+		return Out;
+	}
+
+	FString DropUngrounded(const FString& Reply, const FString& Context)
+	{
+		FString Out, Sentence;
+		auto Flush = [&]()
+		{
+			if (!Sentence.TrimStartAndEnd().IsEmpty() && Ungrounded(Sentence, Context).Num() == 0)
+			{
+				Out += (Out.IsEmpty() ? TEXT("") : TEXT(" ")) + Sentence.TrimStartAndEnd();
+			}
+			Sentence.Reset();
+		};
+		for (int32 i = 0; i < Reply.Len(); ++i)
+		{
+			Sentence.AppendChar(Reply[i]);
+			if ((Reply[i] == TEXT('.') || Reply[i] == TEXT('!') || Reply[i] == TEXT('?')) && (i + 1 >= Reply.Len() || FChar::IsWhitespace(Reply[i + 1])))
+			{
+				Flush();
+			}
+		}
+		Flush();
+		return Out;
+	}
+
+	TArray<FString> Sentences(const FString& Text)
+	{
+		TArray<FString> Out;
+		FString Cur;
+		for (int32 i = 0; i < Text.Len(); ++i)
+		{
+			Cur.AppendChar(Text[i]);
+			if ((Text[i] == TEXT('.') || Text[i] == TEXT('!') || Text[i] == TEXT('?')) && (i + 1 >= Text.Len() || FChar::IsWhitespace(Text[i + 1])))
+			{
+				Out.Add(Cur.TrimStartAndEnd());
+				Cur.Reset();
+			}
+		}
+		if (!Cur.TrimStartAndEnd().IsEmpty())
+		{
+			Out.Add(Cur.TrimStartAndEnd());
+		}
+		return Out;
+	}
+
+	TArray<int32> PriceClaims(const FString& Sentence)
+	{
+		TArray<FString> Toks;
+		FString Cur;
+		for (const TCHAR Ch : Sentence.ToLower())
+		{
+			if (FChar::IsAlnum(Ch))
+			{
+				Cur.AppendChar(Ch);
+			}
+			else if (!Cur.IsEmpty())
+			{
+				Toks.Add(Cur);
+				Cur.Reset();
+			}
+		}
+		if (!Cur.IsEmpty())
+		{
+			Toks.Add(Cur);
+		}
+		TArray<int32> Out;
+		for (int32 i = 0; i + 1 < Toks.Num(); ++i)
+		{
+			if (!PromptData().CurrencyWords.Contains(Toks[i + 1]))
+			{
+				continue;
+			}
+			const FString& T = Toks[i];
+			if (T.IsNumeric())
+			{
+				Out.Add(FCString::Atoi(*T));
+			}
+			else if (const int32* N = PromptData().NumberWords.Find(T))
+			{
+				Out.Add(*N);
+			}
+			else if (T == TEXT("one")) // not "a"/"an": "not a penny less" is no price
+			{
+				Out.Add(1);
+			}
+		}
+		return Out;
+	}
+
+	FString UnsureLine(int32 Seed)
+	{
+		const TArray<FString>& L = PromptData().UnsureLines;
+		return L.Num() > 0 ? L[FMath::Abs(Seed) % L.Num()] : FallbackLine(Seed);
+	}
+
+	FString UngroundedNote(const TArray<FString>& Made)
+	{
+		return PromptData().UngroundedNote.Replace(TEXT("{numbers}"), *FString::Join(Made, TEXT(", ")));
+	}
+
 	FString FallbackLine(int32 Seed)
 	{
 		const TArray<FString>& L = PromptData().FallbackLines;
@@ -262,6 +513,8 @@ namespace VillagePrompts
 	}
 
 	FString NeverMet() { return PromptData().NeverMet; }
+
+	FString Neighbours(const FString& Names) { return Names.IsEmpty() ? FString() : Fill(PromptData().NeighboursLine, {{TEXT("names"), Names}}); }
 
 	FString When(int32 FactDay, int32 Day, bool bThisConversation)
 	{

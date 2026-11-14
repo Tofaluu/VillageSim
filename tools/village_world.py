@@ -76,6 +76,8 @@ def is_gift_line(line):
     toks = tokens(line)
     text = " ".join(toks)
     padded = " " + text + " "
+    if line.strip().endswith("?") or (toks and toks[0] in GIFT["question_words"]):
+        return False  # a question or an offer, never a handover (spec S10)
     if any((" " + p + " ") in padded for p in GIFT["request_phrases"]):
         return False  # asking the NPC for something
     if any(w in toks for w in GIFT["promise_words"]):

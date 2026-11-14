@@ -18,6 +18,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import eval_npc  # noqa: E402  (post(): same request shape as the game)
+import village_prompts as vp  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 with open(os.path.join(ROOT, "prompts", "talk.json"), encoding="utf-8") as f:
@@ -55,7 +56,14 @@ def run_one(a, b, topic, news, lines, seed):
         out = [(l.get("speaker"), strip_actions(l.get("text", ""))) for l in obj.get("lines", [])]
     except ValueError:
         out = []
-    return [(s, t) for s, t in out if t and not eval_npc.LEAK.search(t)], dt
+    kept = [(s, t) for s, t in out if t and not eval_npc.LEAK.search(t) and not vp.ungrounded(t, system)]
+    run_one.dropped += len(out) - len(kept)
+    run_one.lines += len(out)
+    return kept, dt
+
+
+run_one.dropped = 0
+run_one.lines = 0
 
 
 def main():
@@ -90,6 +98,7 @@ def main():
     print("\nusable   %d/%d (%.0f%%)  target >= 95%%" % (usable, total, 100.0 * usable / total))
     print("carried  %d/%d (%.0f%%)  target >= 90%% (spec N4)" % (carried, news_total, 100.0 * carried / news_total))
     print("self     %d/%d news conversations where a speaker names themselves (informational)" % (self_named, news_total))
+    print("dropped  %d/%d lines made up numbers or names (removed, as the game does)" % (run_one.dropped, run_one.lines))
     print("latency  median %.2f s, p95 %.2f s" % (times[len(times) // 2], times[int(len(times) * 0.95) - 1]))
     sys.exit(0 if usable >= 0.95 * total and carried >= 0.9 * news_total else 1)
 

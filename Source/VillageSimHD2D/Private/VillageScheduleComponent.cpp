@@ -119,6 +119,48 @@ namespace
 		}));
 }
 
+bool UVillageScheduleComponent::PlaceAtHour(const FString& EntityId, float Hour, FString& OutPlace, FVector& OutPos)
+{
+	const TArray<FEntry>* List = ScheduleData().Schedules.Find(EntityId);
+	if (!List || List->Num() == 0)
+	{
+		return false;
+	}
+	const FEntry* Current = &List->Last(); // before the first entry = wraps from the last
+	for (const FEntry& E : *List)
+	{
+		if (Hour >= E.FromHour)
+		{
+			Current = &E;
+		}
+	}
+	const FVector* Where = ScheduleData().Places.Find(Current->Place);
+	if (!Where)
+	{
+		return false;
+	}
+	OutPlace = Current->Place;
+	OutPos = *Where;
+	return true;
+}
+
+void UVillageScheduleComponent::SnapToSchedule(float Hour)
+{
+	AVillageCharacter* Owner = Cast<AVillageCharacter>(GetOwner());
+	FString Place;
+	FVector Pos;
+	if (!Owner || !PlaceAtHour(Owner->EntityID, Hour, Place, Pos))
+	{
+		return;
+	}
+	if (AAIController* AI = Cast<AAIController>(Owner->GetController()))
+	{
+		AI->StopMovement();
+	}
+	Owner->SetActorLocation(FVector(Pos.X, Pos.Y, Owner->GetActorLocation().Z), false, nullptr, ETeleportType::TeleportPhysics);
+	CurrentPlace = FString(); // the next tick picks the entry again and finds itself already there
+}
+
 UVillageScheduleComponent::UVillageScheduleComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;

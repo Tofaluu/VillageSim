@@ -118,23 +118,68 @@ void UVillageGossipSubsystem::Tick(float DeltaTime)
 		{
 			AVillageCharacter* A = Ready[i];
 			AVillageCharacter* B = Ready[j];
-			const FString Key = FString::Printf(TEXT("%s|%s|%d"), *FMath::Min(A->EntityID, B->EntityID), *FMath::Max(A->EntityID, B->EntityID), Mem->GetDay());
-			if (Done.Contains(Key) || FVector::Dist2D(A->GetActorLocation(), B->GetActorLocation()) > MaxDistance)
+			if (FVector::Dist2D(A->GetActorLocation(), B->GetActorLocation()) <= MaxDistance)
 			{
-				continue;
-			}
-			Done.Add(Key);
-			const bool bAB = Exchange(A, B);
-			const bool bBA = Exchange(B, A);
-			if (!bAB && !bBA)
-			{
-				UE_LOG(LogVillageGossip, Log, TEXT("%s and %s meet at the tavern but have nothing new to tell each other"), *A->EntityID, *B->EntityID);
+				MeetPair(A, B, Mem->GetDay(), true);
 			}
 		}
 	}
 }
 
-bool UVillageGossipSubsystem::Exchange(AVillageCharacter* Speaker, AVillageCharacter* Listener)
+int32 UVillageGossipSubsystem::MeetPair(AVillageCharacter* A, AVillageCharacter* B, int32 Day, bool bPhrase)
+{
+	const FString Key = FString::Printf(TEXT("%s|%s|%d"), *FMath::Min(A->EntityID, B->EntityID), *FMath::Max(A->EntityID, B->EntityID), Day);
+	if (Done.Contains(Key))
+	{
+		return 0;
+	}
+	Done.Add(Key);
+	const bool bAB = Exchange(A, B, bPhrase);
+	const bool bBA = Exchange(B, A, bPhrase);
+	if (!bAB && !bBA)
+	{
+		UE_LOG(LogVillageGossip, Log, TEXT("%s and %s meet at the tavern but have nothing new to tell each other"), *A->EntityID, *B->EntityID);
+	}
+	return (bAB ? 1 : 0) + (bBA ? 1 : 0);
+}
+
+int32 UVillageGossipSubsystem::SimulateEvening(int32 Day, float From)
+{
+	TArray<AVillageCharacter*> Npcs;
+	for (TActorIterator<AVillageCharacter> It(GetWorld()); It; ++It)
+	{
+		if (!It->IsPlayerControlled() && !It->EntityID.IsEmpty())
+		{
+			Npcs.Add(*It);
+		}
+	}
+	int32 Moved = 0;
+	// step through the evening a quarter of an hour at a time; a pair meets when the schedules put both at gossip places
+	for (float H = FMath::Max(From, FromHour); H <= ToHour; H += 0.25f)
+	{
+		TArray<AVillageCharacter*> There;
+		for (AVillageCharacter* N : Npcs)
+		{
+			FString Place;
+			FVector Pos;
+			if (UVillageScheduleComponent::PlaceAtHour(N->EntityID, H, Place, Pos) && Places.Contains(Place))
+			{
+				There.Add(N);
+			}
+		}
+		for (int32 i = 0; i < There.Num(); ++i)
+		{
+			for (int32 j = i + 1; j < There.Num(); ++j)
+			{
+				Moved += MeetPair(There[i], There[j], Day, false);
+			}
+		}
+	}
+	UE_LOG(LogVillageGossip, Log, TEXT("[gossip] the evening of day %d passed unwatched from %05.2f h: %d piece(s) of news moved"), Day, From, Moved);
+	return Moved;
+}
+
+bool UVillageGossipSubsystem::Exchange(AVillageCharacter* Speaker, AVillageCharacter* Listener, bool bPhrase)
 {
 	UGameInstance* GI = GetWorld()->GetGameInstance();
 	UVillageMemorySubsystem* Mem = GI ? GI->GetSubsystem<UVillageMemorySubsystem>() : nullptr;
@@ -174,6 +219,10 @@ bool UVillageGossipSubsystem::Exchange(AVillageCharacter* Speaker, AVillageChara
 	}
 	UE_LOG(LogVillageGossip, Log, TEXT("[gossip] %s -> %s: %s (listener trust %+d)"), *Speaker->EntityID, *Listener->EntityID, *Core, Shift);
 
+	if (!bPhrase)
+	{
+		return true; // nobody is there to hear it (the player sleeps): the news moves, no line is phrased
+	}
 	// the overheard line, phrased by the model at background priority; a plain fallback if it fails
 	const FString Fallback = FallbackLine.Replace(TEXT("{fact}"), *Core);
 	TWeakObjectPtr<AVillageCharacter> WeakSpeaker(Speaker);

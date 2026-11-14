@@ -10,6 +10,7 @@ Exit status 1 if any check fails.
 """
 import glob
 import json
+import math
 import os
 import re
 import shutil
@@ -350,6 +351,20 @@ def main():
             m = re.search(r"\[village\.LightInfo\] hour=([\d.]+)", run.new_log()[mk:])
             return float(m.group(1)) if m else None
 
+        def npc_where():
+            # every villager within 150 cm of where its schedule puts it at the current hour
+            with open(os.path.join(ROOT, "data", "schedules.json"), encoding="utf-8") as f:
+                sch = json.load(f)
+            mk = len(run.new_log())
+            console("village.Where")
+            time.sleep(1.0)
+            out = {}
+            for ent, x, y, desc in re.findall(r"\[village\.Where\] (\w+) \| (-?\d+) \| (-?\d+) \| (\w+)", run.new_log()[mk:]):
+                if ent in sch["schedules"]:
+                    pl = sch["places"].get(desc)
+                    out[ent] = "ok" if pl and math.hypot(pl["x"] - int(x), pl["y"] - int(y)) < 150 else "%s at (%s,%s)" % (desc, x, y)
+            return out
+
         def memory_of(npc):
             mk = len(run.new_log())
             console("village.Memory " + npc)
@@ -438,6 +453,49 @@ def main():
         run.check("I2/I3 stock grows back over game hours (visibly) and is saved", regrown[0] >= 1 and regrown[2] == regrown[0] and saved.get("herbs_west", {}).get("stock") == regrown[0],
                   "after %d h: %s, saved %s" % (sp["regrow_hours"] + 1, regrown, saved.get("herbs_west")))
         console("village.TeleportPlayer -350 0")
+
+        # --- Z1 / Z2: sleeping through the night -----------------------------------------------------------------------
+        with open(os.path.join(ROOT, "data", "player.json"), encoding="utf-8") as f:
+            bed = json.load(f)["bed"]
+
+        def today():
+            mem = memory_of("elder")
+            m = re.search(r"TODAY IS DAY (\d+)", mem)
+            return int(m.group(1)) if m else None
+
+        console("village.SetHour 12")
+        console("village.TeleportPlayer %d %d" % (bed["x"], bed["y"]))
+        time.sleep(1.0)
+        d0 = today()
+        mk = len(run.new_log())
+        console("village.Interact")
+        time.sleep(3.5)
+        seg = run.new_log()[mk:]
+        h = hour_now()
+        run.check("Z1 at noon the bed says it is too early and nothing changes", "[sleep] too early" in seg and today() == d0 and h is not None and h < 13,
+                  "day %s -> %s, hour %s" % (d0, today(), h))
+        # news to spread overnight: the blacksmith is insulted by day; the elder has not heard of it
+        a, r = run.say("blacksmith", "You're a worthless old fool and your hammers are junk.")
+        console("village.SetHour 19")
+        console("village.TeleportPlayer %d %d" % (bed["x"], bed["y"]))
+        time.sleep(1.0)
+        mk = len(run.new_log())
+        console("village.Interact")
+        time.sleep(6.0)
+        seg = run.new_log()[mk:]
+        h = hour_now()
+        d1 = today()
+        mk2 = len(run.new_log())
+        console("village.Facts elder")
+        time.sleep(1.0)
+        facts = run.new_log()[mk2:]
+        where = npc_where()
+        run.check("Z1 after 18:00 the player sleeps, wakes at 06:00 the next day, villagers at their morning places",
+                  "[sleep] woke on day" in seg and d1 == (d0 or 0) + 1 and h is not None and 6.0 <= h < 6.5 and all(v == "ok" for v in where.values()),
+                  "day %s -> %s, hour %s, villagers %s" % (d0, d1, h, where))
+        run.check("Z2 the skipped evening still happened: the news reached the elder overnight, without speech bubbles",
+                  "passed unwatched" in seg and "I heard from Garrick" in facts and "tag=background" not in seg,
+                  re.findall(r"\[gossip\][^\n]*", seg)[:2])
 
         # --- U4: village.Reset starts the village over (the suite restores the user's save afterwards) --------------------
         mark = len(run.new_log())

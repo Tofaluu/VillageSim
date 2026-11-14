@@ -1,0 +1,14 @@
+{
+  "_comment": "The player's lodging and sleep (spec Z1, Z2). Read by VillageCharacter.cpp (TrySleep). The bed is the guest bed in the tavern's back room (tools/build_village.py); bed x/y is where the player stands to use it.",
+  "bed": {
+    "x": 1320,
+    "y": 310,
+    "radius": 170
+  },
+  "sleep_from_hour": 18.0,
+  "sleep_until_hour": 4.0,
+  "wake_hour": 6.0,
+  "fade_seconds": 1.2,
+  "too_early": "It's too early to sleep.",
+  "woke": "Day {day}. You slept until morning."
+}

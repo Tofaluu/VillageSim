@@ -23,6 +23,10 @@ public:
 
 	/** Place name of the current schedule entry ("" when the NPC has no schedule). */
 	const FString& GetCurrentPlace() const { return CurrentPlace; }
+	/** Where an NPC's routine puts it at an hour (data/schedules.json); false if it has no routine. Used to simulate time the player skips. */
+	static bool PlaceAtHour(const FString& EntityId, float Hour, FString& OutPlace, FVector& OutPos);
+	/** Put the owner at its current schedule place at once (after a skipped night). */
+	void SnapToSchedule(float Hour);
 	/** What the NPC is doing now, e.g. "works the forge". */
 	const FString& GetActivity() const { return Activity; }
 	bool IsAtDestination() const { return bArrived; }

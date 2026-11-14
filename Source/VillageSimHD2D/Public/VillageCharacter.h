@@ -100,14 +100,22 @@ public:
 	void CloseDialogue();
 	UVillageDialogueWidget* GetDialogueWidget() const { return DialogueWidget; }
 
+	/** E: talk to the NPC in front of you; otherwise sleep at your bed (spec Z1) or gather from a spot in reach (spec I1). */
+	void Interact();
+
+	/** Beside the player's bed: sleep through the night if it is late enough (spec Z1, Z2). Returns true if the bed was in reach. */
+	bool TrySleep();
+
 protected:
 	virtual void BeginPlay() override;
 
 	/** IA_Move handler: X = right (+Y world), Y = up the screen (+X world). */
 	void Move(const FInputActionValue& Value);
 
-	/** E: talk to the NPC in front of you, skip the typewriter, or close the box. */
-	void Interact();
+	/** The screen is black: run the skipped evening, move the clock to the morning, put everyone in place, fade back in. */
+	void FinishNight();
+	bool bSleeping = false;
+	FTimerHandle SleepTimer;
 	AVillageCharacter* FindInteractTarget() const;
 
 	void LoadFlipbooks();

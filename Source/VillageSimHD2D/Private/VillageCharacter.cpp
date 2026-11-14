@@ -20,6 +20,14 @@
 #include "VillageAIController.h"
 #include "VillageDialogueSubsystem.h"
 #include "VillageGatherSubsystem.h"
+#include "VillageGossipSubsystem.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Dom/JsonObject.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "TimerManager.h"
 #include "VillageClockSubsystem.h"
 #include "VillageDialogueWidget.h"
 #include "VillageMemorySubsystem.h"
@@ -229,6 +237,7 @@ void AVillageCharacter::BeginPlay()
 
 void AVillageCharacter::ShowBubble(const FString& Text, float Seconds)
 {
+	UE_LOG(LogTemp, Log, TEXT("[bubble] %s: %s"), EntityID.IsEmpty() ? TEXT("player") : *EntityID, *Text); // tests read bubbles from the log (G4)
 	// wrap into short lines so the bubble stays narrow
 	TArray<FString> Words;
 	Text.ParseIntoArrayWS(Words);
@@ -443,6 +452,10 @@ void AVillageCharacter::Interact()
 		StartConversation(Npc);
 		return;
 	}
+	if (TrySleep())
+	{
+		return;
+	}
 	// no villager in front: gather from a spot in reach (spec I1)
 	if (UVillageGatherSubsystem* G = GetWorld() ? GetWorld()->GetSubsystem<UVillageGatherSubsystem>() : nullptr)
 	{
@@ -452,6 +465,131 @@ void AVillageCharacter::Interact()
 			ShowBubble(Msg, 2.5f);
 		}
 	}
+}
+
+namespace
+{
+	struct FPlayerData
+	{
+		FVector2D Bed = FVector2D(0, 0);
+		float BedRadius = 170.0f, SleepFrom = 18.0f, SleepUntil = 4.0f, WakeHour = 6.0f, Fade = 1.2f;
+		FString TooEarly = TEXT("It's too early to sleep."), Woke = TEXT("Day {day}. You slept until morning.");
+		bool bOk = false;
+	};
+
+	const FPlayerData& PlayerData()
+	{
+		static FPlayerData D;
+		static bool bLoaded = false;
+		if (!bLoaded)
+		{
+			bLoaded = true;
+			FString Text;
+			TSharedPtr<FJsonObject> Root;
+			if (FFileHelper::LoadFileToString(Text, *FPaths::Combine(FPaths::ProjectDir(), TEXT("data"), TEXT("player.json")))
+				&& FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) && Root.IsValid())
+			{
+				const TSharedPtr<FJsonObject>* Bed = nullptr;
+				if (Root->TryGetObjectField(TEXT("bed"), Bed))
+				{
+					D.Bed = FVector2D((*Bed)->GetNumberField(TEXT("x")), (*Bed)->GetNumberField(TEXT("y")));
+					D.BedRadius = static_cast<float>((*Bed)->GetNumberField(TEXT("radius")));
+				}
+				D.SleepFrom = static_cast<float>(Root->GetNumberField(TEXT("sleep_from_hour")));
+				D.SleepUntil = static_cast<float>(Root->GetNumberField(TEXT("sleep_until_hour")));
+				D.WakeHour = static_cast<float>(Root->GetNumberField(TEXT("wake_hour")));
+				D.Fade = static_cast<float>(Root->GetNumberField(TEXT("fade_seconds")));
+				Root->TryGetStringField(TEXT("too_early"), D.TooEarly);
+				Root->TryGetStringField(TEXT("woke"), D.Woke);
+				D.bOk = true;
+			}
+			else
+			{
+				UE_LOG(LogTemp, Error, TEXT("data/player.json is missing or unreadable: the player cannot sleep"));
+			}
+		}
+		return D;
+	}
+}
+
+bool AVillageCharacter::TrySleep()
+{
+	const FPlayerData& D = PlayerData();
+	if (!D.bOk || FVector2D::Distance(D.Bed, FVector2D(GetActorLocation().X, GetActorLocation().Y)) > D.BedRadius)
+	{
+		return false;
+	}
+	if (bSleeping)
+	{
+		return true;
+	}
+	UVillageClockSubsystem* Clock = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVillageClockSubsystem>() : nullptr;
+	if (!Clock)
+	{
+		return true;
+	}
+	const float Hour = Clock->GetHour();
+	if (!(Hour >= D.SleepFrom || Hour < D.SleepUntil))
+	{
+		ShowBubble(D.TooEarly, 2.5f);
+		UE_LOG(LogTemp, Log, TEXT("[sleep] too early (%05.2f h)"), Hour);
+		return true;
+	}
+	bSleeping = true;
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (PC)
+	{
+		PC->SetIgnoreMoveInput(true);
+		if (PC->PlayerCameraManager)
+		{
+			PC->PlayerCameraManager->StartCameraFade(0.0f, 1.0f, D.Fade, FLinearColor::Black, false, true);
+		}
+	}
+	UE_LOG(LogTemp, Log, TEXT("[sleep] the player goes to bed on day %d at %05.2f h"), Clock->GetDay(), Hour);
+	GetWorldTimerManager().SetTimer(SleepTimer, FTimerDelegate::CreateUObject(this, &AVillageCharacter::FinishNight), D.Fade + 0.2f, false);
+	return true;
+}
+
+void AVillageCharacter::FinishNight()
+{
+	const FPlayerData& D = PlayerData();
+	UVillageClockSubsystem* Clock = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVillageClockSubsystem>() : nullptr;
+	if (Clock)
+	{
+		const int32 Day = Clock->GetDay();
+		const float Hour = Clock->GetHour();
+		const bool bEvening = Hour >= D.SleepFrom;
+		// what the villagers would have done this evening still happens, under the same rules (spec Z2)
+		if (bEvening)
+		{
+			if (UVillageGossipSubsystem* G = GetWorld()->GetSubsystem<UVillageGossipSubsystem>())
+			{
+				G->SimulateEvening(Day, Hour);
+			}
+		}
+		Clock->SetTime(bEvening ? Day + 1 : Day, D.WakeHour);
+		for (TActorIterator<AVillageCharacter> It(GetWorld()); It; ++It)
+		{
+			if (UVillageScheduleComponent* S = It->FindComponentByClass<UVillageScheduleComponent>())
+			{
+				if (!It->IsPlayerControlled())
+				{
+					S->SnapToSchedule(D.WakeHour);
+				}
+			}
+		}
+		UE_LOG(LogTemp, Log, TEXT("[sleep] woke on day %d at %05.2f h"), Clock->GetDay(), Clock->GetHour());
+		ShowBubble(D.Woke.Replace(TEXT("{day}"), *FString::FromInt(Clock->GetDay())), 3.0f);
+	}
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		PC->SetIgnoreMoveInput(false);
+		if (PC->PlayerCameraManager)
+		{
+			PC->PlayerCameraManager->StartCameraFade(1.0f, 0.0f, D.Fade, FLinearColor::Black, false, false);
+		}
+	}
+	bSleeping = false;
 }
 
 void AVillageCharacter::StartConversation(AVillageCharacter* Npc)
@@ -572,6 +710,19 @@ void AVillageCharacter::StartConversation(AVillageCharacter* Npc)
 // --- in-engine test hook ----------------------------------------------------------------------------------------------
 // village.UI open <entity> | state | press <button> | close: drives the real dialogue box (tools/test_in_engine.py, spec U2).
 #include "HAL/IConsoleManager.h"
+
+static FAutoConsoleCommandWithWorldAndArgs GInteractCmd(TEXT("village.Interact"), TEXT("village.Interact: press E for the player (talk, sleep or gather)"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* World)
+	{
+		for (TActorIterator<AVillageCharacter> It(World); It; ++It)
+		{
+			if (It->IsPlayerControlled())
+			{
+				It->Interact();
+				return;
+			}
+		}
+	}));
 
 static FAutoConsoleCommandWithWorldAndArgs GUiCmd(TEXT("village.UI"), TEXT("village.UI open <entity> | state | press <button> | close: drive the dialogue box"),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)

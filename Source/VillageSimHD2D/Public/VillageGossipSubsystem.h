@@ -32,9 +32,15 @@ public:
 	/** village.Reset: the day numbers start over, so forget which pairs already gossiped on which day. */
 	void ResetAll() { Done.Empty(); }
 
+	/** Run the evening of Day from FromHour on, unwatched (the player sleeps): every pair the schedules put at the gossip places
+	 *  meets under the same rules as in Tick, without speech bubbles (spec Z2). Returns how many pieces of news moved. */
+	int32 SimulateEvening(int32 Day, float FromHour);
+
 private:
 	/** Speaker tells Listener one thing they do not know. Returns true if something was shared. */
-	bool Exchange(AVillageCharacter* Speaker, AVillageCharacter* Listener);
+	bool Exchange(AVillageCharacter* Speaker, AVillageCharacter* Listener, bool bPhrase = true);
+	/** Two villagers at the gossip places meet once per day: each tells the other one thing. Returns news moved (0-2). */
+	int32 MeetPair(AVillageCharacter* A, AVillageCharacter* B, int32 Day, bool bPhrase);
 
 	float Accum = 0.0f;
 	TSet<FString> Done; // "speaker|listener|day"

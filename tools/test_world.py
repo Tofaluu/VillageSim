@@ -154,8 +154,13 @@ def main():
         facts = run.new_log()[mark:]
         run.check("G2 the elder now holds the news, in third person", "I heard from Garrick: The player called Garrick a worthless old fool" in facts, facts.split("[village.Facts] ", 1)[-1][:170])
         run.check("G3 and his trust in the player dropped by a third of the insult", "trust -2" in facts, facts.split("| ", 1)[-1][:20])
-        bubble = BUBBLES[0] if BUBBLES else ""
-        run.check("G4 an overheard line floats above the speaker", bool(bubble) and "tag=gossip priority=1" in run.new_log(), bubble[:120])
+        # the gossip can happen as soon as both reach the tavern (even during the lighting checks above, which pass 19:30),
+        # so read the bubble from the log instead of hoping to catch it on screen (E46)
+        lg = run.new_log()
+        after = lg[lg.find("[gossip] blacksmith -> elder"):] if "[gossip] blacksmith -> elder" in lg else ""
+        m = re.search(r"\[bubble\] blacksmith: (.+)", after)
+        bubble = m.group(1) if m else (BUBBLES[0] if BUBBLES else "")
+        run.check("G4 an overheard line floats above the speaker", bool(bubble) and "tag=gossip priority=1" in lg, bubble[:120])
         gossips = run.new_log().count("[gossip] blacksmith -> elder")
         set_hour(7.0); time.sleep(8); set_hour(18.7); time.sleep(30)
         run.check("G5 the same news is not told twice", run.new_log().count("[gossip] blacksmith -> elder") == gossips, "%d tellings" % run.new_log().count("[gossip] blacksmith -> elder"))

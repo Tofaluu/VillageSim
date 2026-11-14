@@ -284,6 +284,7 @@ void UVillageQuestSubsystem::LoadState()
 {
 	FString Text;
 	TSharedPtr<FJsonObject> Root;
+	VillageSave::Recover(); // finish or discard a save a crash interrupted, before reading (spec W2)
 	if (!FFileHelper::LoadFileToString(Text, *QuestStatePath()) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid())
 	{
 		return;

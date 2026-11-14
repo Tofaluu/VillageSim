@@ -96,6 +96,11 @@ public:
 	/** "minute who kind k=v ..." per entry, the same text tools/village_life.py canonical() prints (spec LG1). */
 	FString CanonicalLog() const;
 
+	/** Everything that changes as the lives go on (not the log), with every number stored exactly (spec LG7). */
+	FString SaveState() const;
+	/** Restores SaveState() output into a sim built with the same villagers and seed; false (and unchanged) if it does not fit. */
+	bool LoadState(const FString& Json);
+
 private:
 	void StartDay(FVillager& Vil);
 	void OnWake(FVillager& Vil);

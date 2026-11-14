@@ -105,10 +105,7 @@ def main():
     # ---- B1 paths and B2 cutaway, in PIE ----
     with open(os.path.join(te.ROOT, "data", "life.json"), encoding="utf-8") as f:
         places = {k: (v["x"], v["y"]) for k, v in json.load(f)["places"].items()}  # every place a villager can be sent to
-    if os.path.isdir(te.BACKUP):
-        shutil.rmtree(te.BACKUP)
-    if os.path.isdir(te.SAVE_DIR):
-        shutil.copytree(te.SAVE_DIR, te.BACKUP)
+    te.backup_user_save()   # never deletes a leftover backup (it is the user's save): restores it first
     try:
         te.ue("import unreal\nunreal.get_editor_subsystem(unreal.LevelEditorSubsystem).editor_request_begin_play()")
         t0 = time.time()

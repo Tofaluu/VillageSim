@@ -93,12 +93,7 @@ def main():
     if "Unreal" not in te.ue("print('Unreal')"):
         print("The editor is not reachable through tools/run_ue_python.py; open it first.")
         return 2
-    if os.path.isdir(BACKUP):
-        shutil.rmtree(BACKUP)
-    if os.path.isdir(SAVE_DIR):
-        shutil.copytree(SAVE_DIR, BACKUP)
-        for f in glob.glob(os.path.join(SAVE_DIR, "*.json")):
-            os.remove(f)
+    te.backup_user_save()   # never deletes a leftover backup (it is the user's save): restores it first
     run = None
     try:
         te.ue("import unreal\nunreal.get_editor_subsystem(unreal.LevelEditorSubsystem).editor_request_begin_play()")
@@ -402,9 +397,30 @@ def main():
                   "judged %s; came %s, confronted %s, now at %s; %s" % (te.event_of(a) if a else None, came, confronted, p[:2] if p else None,
                                                                       [l for l in life_log(run, mk) if "blacksmith" in l][:3]))
 
+        # --- LG7: quit and come back: the elder's fear of the player is still there --------------------------------------------
+        def fear_of_player(st, who):
+            m = re.search(r"fear of player ([\d.]+)", st.get(who, {}).get("raw", ""))
+            return float(m.group(1)) if m else 0.0
+        before = fear_of_player(life_state(run), "elder")
+        time.sleep(2.0)   # the save is written at the end of a frame
         txt = run.new_log()
         run.check("R5 the navigation mesh exists and paths were found", "Unable to find RecastNavMesh" not in txt and "no navigation path" not in txt,
                   "RecastNavMesh warnings in the log" if "RecastNavMesh" in txt else "")
+        te.ue("import unreal\nunreal.get_editor_subsystem(unreal.LevelEditorSubsystem).editor_request_end_play()")
+        t0 = time.time()
+        while time.time() - t0 < 30 and "True" in te.ue("import unreal\nprint(unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world() is not None)"):
+            time.sleep(1.0)
+        te.ue("import unreal\nunreal.get_editor_subsystem(unreal.LevelEditorSubsystem).editor_request_begin_play()")
+        run2 = te.Run()
+        t0 = time.time()
+        while "day/night director" not in run2.new_log() and time.time() - t0 < 90:
+            time.sleep(1)
+        time.sleep(3)
+        after_st = life_state(run2)
+        after = fear_of_player(after_st, "elder")
+        run.check("LG7 after quitting and starting again, the lives continue from the save: the elder still fears the player",
+                  "lives restored from the save" in run2.new_log() and before > 0.1 and after > 0.5 * before,
+                  "fear of player %.2f before quitting, %.2f after; %s" % (before, after, re.findall(r"lives (?:restored|started)[^\n]*", run2.new_log())[:1]))
     finally:
         te.end_pie_and_restore()
 

@@ -268,6 +268,7 @@ void UVillageMemorySubsystem::Save() const
 void UVillageMemorySubsystem::Load()
 {
 	FString Text;
+	VillageSave::Recover(); // finish or discard a save a crash interrupted, before reading (spec W2)
 	if (!FFileHelper::LoadFileToString(Text, *SavePath()))
 	{
 		return;

@@ -6,6 +6,8 @@
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
+#include "Policies/CondensedJsonPrintPolicy.h"
 
 #include <cmath>
 
@@ -112,7 +114,24 @@ namespace
 	FString F(double X) { return FString::Printf(TEXT("%.4f"), X); }
 	FString I(int64 X) { return FString::Printf(TEXT("%lld"), X); }
 
+	/** Exact doubles in JSON: the 64 bits as hex (a decimal print can round, and one rounded bit breaks parity, spec LG7). */
+	FString Bits(double X)
+	{
+		uint64 U;
+		FMemory::Memcpy(&U, &X, sizeof(U));
+		return FString::Printf(TEXT("%016llx"), U);
+	}
+	double FromBits(const FString& H)
+	{
+		const uint64 U = FCString::Strtoui64(*H, nullptr, 16);
+		double X;
+		FMemory::Memcpy(&X, &U, sizeof(X));
+		return X;
+	}
+
 	// village.LifeSim <seed> <days> <out file>: run the core headless and write its canonical log (spec LG1)
+	// village.LifeSim <seed> <days> split=<minutes> <out file>: the same, but saved after <minutes> and continued from the
+	// saved state in a new sim (spec LG7): the log must not change
 	FAutoConsoleCommand GLifeSimCmd(TEXT("village.LifeSim"), TEXT("village.LifeSim <seed> <days> <out file>: run the life rules headless and write the log (tests, spec LG1)"),
 		FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
 		{
@@ -120,10 +139,29 @@ namespace
 			{
 				return;
 			}
-			FVillageLife Sim(FCString::Atoi(*Args[0]));
-			Sim.Run(static_cast<int64>(FCString::Atoi(*Args[1])) * 1440);
 			TArray<FString> PathParts(Args);
 			PathParts.RemoveAt(0, 2); // the path may contain spaces ("Unreal Projects")
+			int64 Split = -1;
+			if (PathParts.Num() > 1 && PathParts[0].StartsWith(TEXT("split=")))
+			{
+				Split = FCString::Atoi64(*PathParts[0].RightChop(6));
+				PathParts.RemoveAt(0);
+			}
+			const int64 Total = static_cast<int64>(FCString::Atoi(*Args[1])) * 1440;
+			FVillageLife Sim(FCString::Atoi(*Args[0]));
+			if (Split >= 0)
+			{
+				FVillageLife First(FCString::Atoi(*Args[0]));
+				First.Run(Split);
+				const bool bLoaded = Sim.LoadState(First.SaveState());
+				Sim.Log = First.Log;
+				Sim.Run(Total - Split);
+				UE_LOG(LogVillageLife, Log, TEXT("[village.LifeSim] split at minute %lld, state %s"), Split, bLoaded ? TEXT("restored") : TEXT("NOT restored"));
+			}
+			else
+			{
+				Sim.Run(Total);
+			}
 			const FString Path = FString::Join(PathParts, TEXT(" "));
 			FFileHelper::SaveStringToFile(Sim.CanonicalLog(), *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 			UE_LOG(LogVillageLife, Log, TEXT("[village.LifeSim] seed %s, %s days: %d entries -> %s"), *Args[0], *Args[1], Sim.Log.Num(), *Path);
@@ -1178,4 +1216,135 @@ FString FVillageLife::CanonicalLog() const
 		Out += TEXT("\n");
 	}
 	return Out;
+}
+
+FString FVillageLife::SaveState() const
+{
+	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
+	Root->SetNumberField(TEXT("minute"), static_cast<double>(Minute));
+	Root->SetNumberField(TEXT("seed"), Seed);
+	Root->SetStringField(TEXT("villagers"), FString::Join(Order, TEXT(",")));
+	TSharedRef<FJsonObject> Vs = MakeShared<FJsonObject>();
+	for (const FString& N : Order)
+	{
+		const FVillager& Vil = V[N];
+		TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
+		TArray<TSharedPtr<FJsonValue>> Nums;
+		for (const double X : {Vil.Pos[0], Vil.Pos[1], Vil.Needs[0], Vil.Needs[1], Vil.Needs[2], Vil.Emo[0], Vil.Emo[1], Vil.Emo[2], Vil.Emo[3],
+			Vil.WakeToday, Vil.BedToday, Vil.DayMood, Vil.DayBase, Vil.SleepAdj, Vil.Mood})
+		{
+			Nums.Add(MakeShared<FJsonValueString>(Bits(X)));
+		}
+		O->SetArrayField(TEXT("n"), Nums);
+		TArray<TSharedPtr<FJsonValue>> Strs;
+		for (const FString* X : {&Vil.EmoSource[0], &Vil.EmoSource[1], &Vil.EmoSource[2], &Vil.EmoSource[3], &Vil.Activity, &Vil.Reason, &Vil.Place,
+			&Vil.TargetAgent, &Vil.DayCause, &Vil.MoodLabel, &Vil.MoodCause})
+		{
+			Strs.Add(MakeShared<FJsonValueString>(*X));
+		}
+		O->SetArrayField(TEXT("s"), Strs);
+		O->SetStringField(TEXT("busy_until"), FString::Printf(TEXT("%lld"), Vil.BusyUntil));
+		O->SetStringField(TEXT("flags"), FString::Printf(TEXT("%d%d%d%d"), Vil.bAsleep ? 1 : 0, Vil.bForceDecide ? 1 : 0, Vil.bEating ? 1 : 0, Vil.bIndoors ? 1 : 0));
+		TArray<TSharedPtr<FJsonValue>> Rels; // in insertion order (ties in decisions depend on it)
+		for (const TPair<FString, FRel>& R : Vil.Rel)
+		{
+			Rels.Add(MakeShared<FJsonValueString>(R.Key + TEXT("|") + Bits(R.Value.Affection) + TEXT("|") + Bits(R.Value.Familiarity) + TEXT("|") + Bits(R.Value.Fear)));
+		}
+		O->SetArrayField(TEXT("rel"), Rels);
+		Vs->SetObjectField(N, O);
+	}
+	Root->SetObjectField(TEXT("state"), Vs);
+	TArray<TSharedPtr<FJsonValue>> Src;
+	for (const TPair<FString, TArray<double>>& S : Sources)
+	{
+		Src.Add(MakeShared<FJsonValueString>(S.Key + TEXT("|") + Bits(S.Value[0]) + TEXT("|") + Bits(S.Value[1])));
+	}
+	Root->SetArrayField(TEXT("sources"), Src);
+	TSharedRef<FJsonObject> CD = MakeShared<FJsonObject>();
+	for (const TPair<FString, int64>& P : PairCooldown)
+	{
+		CD->SetStringField(P.Key, FString::Printf(TEXT("%lld"), P.Value));
+	}
+	Root->SetObjectField(TEXT("pair_cooldown"), CD);
+	FString Out;
+	FJsonSerializer::Serialize(Root, TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out));
+	return Out;
+}
+
+bool FVillageLife::LoadState(const FString& Json)
+{
+	TSharedPtr<FJsonObject> Root;
+	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Root) || !Root.IsValid()
+		|| Root->GetStringField(TEXT("villagers")) != FString::Join(Order, TEXT(",")) || static_cast<int32>(Root->GetNumberField(TEXT("seed"))) != Seed)
+	{
+		return false;
+	}
+	const TSharedPtr<FJsonObject> Vs = Root->GetObjectField(TEXT("state"));
+	for (const FString& N : Order)
+	{
+		const TSharedPtr<FJsonObject>* OP = nullptr;
+		if (!Vs->TryGetObjectField(N, OP) || (*OP)->GetArrayField(TEXT("n")).Num() != 15 || (*OP)->GetArrayField(TEXT("s")).Num() != 11)
+		{
+			return false;
+		}
+	}
+	for (const FString& N : Order)
+	{
+		const TSharedPtr<FJsonObject> O = Vs->GetObjectField(N);
+		FVillager& Vil = V[N];
+		const TArray<TSharedPtr<FJsonValue>>& Nums = O->GetArrayField(TEXT("n"));
+		const TArray<TSharedPtr<FJsonValue>>& Strs = O->GetArrayField(TEXT("s"));
+		double* NumDst[15] = {&Vil.Pos[0], &Vil.Pos[1], &Vil.Needs[0], &Vil.Needs[1], &Vil.Needs[2], &Vil.Emo[0], &Vil.Emo[1], &Vil.Emo[2], &Vil.Emo[3],
+			&Vil.WakeToday, &Vil.BedToday, &Vil.DayMood, &Vil.DayBase, &Vil.SleepAdj, &Vil.Mood};
+		for (int32 i = 0; i < 15; ++i)
+		{
+			*NumDst[i] = FromBits(Nums[i]->AsString());
+		}
+		FString* StrDst[11] = {&Vil.EmoSource[0], &Vil.EmoSource[1], &Vil.EmoSource[2], &Vil.EmoSource[3], &Vil.Activity, &Vil.Reason, &Vil.Place,
+			&Vil.TargetAgent, &Vil.DayCause, &Vil.MoodLabel, &Vil.MoodCause};
+		for (int32 i = 0; i < 11; ++i)
+		{
+			*StrDst[i] = Strs[i]->AsString();
+		}
+		Vil.BusyUntil = FCString::Atoi64(*O->GetStringField(TEXT("busy_until")));
+		const FString F = O->GetStringField(TEXT("flags"));
+		Vil.bAsleep = F.Len() > 0 && F[0] == TEXT('1');
+		Vil.bForceDecide = F.Len() > 1 && F[1] == TEXT('1');
+		Vil.bEating = F.Len() > 2 && F[2] == TEXT('1');
+		Vil.bIndoors = F.Len() > 3 && F[3] == TEXT('1');
+		Vil.Rel.Reset();
+		for (const TSharedPtr<FJsonValue>& R : O->GetArrayField(TEXT("rel")))
+		{
+			TArray<FString> P;
+			R->AsString().ParseIntoArray(P, TEXT("|"), false);
+			if (P.Num() == 4)
+			{
+				FRel Rel;
+				Rel.Affection = FromBits(P[1]);
+				Rel.Familiarity = FromBits(P[2]);
+				Rel.Fear = FromBits(P[3]);
+				Vil.Rel.Add(TPair<FString, FRel>(P[0], Rel));
+			}
+		}
+	}
+	Sources.Reset();
+	for (const TSharedPtr<FJsonValue>& S : Root->GetArrayField(TEXT("sources")))
+	{
+		TArray<FString> P;
+		S->AsString().ParseIntoArray(P, TEXT("|"), false);
+		if (P.Num() == 3)
+		{
+			TArray<double> XY;
+			XY.Add(FromBits(P[1]));
+			XY.Add(FromBits(P[2]));
+			Sources.Add(TPair<FString, TArray<double>>(P[0], XY));
+		}
+	}
+	PairCooldown.Reset();
+	for (const TPair<FString, TSharedPtr<FJsonValue>>& P : Root->GetObjectField(TEXT("pair_cooldown"))->Values)
+	{
+		PairCooldown.Add(P.Key, FCString::Atoi64(*P.Value->AsString()));
+	}
+	Minute = static_cast<int64>(Root->GetNumberField(TEXT("minute")));
+	return true;
 }

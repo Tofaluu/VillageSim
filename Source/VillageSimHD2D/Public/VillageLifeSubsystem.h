@@ -50,7 +50,11 @@ public:
 
 private:
 	int64 ClockMinute() const;
-	void Restart(int64 Target);
+	/** New lives from 04:00 of the day; on the first start of a session the saved lives are restored instead (spec LG7). True if restored. */
+	bool Restart(int64 Target);
+	/** The lives go into the save set with everything else (VillageSave, spec W1, LG7). */
+	void StageSave();
+	bool bTriedSave = false;
 	void SyncFromActors();
 	void ApplyToActors(bool bSnap);
 	void HandleNewLog(int32 From);

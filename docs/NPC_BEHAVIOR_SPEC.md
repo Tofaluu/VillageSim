@@ -86,7 +86,8 @@ Checked in the running game (`tools/test_world.py`, `tools/test_in_engine.py`), 
 | N4 | An overheard conversation about news carries that news (the told fact's key words appear in the lines), and every line is spoken by one of the two villagers. | >= 90% |
 | G1 | In the evening, two NPCs at the tavern exchange news about the player: the listener gains the fact (third person, importance decayed) and trust moves by a third of the event's valence. | 100% |
 | G2 | The same news is never told to the same listener twice. | 100% |
-| W1 | Saving is consistent: everything one player action changes (a gift, a trade, a finished chore: inventories, chores and memories) is written to disk as one set at the end of the frame, each file through a temporary file that is then moved into place, so a crash never leaves a half-written file or a half-saved trade, and no `.tmp` file is left behind. | 100% |
+| W1 | Saving is consistent: everything one player action changes (a gift, a trade, a finished chore: inventories, chores, memories, the villagers' lives) is written to disk as one set at the end of the frame: each file to a temporary file first, then a journal naming the set (the commit point), then the files moved into place, then the journal removed. No `.tmp` file or journal is left behind after a normal save. | 100% |
+| W2 | A crash in the middle of saving never leaves a mixed save: on the next start, before anything is read, a set that reached its journal is finished (every file moved into place) and the temp files of a set that did not are thrown away. The files read are always the whole old set or the whole new set. | 100% |
 | Q1 | A player turn is never stuck behind background LLM work (queued gossip phrasing, etc.). | 100% |
 | Q2 | A player request also interrupts a background request that is already running: the background request is put back in the queue and completes later, so the player never waits for gossip phrasing; background requests give up after 12 s instead of the player's 90 s. | 100% |
 | U1 | The HUD shows day/time, what the player carries, and the open chore. | 100% |
@@ -131,6 +132,7 @@ relationships, utility scoring of actions). The checks therefore use *different*
 | LG4 | Mood shows in behaviour and speech: a frightened villager walks faster and an unhappy one slower (data/life.json mood_effects), and while its mood is not content its reply prompt says how it feels and why (prompts/life.json mood_line); while content, nothing is added. | 100% |
 | LG5 | Villager-to-villager talks in the game (spec N1-N4) count in their lives: the talk is in the life log and their need for company rises. | 100% |
 | LG6 | Testing aid: village.Debug 1 shows each villager's mood (with its cause), activity (with its reason), needs and trust above its head; village.Debug 0 hides it. Players never see it. | 100% |
+| LG7 | The villagers' lives are saved with the rest (needs, emotions and their causes, moods, fear and affection, what each is doing): a new session continues them from the save and runs them forward to the saved clock, instead of starting afresh. Saving and loading changes nothing: a life saved and reloaded part-way through writes the same day log as one run straight through (exact numbers), and a fright the player caused is still there after quitting and coming back. | 100% |
 
 ## Performance (local Ollama, RTX 5060 Ti, llama3.2:3b)
 

@@ -17,6 +17,7 @@
 #include "VillageClockSubsystem.h"
 #include "VillageDialogueSubsystem.h"
 #include "VillageMemorySubsystem.h"
+#include "VillageSave.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogVillageLifeGame, Log, All);
 
@@ -24,6 +25,9 @@ namespace
 {
 	constexpr double LiveArriveCm = 160.0; // the navmesh stops a little short of the exact spot
 	constexpr int64 SkipMinutes = 5;       // a jump larger than this is skipped time: run it at once, then snap
+	constexpr int64 SaveEveryMinutes = 30; // game minutes between saves of the lives (and after anything happens)
+
+	FString LifeSavePath() { return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Village"), TEXT("life.json")); }
 
 	const TSharedPtr<FJsonObject>& LifePrompts()
 	{
@@ -127,7 +131,7 @@ const FVillageLife::FVillager* UVillageLifeSubsystem::Find(const FString& Entity
 	return Sim.IsValid() ? Sim->V.Find(EntityId) : nullptr;
 }
 
-void UVillageLifeSubsystem::Restart(int64 Target)
+bool UVillageLifeSubsystem::Restart(int64 Target)
 {
 	// the lives start at 04:00 of the day (as in tools/village_life.py) and are run forward to now
 	const int64 DayStart = (Target / 1440) * 1440 + 4 * 60;
@@ -140,6 +144,27 @@ void UVillageLifeSubsystem::Restart(int64 Target)
 			Names.Add(N);
 		}
 	}
+	// the first start of a session continues the saved lives (needs, moods, fear, friendships), if they fit this clock
+	if (!bTriedSave)
+	{
+		bTriedSave = true;
+		VillageSave::Recover();
+		FString Text;
+		if (FFileHelper::LoadFileToString(Text, *LifeSavePath()))
+		{
+			TUniquePtr<FVillageLife> Loaded = MakeUnique<FVillageLife>(1, Names, 1);
+			if (Loaded->LoadState(Text) && Loaded->Minute <= Target && Target - Loaded->Minute <= 3 * 1440)
+			{
+				Sim = MoveTemp(Loaded);
+				Sim->ArriveCm = LiveArriveCm;
+				Sim->bLive = true;
+				UE_LOG(LogVillageLifeGame, Log, TEXT("lives restored from the save (day %d %02lld:%02lld), catching up to day %lld %02lld:%02lld"), Sim->Day(),
+					(Sim->Minute % 1440) / 60, Sim->Minute % 60, Target / 1440 + 1, (Target % 1440) / 60, Target % 60);
+				return true;
+			}
+			UE_LOG(LogVillageLifeGame, Log, TEXT("saved lives do not fit this clock or these villagers: starting them afresh"));
+		}
+	}
 	Sim = MakeUnique<FVillageLife>(1, Names, FMath::Max(1, StartDay));
 	if (Sim->Minute > Target)
 	{
@@ -149,6 +174,15 @@ void UVillageLifeSubsystem::Restart(int64 Target)
 	Sim->bLive = true;
 	UE_LOG(LogVillageLifeGame, Log, TEXT("lives started for %s (day %d 04:00), catching up to day %lld %02lld:%02lld"), *FString::Join(Names, TEXT(", ")),
 		FMath::Max(1, StartDay), Target / 1440 + 1, (Target % 1440) / 60, Target % 60);
+	return false;
+}
+
+void UVillageLifeSubsystem::StageSave()
+{
+	if (Sim.IsValid())
+	{
+		VillageSave::Stage(LifeSavePath(), Sim->SaveState());
+	}
 }
 
 void UVillageLifeSubsystem::SyncFromActors()
@@ -251,22 +285,42 @@ void UVillageLifeSubsystem::HandleNewLog(int32 From)
 void UVillageLifeSubsystem::CatchUp()
 {
 	const int64 Target = ClockMinute();
-	bool bFresh = false;
+	bool bFresh = false, bRestored = false;
 	if (!Sim.IsValid() || Target < Sim->Minute - 2)
 	{
-		Restart(Target);
-		bFresh = true; // the lives start at home at 04:00, wherever the actors happen to stand in the level
+		bRestored = Restart(Target);
+		bFresh = !bRestored; // new lives start at home at 04:00, wherever the actors happen to stand in the level
 	}
 	if (Target <= Sim->Minute)
 	{
+		if (bRestored)
+		{
+			ApplyToActors(true); // put everyone where the saved lives left them
+		}
 		return;
 	}
-	if (bFresh)
+	if (bFresh || bRestored)
 	{
+		// positions come from the lives (home, or where the save left them), not from where the actors stand in the level
+		TArray<TArray<double>> Keep;
+		for (const TPair<FString, FVillageLife::FVillager>& P : Sim->V)
+		{
+			Keep.Add({P.Value.Pos[0], P.Value.Pos[1]});
+		}
 		SyncFromActors();
+		int32 i = 0;
 		for (TPair<FString, FVillageLife::FVillager>& P : Sim->V)
 		{
-			FVillageLife::PlacePos(P.Value.Home, P.Value.Pos[0], P.Value.Pos[1]);
+			if (bFresh)
+			{
+				FVillageLife::PlacePos(P.Value.Home, P.Value.Pos[0], P.Value.Pos[1]);
+			}
+			else
+			{
+				P.Value.Pos[0] = Keep[i][0];
+				P.Value.Pos[1] = Keep[i][1];
+			}
+			++i;
 		}
 	}
 	else
@@ -281,6 +335,7 @@ void UVillageLifeSubsystem::CatchUp()
 	Sim->bLive = true;
 	Sim->ArriveCm = LiveArriveCm;
 	ApplyToActors(true);
+	StageSave();
 }
 
 void UVillageLifeSubsystem::Tick(float DeltaTime)
@@ -304,6 +359,10 @@ void UVillageLifeSubsystem::Tick(float DeltaTime)
 			Sim->Step();
 			HandleNewLog(From);
 			ApplyToActors(false);
+			if (Sim->Minute % SaveEveryMinutes == 0)
+			{
+				StageSave();
+			}
 		}
 	}
 	if (bDebug)
@@ -383,6 +442,7 @@ void UVillageLifeSubsystem::Event(const FString& Source, const FString& Target, 
 	const int32 From = Sim->Log.Num();
 	Sim->Event(Source, Target, Desirability, Threat, Source + TEXT(" -> ") + Target);
 	HandleNewLog(From);
+	StageSave(); // a fright or a grudge must survive a quit right after it (spec LG7)
 }
 
 void UVillageLifeSubsystem::Talked(const FString& A, const FString& B, double Outcome)
@@ -392,6 +452,7 @@ void UVillageLifeSubsystem::Talked(const FString& A, const FString& B, double Ou
 		const int32 From = Sim->Log.Num();
 		Sim->OnTalked(A, B, Outcome);
 		HandleNewLog(From);
+		StageSave();
 	}
 }
 

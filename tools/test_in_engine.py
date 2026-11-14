@@ -130,6 +130,52 @@ def trust_of(appraisal):
     return int(m.group(1)) if m else None
 
 
+SAFETY_DIR = os.path.join(ROOT, "Saved", "VillageBackups")
+
+
+def _retry(fn, *a):
+    for i in range(10):
+        try:
+            return fn(*a)
+        except PermissionError:
+            time.sleep(0.5)  # the game or the editor may still hold the file for a moment
+    return fn(*a)
+
+
+def restore_user_save():
+    """Puts the user's save (BACKUP) back into Saved/Village. The backup is removed only after it is safely back in place."""
+    if not os.path.isdir(BACKUP):
+        return
+    os.makedirs(SAVE_DIR, exist_ok=True)
+    for f in glob.glob(os.path.join(SAVE_DIR, "*")):
+        if os.path.isfile(f):
+            _retry(os.remove, f)
+    for f in glob.glob(os.path.join(BACKUP, "*")):
+        _retry(shutil.copy, f, SAVE_DIR)
+    if sorted(os.listdir(BACKUP)) == sorted(os.listdir(SAVE_DIR)):
+        shutil.rmtree(BACKUP)
+
+
+def backup_user_save():
+    """Before a test touches Saved/Village: keep the user's save. NEVER deletes an existing backup: one left over means an earlier
+    run could not restore it, so it is the user's save and goes back first. Also keeps a timestamped copy (the last 5) in
+    Saved/VillageBackups, so no harness bug can lose it (2026-11-14: one did)."""
+    if os.path.isdir(BACKUP):
+        print("found the user's save left over from an earlier run: restoring it first")
+        restore_user_save()
+        if os.path.isdir(BACKUP):
+            raise RuntimeError("could not restore the user's save from %s; not touching anything" % BACKUP)
+    if os.path.isdir(SAVE_DIR) and os.listdir(SAVE_DIR):
+        os.makedirs(SAFETY_DIR, exist_ok=True)
+        shutil.copytree(SAVE_DIR, os.path.join(SAFETY_DIR, time.strftime("%Y%m%d_%H%M%S")))
+        for old in sorted(os.listdir(SAFETY_DIR))[:-5]:
+            shutil.rmtree(os.path.join(SAFETY_DIR, old), ignore_errors=True)
+        shutil.copytree(SAVE_DIR, BACKUP)
+        for f in glob.glob(os.path.join(SAVE_DIR, "*")):
+            if os.path.isfile(f):
+                _retry(os.remove, f)
+
+
 def end_pie_and_restore():
     """Stops PIE, waits until it really ended (subsystems flush their saves on shutdown), then puts the user's save back."""
     ue("import unreal; unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).editor_request_end_play()")
@@ -139,12 +185,7 @@ def end_pie_and_restore():
             break
         time.sleep(1)
     time.sleep(3)  # shutdown flush
-    if os.path.isdir(BACKUP):
-        for f in glob.glob(os.path.join(SAVE_DIR, "*.json")):
-            os.remove(f)
-        for f in glob.glob(os.path.join(BACKUP, "*")):
-            shutil.copy(f, SAVE_DIR)
-        shutil.rmtree(BACKUP)
+    restore_user_save()
 
 
 def main():
@@ -152,12 +193,26 @@ def main():
         print("The editor is not reachable through tools/run_ue_python.py; open it first.")
         return 2
     # fresh village without touching the user's save
-    if os.path.isdir(BACKUP):
-        shutil.rmtree(BACKUP)
-    if os.path.isdir(SAVE_DIR):
-        shutil.copytree(SAVE_DIR, BACKUP)
-        for f in glob.glob(os.path.join(SAVE_DIR, "*.json")):
-            os.remove(f)
+    backup_user_save()
+    # W2: a save interrupted half-way (one file moved, one still a temp file, the journal in place), as a crash would leave it.
+    # The next start must finish it before anything is read: both files new, nothing left over.
+    os.makedirs(SAVE_DIR, exist_ok=True)
+    old_inv = {"inventories": {"player": {"iron_ore": 3, "bread": 3, "coin": 20, "healing_herb": 2},
+                               "blacksmith": {"horseshoe": 5, "iron_dagger": 2, "coin": 50, "charcoal": 1}, "elder": {"bread": 4, "healing_herb": 3, "coin": 30}}}
+    new_inv = json.loads(json.dumps(old_inv))
+    new_inv["inventories"]["player"]["bread"] = 7
+    with open(os.path.join(SAVE_DIR, "world_state.json"), "w", encoding="utf-8") as f:
+        json.dump(old_inv, f)
+    with open(os.path.join(SAVE_DIR, "quests.json"), "w", encoding="utf-8") as f:
+        json.dump({"status": {}}, f)
+    fixture = os.path.join(ROOT, "Saved", "w2_fixture")
+    with open(fixture + ".a", "w", encoding="utf-8") as f:
+        json.dump(new_inv, f)
+    with open(fixture + ".b", "w", encoding="utf-8") as f:
+        json.dump({"status": {"smith_ore": "done"}}, f)
+    ue("import unreal\nunreal.SystemLibrary.execute_console_command(None, %r)" % ("village.SaveCrash " + fixture.replace("\\", "/")))
+    time.sleep(1.0)
+    mid = sorted(os.listdir(SAVE_DIR))
     try:
         ue("import unreal\nunreal.get_editor_subsystem(unreal.LevelEditorSubsystem).editor_request_begin_play()")
         run = Run()
@@ -166,6 +221,25 @@ def main():
             time.sleep(1)
         time.sleep(4)
         print("PIE started; running conversations through the C++ pipeline")
+
+        # --- W2: the interrupted save was finished before anything was read --------------------------------------------
+        after = sorted(f for f in os.listdir(SAVE_DIR) if f.endswith((".tmp", ".journal")))
+        try:
+            with open(os.path.join(SAVE_DIR, "quests.json"), encoding="utf-8") as f:
+                q = json.load(f)
+        except ValueError:
+            q = {"unreadable": True}
+        mk = len(run.new_log())
+        console("village.Quests")
+        console("village.Inv")
+        time.sleep(1.5)
+        seen = run.new_log()[mk:]
+        run.check("W2 a save a crash interrupted half-way is finished at the next start: both files new, nothing left over",
+                  "quests.json.tmp" in mid and "commit.journal" in mid and not after and q.get("status", {}).get("smith_ore") == "done"
+                  and "smith_ore" in seen and "7 loaves of bread" in seen and "recovered an interrupted save" in log_text(),
+                  "before start %s; after %s; quests %s" % (mid, after, q))
+        console("village.Reset")   # the checks below start from a fresh village
+        time.sleep(2.0)
 
         # --- S8: verified gift ------------------------------------------------------------------------------------
         a, r = run.say("blacksmith", "I give you 2 iron ore.")
@@ -619,6 +693,24 @@ def main():
                 bad.append("seed %d: %d vs %d lines, first difference %s" % (seed, len(py), len(cpp),
                            ("%r / %r" % (py[diff], cpp[diff])) if diff is not None else "(one is longer)"))
         run.check("LG1 the game's life rules write the same day log as tools/village_life.py (3 seeds x 3 days)", not bad, "; ".join(bad))
+        # --- LG7: saving and loading the lives part-way changes nothing (exact numbers) -----------------------------------------
+        bad = []
+        for seed, split in ((1, 777), (2, 2000), (3, 3901)):
+            out = os.path.join(ROOT, "Saved", "life_split_%d.txt" % seed)
+            if os.path.exists(out):
+                os.remove(out)
+            console("village.LifeSim %d 3 split=%d %s" % (seed, split, out.replace("\\", "/")))
+            t0 = time.time()
+            while not os.path.exists(out) and time.time() - t0 < 20:
+                time.sleep(0.5)
+            cpp = open(out, encoding="utf-8").read().splitlines() if os.path.exists(out) else []
+            sim = vl.Sim(seed=seed)
+            sim.run(3 * 1440)
+            py = vl.canonical(sim.log).splitlines()
+            if py != cpp:
+                diff = next((i for i, (a, b) in enumerate(zip(py, cpp)) if a != b), min(len(py), len(cpp)))
+                bad.append("seed %d split %d: first difference at line %d of %d/%d" % (seed, split, diff, len(py), len(cpp)))
+        run.check("LG7 lives saved and reloaded part-way write the same day log as one run straight through (3 seeds)", not bad and "NOT restored" not in run.new_log(), "; ".join(bad))
 
         # --- V11: the game's trim cuts only at real sentence ends (the same table as sim_npc's deterministic check) ---------
         sys.path.insert(0, os.path.join(ROOT, "tools"))

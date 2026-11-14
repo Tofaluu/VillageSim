@@ -1,14 +1,34 @@
 {
-  "_comment": "Templates for the memory block of an NPC's system prompt. Placeholders: {day} {period} {last_day} {trust} {disposition} {fact}.",
+  "_comment": "Templates for the memory block of an NPC's system prompt. Placeholders: {day} {period} {last_when} {trust} {disposition} {when} {fact}. Times are given RELATIVE to now ({when}, {last_when}), worked out by the game from the day and hour each memory was stored (spec M7): a 3B model cannot be trusted to subtract day numbers.",
   "today": "TODAY IS DAY {day}, {period}.\n",
   "never_met": "You have never met the player before.\n",
-  "met_before": "You and the player have met before (last on day {last_day}). Your trust in the player is {trust} out of 100 ({disposition}).\n",
+  "met_before": "You and the player have met before (the last time: {last_when}). Your trust in the player is {trust} out of 100 ({disposition}).\n",
   "remember_header": "THINGS YOU REMEMBER (most important first):\n",
-  "fact_line": "- Day {day}: {fact}\n",
+  "fact_line": "- {when}: {fact}\n",
   "periods": [
-    { "from_hour": 5, "name": "morning" },
-    { "from_hour": 12, "name": "afternoon" },
-    { "from_hour": 17, "name": "evening" },
-    { "from_hour": 21, "name": "night" }
-  ]
+    {
+      "from_hour": 5,
+      "name": "morning"
+    },
+    {
+      "from_hour": 12,
+      "name": "afternoon"
+    },
+    {
+      "from_hour": 17,
+      "name": "evening"
+    },
+    {
+      "from_hour": 21,
+      "name": "night"
+    }
+  ],
+  "when": {
+    "_comment": "just_now: same day and at most just_now_hours earlier (a conversation pauses the clock, so everything said in it is 'just now').",
+    "just_now_hours": 1.0,
+    "just_now": "just now, in this conversation",
+    "today": "earlier today",
+    "yesterday": "yesterday",
+    "days_ago": "{n} days ago"
+  }
 }

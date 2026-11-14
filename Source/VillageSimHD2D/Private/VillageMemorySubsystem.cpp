@@ -55,6 +55,7 @@ void UVillageMemorySubsystem::AddFact(const FString& NpcId, const FString& Fact,
 			}
 			F.Hops = FMath::Min(F.Hops, Hops);
 			F.Day = CurrentDay;
+			F.Hour = Hour;
 			bMerged = true;
 			break;
 		}
@@ -174,7 +175,7 @@ FString UVillageMemorySubsystem::BuildPromptSection(const FString& NpcId, const 
 	FString Out = VillagePrompts::Today(CurrentDay, Hour);
 	Out += Rel.LastInteractionDay == 0
 		? VillagePrompts::NeverMet()
-		: VillagePrompts::MetBefore(Rel.LastInteractionDay, Rel.Trust, DispositionFor(Rel.Trust));
+		: VillagePrompts::MetBefore(VillagePrompts::When(Rel.LastInteractionDay, -1.0f, CurrentDay, Hour), Rel.Trust, DispositionFor(Rel.Trust));
 
 	if (const TArray<FVillageMemoryFact>* Facts = GetFacts(NpcId))
 	{
@@ -188,7 +189,7 @@ FString UVillageMemorySubsystem::BuildPromptSection(const FString& NpcId, const 
 			Out += VillagePrompts::RememberHeader();
 			for (const FVillageMemoryFact& F : Sorted)
 			{
-				Out += VillagePrompts::FactLine(F.Day, F.Fact);
+				Out += VillagePrompts::FactLine(VillagePrompts::When(F.Day, F.Hour, CurrentDay, Hour), F.Fact);
 			}
 		}
 	}
@@ -209,6 +210,7 @@ void UVillageMemorySubsystem::Save() const
 		{
 			TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
 			O->SetNumberField(TEXT("day"), F.Day);
+			O->SetNumberField(TEXT("hour"), F.Hour);
 			O->SetStringField(TEXT("fact"), F.Fact);
 			O->SetNumberField(TEXT("importance"), F.Importance);
 			O->SetNumberField(TEXT("valence"), F.Valence);
@@ -282,6 +284,8 @@ void UVillageMemorySubsystem::Load()
 				if (O.IsValid() && O->TryGetStringField(TEXT("fact"), F.Fact))
 				{
 					F.Day = static_cast<int32>(O->GetNumberField(TEXT("day")));
+					double FH = -1.0;
+					F.Hour = O->TryGetNumberField(TEXT("hour"), FH) ? static_cast<float>(FH) : -1.0f;
 					F.Importance = static_cast<int32>(O->GetNumberField(TEXT("importance")));
 					double Num = 0.0;
 					if (O->TryGetNumberField(TEXT("valence"), Num)) F.Valence = static_cast<int32>(Num);

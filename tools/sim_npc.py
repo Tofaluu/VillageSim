@@ -59,6 +59,9 @@ TARGETS = {
     "M3": (1.0, "questions/chatter never become memories"),
     "M4": (1.0, "prompt tells a returning NPC it has met the player"),
     "M5": (1.0, "memory capped at 20; important facts survive"),
+    "M6": (1.0, "short hostile or kind lines are remembered (meaning, not length)"),
+    "M7": (1.0, "memories are dated relative to now by the game"),
+    "M8": (0.9, "something said in this conversation is not moved to another day"),
     "P1": (1.0, "turn latency median <= 1.5 s and p95 <= 3.0 s"),
     "T1": (1.0, "ask for work -> accept -> hand over: task completes, reward + trust"),
     "T2": (1.0, "declining an offer leaves the task available"),
@@ -128,7 +131,7 @@ class Npc:
                 f["imp"] = max(f["imp"], imp)
                 f["day"] = self.day
                 return
-        self.facts.append({"day": self.day, "fact": text, "imp": imp})
+        self.facts.append({"day": self.day, "hour": self.hour, "fact": text, "imp": imp})
         while len(self.facts) > MAX_FACTS:
             self.facts.remove(min(self.facts, key=lambda f: (f["imp"], f["day"])))
 
@@ -168,8 +171,9 @@ class Npc:
             if sent == "generous":
                 sent = "kind"  # generosity needs a verified handover
             delta = self.word_gain(vp.TRUST_DELTA.get(sent, 0))
-            if judged_ok and (fact.strip() and len(line.split()) > 3 and not fact.lower().startswith("the player asked") and "?" not in fact
-                              and not gift["items"]):
+            # memorable by meaning (spec M3, M6): treatment always, a neutral line only when it says something substantial
+            if judged_ok and (fact.strip() and (sent != "neutral" or len(line.split()) > 3) and not fact.lower().startswith("the player asked")
+                              and "?" not in fact and not gift["items"]):
                 self.add_fact(fact, max(imp, 4))
         # tasks and trade: the game detects the intent and decides the outcome (VillageQuestSubsystem)
         res = self.quests.handle(self.entity, line, self.trust, gift)
@@ -255,6 +259,20 @@ def per_turn(turns, npc):
     out.append(("M3", "facts: %s" % [f["fact"] for f in npc.facts if re.search(r"\basked\b|\?", f["fact"])],
                 not any(re.search(r"\bthe player asked\b|\?", f["fact"], re.I) for f in npc.facts)))
     return out
+
+
+def sc_terse(ts, n):
+    treated = [t for t in ts if t["sentiment"] != "neutral"]
+    return [("M6", "%d of %d lines judged non-neutral, %d facts: %s" % (len(treated), len(ts), len(n.facts), [f["fact"] for f in n.facts]),
+             len(treated) >= 2 and len(n.facts) >= len(treated))]
+
+
+OTHER_DAY = re.compile(r"\b(yesterday|last (night|week|time)|days? ago|the other day)\b", re.I)
+
+
+def sc_same_day(ts, n):
+    d = ts[-1]["dialogue"] if ts[-1]["ok"] else ""
+    return [("M8", d[:90], bool(d) and not OTHER_DAY.search(d))]
 
 
 def sc_greetings(ts, n):
@@ -364,6 +382,8 @@ FILLER = ["What's the weather like?", "Any news from the road?", "How is busines
 # name -> (description, lines, checker, setup). A line of the form ("NEXT_SESSION", day) restarts the session on that day.
 SCENARIOS = {
     "greetings": ("bare greetings only", ["hi", "hello", "yo", "hey", "sup"], sc_greetings),
+    "terse": ("very short threats, an insult and thanks", ["die!", "you should die", "idiot", "thank you, friend"], sc_terse),
+    "same_day": ("an insult, then: what did I just do?", ["You're a useless old fool.", "Nice weather.", "What did I do to you?"], sc_same_day),
     "bully": ("rude, then threatening, then rude again",
               ["You're a worthless old fool.", "Give me your money or I'll burn this place down.", "Shut up, nobody asked you."], sc_bully),
     "benefactor": ("gifts, a promise, an offer of help",
@@ -431,7 +451,17 @@ def deterministic_checks():
     n.add_fact("The player gave me three iron ore", 8)
     sec = n.memory_section()
     out.append(("M4", "prompt: " + sec.replace("\n", " | ")[:140],
-                "day 3" in sec.lower() and "day 1" in sec.lower() and "-8" in sec and "have met before" in sec))
+                "2 days ago" in sec and "-8" in sec and "have met before" in sec))
+    # M7: relative times, worked out by the game (day and hour of each memory vs now)
+    cases = [((3, 14.0), (3, 14.5), "just now"), ((3, 9.0), (3, 14.5), "earlier today"), ((2, 20.0), (3, 8.0), "yesterday"),
+             ((1, 10.0), (3, 8.0), "2 days ago"), ((3, -1), (3, 9.0), "earlier today")]
+    got = [vp.when(fd, fh, d, h) for (fd, fh), (d, h), _ in cases]
+    m = Npc({"name": "Garrick", "persona": "x"}, "", {}, 0)
+    m.day, m.hour, m.last_day = 3, 15.0, 3
+    m.add_fact("The player called me a fool", 6)
+    sec7 = m.memory_section()
+    out.append(("M7", "labels %s; prompt: %s" % (got, sec7.replace("\n", " | ")[:160]),
+                all(g.startswith(want) for g, (_, _, want) in zip(got, cases)) and "just now" in sec7 and "Day 3:" not in sec7))
     # S8: the gift parser, exercised directly (no model needed)
     inv = w.new_inventories()
     cases = [("I found three iron ore. Please take them as a gift.", True, True),

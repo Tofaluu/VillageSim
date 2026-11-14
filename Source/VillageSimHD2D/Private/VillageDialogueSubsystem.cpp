@@ -511,9 +511,12 @@ FVillageAppraisal UVillageDialogueSubsystem::ApplyRules(const FString& NpcId, co
 
 		TArray<FString> Words;
 		PlayerLine.ParseIntoArrayWS(Words);
-		// "hi", "yo", "it was a joke" are not memories, and neither are questions or unverified claims
+		// Memorable by meaning (spec M3, M6): how the player treated the NPC is always remembered, however short the line
+		// ("die!"); a neutral line only when it says something substantial (a name, an origin), so "hi" and small talk are
+		// not memories, and neither are questions or unverified claims.
 		const bool bQuestion = Fact.StartsWith(TEXT("The player asked"), ESearchCase::IgnoreCase) || Fact.Contains(TEXT("?"));
-		if (bJudged && !Fact.TrimStartAndEnd().IsEmpty() && Words.Num() > 3 && !bQuestion && Gift.Items.Num() == 0)
+		const bool bTreatment = A.Sentiment != TEXT("neutral");
+		if (bJudged && !Fact.TrimStartAndEnd().IsEmpty() && (bTreatment || Words.Num() > 3) && !bQuestion && Gift.Items.Num() == 0)
 		{
 			Mem->AddFact(NpcId, Fact, FMath::Max(static_cast<int32>(Importance), 4), Delta); // the model under-rates names and origins
 		}

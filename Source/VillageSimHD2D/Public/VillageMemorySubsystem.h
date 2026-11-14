@@ -8,6 +8,7 @@
 struct FVillageMemoryFact
 {
 	int32 Day = 1;
+	float Hour = -1.0f;   // when it was stored (-1 = unknown, from an older save)
 	FString Fact;
 	int32 Importance = 5; // 1..10
 	int32 Valence = 0;    // how good/bad the event was for the NPC's view of the player (the trust change it caused)

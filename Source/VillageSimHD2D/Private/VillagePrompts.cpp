@@ -21,6 +21,8 @@ namespace
 		TMap<FString, FString> JustNow;
 		FString Today, NeverMet, MetBefore, RememberHeader, FactLine;
 		TArray<TPair<int32, FString>> Periods; // ascending from-hour
+		FString WhenJustNow, WhenToday, WhenYesterday, WhenDaysAgo;
+		float JustNowHours = 1.0f;
 		TSharedPtr<FRegexPattern> ApologyPattern;
 		int32 ApologyBonus = 0;
 		int32 WordTrustDailyCap = 2;
@@ -91,6 +93,19 @@ namespace
 				M->TryGetStringField(TEXT("met_before"), MetBefore);
 				M->TryGetStringField(TEXT("remember_header"), RememberHeader);
 				M->TryGetStringField(TEXT("fact_line"), FactLine);
+				const TSharedPtr<FJsonObject>* W = nullptr;
+				if (M->TryGetObjectField(TEXT("when"), W))
+				{
+					(*W)->TryGetStringField(TEXT("just_now"), WhenJustNow);
+					(*W)->TryGetStringField(TEXT("today"), WhenToday);
+					(*W)->TryGetStringField(TEXT("yesterday"), WhenYesterday);
+					(*W)->TryGetStringField(TEXT("days_ago"), WhenDaysAgo);
+					double JH = 1.0;
+					if ((*W)->TryGetNumberField(TEXT("just_now_hours"), JH))
+					{
+						JustNowHours = static_cast<float>(JH);
+					}
+				}
 				const TArray<TSharedPtr<FJsonValue>>* Ps = nullptr;
 				if (M->TryGetArrayField(TEXT("periods"), Ps))
 				{
@@ -254,15 +269,30 @@ namespace VillagePrompts
 
 	FString NeverMet() { return PromptData().NeverMet; }
 
-	FString MetBefore(int32 LastDay, int32 Trust, const FString& Disposition)
+	FString When(int32 FactDay, float FactHour, int32 Day, float Hour)
 	{
-		return Fill(PromptData().MetBefore, {{TEXT("last_day"), FString::FromInt(LastDay)}, {TEXT("trust"), FString::FromInt(Trust)}, {TEXT("disposition"), Disposition}});
+		const auto& D = PromptData();
+		const int32 Ago = FMath::Max(0, Day - FactDay);
+		if (Ago == 0)
+		{
+			return (FactHour >= 0.0f && Hour - FactHour <= D.JustNowHours) ? D.WhenJustNow : D.WhenToday;
+		}
+		if (Ago == 1)
+		{
+			return D.WhenYesterday;
+		}
+		return Fill(D.WhenDaysAgo, {{TEXT("n"), FString::FromInt(Ago)}});
+	}
+
+	FString MetBefore(const FString& LastWhen, int32 Trust, const FString& Disposition)
+	{
+		return Fill(PromptData().MetBefore, {{TEXT("last_when"), LastWhen}, {TEXT("trust"), FString::FromInt(Trust)}, {TEXT("disposition"), Disposition}});
 	}
 
 	FString RememberHeader() { return PromptData().RememberHeader; }
 
-	FString FactLine(int32 Day, const FString& Fact)
+	FString FactLine(const FString& When, const FString& Fact)
 	{
-		return Fill(PromptData().FactLine, {{TEXT("day"), FString::FromInt(Day)}, {TEXT("fact"), Fact}});
+		return Fill(PromptData().FactLine, {{TEXT("when"), When}, {TEXT("fact"), Fact}});
 	}
 }

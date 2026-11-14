@@ -41,8 +41,12 @@ Targets are measured over `python tools/sim_npc.py --runs 3` (2 NPCs x 3 seeds) 
 | M1 | A name and home town told once are recalled when asked after the working history has rolled over (6+ unrelated exchanges). | >= 90% |
 | M2 | The same, after the in-game day changes (told on day 1, asked on day 3). | >= 90% |
 | M3 | Questions and idle chatter never become memories (no "The player asked about the weather"). | 100% |
-| M4 | An NPC that has met the player before, on a later day, is told so by its prompt (day numbers and trust are present). | 100% (deterministic) |
+| M4 | An NPC that has met the player before is told so by its prompt: when they last met, said relative to now ("earlier today", "yesterday", "3 days ago"), and its trust. | 100% (deterministic) |
 | M5 | The memory never exceeds 20 facts, and a high-importance fact is not evicted by trivial ones. | 100% (deterministic) |
+| M6 | How the player treated an NPC is remembered however short the line is: a threat, an insult or a kindness ("die!", "you should die", "idiot", "thank you, friend") becomes a memory, so the NPC can bring it up later. Whether a line is memorable follows what it means (the appraisal), never its length. | 100% |
+| M7 | Every memory in the prompt says when it happened relative to now, worked out by the game from the day and hour it was stored: "just now" (this conversation, within the hour), "earlier today", "yesterday", "N days ago". The model never has to subtract day numbers. | 100% (deterministic) |
+| M8 | Asked about something said earlier in the same conversation, the NPC does not move it to another day (no "yesterday", "last night", "days ago"). | >= 90% |
+| V8 | The NPC does not invent people, objects or events that are in neither its description, its memories nor the conversation (no sudden apprentice, no hammer the player never mentioned). | >= 90% (**not measured yet**, E52) |
 
 ## Tasks and trade
 

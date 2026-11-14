@@ -43,7 +43,9 @@ namespace VillagePrompts
 	VILLAGESIMHD2D_API FString PeriodName(float Hour);
 	VILLAGESIMHD2D_API FString Today(int32 Day, float Hour);
 	VILLAGESIMHD2D_API FString NeverMet();
-	VILLAGESIMHD2D_API FString MetBefore(int32 LastDay, int32 Trust, const FString& Disposition);
+	/** When something happened, relative to now (spec M7): "just now, in this conversation", "earlier today", "yesterday", "3 days ago". FactHour < 0 = unknown. */
+	VILLAGESIMHD2D_API FString When(int32 FactDay, float FactHour, int32 Day, float Hour);
+	VILLAGESIMHD2D_API FString MetBefore(const FString& LastWhen, int32 Trust, const FString& Disposition);
 	VILLAGESIMHD2D_API FString RememberHeader();
-	VILLAGESIMHD2D_API FString FactLine(int32 Day, const FString& Fact);
+	VILLAGESIMHD2D_API FString FactLine(const FString& When, const FString& Fact);
 }

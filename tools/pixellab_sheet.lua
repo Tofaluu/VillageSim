@@ -45,7 +45,10 @@ function M.build(spec)
   end
   for _, v in ipairs(ORDER) do
     local dirName = MAP[v]
-    local still, orphans = load(spec.src .. "rot_" .. dirName .. ".png", dirName)
+    -- spec.idleFrame = n: the idle is built from walk frame n instead of the rotation still, for characters whose walk was
+    -- drawn differently from the still (props dropped, slimmer side view): idle and walk then share one drawing
+    local stillPath = spec.idleFrame and (spec.src .. "walk/" .. dirName .. "_" .. spec.idleFrame .. ".png") or (spec.src .. "rot_" .. dirName .. ".png")
+    local still, orphans = load(stillPath, dirName)
     stats[#stats + 1] = string.format("%s still: %d orphans", v, orphans)
     frames[#frames + 1] = {g = still, dur = spec.idleDur or 0.45}
     frames[#frames + 1] = {g = breathe(still, spec.cutY), dur = spec.idleDur or 0.45}

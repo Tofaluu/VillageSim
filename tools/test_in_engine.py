@@ -299,6 +299,17 @@ def main():
         run.check("U2 Give button cannot hand over what the player lacks", "verified gift" not in (a or "") and "player -> blacksmith" not in chunk, (a or "").split("] ", 1)[-1][:110])
         run.check("U2 the NPC answers a button in character", r is not None and len(r.split(" | ", 4)[-1].strip()) > 0 and not re.search(r"\b(chat ?bot|language model|prompt)\b", r, re.I), (r or "")[-90:])
 
+        # --- V5: every villager in the level speaks from its persona (a re-import once dropped the smith's) -------------
+        out = ue("import unreal\nw = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world()\n"
+                 "for a in unreal.GameplayStatics.get_all_actors_of_class(w, unreal.Actor):\n"
+                 "    if 'VillageCharacter' in a.get_class().get_name() and a.get_editor_property('entity_id') not in ('player', 'villager'):\n"
+                 "        print('PERSONA', a.get_editor_property('entity_id'), '|', a.get_editor_property('persona'))")
+        with open(os.path.join(ROOT, "tools", "personas.json"), encoding="utf-8") as f:
+            want = {v["entity"]: v["persona"] for v in json.load(f).values()}
+        got = dict(re.findall(r"PERSONA (\S+) \| (.*)", out))
+        run.check("V5 every villager in the level has its persona from tools/personas.json", set(got) == set(want) and all(got[e].strip() == want[e] for e in want),
+                  "; ".join("%s: %s" % (e, (got.get(e) or "MISSING")[:40]) for e in sorted(want)))
+
         # --- A1: sprites are drawn the same way for every character -------------------------------------------------
         # A sprite's left/right art is mirrored or not depending on its WORLD yaw. It used to be parented to the actor, so the player
         # (actor yaw 180) and the NPCs (yaw 0) ended up on opposite sides and every NPC's left/right art was swapped.

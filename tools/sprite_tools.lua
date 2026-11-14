@@ -68,7 +68,9 @@ local function nearest(r, g, b)
     if colourful then
       local dh = math.abs(palHue[i] - h)
       if dh > 180 then dh = 360 - dh end
-      ok = (palSat[i] >= 0.30) and (dh <= HUE_TOL)
+      -- at least as saturated as the pixel (capped at 0.30), so colour is never drained, yet a pale tint (cream f0e6c3,
+      -- s 0.19) can still land on the palette's pale tints (ead4aa, s 0.27) instead of a loud yellow
+      ok = (palSat[i] >= math.min(0.30, s)) and (dh <= HUE_TOL)
     end
     if ok then
       local dr, dg, db = r - rgb[i][1], g - rgb[i][2], b - rgb[i][3]

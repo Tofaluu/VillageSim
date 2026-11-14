@@ -25,7 +25,7 @@ SPAWN = {              # label -> (y position); x=0, z set from the scale below
     "blacksmith": -20.0,
     "player": -170.0,
 }
-CHARACTERS = ["player"]  # characters (sheets in Processed/) to (re-)import; add names here to re-import more
+CHARACTERS = ["blacksmith"]  # characters (sheets in Processed/) to (re-)import; add names here to re-import more
 # character name -> sheet file name in Processed/ (default: same as the character name).
 # The flipbooks/sprites are always named after the CHARACTER ("player__d-walk"), which is what VillageCharacter loads.
 SHEET_FILES = {"player": "player_walk"}
@@ -180,6 +180,7 @@ def stash_placed_characters():
                 "sprite": a.get_editor_property("character_sprite_name"),
                 "entity": a.get_editor_property("entity_id"),
                 "name": a.get_editor_property("display_name"),
+                "persona": a.get_editor_property("persona"),  # dropping it turned Garrick into "a villager" (2026-11-14)
             })
             unreal.EditorLevelLibrary.destroy_actor(a)
     if stash:
@@ -196,6 +197,11 @@ DEFAULT_PLACED = [
 ]
 
 
+# tools/personas.json (label -> persona), the same text the offline tests use; fills a persona the stash did not have
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "personas.json"), encoding="utf-8") as _pf:
+    PERSONAS = {k: v["persona"] for k, v in json.load(_pf).items()}
+
+
 def restore_placed_characters(stash):
     have = {s["label"] for s in stash}
     for d in DEFAULT_PLACED:
@@ -208,6 +214,7 @@ def restore_placed_characters(stash):
         a.set_editor_property("character_sprite_name", s["sprite"])
         a.set_editor_property("entity_id", s["entity"])
         a.set_editor_property("display_name", s["name"])
+        a.set_editor_property("persona", s.get("persona") or PERSONAS.get(s["label"], ""))
         a.set_actor_location(s["loc"], False, False)  # re-runs OnConstruction with the new flipbooks
     if stash:
         log("restored %d placed VillageCharacter actor(s)" % len(stash))

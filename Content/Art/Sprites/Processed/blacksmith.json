@@ -196,7 +196,7 @@
     "w": 48,
     "h": 48
    },
-   "duration": 125
+   "duration": 100
   },
   {
    "filename": "blacksmith_9",
@@ -218,7 +218,7 @@
     "w": 48,
     "h": 48
    },
-   "duration": 125
+   "duration": 100
   },
   {
    "filename": "blacksmith_10",
@@ -240,7 +240,7 @@
     "w": 48,
     "h": 48
    },
-   "duration": 125
+   "duration": 100
   },
   {
    "filename": "blacksmith_11",
@@ -262,7 +262,7 @@
     "w": 48,
     "h": 48
    },
-   "duration": 125
+   "duration": 100
   },
   {
    "filename": "blacksmith_12",
@@ -284,7 +284,7 @@
     "w": 48,
     "h": 48
    },
-   "duration": 125
+   "duration": 100
   },
   {
    "filename": "blacksmith_13",
@@ -306,7 +306,7 @@
     "w": 48,
     "h": 48
    },
-   "duration": 125
+   "duration": 100
   },
   {
    "filename": "blacksmith_14",
@@ -328,7 +328,7 @@
     "w": 48,
     "h": 48
    },
-   "duration": 125
+   "duration": 100
   },
   {
    "filename": "blacksmith_15",
@@ -350,7 +350,7 @@
     "w": 48,
     "h": 48
    },
-   "duration": 125
+   "duration": 100
   },
   {
    "filename": "blacksmith_16",
@@ -372,7 +372,7 @@
     "w": 48,
     "h": 48
    },
-   "duration": 125
+   "duration": 100
   },
   {
    "filename": "blacksmith_17",
@@ -394,7 +394,7 @@
     "w": 48,
     "h": 48
    },
-   "duration": 125
+   "duration": 100
   },
   {
    "filename": "blacksmith_18",
@@ -416,7 +416,7 @@
     "w": 48,
     "h": 48
    },
-   "duration": 125
+   "duration": 100
   },
   {
    "filename": "blacksmith_19",
@@ -438,7 +438,7 @@
     "w": 48,
     "h": 48
    },
-   "duration": 125
+   "duration": 100
   },
   {
    "filename": "blacksmith_20",
@@ -460,7 +460,7 @@
     "w": 48,
     "h": 48
    },
-   "duration": 125
+   "duration": 100
   },
   {
    "filename": "blacksmith_21",
@@ -482,7 +482,7 @@
     "w": 48,
     "h": 48
    },
-   "duration": 125
+   "duration": 100
   },
   {
    "filename": "blacksmith_22",
@@ -504,7 +504,7 @@
     "w": 48,
     "h": 48
    },
-   "duration": 125
+   "duration": 100
   },
   {
    "filename": "blacksmith_23",
@@ -526,7 +526,183 @@
     "w": 48,
     "h": 48
    },
-   "duration": 125
+   "duration": 100
+  },
+  {
+   "filename": "blacksmith_24",
+   "frame": {
+    "x": 1152,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "sourceSize": {
+    "w": 48,
+    "h": 48
+   },
+   "duration": 100
+  },
+  {
+   "filename": "blacksmith_25",
+   "frame": {
+    "x": 1200,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "sourceSize": {
+    "w": 48,
+    "h": 48
+   },
+   "duration": 100
+  },
+  {
+   "filename": "blacksmith_26",
+   "frame": {
+    "x": 1248,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "sourceSize": {
+    "w": 48,
+    "h": 48
+   },
+   "duration": 100
+  },
+  {
+   "filename": "blacksmith_27",
+   "frame": {
+    "x": 1296,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "sourceSize": {
+    "w": 48,
+    "h": 48
+   },
+   "duration": 100
+  },
+  {
+   "filename": "blacksmith_28",
+   "frame": {
+    "x": 1344,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "sourceSize": {
+    "w": 48,
+    "h": 48
+   },
+   "duration": 100
+  },
+  {
+   "filename": "blacksmith_29",
+   "frame": {
+    "x": 1392,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "sourceSize": {
+    "w": 48,
+    "h": 48
+   },
+   "duration": 100
+  },
+  {
+   "filename": "blacksmith_30",
+   "frame": {
+    "x": 1440,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "sourceSize": {
+    "w": 48,
+    "h": 48
+   },
+   "duration": 100
+  },
+  {
+   "filename": "blacksmith_31",
+   "frame": {
+    "x": 1488,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 48,
+    "h": 48
+   },
+   "sourceSize": {
+    "w": 48,
+    "h": 48
+   },
+   "duration": 100
   }
  ],
  "meta": {
@@ -535,7 +711,7 @@
   "image": "blacksmith.png",
   "format": "I8",
   "size": {
-   "w": 1152,
+   "w": 1536,
    "h": 48
   },
   "scale": "1",
@@ -571,28 +747,28 @@
    {
     "name": "d-walk",
     "from": 8,
-    "to": 11,
+    "to": 13,
     "direction": "forward",
     "color": "#000000ff"
    },
    {
     "name": "u-walk",
-    "from": 12,
-    "to": 15,
-    "direction": "forward",
-    "color": "#000000ff"
-   },
-   {
-    "name": "r-walk",
-    "from": 16,
+    "from": 14,
     "to": 19,
     "direction": "forward",
     "color": "#000000ff"
    },
    {
-    "name": "l-walk",
+    "name": "r-walk",
     "from": 20,
-    "to": 23,
+    "to": 25,
+    "direction": "forward",
+    "color": "#000000ff"
+   },
+   {
+    "name": "l-walk",
+    "from": 26,
+    "to": 31,
     "direction": "forward",
     "color": "#000000ff"
    }

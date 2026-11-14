@@ -172,4 +172,29 @@ do
   }
 end
 
+-- Blacksmith (2026-11-14 remake, PixelLab v3 from text, "Village Blacksmith" 00a78c76-...): walking-6-frames.
+-- The template walk drops the hammer and slims the side views, so the idle is built from walk frame 0 (idleFrame).
+specs.blacksmith = {
+  name = "blacksmith",
+  src = ROOT .. "smith_src/",
+  walkFrames = 6,
+  idleFrame = 0,
+  cutY = 34,
+  -- His design has no blue (the only steel, the hammer, is not in the walk), but the walk's east and north views drew the
+  -- trousers blue-grey while the west kept them brown: after the Endesga clamp, 5a6988 (23) -> 733e39 (6),
+  -- 3a4466 (24) and 262b44 (25) -> 3e2731 (7), so all four directions wear the same trousers.
+  recolor = function(g, dirName)
+    for y = 0, 47 do
+      for x = 0, 47 do
+        local v = g[y][x]
+        if v == 23 then g[y][x] = 6
+        elseif v == 24 or v == 25 then g[y][x] = 7
+        end
+      end
+    end
+  end,
+  idleDur = 0.45,
+  walkDur = 0.1,
+}
+
 return specs

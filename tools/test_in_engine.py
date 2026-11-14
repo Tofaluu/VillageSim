@@ -9,6 +9,7 @@ Your Saved/Village/*.json are backed up first and restored afterwards, so the te
 Exit status 1 if any check fails.
 """
 import glob
+import json
 import os
 import re
 import shutil
@@ -331,6 +332,31 @@ def main():
         # --- V6: odd input -------------------------------------------------------------------------------------
         a, r = run.say("elder", "\U0001F525\U0001F525\U0001F525 ?!?!")
         run.check("V6 odd input still gets a reply", r is not None and len(r.split(" | ")[-1].strip()) > 0)
+
+        # --- U4: village.Reset starts the village over (the suite restores the user's save afterwards) --------------------
+        mark = len(run.new_log())
+        console("village.SetHour 15")
+        console("village.Reset")
+        time.sleep(1.0)
+        for cmd in ("village.Facts blacksmith", "village.Facts elder", "village.Inv", "village.Quests", "village.LightInfo"):
+            console(cmd)
+        time.sleep(1.5)
+        seg = run.new_log()[mark:]
+        with open(os.path.join(ROOT, "data", "items.json"), encoding="utf-8") as f:
+            start = json.load(f)["start_inventory"]["player"]
+        held = re.search(r"player holds: (.*)", seg)
+        facts = re.findall(r"\[village\.Facts\] (\w+) \| (.*)", seg)
+        ok_mem = len(facts) == 2 and all(v.strip() == "trust 0" for _, v in facts)
+        ok_inv = bool(held) and str(start.get("coin")) + " coin" in held.group(1) and "iron ore" in held.group(1)
+        hm = re.search(r"\[village\.LightInfo\] hour=([\d.]+)", seg)
+        ok_time = "clock set: day 1, 08.00 h" in seg and bool(hm) and 8.0 <= float(hm.group(1)) < 8.5  # the clock keeps running while we read
+        ok_quests = "smith_ore=done" not in seg.split("village.Reset", 1)[-1]
+        with open(os.path.join(SAVE_DIR, "npc_memory.json"), encoding="utf-8") as f:
+            saved = json.load(f)
+        ok_saved = saved.get("day") == 1 and not any(n.get("episodic_memory") for n in saved.get("npcs", {}).values())
+        run.check("U4 village.Reset: day 1 08:00, no memories, trust 0, starting inventory, no chores, and it is saved",
+                  ok_mem and ok_inv and ok_time and ok_quests and ok_saved,
+                  "facts %s | inv %s | time %s | quests ok %s | saved %s" % (facts, held.group(1) if held else None, ok_time, ok_quests, ok_saved))
     finally:
         end_pie_and_restore()
 

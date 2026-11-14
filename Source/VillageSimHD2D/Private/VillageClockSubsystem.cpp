@@ -3,7 +3,11 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
+#include "VillageDialogueSubsystem.h"
+#include "VillageGossipSubsystem.h"
+#include "VillageInventorySubsystem.h"
 #include "VillageMemorySubsystem.h"
+#include "VillageQuestSubsystem.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogVillageClock, Log, All);
 
@@ -22,6 +26,24 @@ namespace
 			{
 				C->AdvanceToNextDay();
 			}
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs GReset(TEXT("village.Reset"),
+		TEXT("Start the village over: day 1 08:00, no memories, trust 0, no conversation history, starting inventories, no chores, no gossip told"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* World)
+		{
+			UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
+			if (!GI)
+			{
+				return;
+			}
+			if (UVillageMemorySubsystem* M = GI->GetSubsystem<UVillageMemorySubsystem>()) { M->ResetAll(); }
+			if (UVillageInventorySubsystem* I = GI->GetSubsystem<UVillageInventorySubsystem>()) { I->ResetAll(); }
+			if (UVillageQuestSubsystem* Q = GI->GetSubsystem<UVillageQuestSubsystem>()) { Q->ResetAll(); }
+			if (UVillageDialogueSubsystem* D = GI->GetSubsystem<UVillageDialogueSubsystem>()) { D->ResetConversations(); }
+			if (UVillageGossipSubsystem* G = World->GetSubsystem<UVillageGossipSubsystem>()) { G->ResetAll(); }
+			if (UVillageClockSubsystem* Clk = GI->GetSubsystem<UVillageClockSubsystem>()) { Clk->SetTime(1, 8.0f); } // last: publishes the time and saves
+			UE_LOG(LogVillageClock, Log, TEXT("[village.Reset] the village starts over: day 1, 08:00"));
 		}));
 
 	FAutoConsoleCommandWithWorldAndArgs GSetHour(TEXT("village.SetHour"), TEXT("village.SetHour <0-24>: jump to an hour of the current day"),

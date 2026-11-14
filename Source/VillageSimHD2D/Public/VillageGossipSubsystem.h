@@ -29,6 +29,9 @@ public:
 	/** "The player called me a fool" told by Garrick -> "The player called Garrick a fool". */
 	static FString ToThirdPerson(const FString& Fact, const FString& Name);
 
+	/** village.Reset: the day numbers start over, so forget which pairs already gossiped on which day. */
+	void ResetAll() { Done.Empty(); }
+
 private:
 	/** Speaker tells Listener one thing they do not know. Returns true if something was shared. */
 	bool Exchange(AVillageCharacter* Speaker, AVillageCharacter* Listener);

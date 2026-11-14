@@ -37,6 +37,8 @@ class VILLAGESIMHD2D_API UVillageQuestSubsystem : public UGameInstanceSubsystem
 	GENERATED_BODY()
 
 public:
+	/** village.Reset: no chore taken or done, no open offer; saved at once. */
+	void ResetAll() { Status.Empty(); Pending.Empty(); Save(); }
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 
 	/** Gift is the parsed player line; a verified gift has ALREADY been moved into the NPC's inventory. */

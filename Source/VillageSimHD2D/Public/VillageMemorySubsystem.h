@@ -52,6 +52,8 @@ public:
 	/** Called by UVillageClockSubsystem. Cheap (no disk write); Flush() persists it. */
 	void SetTime(int32 Day, float InHour) { CurrentDay = FMath::Max(1, Day); Hour = FMath::Fmod(InHour, 24.0f); }
 	void Flush() const { Save(); }
+	/** village.Reset: forget everything (facts, relationships) and go back to day 1, 08:00; saved at once. */
+	void ResetAll() { Records.Empty(); CurrentDay = 1; Hour = 8.0f; Save(); }
 
 	/** Adds a fact, merging duplicates and evicting the least important/oldest beyond MaxFacts. */
 	void AddFact(const FString& NpcId, const FString& Fact, int32 Importance, int32 Valence = 0, int32 Hops = 0, const FString& Source = FString(), const FString& Origin = FString());

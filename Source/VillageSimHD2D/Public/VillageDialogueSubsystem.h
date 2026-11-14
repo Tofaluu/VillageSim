@@ -53,6 +53,8 @@ class VILLAGESIMHD2D_API UVillageDialogueSubsystem : public UGameInstanceSubsyst
 	GENERATED_BODY()
 
 public:
+	/** village.Reset: forget every conversation's working history (the last exchanges sent to the model). */
+	void ResetConversations() { History.Empty(); }
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 
 	/** Asks the NPC to answer PlayerLine. OnDone runs on the game thread, always (bOk=false carries a fallback line). */

@@ -26,6 +26,8 @@ class VILLAGESIMHD2D_API UVillageInventorySubsystem : public UGameInstanceSubsys
 	GENERATED_BODY()
 
 public:
+	/** village.Reset: everyone back to the starting inventories of data/items.json; saved at once. */
+	void ResetAll();
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 
 	int32 Count(const FString& Owner, const FString& Item) const;

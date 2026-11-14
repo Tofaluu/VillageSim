@@ -434,6 +434,21 @@ void UVillageInventorySubsystem::Save() const
 	FFileHelper::SaveStringToFile(Text, *InventoryStatePath(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 }
 
+void UVillageInventorySubsystem::ResetAll()
+{
+	// LoadCatalogue appends to these, so start from empty; it also lays down the starting inventories
+	Catalogue.Reset();
+	Aliases.Reset();
+	NumberWords.Reset();
+	GiftVerbs.Reset();
+	GiftPhrases.Reset();
+	RequestPhrases.Reset();
+	PromiseWords.Reset();
+	Inventories.Reset();
+	LoadCatalogue();
+	Save();
+}
+
 void UVillageInventorySubsystem::Load()
 {
 	FString Text;

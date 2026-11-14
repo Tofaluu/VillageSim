@@ -95,6 +95,7 @@ Checked in the running game (`tools/test_world.py`, `tools/test_in_engine.py`), 
 | B2 | Seeing inside: while the player stands inside a building, that building's roof and its camera-side wall are hidden (they still cast shadows, so the room stays shaded); everywhere else, and for every other building, they are visible. No loading screen and no teleport. | 100% |
 | B3 | Lights have a reason: every light in the village belongs to a visible fixture (door lantern, plaza lamp, gate lantern, hearth/forge, interior lamp), and no lamp post stands between the camera and a doorway or the well. | 100% |
 | A1 | Every character's sprite is drawn the same way: its world yaw is 90 regardless of the character's own yaw, so left/right art is never mirrored for some characters (the player and NPCs used to differ, which swapped every NPC's left and right). Checked in the running game; the art's direction itself was verified by forcing the `r-idle` flipbook and comparing with the sheet. | 100% |
+| A2 | Every animation frame stands on the ground: each sprite's pivot is at its OWN lowest opaque pixel row (not one row shared by a whole sheet, which left frames whose feet sit higher floating by a pixel or more, with a gap between the boots and the shadow). | 100% |
 
 ## Living world (ROADMAP §8b, stage L1)
 

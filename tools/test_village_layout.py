@@ -96,6 +96,12 @@ def main():
     run.check("B2 every building has an interior floor and cutaway pieces", names == sorted(L["cuts"]) and len(names) >= 4 and all(L["cuts"][n] >= 6 for n in names),
               "floors %s, cut pieces %s" % (names, L["cuts"]))
 
+    # ---- A2: every sprite frame stands on its own feet ----
+    out = te.ue("import sys\nsys.path.insert(0, %r)\nimport importlib, fix_sprite_pivots as f\nimportlib.reload(f)\nn, bad = f.check_all()\nprint('PIVOTS=%%d|%%s' %% (n, ' ; '.join(bad[:5])))" % os.path.dirname(os.path.abspath(__file__)), timeout=180)
+    m = re.search(r"PIVOTS=(\d+)\|(.*)", out)
+    run.check("A2 every character sprite frame stands on its own lowest pixel row (no floating frames)", bool(m) and int(m.group(1)) > 0 and not m.group(2).strip(),
+              ("%s sprites checked; mismatches: %s" % (m.group(1), m.group(2)[:200])) if m else out[-300:])
+
     # ---- B1 paths and B2 cutaway, in PIE ----
     with open(os.path.join(te.ROOT, "data", "life.json"), encoding="utf-8") as f:
         places = {k: (v["x"], v["y"]) for k, v in json.load(f)["places"].items()}  # every place a villager can be sent to

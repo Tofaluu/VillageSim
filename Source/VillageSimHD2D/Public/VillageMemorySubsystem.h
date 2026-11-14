@@ -51,9 +51,10 @@ public:
 	float GetHour() const { return Hour; }
 	/** Called by UVillageClockSubsystem. Cheap (no disk write); Flush() persists it. */
 	void SetTime(int32 Day, float InHour) { CurrentDay = FMath::Max(1, Day); Hour = FMath::Fmod(InHour, 24.0f); }
-	void Flush() const { Save(); }
+	/** Stage the memory and write every staged file now, as one set (VillageSave). */
+	void Flush() const;
 	/** village.Reset: forget everything (facts, relationships) and go back to day 1, 08:00; saved at once. */
-	void ResetAll() { Records.Empty(); ConversationStart.Empty(); CurrentDay = 1; Hour = 8.0f; Save(); }
+	void ResetAll() { Records.Empty(); ConversationStart.Empty(); CurrentDay = 1; Hour = 8.0f; Flush(); }
 
 	/** A conversation with this NPC starts / ends: what is stored in between is "just now, in this conversation" (spec M7). */
 	void BeginConversation(const FString& NpcId) { ConversationStart.Add(NpcId, TimeKey(CurrentDay, Hour)); }

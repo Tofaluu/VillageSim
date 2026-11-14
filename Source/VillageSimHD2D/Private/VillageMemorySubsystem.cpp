@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/FileHelper.h"
+#include "VillageSave.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -212,6 +213,12 @@ FString UVillageMemorySubsystem::BuildPromptSection(const FString& NpcId, const 
 	return Out;
 }
 
+void UVillageMemorySubsystem::Flush() const
+{
+	Save();
+	VillageSave::Flush();
+}
+
 void UVillageMemorySubsystem::Save() const
 {
 	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
@@ -255,7 +262,7 @@ void UVillageMemorySubsystem::Save() const
 	FString Text;
 	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Text);
 	FJsonSerializer::Serialize(Root, Writer);
-	FFileHelper::SaveStringToFile(Text, *SavePath(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+	VillageSave::Stage(SavePath(), Text); // written with the other files at the end of the frame (spec W1)
 }
 
 void UVillageMemorySubsystem::Load()

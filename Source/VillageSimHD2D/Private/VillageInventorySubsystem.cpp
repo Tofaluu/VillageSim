@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/FileHelper.h"
+#include "VillageSave.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -431,7 +432,7 @@ void UVillageInventorySubsystem::Save() const
 	Root->SetObjectField(TEXT("inventories"), Invs);
 	FString Text;
 	FJsonSerializer::Serialize(Root, TJsonWriterFactory<>::Create(&Text));
-	FFileHelper::SaveStringToFile(Text, *InventoryStatePath(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+	VillageSave::Stage(InventoryStatePath(), Text); // written with the other files at the end of the frame (spec W1)
 }
 
 void UVillageInventorySubsystem::ResetAll()

@@ -176,6 +176,11 @@ def main():
         time.sleep(1.5)
         txt = run.new_log()
         run.check("S8 items moved: player 1 iron ore, smith 2", "player -> blacksmith: 2 iron ore" in txt and "player holds: " in txt and "1 iron ore" in txt)
+        saves = [l for l in txt.splitlines() if "[save] wrote" in l]
+        both = [l for l in saves if "npc_memory.json" in l and "world_state.json" in l]
+        tmp = [f for f in os.listdir(SAVE_DIR) if f.endswith(".tmp")]
+        run.check("W1 the gift's inventory and memory changes were saved as one set, with no temp file left", bool(both) and not tmp,
+                  "%d save sets, %d with both files; tmp files: %s" % (len(saves), len(both), tmp))
 
         # --- S9 / S5: words cannot farm trust ---------------------------------------------------------------------
         total = 0

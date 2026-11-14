@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/FileHelper.h"
+#include "VillageSave.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -223,7 +224,7 @@ void UVillageQuestSubsystem::Save() const
 	Root->SetObjectField(TEXT("status"), S);
 	FString Text;
 	FJsonSerializer::Serialize(Root, TJsonWriterFactory<>::Create(&Text));
-	FFileHelper::SaveStringToFile(Text, *QuestStatePath(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+	VillageSave::Stage(QuestStatePath(), Text); // written with the other files at the end of the frame (spec W1)
 }
 
 void UVillageQuestSubsystem::LoadState()

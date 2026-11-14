@@ -7,6 +7,7 @@
 #include "VillageGossipSubsystem.h"
 #include "VillageInventorySubsystem.h"
 #include "VillageMemorySubsystem.h"
+#include "VillageSave.h"
 #include "VillageQuestSubsystem.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogVillageClock, Log, All);
@@ -77,11 +78,13 @@ void UVillageClockSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 void UVillageClockSubsystem::Deinitialize()
 {
 	Publish(true);
+	VillageSave::Flush();
 	Super::Deinitialize();
 }
 
 void UVillageClockSubsystem::Tick(float DeltaTime)
 {
+	VillageSave::Flush(); // everything the last frame changed, written as one set (spec W1)
 	if (PauseCount > 0)
 	{
 		return; // a conversation is open: the day waits

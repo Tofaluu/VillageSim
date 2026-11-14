@@ -74,6 +74,7 @@ Checked in the running game (`tools/test_world.py`, `tools/test_in_engine.py`), 
 | R2 | An NPC in conversation stops, faces the player, and resumes its routine afterwards. The village clock keeps running during a conversation (the world does not wait for the player). | 100% |
 | G1 | In the evening, two NPCs at the tavern exchange news about the player: the listener gains the fact (third person, importance decayed) and trust moves by a third of the event's valence. | 100% |
 | G2 | The same news is never told to the same listener twice. | 100% |
+| W1 | Saving is consistent: everything one player action changes (a gift, a trade, a finished chore: inventories, chores and memories) is written to disk as one set at the end of the frame, each file through a temporary file that is then moved into place, so a crash never leaves a half-written file or a half-saved trade, and no `.tmp` file is left behind. | 100% |
 | Q1 | A player turn is never stuck behind background LLM work (queued gossip phrasing, etc.). | 100% |
 | U1 | The HUD shows day/time, what the player carries, and the open chore. | 100% |
 | U2 | A button action works in the running game: it moves the items and applies trust exactly like the typed line, the NPC reacts in character, and it needs no judge call (one model call per turn instead of two). | 100% |

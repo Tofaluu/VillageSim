@@ -6,5 +6,10 @@
   "buys": "- You buy {item} from the player at {price} coins each.\n",
   "footer": "You do not sell or buy anything else. If asked about anything else, say you do not deal in it.\n",
   "refuse": "WHAT YOU TRADE: you refuse to trade with the player at all until they mend their ways.\n",
-  "none": "WHAT YOU TRADE: nothing. You are not a trader.\n"
+  "none": "WHAT YOU TRADE: nothing. You are not a trader.\n",
+  "_work": "Spec T12: the jobs an NPC really has for the player, stated in every reply prompt so it never makes one up. work_open: it has a job but has not offered it; the job is only described once the player asks (JUST NOW notes).",
+  "work_none": "YOUR WORK FOR THE PLAYER: none. You have no job, errand or chore for them, and you never make one up.\n",
+  "work_open": "YOUR WORK FOR THE PLAYER: if they ask for work, you will be told then whether you have a job for them. Never make up a job, errand or chore of your own.\n",
+  "work_offered": "YOUR WORK FOR THE PLAYER: you offered them this job and are waiting for their answer: {offer} You have no other job for them.\n",
+  "work_active": "YOUR WORK FOR THE PLAYER: they are doing this job for you: {offer} You have no other job for them.\n"
 }

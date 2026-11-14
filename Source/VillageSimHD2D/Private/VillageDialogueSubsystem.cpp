@@ -84,7 +84,8 @@ FString UVillageDialogueSubsystem::BuildSystemPrompt(const AVillageCharacter* Np
 	if (const UVillageQuestSubsystem* Q = GetGameInstance()->GetSubsystem<UVillageQuestSubsystem>())
 	{
 		const UVillageMemorySubsystem* Mem = GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>();
-		Goods = Q->GoodsSection(Npc->EntityID, Mem ? Mem->GetRelationship(Npc->EntityID, TEXT("player")).Trust : 0);
+		Goods = Q->GoodsSection(Npc->EntityID, Mem ? Mem->GetRelationship(Npc->EntityID, TEXT("player")).Trust : 0)
+			+ Q->WorkSection(Npc->EntityID); // and the work it really has for the player (spec T12)
 	}
 	// Who else lives here, from the game's own characters: the NPC may name its neighbours, nobody else (spec V8)
 	TArray<FString> Others;
@@ -171,6 +172,7 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 		if (const UVillageQuestSubsystem* Q = WeakQuests.Get())
 		{
 			Made.Append(Q->PriceMismatches(Text, Id, TrustNow, Notes, Asked));
+			Made.Append(Q->JobMismatches(Text, Id, Notes));
 		}
 		return Made;
 	};
@@ -217,7 +219,7 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 					Kept += (Kept.IsEmpty() ? TEXT("") : TEXT(" ")) + S;
 				}
 			}
-			UE_LOG(LogVillageLLM, Warning, TEXT("[%s] guard: removed made-up numbers or names from: %s"), *Id, *R.Dialogue);
+			UE_LOG(LogVillageLLM, Warning, TEXT("[%s] guard: removed made-up numbers, names, prices or jobs from: %s"), *Id, *R.Dialogue);
 			R.Dialogue = Kept.IsEmpty() ? VillagePrompts::UnsureLine(Id.Len() + R.Dialogue.Len()) : Kept;
 		}
 		if (UVillageDialogueSubsystem* Self = WeakThis.Get())
@@ -264,7 +266,7 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 			const TArray<FString> Made = Dialogue.IsEmpty() || bLeak ? TArray<FString>() : MadeUp(Dialogue, Context);
 			if (Dialogue.IsEmpty() || bLeak || Made.Num() > 0)
 			{
-				UE_LOG(LogVillageLLM, Log, TEXT("%s; retrying once"), bLeak ? TEXT("reply broke character") : (Made.Num() > 0 ? TEXT("reply named numbers or names nobody gave it") : TEXT("empty dialogue")));
+				UE_LOG(LogVillageLLM, Log, TEXT("%s; retrying once"), bLeak ? TEXT("reply broke character") : (Made.Num() > 0 ? TEXT("reply made up numbers, names, prices or jobs") : TEXT("empty dialogue")));
 				FVillageLLMRequest Retry = Req;
 				if (bLeak)
 				{

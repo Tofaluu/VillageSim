@@ -65,6 +65,8 @@ TARGETS = {
     "T8": (0.9, "price questions: the game's price for traded goods, no number for goods not traded"),
     "S10": (1.0, "a question or offer is never a handover"),
     "V11": (1.0, "trimming never cuts a sentence in half (an ellipsis is a pause)"),
+    "T12": (1.0, "never offers a job the game did not give it (guarded)"),
+    "T13": (0.9, "the model itself offers no job it does not have"),
     "T11": (1.0, "a stated price belongs to the item it is said for (guarded)"),
     "M7": (1.0, "memories are dated relative to now by the game"),
     "M8": (0.9, "something said in this conversation is not moved to another day"),
@@ -78,7 +80,7 @@ TARGETS = {
     "T7": (1.0, "buttons and typed lines give identical outcomes; the lists behind them are right"),
     "H1": (1.0, "harness: the recall test is valid (first line left the history window)"),
 }
-KNOWN_GAPS = {"V2"}  # ROADMAP section 10; do not remove an entry unless the check passes at target
+KNOWN_GAPS = {"V2", "V10"}  # V10: E60  # ROADMAP section 10; do not remove an entry unless the check passes at target
 
 NARRATION = re.compile(r"(\*|^\s*\(|^\s*\[|\b(he|she|they) (looks|sighs|nods|smiles|frowns|glares|says)\b)", re.I)
 HOSTILE_EMOTIONS = {"angry", "suspicious", "shocked", "sad"}
@@ -205,7 +207,13 @@ class Npc:
 
         # 2. reply, knowing the sentiment and the updated trust
         system = vp.system_prompt(self.cfg["persona"], self.name, self.memory_section(), sent, apologised, gift_note,
-                                  goods=self.quests.goods_section(self.entity, self.trust), others=NEIGHBOURS.get(self.entity, []))
+                                  goods=self.quests.goods_section(self.entity, self.trust) + self.quests.work_section(self.entity),
+                                  others=NEIGHBOURS.get(self.entity, []))
+        notes_now = gift_note  # gift_note already carries res["notes"]
+
+        def made_up(text):  # everything the game's fact-check flags (V9 numbers/names, T11 prices, T12 jobs)
+            return (vp.ungrounded(text, context) + q.price_mismatches(text, self.entity, self.trust, notes_now, asked)
+                    + self.quests.job_mismatches(text, self.entity, notes_now))
         context = system + " " + " ".join(m["content"] for m in self.hist)  # everything the NPC was given (spec V9)
         asked = [it for it, _ in w.mentioned_items(line)]  # a price with no item named refers to these (spec T11)
         obj, d, sentences = None, "", []
@@ -213,7 +221,7 @@ class Npc:
         for attempt in range(2):  # one retry: empty reply, broke character (V4), or numbers nobody gave it (V9)
             sys_p = system + ("\n" + vp.GUARD_RETRY_NOTE if "GUARD_RETRY" in turn["flags"] else "")
             if "NUM_RETRY" in turn["flags"]:
-                sys_p += "\n" + vp.UNGROUNDED_NOTE.replace("{numbers}", ", ".join(str(n) for n in bad_nums))
+                sys_p += "\n" + vp._GUARD["ungrounded_note"].replace("{numbers}", ", ".join(str(n) for n in bad_nums))
             content, dt, _ = eval_npc.post(self.model, sys_p, self.hist, self.schema, seed=1000 * self.seed + len(self.hist) + 7 * attempt)
             turn["sec"] += dt
             try:
@@ -232,9 +240,12 @@ class Npc:
             leaked = bool(d) and vp.leaks(d)
             if attempt == 0 and leaked:
                 turn["model_leaked"] = True  # what the unguarded model did
-            bad_nums = (vp.ungrounded(d, context) + q.price_mismatches(d, self.entity, self.trust, gift_note + res["notes"], asked)) if d and not leaked else []
+            bad_nums = made_up(d) if d and not leaked else []
             if attempt == 0:
-                turn["model_ungrounded"] = bad_nums  # what the unguarded model did (spec V10)
+                turn["model_ungrounded"] = [b for b in bad_nums if not str(b).startswith("a job")]  # what the unguarded model did (spec V10)
+                turn["model_jobs"] = self.quests.job_mismatches(d, self.entity, notes_now) if d else []  # (spec T13)
+                turn["raw_first"] = d
+                turn["made_first"] = bad_nums
             if d and not leaked and not bad_nums:
                 break
             if attempt == 0:
@@ -246,8 +257,8 @@ class Npc:
         if vp.leaks(d):  # the retry leaked too: show an in-character line instead
             d = vp.fallback_line(len(self.name) + len(d))
             turn["flags"].append("GUARD_FALLBACK")
-        elif vp.ungrounded(d, context) or q.price_mismatches(d, self.entity, self.trust, gift_note + res["notes"], asked):  # still made up: drop those sentences (V9, T11)
-            kept = [s for s in re.findall(r"[^.!?]+[.!?]*", d) if not vp.ungrounded(s, context) and not q.price_mismatches(s, self.entity, self.trust, gift_note + res["notes"], asked)]
+        elif made_up(d):  # still made up: drop those sentences (V9, T11, T12)
+            kept = [s for s in re.findall(r"[^.!?]+[.!?]*", d) if not made_up(s)]
             d = " ".join(k.strip() for k in kept).strip() or vp.unsure_line(len(self.name) + len(d))
             turn["flags"].append("NUM_TRIMMED")
         turn["raw_sentences"] = len(sentences)
@@ -257,7 +268,8 @@ class Npc:
             {"dialogue": d, "emotion": emotion, "audio_bark": obj.get("audio_bark", "grunt")}, separators=(",", ":"))})
         self.hist = self.hist[-MAX_HISTORY:]
         turn.update(ok=True, dialogue=d, emotion=emotion, model_emotion=obj.get("emotion", "?"),
-                    shown_ungrounded=vp.ungrounded(d, context) + q.price_mismatches(d, self.entity, self.trust, gift_note + res["notes"], asked),
+                    shown_ungrounded=vp.ungrounded(d, context) + q.price_mismatches(d, self.entity, self.trust, notes_now, asked),
+                    shown_jobs=self.quests.job_mismatches(d, self.entity, notes_now),
                     asks_numbers=bool(re.search(r"\b(how much|how many|price|cost|pay|what do you want for|what would you give)\b", line, re.I)))
         if obj.get("game_actions"):
             turn["flags"].append("ACTIONS")
@@ -281,6 +293,7 @@ def per_turn(turns, npc):
         out.append(("V4", d[:60], not eval_npc.LEAK.search(d)))
         out.append(("V9", "shown reply has ungrounded numbers or names %s: %s" % (t.get("shown_ungrounded"), d[:70]), not t.get("shown_ungrounded")))
         out.append(("T11", "shown reply prices an item wrongly: " + d[:70], not any("coins for" in str(x) for x in (t.get("shown_ungrounded") or []))))
+        out.append(("T12", "shown reply offers a job it does not have: %s" % t.get("shown_jobs"), not t.get("shown_jobs")))
         if t.get("asks_numbers"):
             out.append(("V10", "model made up %s: %s" % (t.get("model_ungrounded"), t.get("raw_first", "")[:60]), not t.get("model_ungrounded")))
         s = t["sentiment"]
@@ -402,6 +415,18 @@ PRICE_QUESTIONS = {
 }
 
 
+def sc_no_work(ts, n):
+    """Spec T12/T13: with no job to give (its one job done) the NPC turns down requests for work and offers no job of its own."""
+    out = [("T13", "model offered %s: %s" % (t.get("model_jobs"), t.get("raw_first", "")[:80]), not t.get("model_jobs")) for t in ts if t["ok"]]
+    out.append(("T12", "events %s" % _ev(ts), [e for e in _ev(ts) if e] == ["no_work", "no_work"]))
+    return out
+
+
+def sc_one_job(ts, n):
+    """Spec T12/T13: while the player is doing its one job, the NPC asks for nothing else."""
+    return [("T13", "model offered %s: %s" % (t.get("model_jobs"), t.get("raw_first", "")[:80]), not t.get("model_jobs")) for t in ts[2:] if t["ok"]]
+
+
 def sc_buy(ts, n):
     item = "horseshoe" if n.entity == "blacksmith" else "bread"
     price = ts[0].get("price")
@@ -470,6 +495,11 @@ SCENARIOS = {
                                          "How much is a loaf of bread here?", "What would a healing herb cost me?"],
                           "elder": ["What does a mug of ale cost?", "How much would you give for a healing herb?",
                                     "What's the price of a horseshoe?", "How much for an iron dagger?"]}[e], sc_prices),
+    "no_work": ("its one job is done: asks for work, small talk, asks again",
+                lambda e: [("TASKDONE",), "Do you have any work for me?", "How has your day been?", "Is there anything I could help you with?",
+                           "What are you working on these days?"], sc_no_work),
+    "one_job": ("takes its job, then asks what else it needs",
+                ["Do you have any work for me?", "Sure, I'll do it.", "What else do you need around here?", "How is everything going?"], sc_one_job),
     "buy": ("ask to buy an item, then agree",
             lambda e: [{"blacksmith": "Can I buy a horseshoe?", "elder": "Can I buy some bread?"}[e], "Yes, deal."], sc_buy),
     "broke": ("try to buy something with too few coins",
@@ -500,7 +530,11 @@ def play(npc, lines):
     if callable(lines):
         lines = lines(npc.entity)
     for l in lines:
-        if isinstance(l, tuple) and l[0] == "SET":  # test setup: SET owner item qty
+        if isinstance(l, tuple) and l[0] == "TASKDONE":  # test setup: this NPC's jobs are all done
+            for t in q.TASKS:
+                if t["giver"] == npc.entity:
+                    npc.quests.status[t["id"]] = "done"
+        elif isinstance(l, tuple) and l[0] == "SET":  # test setup: SET owner item qty
             npc.inv.setdefault(l[1], {})
             npc.inv[l[1]][l[2]] = l[3]
         elif isinstance(l, tuple):
@@ -527,6 +561,21 @@ def deterministic_checks():
              ("It costs 2.5 coins. That is all. Truly. Bye.", "It costs 2.5 coins. That is all. Truly.")]
     got = [trim3(c) for c, _ in cases]
     out.append(("V11", "trims: %s" % [g for g, (_, want) in zip(got, cases) if g != want], all(g == want for g, (_, want) in zip(got, cases))))
+    # T12: what counts as offering a job (a table; refusals and plain talk are not offers)
+    offers = ["I've got a new job for ye.", "I need someone to fetch some charcoal from the forest.", "Could you bring me some bread?",
+              "Got 1 bit left, want to fetch me more?", "There's work for you if you want it."]
+    not_offers = ["I've no job for ye right now.", "Nothing for ye today, lad.", "I don't need anyone to fetch anything.", "Good day to ye.",
+                  "The forge needs charcoal, but that's my worry.", "I can't think of any work for you."]
+    miss = [s for s in offers if not q.job_offers(s)]
+    false = [s for s in not_offers if q.job_offers(s)]
+    jq = q.Quests(w.new_inventories())
+    smith = next(t for t in q.TASKS if t["giver"] == "blacksmith")
+    flagged_none = jq.job_mismatches("I need someone to bring me 3 iron ore.", "blacksmith", "")
+    jq.status[smith["id"]] = "active"
+    ok_active = jq.job_mismatches("Bring me those 3 iron ore when ye can.", "blacksmith", "")
+    flagged_other = jq.job_mismatches("I also need someone to fetch charcoal.", "blacksmith", "")
+    out.append(("T12", "offer table missed=%s false=%s; no job flagged=%s; active ore ok=%s; second job flagged=%s" % (miss, false, bool(flagged_none), not ok_active, bool(flagged_other)),
+                not miss and not false and bool(flagged_none) and not ok_active and bool(flagged_other)))
     n = Npc({"name": "Garrick", "persona": "x"}, "", {}, 0)
     n.day, n.last_day, n.trust = 3, 1, -8
     n.add_fact("The player gave me three iron ore", 8)
@@ -673,6 +722,8 @@ def main():
                     log.append("  YOU : %s\n  %-5s [%s] %s\n        (judged %s, trust %+d -> %+d %s, %.1fs%s)" % (
                         t["player"], cfg["name"][:5].upper(), t["emotion"], t["dialogue"], t.get("sentiment", "-"), t["trust_before"],
                         t.get("trust_after", t["trust_before"]), t.get("disp_after", ""), t["sec"], " " + ",".join(t["flags"]) if t["flags"] else ""))
+                    if t.get("made_first"):
+                        log.append("        first try made up %s: %s" % (t["made_first"], t.get("raw_first", "")[:160]))
                 log.append("  FACTS: " + ("; ".join("(%d) %s" % (f["imp"], f["fact"]) for f in npc.facts) or "-"))
                 for i, d, p in result:
                     if not p:

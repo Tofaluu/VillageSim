@@ -251,8 +251,8 @@
   },
   "notes": {
     "offer": "JUST NOW: the player asked for work. You have a job for them: {offer} Explain it in your own words and ask whether they will do it. They would earn {reward}.\n",
-    "no_work": "JUST NOW: the player asked for work, but you have nothing for them right now.\n",
-    "distrust": "JUST NOW: the player asked for work, but you do not trust them enough to give them any.\n",
+    "no_work": "JUST NOW: the player asked for work. Your answer: you have no job for them right now. Say so in your own words; do not make one up.\n",
+    "distrust": "JUST NOW: the player asked for work. Your answer: you do not trust them enough to give them any. Say so in your own words; do not make up a job.\n",
     "accepted": "JUST NOW: the player accepted your job: {offer} Tell them exactly what to bring you.\n",
     "declined": "JUST NOW: the player turned down your offer.\n",
     "completed": "JUST NOW: the player finished your job and handed over {items}. You pay them {reward}. Thank them.\n",

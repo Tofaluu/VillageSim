@@ -44,6 +44,41 @@ namespace
 			}
 		}));
 
+	FAutoConsoleCommandWithWorldAndArgs GWorkCmd(TEXT("village.Work"), TEXT("village.Work <npc>: log the NPC's work section (tests, spec T12)"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
+			const UVillageQuestSubsystem* Q = GI ? GI->GetSubsystem<UVillageQuestSubsystem>() : nullptr;
+			if (Q && Args.Num() > 0)
+			{
+				UE_LOG(LogVillageQuest, Log, TEXT("[village.Work] %s | %s"), *Args[0], *Q->WorkSection(Args[0]).TrimEnd());
+			}
+		}));
+
+	FAutoConsoleCommand GJobOfferCmd(TEXT("village.JobOffer"), TEXT("village.JobOffer <text>: log whether the game reads the text as offering a job (tests, spec T12)"),
+		FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
+		{
+			const FString Text = FString::Join(Args, TEXT(" "));
+			UE_LOG(LogVillageQuest, Log, TEXT("[village.JobOffer] %s => %d"), *Text, VillagePrompts::JobOffer(Text) ? 1 : 0);
+		}));
+
+	const TSharedPtr<FJsonObject>& QuestGoodsJson()
+	{
+		static TSharedPtr<FJsonObject> G;
+		if (!G.IsValid())
+		{
+			FString Text;
+			FFileHelper::LoadFileToString(Text, *FPaths::Combine(FPaths::ProjectDir(), TEXT("prompts"), TEXT("goods.json")));
+			FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), G);
+			if (!G.IsValid())
+			{
+				UE_LOG(LogTemp, Error, TEXT("prompts/goods.json is missing: NPCs do not know what they trade or what work they have"));
+				G = MakeShared<FJsonObject>();
+			}
+		}
+		return G;
+	}
+
 	void ReadStrings(const TSharedPtr<FJsonObject>& Obj, const TCHAR* Field, TArray<FString>& Out)
 	{
 		const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
@@ -528,21 +563,74 @@ TArray<FString> UVillageQuestSubsystem::PriceMismatches(const FString& Reply, co
 	return Out;
 }
 
-FString UVillageQuestSubsystem::GoodsSection(const FString& Npc, int32 Trust) const
+FString UVillageQuestSubsystem::WorkSection(const FString& Npc) const
 {
-	static TSharedPtr<FJsonObject> G;
-	if (!G.IsValid())
+	const TSharedPtr<FJsonObject>& G = QuestGoodsJson();
+	auto Str = [&G](const TCHAR* K) { FString V; G->TryGetStringField(K, V); return V; };
+	if (const FTaskDef* Active = ActiveTask(Npc))
 	{
-		FString Text;
-		FFileHelper::LoadFileToString(Text, *FPaths::Combine(FPaths::ProjectDir(), TEXT("prompts"), TEXT("goods.json")));
-		FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), G);
-		if (!G.IsValid())
+		return Str(TEXT("work_active")).Replace(TEXT("{offer}"), *Active->Offer);
+	}
+	if (const FPending* P = Pending.Find(Npc); P && P->Kind == TEXT("task"))
+	{
+		for (const FTaskDef& T : Tasks)
 		{
-			UE_LOG(LogTemp, Error, TEXT("prompts/goods.json is missing: NPCs do not know what they trade"));
-			G = MakeShared<FJsonObject>();
+			if (T.Id == P->TaskId)
+			{
+				return Str(TEXT("work_offered")).Replace(TEXT("{offer}"), *T.Offer);
+			}
 		}
 	}
-	auto Str = [](const TCHAR* K) { FString V; G->TryGetStringField(K, V); return V; };
+	return Str(TaskFor(Npc) ? TEXT("work_open") : TEXT("work_none"));
+}
+
+TArray<FString> UVillageQuestSubsystem::JobMismatches(const FString& Reply, const FString& Npc, const FString& JustNowNotes) const
+{
+	// A job is real when the game offered it this turn (its text is in the notes), it waits for an answer, or it is under
+	// way; a sentence offering work may then name only that job's items. Anything else is a made-up job (spec T12).
+	TSet<FString> Allowed;
+	bool bReal = false;
+	const FPending* P = Pending.Find(Npc);
+	for (const FTaskDef& T : Tasks)
+	{
+		const FString* S = Status.Find(T.Id);
+		if (T.Giver == Npc && (JustNowNotes.Contains(T.Offer) || (S && *S == TEXT("active")) || (P && P->Kind == TEXT("task") && P->TaskId == T.Id)))
+		{
+			bReal = true;
+			for (const TPair<FString, int32>& R : T.Requires)
+			{
+				Allowed.Add(R.Key);
+			}
+		}
+	}
+	TArray<FString> Out;
+	const UVillageInventorySubsystem* I = Inv();
+	for (const FString& Sentence : VillagePrompts::Sentences(Reply))
+	{
+		if (!VillagePrompts::JobOffer(Sentence))
+		{
+			continue;
+		}
+		bool bOnlyAllowed = true;
+		if (I)
+		{
+			for (const TPair<FString, int32>& It : I->MentionedItems(Sentence))
+			{
+				bOnlyAllowed &= It.Key == TEXT("coin") || Allowed.Contains(It.Key);
+			}
+		}
+		if (!(bReal && bOnlyAllowed))
+		{
+			Out.Add(FString::Printf(TEXT("a job you do not have: \"%s\""), *Sentence.Left(70)));
+		}
+	}
+	return Out;
+}
+
+FString UVillageQuestSubsystem::GoodsSection(const FString& Npc, int32 Trust) const
+{
+	const TSharedPtr<FJsonObject>& G = QuestGoodsJson();
+	auto Str = [&G](const TCHAR* K) { FString V; G->TryGetStringField(K, V); return V; };
 	const UVillageInventorySubsystem* I = Inv();
 	const FTradeRules* Rules = Trade.Find(Npc);
 	if (!Rules || !I)

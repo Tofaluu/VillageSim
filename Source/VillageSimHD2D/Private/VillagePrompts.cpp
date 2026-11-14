@@ -33,6 +33,7 @@ namespace
 		TSet<FString> NameExempt;
 		TSet<FString> CurrencyWords;
 		TArray<FString> UnsureLines;
+		TSharedPtr<FRegexPattern> JobOfferPattern, NegationPattern, ClauseBreakPattern;
 		FString UngroundedNote;
 
 		FPromptData()
@@ -137,6 +138,26 @@ namespace
 				G->TryGetStringArrayField(TEXT("currency_words"), Cur);
 				CurrencyWords = TSet<FString>(Cur);
 				G->TryGetStringArrayField(TEXT("unsure_lines"), UnsureLines);
+				TArray<FString> Offers;
+				G->TryGetStringArrayField(TEXT("job_offer_patterns"), Offers);
+				FString Negation, Clause;
+				G->TryGetStringField(TEXT("negation_pattern"), Negation);
+				G->TryGetStringField(TEXT("clause_break_pattern"), Clause);
+				if (Offers.Num() > 0 && !Negation.IsEmpty() && !Clause.IsEmpty())
+				{
+					FString Joined;
+					for (const FString& O : Offers)
+					{
+						Joined += (Joined.IsEmpty() ? TEXT("") : TEXT("|")) + FString(TEXT("(?:")) + O + TEXT(")");
+					}
+					JobOfferPattern = MakeShared<FRegexPattern>(Joined, ERegexPatternFlags::CaseInsensitive);
+					NegationPattern = MakeShared<FRegexPattern>(Negation, ERegexPatternFlags::CaseInsensitive);
+					ClauseBreakPattern = MakeShared<FRegexPattern>(Clause, ERegexPatternFlags::CaseInsensitive);
+				}
+				else
+				{
+					UE_LOG(LogVillagePrompts, Error, TEXT("prompts/guard.json has no job_offer_patterns: made-up jobs are not caught (spec T12)"));
+				}
 				const TSharedPtr<FJsonObject>* NW = nullptr;
 				if (G->TryGetObjectField(TEXT("number_words"), NW))
 				{
@@ -442,6 +463,33 @@ namespace VillagePrompts
 			}
 		}
 		return Out;
+	}
+
+	bool JobOffer(const FString& Sentence)
+	{
+		const FPromptData& D = PromptData();
+		if (!D.JobOfferPattern.IsValid())
+		{
+			return false;
+		}
+		FRegexMatcher M(*D.JobOfferPattern, Sentence);
+		while (M.FindNext())
+		{
+			// the clause the match is in: a negation earlier in it ("I've no job for ye") makes it a refusal, not an offer
+			FString Before = Sentence.Left(M.GetMatchBeginning());
+			FRegexMatcher C(*D.ClauseBreakPattern, Before);
+			int32 Cut = 0;
+			while (C.FindNext())
+			{
+				Cut = C.GetMatchEnding();
+			}
+			FRegexMatcher N(*D.NegationPattern, Before.Mid(Cut));
+			if (!N.FindNext())
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	FString UnsureLine(int32 Seed)

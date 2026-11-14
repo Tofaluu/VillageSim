@@ -77,7 +77,49 @@ def price_mismatches(reply, npc, trust, notes, asked=()):
     return out
 
 
+JOB_OFFER = re.compile("|".join("(?:%s)" % p for p in vp._GUARD["job_offer_patterns"]), re.I)
+NEGATION = re.compile(vp._GUARD["negation_pattern"], re.I)
+CLAUSE = re.compile(vp._GUARD["clause_break_pattern"], re.I)
+
+
+def job_offers(sentence):
+    """Spec T12: does the sentence ask the player to do a job? A negation earlier in the same clause makes it a refusal."""
+    for m in JOB_OFFER.finditer(sentence):
+        before = CLAUSE.split(sentence[:m.start()])[-1]
+        if not NEGATION.search(before):
+            return True
+    return False
+
+
 class Quests:
+    def work_section(self, npc):
+        """Mirror of UVillageQuestSubsystem::WorkSection: the job the NPC really has for the player (spec T12)."""
+        active, pend = self.active_task(npc), self.pending.get(npc, {})
+        if active:
+            return _fill(GOODS["work_active"], offer=active["offer"])
+        if pend.get("kind") == "task":
+            return _fill(GOODS["work_offered"], offer=next(t for t in TASKS if t["id"] == pend["id"])["offer"])
+        return GOODS["work_open"] if self.task_for(npc) else GOODS["work_none"]
+
+    def job_mismatches(self, reply, npc, notes):
+        """Spec T12: sentences offering the player a job the NPC does not have. A job is real when the game offered it this turn
+        (its text is in the notes), it waits for an answer, or it is under way; the sentence may name only that job's items."""
+        allowed, real = set(), False
+        for t in TASKS:
+            if t["giver"] == npc and (t["offer"] in notes or self.status.get(t["id"]) == "active"
+                                      or (self.pending.get(npc, {}).get("kind") == "task" and self.pending[npc]["id"] == t["id"])):
+                real = True
+                allowed |= set(t["requires"])
+        out = []
+        for s in re.findall(r"[^.!?]+[.!?]*", reply):
+            if not job_offers(s):
+                continue
+            items = {it for it, _ in w.mentioned_items(s) if it != "coin"}
+            if real and items <= allowed:
+                continue
+            out.append("a job you do not have: \"%s\"" % s.strip()[:70])
+        return out
+
     def goods_section(self, npc, trust):
         """Mirror of UVillageQuestSubsystem::GoodsSection: what the NPC really trades, at the game's prices (spec T8)."""
         rules = TRADE.get(npc)

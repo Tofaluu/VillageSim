@@ -55,7 +55,7 @@
     "thousand": 1000
   },
   "_numbers": "Spec V9: numbers in a reply (digits or these words; 'one' and 'a' are too common to count) must appear in the prompt or the conversation. ungrounded_note is added for the one retry; {numbers} lists the offending ones.",
-  "ungrounded_note": "Your previous reply named numbers or names nobody gave you ({numbers}). Reply again. Only use prices, amounts, people and places from WHAT YOU TRADE, your description, your memories or the conversation; if you do not know, say so without making anything up.",
+  "ungrounded_note": "Your previous reply made up things nobody gave you ({numbers}). Reply again. Only use prices, amounts, people, places and jobs from WHAT YOU TRADE, YOUR WORK FOR THE PLAYER, your description, your memories or the conversation; if you do not know, say so without making anything up.",
   "name_exempt": [
     "I",
     "Ye",
@@ -112,5 +112,14 @@
     "Ask me again in a bit; I need to reckon it up.",
     "Can't say for certain, traveller."
   ],
-  "_unsure": "Spec V9: shown when the made-up parts were all that a reply had (never the out-of-character fallback_lines)."
+  "_unsure": "Spec V9: shown when the made-up parts were all that a reply had (never the out-of-character fallback_lines).",
+  "_jobs": "Spec T12: a sentence matching job_offer_patterns asks the player to do something for the NPC. It is made up unless the NPC really has that job (offered this turn, waiting for an answer, or under way) and the sentence names only that job's items. A negation before the match in the same clause (\"I've no job for ye\") is not an offer.",
+  "job_offer_patterns": [
+    "\\b(job|jobs|task|tasks|errand|errands|chore|chores|work)\\s+for\\s+(you|ye|thee|ya)\\b",
+    "\\b(need|needs|want|wants|could use|looking for)\\s+(someone|somebody|a hand|you|ye|ya)\\s+to\\s+(fetch|bring|gather|collect|find|get|go|run|deliver|carry|chop|haul|hunt|pick)\\b",
+    "\\b(fetch|bring|gather|collect|find|get)\\s+me\\b",
+    "\\b(could|can|would|will)\\s+(you|ye|ya)\\s+(fetch|bring|gather|collect|find|get|go and|run to|deliver|haul)\\b"
+  ],
+  "negation_pattern": "\\b(no|nothing|not|never|none|nay|naught|without)\\b|n't\\b",
+  "clause_break_pattern": ",|;|:|\\bbut\\b|\\bthough\\b|\\bhowever\\b"
 }

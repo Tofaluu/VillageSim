@@ -254,7 +254,29 @@ def main():
 
         a, r, chunk = run.act("blacksmith", "ask_work")
         run.check("U2 'Ask for work' button: the finished chore is not offered again", event_of(a) == "no_work", str(event_of(a)))
-        run.check("U2 a button turn needs no judge call (one model call)", chunk.count("llm request done") == 1 and "judged" not in chunk, "%d model calls" % chunk.count("llm request done"))
+        import village_quests as vq
+        said = r.split(" | ")[-1] if r else ""
+        run.check("T12 with no work to give, the reply offers no job (the game's fact-check, read by the mirror's detector)",
+                  r is not None and not any(vq.job_offers(s) for s in re.findall(r"[^.!?]+[.!?]*", said)), said[:120])
+        mk = len(run.new_log())
+        console("village.Work blacksmith")
+        time.sleep(0.8)
+        work = re.findall(r"\[village\.Work\] blacksmith \| (.*)", run.new_log()[mk:])
+        run.check("T12 the smith is told he has no work for the player (his one job is done)", work[:1] == [vq.GOODS["work_none"].strip()], str(work[:1]))
+        bad = []
+        for text in ["I've got a new job for ye.", "I need someone to fetch some charcoal from the forest.", "Could you bring me some bread?",
+                     "There's work for you if you want it.", "I've no job for ye right now.", "Nothing for ye today, lad.",
+                     "I can't think of any work for you.", "The forge needs charcoal, but that's my worry.", "Good day to ye."]:
+            mk = len(run.new_log())
+            console("village.JobOffer " + text)
+            time.sleep(0.6)
+            m = re.search(r"\[village\.JobOffer\] .* => (\d)", run.new_log()[mk:])
+            game = m and m.group(1) == "1"
+            if m is None or game != vq.job_offers(text):
+                bad.append("%r: game %s, mirror %s" % (text, m and m.group(1), vq.job_offers(text)))
+        run.check("T12 the game and the mirror read job offers the same way", not bad, "; ".join(bad))
+        run.check("U2 a button turn needs no judge call (one model call)", chunk.count("llm request done") == 1 + chunk.count("retrying once") and "judged" not in chunk,
+                  "%d model calls, %d guard retries" % (chunk.count("llm request done"), chunk.count("retrying once")))
 
         a, r, chunk = run.act("elder", "buy", "bread", 1)
         rows, pend = run.listing("elder", "buy")

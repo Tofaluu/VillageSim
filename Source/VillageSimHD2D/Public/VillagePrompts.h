@@ -50,6 +50,8 @@ namespace VillagePrompts
 	VILLAGESIMHD2D_API TArray<FString> Sentences(const FString& Text);
 	/** Spec T11: '<number> <currency word>' amounts in a sentence ('one' counts here, 'a' does not). */
 	VILLAGESIMHD2D_API TArray<int32> PriceClaims(const FString& Sentence);
+	/** Spec T12: the sentence asks the player to do a job (prompts/guard.json job_offer_patterns), not negated in its clause. */
+	VILLAGESIMHD2D_API bool JobOffer(const FString& Sentence);
 	/** In-character line shown if the retry leaked too. Seed picks one deterministically. */
 	VILLAGESIMHD2D_API FString FallbackLine(int32 Seed);
 	/** Spec V9: a neutral line for when a reply was nothing but made-up parts (prompts/guard.json unsure_lines). */

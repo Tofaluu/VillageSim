@@ -68,6 +68,10 @@ public:
 	FString GoodsSection(const FString& Npc, int32 Trust) const;
 	/** Spec T11: coin amounts said for an item in Reply that are not that item's game price (nor a total in Notes). */
 	TArray<FString> PriceMismatches(const FString& Reply, const FString& Npc, int32 Trust, const FString& JustNowNotes, const TArray<FString>& Asked = TArray<FString>()) const;
+	/** Spec T12: the job the NPC really has for the player (none, not yet offered, offered, under way), for its prompt. */
+	FString WorkSection(const FString& Npc) const;
+	/** Spec T12: sentences of Reply that offer the player a job the NPC does not have (or name items that job does not need). */
+	TArray<FString> JobMismatches(const FString& Reply, const FString& Npc, const FString& JustNowNotes) const;
 	int32 SellPrice(const FString& Item, int32 Qty, int32 Trust) const;
 	int32 BuyPrice(const FString& Item, int32 Qty) const;
 

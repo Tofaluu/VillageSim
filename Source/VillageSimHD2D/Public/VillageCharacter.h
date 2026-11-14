@@ -72,7 +72,7 @@ public:
 	void SetRunning(bool bRun);
 
 	/** Test hook (village.Move): push the stick in Dir for Seconds, as the player's input does. */
-	void TestMove(const FVector2D& Dir, float Seconds) { TestMoveDir = Dir; TestMoveUntil = GetWorld()->GetTimeSeconds() + Seconds; }
+	void TestMove(const FVector2D& Dir, float Seconds) { TestMoveDir = Dir; TestMoveUntil = GetWorld()->GetTimeSeconds() + Seconds; bTestLogFirstFrame = true; }
 	FName GetAnimTag() const { return CurrentTag; }
 
 	/** The 4-direction sprite (32 px art scaled to world size). */
@@ -162,6 +162,7 @@ protected:
 	float WalkSpeed = 0.0f; // MaxWalkSpeed when not running (read at BeginPlay)
 	FVector2D TestMoveDir = FVector2D::ZeroVector;
 	double TestMoveUntil = 0.0;
+	bool bTestLogFirstFrame = false; // village.Move: log the facing chosen on the first frame of the new input (spec A4)
 
 	UPROPERTY(Transient)
 	TObjectPtr<UVillageDialogueWidget> DialogueWidget;

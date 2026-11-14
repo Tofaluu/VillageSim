@@ -52,13 +52,16 @@ namespace
 			const float Secs = FCString::Atof(*Args[2]);
 			P->SetRunning(Args.Num() > 3 && Args[3] == TEXT("1"));
 			P->TestMove(FVector2D(FCString::Atof(*Args[0]), FCString::Atof(*Args[1])), Secs);
+			static int32 GMoveSerial = 0;
+			const int32 Serial = ++GMoveSerial; // a newer village.Move replaces this one: its timer must not stop that one
 			TWeakObjectPtr<AVillageCharacter> Weak(P);
 			FTimerHandle H;
-			World->GetTimerManager().SetTimer(H, [Weak]()
+			World->GetTimerManager().SetTimer(H, [Weak, Serial]()
 			{
-				if (AVillageCharacter* Q = Weak.Get())
+				AVillageCharacter* Q = Weak.Get();
+				if (Q && Serial == GMoveSerial)
 				{
-					UE_LOG(LogTemp, Log, TEXT("[village.Move] speed=%.0f anim=%s"), Q->GetVelocity().Size2D(), *Q->GetAnimTag().ToString());
+					UE_LOG(LogTemp, Log, TEXT("[village.Move] speed=%.0f anim=%s #%d"), Q->GetVelocity().Size2D(), *Q->GetAnimTag().ToString(), Serial);
 					Q->SetRunning(false);
 				}
 			}, FMath::Max(0.1f, Secs - 0.2f), false);
@@ -192,13 +195,30 @@ void AVillageCharacter::UpdateAnimation(bool bForce)
 
 	if (bMoving)
 	{
-		if (FMath::Abs(Vel.Y) >= FMath::Abs(Vel.X))
+		// Face where the character is heading (its input/acceleration), not where momentum still carries it, so a turn shows
+		// at once. Diagonals face left or right: the tilted camera shortens up/down on screen, so a diagonal reads as mostly
+		// sideways. Up/down only within ~27 degrees of straight up/down; once on an axis, keep it until clearly past ~34 degrees
+		// so the sprite does not flicker at the boundary (spec A4).
+		// this frame's input first (not yet turned into acceleration), then the acceleration (AI path following), then velocity
+		FVector Dir = GetPendingMovementInputVector();
+		if (Dir.SizeSquared2D() < 1e-4f)
 		{
-			Facing = (Vel.Y > 0.0f) ? TEXT('r') : TEXT('l');
+			Dir = GetCharacterMovement()->GetCurrentAcceleration();
+		}
+		if (Dir.SizeSquared2D() < 1.0f)
+		{
+			Dir = Vel;
+		}
+		const float Up = FMath::Abs(Dir.X), Side = FMath::Abs(Dir.Y);
+		const bool bWasVertical = Facing == TEXT('u') || Facing == TEXT('d');
+		const bool bVertical = Up > (bWasVertical ? 1.5f : 2.0f) * Side;
+		if (bVertical)
+		{
+			Facing = (Dir.X > 0.0f) ? TEXT('u') : TEXT('d');
 		}
 		else
 		{
-			Facing = (Vel.X > 0.0f) ? TEXT('u') : TEXT('d');
+			Facing = (Dir.Y > 0.0f) ? TEXT('r') : TEXT('l');
 		}
 	}
 
@@ -300,7 +320,7 @@ void AVillageCharacter::Tick(float DeltaTime)
 	}
 	if (TestMoveUntil > 0.0)
 	{
-		if (GetWorld()->GetTimeSeconds() < TestMoveUntil)
+		if (GetWorld()->GetTimeSeconds() < TestMoveUntil || bTestLogFirstFrame) // at least one frame, however long frames are
 		{
 			AddMovementInput(FVector(1.0f, 0.0f, 0.0f), TestMoveDir.Y);
 			AddMovementInput(FVector(0.0f, 1.0f, 0.0f), TestMoveDir.X);
@@ -311,6 +331,13 @@ void AVillageCharacter::Tick(float DeltaTime)
 		}
 	}
 	UpdateAnimation(false);
+	if (bTestLogFirstFrame)
+	{
+		// the velocity here is still last frame's: a facing that follows the input already shows the new direction
+		bTestLogFirstFrame = false;
+		UE_LOG(LogTemp, Log, TEXT("[village.Move] first-frame vel=%.0f,%.0f anim=%s pending=%.2f,%.2f accel=%.0f,%.0f"), GetVelocity().X, GetVelocity().Y, *CurrentTag.ToString(),
+			GetPendingMovementInputVector().X, GetPendingMovementInputVector().Y, GetCharacterMovement()->GetCurrentAcceleration().X, GetCharacterMovement()->GetCurrentAcceleration().Y);
+	}
 }
 
 void AVillageCharacter::SetRunning(bool bRun)

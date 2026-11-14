@@ -318,12 +318,36 @@ def main():
             mk = len(run.new_log())
             console("village.Move 1 0 1.5 " + run_flag)
             time.sleep(2.5)
-            m = re.search(r"\[village\.Move\] speed=(\d+) anim=(\S+)", run.new_log()[mk:])
+            m = re.search(r"\[village\.Move\] speed=(\d+) anim=(\S+) #", run.new_log()[mk:])
             moves.append((int(m.group(1)), m.group(2)) if m else None)
             console("village.Move -1 0 1.5 " + run_flag)  # and back, so the player ends where it started
             time.sleep(2.5)
         run.check("A3 walking plays the walk; holding run is faster and plays the run animation", None not in moves
                   and moves[0][1] == "r-walk" and moves[1][1] == "r-run" and moves[1][0] > moves[0][0] * 1.3, str(moves))
+
+        # --- A4: diagonals face sideways; a turn from running toward the camera shows at once ---------------------------
+        faces = []
+        for cmd in ("village.Move 1 -1 1.5 1", "village.Move -1 1 1.5 1", "village.Move 0.2 -1 1.5 1", "village.Move -0.2 1 1.5 1"):
+            mk = len(run.new_log())
+            console(cmd)
+            time.sleep(2.5)
+            m = re.search(r"\[village\.Move\] speed=(\d+) anim=(\S+) #", run.new_log()[mk:])
+            faces.append(m.group(2) if m else None)
+        run.check("A4 running diagonally faces sideways; nearly straight down or up faces down or up",
+                  [f and f[0] for f in faces] == ["r", "l", "d", "u"], str(faces))
+        mk = len(run.new_log())
+        console("village.Move 0 -1 6.0 1")      # run toward the camera (each console command takes ~1.4 s to arrive) ...
+        time.sleep(0.3)
+        console("village.Move 1 -1 0.3 1")      # ... then turn diagonal: its log fires 0.1 s into the turn, while momentum still points down
+        time.sleep(1.5)
+        # the editor runs PIE at ~3 fps in the background, so "0.1 s later" is meaningless: read the facing chosen on the FIRST
+        # frame of the turn, while the velocity still points toward the camera
+        m = re.findall(r"\[village\.Move\] first-frame vel=(-?\d+),(-?\d+) anim=(\S+)", run.new_log()[mk:])
+        turn = m[-1] if len(m) >= 2 else None
+        run.check("A4 a turn shows on its first frame (facing follows the input, not the momentum)",
+                  turn is not None and int(turn[0]) < -300 and turn[2][0] == "r", str(m))
+        console("village.Move -1 1 1.0 1")      # back toward where the player started
+        time.sleep(2.0)
 
         # --- U2: the real dialogue box: open it, click its buttons --------------------------------------------------
         st = run.ui("open", "blacksmith")

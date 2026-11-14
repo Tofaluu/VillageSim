@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -79,10 +80,25 @@ namespace
 		}
 	};
 
-	const FScheduleData& Data()
+	/** Reloaded when data/schedules.json changes (checked at most every 2 s), so an editor session that outlives a layout
+	 *  change does not keep walking villagers to the old places. */
+	const FScheduleData& ScheduleData()
 	{
-		static const FScheduleData D;
-		return D;
+		static TUniquePtr<FScheduleData> D;
+		static FDateTime Stamp;
+		static double LastCheck = -1.0;
+		const double Now = FPlatformTime::Seconds();
+		if (!D.IsValid() || Now - LastCheck > 2.0)
+		{
+			LastCheck = Now;
+			const FDateTime T = IFileManager::Get().GetTimeStamp(*FPaths::Combine(FPaths::ProjectDir(), TEXT("data"), TEXT("schedules.json")));
+			if (!D.IsValid() || T != Stamp)
+			{
+				Stamp = T;
+				D = MakeUnique<FScheduleData>();
+			}
+		}
+		return *D;
 	}
 
 	FAutoConsoleCommandWithWorldAndArgs GWhereCmd(TEXT("village.Where"), TEXT("Log every NPC's position, place and state"),
@@ -123,7 +139,7 @@ void UVillageScheduleComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	{
 		return;
 	}
-	const TArray<FEntry>* List = Data().Schedules.Find(Owner->EntityID);
+	const TArray<FEntry>* List = ScheduleData().Schedules.Find(Owner->EntityID);
 	const UVillageMemorySubsystem* Clock = GetWorld()->GetGameInstance() ? GetWorld()->GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>() : nullptr;
 	if (!List || List->Num() == 0 || !Clock)
 	{
@@ -142,7 +158,7 @@ void UVillageScheduleComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	}
 	if (Current->Place != CurrentPlace)
 	{
-		const FVector* Where = Data().Places.Find(Current->Place);
+		const FVector* Where = ScheduleData().Places.Find(Current->Place);
 		if (!Where)
 		{
 			UE_LOG(LogVillageSchedule, Warning, TEXT("[%s] schedule names unknown place '%s'"), *Owner->EntityID, *Current->Place);

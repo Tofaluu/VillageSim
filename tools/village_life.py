@@ -314,7 +314,7 @@ class Sim:
                 ok = False
             if not ok:
                 continue
-            score = -0.0003 * dist(vil.pos, (p["x"], p["y"])) - self._place_penalty(vil, name)
+            score = -LIFE["utility"]["distance_cost_per_m"] * dist(vil.pos, (p["x"], p["y"])) / 100.0 - self._place_penalty(vil, name)
             if activity in ("socialise", "idle"):
                 score += self._company_at(vil, name)
             if name == vil.place and activity == vil.activity:
@@ -342,7 +342,12 @@ class Sim:
         night = 1.0 if self._night(vil) else 0.0
         opts = []  # (score, activity, place, target_agent, reason)
 
+        wh0 = vil.d.get("work_hours")
+        duty = 1.0 - u["work"]["leisure_discount"] * t["diligence"] if wh0 and in_window(h, wh0[0], wh0[1]) else 1.0
+
         def add(activity, score, reason, target=""):
+            if activity in ("socialise", "idle", "visit"):
+                score *= duty  # on shift, leisure counts for less, the more so the more diligent
             if activity in ("visit", "confront"):
                 opts.append((score, activity, "", target, reason))
                 return

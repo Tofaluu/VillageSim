@@ -6,6 +6,7 @@ open editor, jumps the village clock with village.SetHour and checks the log / N
 
 Your Saved/Village/*.json are backed up first and restored afterwards. Exit status 1 if a check fails.
 """
+import json
 import glob
 import math
 import os
@@ -120,17 +121,19 @@ def main():
                       "sun noon %.2f horizon %.2f; sky noon %.2f horizon %.2f night %.2f" % (info[12.0][2], horizon[2], info[12.0][4], horizon[4], info[0.0][4]))
 
         # --- routines -----------------------------------------------------------------------------------------
-        set_hour(6.0)   # blacksmith -> forge_anvil (140, -320)
-        ok, p, dt = wait_near(run, "blacksmith", (140, -320), 100, 60)
+        with open(os.path.join(te.ROOT, "data", "schedules.json"), encoding="utf-8") as f:
+            PL = {k: (v["x"], v["y"]) for k, v in json.load(f)["places"].items()}
+        set_hour(6.0)   # blacksmith -> forge_anvil
+        ok, p, dt = wait_near(run, "blacksmith", PL["forge_anvil"], 100, 60)
         run.check("R1 06:00 the blacksmith walks to the forge", ok, "%s after %.0f s" % (p, dt))
-        set_hour(12.3)  # blacksmith -> plaza_south (0, -250), elder -> well (110, 0)
-        ok, p, dt = wait_near(run, "blacksmith", (0, -250), 100, 60)
+        set_hour(12.3)  # blacksmith -> plaza_south, elder -> well
+        ok, p, dt = wait_near(run, "blacksmith", PL["plaza_south"], 100, 60)
         run.check("R2 12:30 the blacksmith takes his lunch break in the plaza", ok, "%s after %.0f s" % (p, dt))
-        ok, p, dt = wait_near(run, "elder", (110, 0), 100, 60)
+        ok, p, dt = wait_near(run, "elder", PL["well"], 100, 60)
         run.check("R3 12:30 the elder rests by the well", ok, "%s after %.0f s" % (p, dt))
-        set_hour(18.7)  # both -> tavern terrace (230, 360)
-        ok1, p1, dt1 = wait_near(run, "blacksmith", (235, 350), 100, 90)
-        ok2, p2, dt2 = wait_near(run, "elder", (170, 330), 100, 60)
+        set_hour(18.7)  # both -> the tavern terrace
+        ok1, p1, dt1 = wait_near(run, "blacksmith", PL["tavern_terrace"], 100, 90)
+        ok2, p2, dt2 = wait_near(run, "elder", PL["tavern_bench"], 100, 60)
         run.check("R4 18:40 both gather at the tavern", ok1 and ok2, "smith %s (%.0f s), elder %s (%.0f s)" % (p1, dt1, p2, dt2))
         # --- gossip: the news reaches the elder, and moves his trust -------------------------------------------------
         t0 = time.time()

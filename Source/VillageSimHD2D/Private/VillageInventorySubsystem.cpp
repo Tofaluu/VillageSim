@@ -14,7 +14,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogVillageInventory, Log, All);
 
 namespace
 {
-	FString StatePath()
+	FString InventoryStatePath()
 	{
 		return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Village"), TEXT("world_state.json"));
 	}
@@ -431,14 +431,14 @@ void UVillageInventorySubsystem::Save() const
 	Root->SetObjectField(TEXT("inventories"), Invs);
 	FString Text;
 	FJsonSerializer::Serialize(Root, TJsonWriterFactory<>::Create(&Text));
-	FFileHelper::SaveStringToFile(Text, *StatePath(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+	FFileHelper::SaveStringToFile(Text, *InventoryStatePath(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 }
 
 void UVillageInventorySubsystem::Load()
 {
 	FString Text;
 	TSharedPtr<FJsonObject> Root;
-	if (!FFileHelper::LoadFileToString(Text, *StatePath()) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid())
+	if (!FFileHelper::LoadFileToString(Text, *InventoryStatePath()) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid())
 	{
 		return;
 	}

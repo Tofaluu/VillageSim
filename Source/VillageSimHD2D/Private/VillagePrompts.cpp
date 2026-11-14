@@ -149,7 +149,7 @@ namespace
 		}
 	};
 
-	const FPromptData& Data()
+	const FPromptData& PromptData()
 	{
 		static const FPromptData D;
 		return D;
@@ -169,7 +169,7 @@ namespace VillagePrompts
 {
 	bool Validate()
 	{
-		const FPromptData& D = Data();
+		const FPromptData& D = PromptData();
 		const bool bOk = !D.Rules.IsEmpty() && !D.AppraisalPrompt.IsEmpty() && !D.AppraisalSchema.IsEmpty() && !D.Today.IsEmpty()
 			&& !D.MetBefore.IsEmpty() && D.TrustDelta.Num() > 0 && D.Periods.Num() > 0 && D.MetaPatterns.Num() > 0 && D.FallbackLines.Num() > 0;
 		UE_LOG(LogVillagePrompts, Log, TEXT("prompts %s: rules %d chars, appraisal %d chars, %d trust deltas, %d periods, guard %d patterns, sample: %s"),
@@ -182,7 +182,7 @@ namespace VillagePrompts
 
 	bool LeaksCharacter(const FString& Dialogue)
 	{
-		for (const FRegexPattern& P : Data().MetaPatterns)
+		for (const FRegexPattern& P : PromptData().MetaPatterns)
 		{
 			FRegexMatcher M(P, Dialogue);
 			if (M.FindNext())
@@ -193,36 +193,36 @@ namespace VillagePrompts
 		return false;
 	}
 
-	FString GuardRetryNote() { return Data().GuardRetryNote; }
+	FString GuardRetryNote() { return PromptData().GuardRetryNote; }
 
 	FString FallbackLine(int32 Seed)
 	{
-		const TArray<FString>& L = Data().FallbackLines;
+		const TArray<FString>& L = PromptData().FallbackLines;
 		return L.Num() > 0 ? L[FMath::Abs(Seed) % L.Num()] : FString(TEXT("..."));
 	}
 
-	FString Rules(const FString& NpcName) { return Fill(Data().Rules, {{TEXT("name"), NpcName}}); }
-	FString AppraisalPrompt(const FString& NpcName) { return Fill(Data().AppraisalPrompt, {{TEXT("name"), NpcName}}); }
-	const FString& AppraisalSchema() { return Data().AppraisalSchema; }
+	FString Rules(const FString& NpcName) { return Fill(PromptData().Rules, {{TEXT("name"), NpcName}}); }
+	FString AppraisalPrompt(const FString& NpcName) { return Fill(PromptData().AppraisalPrompt, {{TEXT("name"), NpcName}}); }
+	const FString& AppraisalSchema() { return PromptData().AppraisalSchema; }
 
 	int32 SentimentDelta(const FString& Sentiment)
 	{
-		const int32* D = Data().TrustDelta.Find(Sentiment);
+		const int32* D = PromptData().TrustDelta.Find(Sentiment);
 		return D ? *D : 0;
 	}
 
-	int32 WordTrustDailyCap() { return Data().WordTrustDailyCap; }
+	int32 WordTrustDailyCap() { return PromptData().WordTrustDailyCap; }
 
 	int32 ApologyBonus(const FString& PlayerLine, int32 CurrentTrust, bool& bOutApologised)
 	{
 		bOutApologised = false;
-		if (CurrentTrust < 0 && Data().ApologyPattern.IsValid())
+		if (CurrentTrust < 0 && PromptData().ApologyPattern.IsValid())
 		{
-			FRegexMatcher M(*Data().ApologyPattern, PlayerLine);
+			FRegexMatcher M(*PromptData().ApologyPattern, PlayerLine);
 			if (M.FindNext())
 			{
 				bOutApologised = true;
-				return FMath::Min(Data().ApologyBonus, -CurrentTrust); // repairs a grudge, never creates goodwill
+				return FMath::Min(PromptData().ApologyBonus, -CurrentTrust); // repairs a grudge, never creates goodwill
 			}
 		}
 		return 0;
@@ -230,14 +230,14 @@ namespace VillagePrompts
 
 	FString JustNow(const FString& Sentiment, bool bApologised)
 	{
-		const FString* S = Data().JustNow.Find(Sentiment);
-		return (S ? *S : FString()) + (bApologised ? Data().ApologyJustNow : FString());
+		const FString* S = PromptData().JustNow.Find(Sentiment);
+		return (S ? *S : FString()) + (bApologised ? PromptData().ApologyJustNow : FString());
 	}
 
 	FString PeriodName(float Hour)
 	{
-		FString Name = Data().Periods.Num() > 0 ? Data().Periods.Last().Value : FString(); // before the first entry = wraps from the last
-		for (const TPair<int32, FString>& P : Data().Periods)
+		FString Name = PromptData().Periods.Num() > 0 ? PromptData().Periods.Last().Value : FString(); // before the first entry = wraps from the last
+		for (const TPair<int32, FString>& P : PromptData().Periods)
 		{
 			if (Hour >= P.Key)
 			{
@@ -249,20 +249,20 @@ namespace VillagePrompts
 
 	FString Today(int32 Day, float Hour)
 	{
-		return Fill(Data().Today, {{TEXT("day"), FString::FromInt(Day)}, {TEXT("period"), PeriodName(Hour)}});
+		return Fill(PromptData().Today, {{TEXT("day"), FString::FromInt(Day)}, {TEXT("period"), PeriodName(Hour)}});
 	}
 
-	FString NeverMet() { return Data().NeverMet; }
+	FString NeverMet() { return PromptData().NeverMet; }
 
 	FString MetBefore(int32 LastDay, int32 Trust, const FString& Disposition)
 	{
-		return Fill(Data().MetBefore, {{TEXT("last_day"), FString::FromInt(LastDay)}, {TEXT("trust"), FString::FromInt(Trust)}, {TEXT("disposition"), Disposition}});
+		return Fill(PromptData().MetBefore, {{TEXT("last_day"), FString::FromInt(LastDay)}, {TEXT("trust"), FString::FromInt(Trust)}, {TEXT("disposition"), Disposition}});
 	}
 
-	FString RememberHeader() { return Data().RememberHeader; }
+	FString RememberHeader() { return PromptData().RememberHeader; }
 
 	FString FactLine(int32 Day, const FString& Fact)
 	{
-		return Fill(Data().FactLine, {{TEXT("day"), FString::FromInt(Day)}, {TEXT("fact"), Fact}});
+		return Fill(PromptData().FactLine, {{TEXT("day"), FString::FromInt(Day)}, {TEXT("fact"), Fact}});
 	}
 }

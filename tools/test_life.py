@@ -165,11 +165,24 @@ def l4(seeds):
     check("L4", not bad, "; ".join(bad[:6]) or "the timid elder fled the player, a wolf and the blacksmith; the brave blacksmith confronted the player, a wolf and the farmer")
 
 
+def favourite_place(seed, name):
+    """Where the villager spends most of its awake, non-home time in a quiet week (so the test does not depend on the layout)."""
+    sim = Sim(seed=seed)
+    mins = {}
+
+    def obs(s):
+        v = s.v[name]
+        if not v.asleep and v.place and v.place != v.home and dist(v.pos, s.place_pos(v.place)) < 50:
+            mins[v.place] = mins.get(v.place, 0) + 1
+    sim.run(7 * 1440, obs)
+    return max(mins, key=mins.get)
+
+
 def l5(seeds):
-    """The player stands by the well for a week; in one run they threaten the elder there on day 1."""
+    """The player stands at the elder's favourite spot for a week; in one run they threaten the elder there on day 1."""
     def run(seed, threaten):
         sim = Sim(seed=seed)
-        well = sim.place_pos("well")
+        well = sim.place_pos(favourite_place(seed, "elder"))
         sim.set_source("player", well)
         obs = Observer(sim)
         sim.run_until(1, 9.0, obs)

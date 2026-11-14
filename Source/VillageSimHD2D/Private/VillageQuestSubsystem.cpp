@@ -14,7 +14,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogVillageQuest, Log, All);
 
 namespace
 {
-	FString StatePath()
+	FString QuestStatePath()
 	{
 		return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Village"), TEXT("quests.json"));
 	}
@@ -223,14 +223,14 @@ void UVillageQuestSubsystem::Save() const
 	Root->SetObjectField(TEXT("status"), S);
 	FString Text;
 	FJsonSerializer::Serialize(Root, TJsonWriterFactory<>::Create(&Text));
-	FFileHelper::SaveStringToFile(Text, *StatePath(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+	FFileHelper::SaveStringToFile(Text, *QuestStatePath(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 }
 
 void UVillageQuestSubsystem::LoadState()
 {
 	FString Text;
 	TSharedPtr<FJsonObject> Root;
-	if (!FFileHelper::LoadFileToString(Text, *StatePath()) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid())
+	if (!FFileHelper::LoadFileToString(Text, *QuestStatePath()) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid())
 	{
 		return;
 	}

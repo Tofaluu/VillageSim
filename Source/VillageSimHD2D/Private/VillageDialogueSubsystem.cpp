@@ -169,7 +169,6 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 				Stored->SetStringField(TEXT("dialogue"), R.Dialogue);
 				Stored->SetStringField(TEXT("emotion"), R.Emotion);
 				Stored->SetStringField(TEXT("audio_bark"), R.AudioBark);
-				Stored->SetArrayField(TEXT("game_actions"), TArray<TSharedPtr<FJsonValue>>());
 				FString StoredJson;
 				FJsonSerializer::Serialize(Stored, TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&StoredJson));
 				H.Add({TEXT("assistant"), StoredJson});
@@ -222,7 +221,20 @@ void UVillageDialogueSubsystem::Submit(const FVillageLLMRequest& Req, FVillageLL
 	Q.Callback = MoveTemp(Callback);
 	Q.Seq = NextSeq++;
 	Q.EnqueuedAt = FPlatformTime::Seconds();
+	if (Q.Req.Priority > 0)
+	{
+		Q.Req.TimeoutSeconds = FMath::Min(Q.Req.TimeoutSeconds, 12.0f); // background work must not stall the queue (spec Q2)
+	}
+	const int32 NewPriority = Q.Req.Priority;
 	Queue.Add(MoveTemp(Q));
+	// A player is waiting and the GPU is busy with background work: interrupt it; it goes back in the queue (spec Q2)
+	if (bBusy && Active.IsValid() && NewPriority < Active->Req.Priority && !bInterrupting && Backend)
+	{
+		bInterrupting = true;
+		UE_LOG(LogVillageLLM, Log, TEXT("llm: interrupting background request tag=%s for a player request"), *Active->Req.Tag);
+		Backend->CancelActive();
+		return; // the cancelled request's callback requeues it and pumps
+	}
 	Pump();
 }
 
@@ -240,24 +252,42 @@ void UVillageDialogueSubsystem::Pump()
 			Best = i;
 		}
 	}
-	FQueued Item = MoveTemp(Queue[Best]);
+	TSharedPtr<FQueued> Item = MakeShared<FQueued>(MoveTemp(Queue[Best]));
 	Queue.RemoveAt(Best);
 	bBusy = true;
+	Active = Item;
 
 	const double Started = FPlatformTime::Seconds();
-	const double Waited = Started - Item.EnqueuedAt;
-	const int32 Priority = Item.Req.Priority;
-	const FString Tag = Item.Req.Tag;
+	const double Waited = Started - Item->EnqueuedAt;
+	const int32 Priority = Item->Req.Priority;
+	const FString Tag = Item->Req.Tag;
 	TWeakObjectPtr<UVillageDialogueSubsystem> WeakThis(this);
-	Backend->Request(Item.Req, [WeakThis, Callback = MoveTemp(Item.Callback), Started, Waited, Priority, Tag](bool bOk, const FString& Content, const FString& Error)
+	Backend->Request(Item->Req, [WeakThis, Item, Started, Waited, Priority, Tag](bool bOk, const FString& Content, const FString& Error)
 	{
-		UE_LOG(LogVillageLLM, Log, TEXT("llm request done: tag=%s priority=%d waited=%.0f ms ran=%.0f ms ok=%d queued_behind=%d"), *Tag, Priority, Waited * 1000.0,
-			(FPlatformTime::Seconds() - Started) * 1000.0, bOk ? 1 : 0, WeakThis.IsValid() ? WeakThis->Queue.Num() : 0);
-		Callback(bOk, Content, Error);
-		if (UVillageDialogueSubsystem* Self = WeakThis.Get())
+		UVillageDialogueSubsystem* Self = WeakThis.Get();
+		if (Self && Self->bInterrupting && !bOk)
 		{
-			Self->bBusy = false; // cleared after the callback so anything it enqueues competes by priority
+			// interrupted for a player request (spec Q2): not a failure, it runs again after the player's turn
+			Self->bInterrupting = false;
+			UE_LOG(LogVillageLLM, Log, TEXT("llm: background request tag=%s put back in the queue after %.0f ms"), *Tag, (FPlatformTime::Seconds() - Started) * 1000.0);
+			Self->Queue.Add(MoveTemp(*Item));
+			Self->Active.Reset();
+			Self->bBusy = false;
 			Self->Pump();
+			return;
+		}
+		UE_LOG(LogVillageLLM, Log, TEXT("llm request done: tag=%s priority=%d waited=%.0f ms ran=%.0f ms ok=%d queued_behind=%d"), *Tag, Priority, Waited * 1000.0,
+			(FPlatformTime::Seconds() - Started) * 1000.0, bOk ? 1 : 0, Self ? Self->Queue.Num() : 0);
+		if (Self)
+		{
+			Self->bInterrupting = false; // the request finished before the interruption took effect
+			Self->Active.Reset();
+		}
+		Item->Callback(bOk, Content, Error);
+		if (UVillageDialogueSubsystem* Self2 = WeakThis.Get())
+		{
+			Self2->bBusy = false; // cleared after the callback so anything it enqueues competes by priority
+			Self2->Pump();
 		}
 	});
 }

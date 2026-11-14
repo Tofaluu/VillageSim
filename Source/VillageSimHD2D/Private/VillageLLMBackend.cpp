@@ -28,12 +28,12 @@ namespace
 
 	/** Sends the request; Extract pulls the model text out of the provider's JSON reply. */
 	void Send(const TSharedRef<IHttpRequest, ESPMode::ThreadSafe>& Http, const FString& Body, FVillageLLMCallback Callback,
-		TFunction<FString(const TSharedPtr<FJsonObject>&)> Extract)
+		TFunction<FString(const TSharedPtr<FJsonObject>&)> Extract, float TimeoutSeconds = 90.0f)
 	{
 		Http->SetVerb(TEXT("POST"));
 		Http->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
 		Http->SetContentAsString(Body);
-		Http->SetTimeout(90.0f);
+		Http->SetTimeout(TimeoutSeconds);
 		Http->OnProcessRequestComplete().BindLambda(
 			[Callback, Extract](FHttpRequestPtr, FHttpResponsePtr Resp, bool bConnected)
 			{
@@ -94,6 +94,7 @@ void FOllamaBackend::Request(const FVillageLLMRequest& Req, FVillageLLMCallback 
 
 	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Http = FHttpModule::Get().CreateRequest();
 	Http->SetURL(BaseUrl / TEXT("api/chat"));
+	Active = Http;
 	Send(Http, Serialize(Root), MoveTemp(Callback), [](const TSharedPtr<FJsonObject>& R) -> FString
 	{
 		const TSharedPtr<FJsonObject>* Message = nullptr;
@@ -103,7 +104,15 @@ void FOllamaBackend::Request(const FVillageLLMRequest& Req, FVillageLLMCallback 
 			(*Message)->TryGetStringField(TEXT("content"), Text);
 		}
 		return Text;
-	});
+	}, Req.TimeoutSeconds);
+}
+
+void FOllamaBackend::CancelActive()
+{
+	if (const TSharedPtr<IHttpRequest, ESPMode::ThreadSafe> Http = Active.Pin())
+	{
+		Http->CancelRequest(); // closes the connection: Ollama stops generating; the callback reports a failure
+	}
 }
 
 void FOllamaBackend::Warmup()

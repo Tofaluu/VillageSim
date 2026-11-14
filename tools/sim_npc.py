@@ -230,7 +230,7 @@ class Npc:
         emotion = emotion_for(sent, self.trust, obj.get("emotion", "neutral"))
         # history keeps what the player saw (trimmed, guarded), not the raw reply
         self.hist.append({"role": "assistant", "content": json.dumps(
-            {"dialogue": d, "emotion": emotion, "audio_bark": obj.get("audio_bark", "grunt"), "game_actions": []}, separators=(",", ":"))})
+            {"dialogue": d, "emotion": emotion, "audio_bark": obj.get("audio_bark", "grunt")}, separators=(",", ":"))})
         self.hist = self.hist[-MAX_HISTORY:]
         turn.update(ok=True, dialogue=d, emotion=emotion, model_emotion=obj.get("emotion", "?"))
         if obj.get("game_actions"):

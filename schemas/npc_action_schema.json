@@ -5,8 +5,7 @@
   "required": [
     "dialogue",
     "emotion",
-    "audio_bark",
-    "game_actions"
+    "audio_bark"
   ],
   "properties": {
     "dialogue": {
@@ -36,66 +35,7 @@
         "cough",
         "hmph"
       ]
-    },
-    "game_actions": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": [
-          "action_type"
-        ],
-        "properties": {
-          "action_type": {
-            "type": "string",
-            "enum": [
-              "ACCEPT_TASK",
-              "REJECT_TASK",
-              "COMPLETE_TASK",
-              "TRADE_PROPOSAL",
-              "MODIFY_RELATIONSHIP",
-              "PATHFIND_TO",
-              "RECORD_MEMORY"
-            ]
-          },
-          "parameters": {
-            "type": "object",
-            "description": "RECORD_MEMORY uses fact+importance. MODIFY_RELATIONSHIP uses trust_delta. Other actions use the remaining fields.",
-            "properties": {
-              "fact": {
-                "type": "string",
-                "description": "RECORD_MEMORY: one short sentence, from the NPC's point of view, about what the player said or did"
-              },
-              "importance": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 10,
-                "description": "RECORD_MEMORY: 1 trivial .. 10 life-changing"
-              },
-              "trust_delta": {
-                "type": "integer",
-                "minimum": -15,
-                "maximum": 15,
-                "description": "MODIFY_RELATIONSHIP: negative if the player was rude or threatening, positive if kind or helpful"
-              },
-              "offering_item": {
-                "type": "string"
-              },
-              "asking_item": {
-                "type": "string"
-              },
-              "quantity": {
-                "type": "integer"
-              },
-              "task": {
-                "type": "string"
-              },
-              "destination": {
-                "type": "string"
-              }
-            }
-          }
-        }
-      }
     }
-  }
+  },
+  "description": "What the NPC says. The model only phrases: the GAME decides every outcome (trust, items, chores, trades) before the reply is written and tells the model in a JUST NOW note, so there is no game_actions field (ROADMAP E55)."
 }

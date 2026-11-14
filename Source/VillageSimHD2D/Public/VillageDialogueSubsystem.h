@@ -114,6 +114,9 @@ private:
 	void Pump();
 	TArray<FQueued> Queue;
 	bool bBusy = false;
+	/** The running request (spec Q2): a background one is interrupted when a player request arrives, then queued again. */
+	TSharedPtr<FQueued> Active;
+	bool bInterrupting = false;
 	uint64 NextSeq = 0;
 
 	TUniquePtr<IVillageLLMBackend> Backend;

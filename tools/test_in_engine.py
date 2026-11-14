@@ -333,6 +333,10 @@ def main():
         while run.new_log().count("tag=background priority=1") < 6 and time.time() - t0 < 60:
             time.sleep(1)
         run.check("Q1 background work still completes afterwards", run.new_log().count("tag=background priority=1") == 6)
+        lg = run.new_log()
+        run.check("Q2 the player's turn interrupted the running background request, which was put back and completed",
+                  "interrupting background request" in lg and "put back in the queue" in lg and said_in < 6.0,
+                  "reply after %.1f s; interrupted: %s; requeued: %s" % (said_in, "interrupting background request" in lg, "put back in the queue" in lg))
 
         # --- V6: odd input -------------------------------------------------------------------------------------
         a, r = run.say("elder", "\U0001F525\U0001F525\U0001F525 ?!?!")

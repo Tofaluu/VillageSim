@@ -389,6 +389,56 @@ def main():
                   "dropped a late reply" in late and not shown and "state=Input" in st, "%s | late reply: %s" % (st[:160], reply[:1]))
         run.ui("close")
 
+        # --- I1-I3: gathering ---------------------------------------------------------------------------------------
+        def spots():
+            mk = len(run.new_log())
+            console("village.Spots")
+            time.sleep(1.0)
+            m = re.search(r"\[village\.Spots\] (.*)", run.new_log()[mk:])
+            out = {}
+            for sid, st, mx, vis in re.findall(r"(\w+)=(\d+)/(\d+) visible=(\d+)", m.group(1) if m else ""):
+                out[sid] = (int(st), int(mx), int(vis))
+            return out
+
+        def held(item):
+            mk = len(run.new_log())
+            console("village.Inv")
+            time.sleep(1.0)
+            m = re.search(r"player holds: (.*)", run.new_log()[mk:])
+            mm = re.search(r"(\d+) " + item, m.group(1)) if m else None
+            return int(mm.group(1)) if mm else 0
+
+        with open(os.path.join(ROOT, "data", "gather.json"), encoding="utf-8") as f:
+            G = {sp["id"]: sp for sp in json.load(f)["spots"]}
+        console("village.SetHour 9")
+        before = spots()
+        sp = G["herbs_west"]
+        console("village.TeleportPlayer %d %d" % (sp["x"] + 40, sp["y"]))
+        time.sleep(1.0)
+        n0 = held("healing herb")
+        stock0 = before.get("herbs_west", (0, 0, 0))[0]
+        mk = len(run.new_log())
+        for _ in range(stock0 + 1):
+            console("village.Gather")
+            time.sleep(0.6)
+        gl = run.new_log()[mk:]
+        n1 = held("healing herb")
+        after = spots()
+        run.check("I1 E at a gathering spot puts the item in the inventory and says so", n1 - n0 == stock0 and stock0 > 0 and "Got " in gl,
+                  "herbs %d -> %d (stock was %d)" % (n0, n1, stock0))
+        run.check("I2 the stock is limited and visible: each piece taken disappears, an empty spot gives nothing",
+                  after.get("herbs_west", (9, 9, 9))[0] == 0 and after["herbs_west"][2] == 0 and before["herbs_west"][2] == stock0 and "Nothing left" in gl,
+                  "before %s after %s" % (before.get("herbs_west"), after.get("herbs_west")))
+        console("village.SetHour %d" % (9 + sp["regrow_hours"] + 1))
+        time.sleep(2.5)
+        regrown = spots().get("herbs_west", (0, 0, 0))
+        time.sleep(1.0)
+        with open(os.path.join(SAVE_DIR, "gather.json"), encoding="utf-8") as f:
+            saved = json.load(f)
+        run.check("I2/I3 stock grows back over game hours (visibly) and is saved", regrown[0] >= 1 and regrown[2] == regrown[0] and saved.get("herbs_west", {}).get("stock") == regrown[0],
+                  "after %d h: %s, saved %s" % (sp["regrow_hours"] + 1, regrown, saved.get("herbs_west")))
+        console("village.TeleportPlayer -350 0")
+
         # --- U4: village.Reset starts the village over (the suite restores the user's save afterwards) --------------------
         mark = len(run.new_log())
         console("village.SetHour 15")

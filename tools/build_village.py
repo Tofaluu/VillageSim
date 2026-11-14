@@ -367,6 +367,33 @@ def weapon_rack(tag, x, y):
         box("%s_Blade%d" % (tag, i), (x - 8, y + ly), (5, 7, h), "Metal", z0=GROUND + 10, collide=False, sub="Props")
 
 
+def gather_spots():
+    """Spec I2: one visible piece per unit of stock, tagged gather:<id>:<n>; UVillageGatherSubsystem hides the ones taken."""
+    import json
+    import os
+    with open(os.path.join(unreal.Paths.project_dir(), "data", "gather.json"), encoding="utf-8") as f:
+        spots = json.load(f)["spots"]
+    for sp in spots:
+        x, y, n = sp["x"], sp["y"], sp["max"]
+        offs = [(-40, -45), (35, -30), (-20, 40), (45, 35), (0, 0), (-55, 5)][:n]
+        if sp["item"] == "iron_ore":
+            # the outcrop itself stays; the ore chunks on it are the stock
+            box("Gather_%s_Rock" % sp["id"], (x + 10, y), (150, 130, 60), "StoneWall", rot=(0, 0, 15), collide=True, sub="Gather")
+            box("Gather_%s_Rock2" % sp["id"], (x - 50, y + 55), (80, 70, 40), "StoneWall", rot=(0, 0, -20), collide=True, sub="Gather")
+            for i, (dx, dy) in enumerate(offs):
+                box("Gather_%s_Ore%d" % (sp["id"], i + 1), (x + dx * 0.8, y + dy * 0.8), (22, 20, 16), "Metal", z0=GROUND + 60, rot=(0, 0, 25 * i),
+                    collide=False, sub="Gather", tags=["gather:%s:%d" % (sp["id"], i + 1)])
+        else:
+            for i, (dx, dy) in enumerate(offs):
+                cx, cy = x + dx, y + dy
+                tag = ["gather:%s:%d" % (sp["id"], i + 1)]
+                # a leafy bush with white flowers on top, so it reads as a herb and not as grass
+                sph("Gather_%s_Herb%d" % (sp["id"], i + 1), (cx, cy, GROUND + 22), (60, 60, 46), "Leaves", collide=False, sub="Gather", tags=tag)
+                for k, (fx, fy) in enumerate(((-12, -8), (10, -12), (2, 12))):
+                    sph("Gather_%s_Herb%d_Flower%d" % (sp["id"], i + 1, k), (cx + fx, cy + fy, GROUND + 44), (13, 13, 11), "Plaster", collide=False, sub="Gather", tags=tag)
+        log("gathering spot %s (%s x%d)" % (sp["id"], sp["item"], n))
+
+
 def well():
     cyl("Well_Base", (0, 0), 170, 90, "StoneWall", sub="Landmarks")
     cyl("Well_Rim", (0, 0), 186, 12, "StoneWall", z0=GROUND + 90, sub="Landmarks")
@@ -501,11 +528,13 @@ def build_village():
     crate("Plaza_CrateA", -250, -560, 44, 20); barrel("Plaza_Barrel", -300, -600)
 
     gate()
+    gather_spots()
 
     # --- Trees: a ring around the village (seeded, stable between runs), fewer close to the camera side
     rnd = random.Random(7)
     keep_clear = [(0, 0, 750), (1250, 0, 800), (300, 1100, 700), (240, -1120, 500), (1190, -1220, 500), (380, -2000, 500),
-                  (-950, 0, 350), (-1450, 0, 250), (640, -700, 300), (720, -1500, 200)]
+                  (-950, 0, 350), (-1450, 0, 250), (640, -700, 300), (720, -1500, 200),
+                  (-380, -1250, 250), (-1450, -520, 250), (-1500, 520, 300)]
     placed = attempts = 0
     while placed < 40 and attempts < 6000:
         attempts += 1

@@ -19,6 +19,7 @@
 #include "EngineUtils.h"
 #include "VillageAIController.h"
 #include "VillageDialogueSubsystem.h"
+#include "VillageGatherSubsystem.h"
 #include "VillageClockSubsystem.h"
 #include "VillageDialogueWidget.h"
 #include "VillageMemorySubsystem.h"
@@ -437,7 +438,20 @@ void AVillageCharacter::Interact()
 		return;
 	}
 
-	StartConversation(FindInteractTarget());
+	if (AVillageCharacter* Npc = FindInteractTarget())
+	{
+		StartConversation(Npc);
+		return;
+	}
+	// no villager in front: gather from a spot in reach (spec I1)
+	if (UVillageGatherSubsystem* G = GetWorld() ? GetWorld()->GetSubsystem<UVillageGatherSubsystem>() : nullptr)
+	{
+		FString Msg;
+		if (G->TryGather(GetActorLocation(), Msg))
+		{
+			ShowBubble(Msg, 2.5f);
+		}
+	}
 }
 
 void AVillageCharacter::StartConversation(AVillageCharacter* Npc)

@@ -4,6 +4,7 @@
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "VillageDialogueSubsystem.h"
+#include "VillageGatherSubsystem.h"
 #include "VillageGossipSubsystem.h"
 #include "VillageInventorySubsystem.h"
 #include "VillageMemorySubsystem.h"
@@ -43,6 +44,7 @@ namespace
 			if (UVillageQuestSubsystem* Q = GI->GetSubsystem<UVillageQuestSubsystem>()) { Q->ResetAll(); }
 			if (UVillageDialogueSubsystem* D = GI->GetSubsystem<UVillageDialogueSubsystem>()) { D->ResetConversations(); }
 			if (UVillageGossipSubsystem* G = World->GetSubsystem<UVillageGossipSubsystem>()) { G->ResetAll(); }
+			if (UVillageGatherSubsystem* Ga = World->GetSubsystem<UVillageGatherSubsystem>()) { Ga->ResetAll(); }
 			if (UVillageClockSubsystem* Clk = GI->GetSubsystem<UVillageClockSubsystem>()) { Clk->SetTime(1, 8.0f); } // last: publishes the time and saves
 			UE_LOG(LogVillageClock, Log, TEXT("[village.Reset] the village starts over: day 1, 08:00"));
 		}));

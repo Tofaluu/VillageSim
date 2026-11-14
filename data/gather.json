@@ -1,0 +1,36 @@
+{
+  "_comment": "Gathering spots (ROADMAP 9 step 0, spec I1-I3). Read by VillageGatherSubsystem.cpp and tools/build_village.py (which places one visible piece per unit of stock, tagged gather:<id>:<n>). Positions are world cm. A spot gives per_pick items per E press while it has stock; one unit grows back every regrow_hours game hours, up to max.",
+  "radius": 170,
+  "spots": [
+    {
+      "id": "herbs_west",
+      "item": "healing_herb",
+      "label": "wild herbs",
+      "x": -380,
+      "y": -1250,
+      "per_pick": 1,
+      "max": 3,
+      "regrow_hours": 6
+    },
+    {
+      "id": "herbs_road",
+      "item": "healing_herb",
+      "label": "wild herbs",
+      "x": -1450,
+      "y": -520,
+      "per_pick": 1,
+      "max": 3,
+      "regrow_hours": 6
+    },
+    {
+      "id": "ore_outcrop",
+      "item": "iron_ore",
+      "label": "an ore outcrop",
+      "x": -1500,
+      "y": 520,
+      "per_pick": 1,
+      "max": 4,
+      "regrow_hours": 8
+    }
+  ]
+}

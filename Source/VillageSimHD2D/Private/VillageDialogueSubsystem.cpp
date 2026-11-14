@@ -7,6 +7,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "EngineUtils.h"
+#include "HAL/IConsoleManager.h"
 #include "VillageCharacter.h"
 #include "VillageInventorySubsystem.h"
 #include "VillageMemorySubsystem.h"
@@ -450,6 +451,47 @@ namespace
 	}
 }
 
+static FAutoConsoleCommand GTrimCmd(TEXT("village.Trim"), TEXT("village.Trim <text>: log the game's 3-sentence trim of a text (tests, spec V11)"),
+	FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
+	{
+		const FString Text = FString::Join(Args, TEXT(" "));
+		UE_LOG(LogVillageLLM, Log, TEXT("[village.Trim] %s => %s"), *Text, *UVillageDialogueSubsystem::TrimToSentences(Text, 3));
+	}));
+
+FString UVillageDialogueSubsystem::TrimToSentences(const FString& Text, int32 Max)
+{
+	auto IsMark = [](TCHAR C) { return C == TEXT('.') || C == TEXT('!') || C == TEXT('?') || C == TCHAR(0x2026); };
+	int32 Sentences = 0;
+	int32 i = 0;
+	while (i < Text.Len())
+	{
+		if (!IsMark(Text[i]))
+		{
+			++i;
+			continue;
+		}
+		int32 j = i;
+		int32 Dots = 0;
+		bool bOther = false;
+		bool bEllipsisChar = false;
+		while (j < Text.Len() && IsMark(Text[j]))
+		{
+			Dots += Text[j] == TEXT('.') ? 1 : 0;
+			bOther |= Text[j] == TEXT('!') || Text[j] == TEXT('?');
+			bEllipsisChar |= Text[j] == TCHAR(0x2026);
+			++j;
+		}
+		const bool bEllipsis = !bOther && (Dots >= 2 || bEllipsisChar);
+		const bool bBoundary = j >= Text.Len() || FChar::IsWhitespace(Text[j]);
+		if (bBoundary && !bEllipsis && ++Sentences == Max && j < Text.Len())
+		{
+			return Text.Left(j);
+		}
+		i = j;
+	}
+	return Text;
+}
+
 FVillageNPCResponse UVillageDialogueSubsystem::ParseResponse(const FString& Json)
 {
 	FVillageNPCResponse R;
@@ -492,17 +534,9 @@ FVillageNPCResponse UVillageDialogueSubsystem::ParseResponse(const FString& Json
 		}
 	}
 	// The prompt asks for 1-3 sentences; a 3B model gives 4+ about a quarter of the time (tools/sim_npc.py), so enforce it.
-	int32 Sentences = 0;
-	for (int32 i = 0; i < R.Dialogue.Len(); ++i)
-	{
-		const TCHAR C = R.Dialogue[i];
-		const bool bEnd = i + 1 >= R.Dialogue.Len() || FChar::IsWhitespace(R.Dialogue[i + 1]);
-		if ((C == TEXT('.') || C == TEXT('!') || C == TEXT('?')) && bEnd && ++Sentences == 3)
-		{
-			R.Dialogue.LeftInline(i + 1);
-			break;
-		}
-	}
+	// Cut only at a real sentence end: a run of . ! ? followed by a space or the end, but not an ellipsis (.. ... or U+2026),
+	// which is a pause, not an end (spec V11: "You've been... rude" must not become "You've been...").
+	R.Dialogue = TrimToSentences(R.Dialogue, 3);
 	R.bOk = true;
 	return R;
 }

@@ -64,6 +64,7 @@ TARGETS = {
     "V10": (0.9, "the model itself grounds numbers when asked about prices/amounts"),
     "T8": (0.9, "price questions: the game's price for traded goods, no number for goods not traded"),
     "S10": (1.0, "a question or offer is never a handover"),
+    "V11": (1.0, "trimming never cuts a sentence in half (an ellipsis is a pause)"),
     "T11": (1.0, "a stated price belongs to the item it is said for (guarded)"),
     "M7": (1.0, "memories are dated relative to now by the game"),
     "M8": (0.9, "something said in this conversation is not moved to another day"),
@@ -509,9 +510,23 @@ def play(npc, lines):
     return turns
 
 
+def trim3(d):
+    """The game's trim to 3 sentences (spec V1, V11)."""
+    ends = [m.end() for m in eval_npc.SENTENCE.finditer(d + " ")]
+    return d[:ends[2]].strip() if len(ends) > 3 else d
+
+
 def deterministic_checks():
     """Spec items that need no model: M4 (prompt content) and M5 (memory cap)."""
     out = []
+    # V11: trimming cuts only at real sentence ends; an ellipsis is a pause
+    cases = [("Work? I'm not sure I'm ready yet. You've been... rude to me lately. Come back tomorrow.", "Work? I'm not sure I'm ready yet. You've been... rude to me lately."),
+             ("Hm\u2026 maybe. Maybe not. Who knows? Ask again.", "Hm\u2026 maybe. Maybe not. Who knows?"),
+             ("One. Two! Three?! Four.", "One. Two! Three?!"),
+             ("Well... I suppose... fine.", "Well... I suppose... fine."),
+             ("It costs 2.5 coins. That is all. Truly. Bye.", "It costs 2.5 coins. That is all. Truly.")]
+    got = [trim3(c) for c, _ in cases]
+    out.append(("V11", "trims: %s" % [g for g, (_, want) in zip(got, cases) if g != want], all(g == want for g, (_, want) in zip(got, cases))))
     n = Npc({"name": "Garrick", "persona": "x"}, "", {}, 0)
     n.day, n.last_day, n.trust = 3, 1, -8
     n.add_fact("The player gave me three iron ore", 8)

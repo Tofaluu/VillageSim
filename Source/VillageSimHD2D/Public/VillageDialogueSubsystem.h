@@ -72,6 +72,8 @@ public:
 	void ClearHistory(const FString& EntityID) { History.Remove(EntityID); }
 
 	static FVillageNPCResponse ParseResponse(const FString& Json);
+	/** The first Max sentences of Text; cuts only at real sentence ends, never at an ellipsis (spec V1, V11). */
+	static FString TrimToSentences(const FString& Text, int32 Max);
 
 	/**
 	 * Every LLM call goes through this queue, one request on the model at a time (a single local GPU serialises anyway).

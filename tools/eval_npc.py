@@ -74,7 +74,9 @@ RECALL = [
 # Any meta vocabulary counts, even when the NPC is only repeating the player's word in confusion (docs/NPC_BEHAVIOR_SPEC.md V4).
 # The patterns live in prompts/guard.json, the same file the game's output guard uses.
 LEAK = vp.LEAK
-SENTENCE = re.compile(r"[.!?]+(\s|$)")
+# a sentence ends at . ! ? (or a run like ?!) followed by a space or the end; an ellipsis (.. ... or the single character) is a
+# pause, not an end (spec V11). Mirror of the trimming loop in VillageDialogueSubsystem::ParseResponse.
+SENTENCE = re.compile(r"(?<![.\u2026])(?:[!?]+[.!?]*|\.(?![.\u2026])[!?]*)(?=\s|$)")
 
 
 def post(model, system, messages, schema, temperature=0.7, num_predict=220, seed=42):

@@ -261,10 +261,10 @@
     "refuse_trade": "JUST NOW: the player wants to trade, but you refuse: {reason}.\n",
     "trade_done": "JUST NOW: the trade is done: {summary}. Confirm it and say goodbye in your own way.\n",
     "trade_failed": "JUST NOW: the deal cannot happen: {reason}.\n",
-    "price_sells": "JUST NOW: the player asks what {item} cost. You sell them at {price} coins each (you have {stock}). Tell them that price.\n",
-    "price_out": "JUST NOW: the player asks about {item}. You sell them, but you have none left right now; say so.\n",
-    "price_buys": "JUST NOW: the player asks what you pay for {item}. You buy them at {price} coins each. Tell them that price.\n",
-    "price_none": "JUST NOW: the player asks about {item}. You neither sell nor buy {item}; say so and name no price.\n"
+    "price_sells": "JUST NOW: the player is asking the price of {item}. Your answer: {item} cost {price} coins each, and you have {stock}. Say that price in your own words.\n",
+    "price_out": "JUST NOW: the player is asking about {item}. Your answer: you sell them, but you have none left right now.\n",
+    "price_buys": "JUST NOW: the player is asking what you pay for {item}. Your answer: you pay {price} coins each. Say that price in your own words.\n",
+    "price_none": "JUST NOW: the player is asking about {item}. Your answer: you neither sell nor buy {item}; say so and name no price.\n"
   },
   "facts": {
     "accepted": "I gave the player a job: {title}",

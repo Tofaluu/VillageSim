@@ -529,6 +529,23 @@ def main():
         run.check("V9 every number in the replies was given by the game (goods list or the player's line)", all(not x[3] for x in replies),
                   " | ".join("%s: %s %s" % (x[0], x[2][:60], x[3]) for x in replies))
 
+        # --- V11: the game's trim cuts only at real sentence ends (the same table as sim_npc's deterministic check) ---------
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        import sim_npc as sn
+        bad = []
+        for text, want in [("Work? I'm not sure I'm ready yet. You've been... rude to me lately. Come back tomorrow.", "Work? I'm not sure I'm ready yet. You've been... rude to me lately."),
+                           ("One. Two! Three?! Four.", "One. Two! Three?!"),
+                           ("Well... I suppose... fine.", "Well... I suppose... fine."),
+                           ("It costs 2.5 coins. That is all. Truly. Bye.", "It costs 2.5 coins. That is all. Truly.")]:
+            mk = len(run.new_log())
+            console("village.Trim " + text)
+            time.sleep(0.8)
+            m = re.search(r"\[village\.Trim\] .* => (.*)", run.new_log()[mk:])
+            got = m.group(1).strip() if m else None
+            if got != want or sn.trim3(text) != want:
+                bad.append("%r -> game %r, mirror %r" % (text[:30], got, sn.trim3(text)))
+        run.check("V11 the game's trim never cuts a sentence in half (an ellipsis is a pause); the mirror agrees", not bad, "; ".join(bad))
+
         # --- U4: village.Reset starts the village over (the suite restores the user's save afterwards) --------------------
         mark = len(run.new_log())
         console("village.SetHour 15")

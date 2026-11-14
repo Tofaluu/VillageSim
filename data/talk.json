@@ -1,0 +1,16 @@
+{
+  "_comment": "Villagers talking to each other (spec N1-N4). Read by VillageTalkSubsystem.cpp. Times are game minutes, distances world cm. The news part uses the gossip rules in data/gossip.json; interests and tempers come from data/life.json.",
+  "check_minutes": 10,
+  "radius": 320,
+  "earshot": 900,
+  "cooldown_minutes": 90,
+  "chance_base": 0.3,
+  "chance_per_regard": 0.03,
+  "outcome_compat": 0.6,
+  "outcome_noise": 0.35,
+  "outcome_bias": 0.1,
+  "regard_step": 1,
+  "lines_min": 2,
+  "lines_max": 4,
+  "bubble_seconds": 3.6
+}

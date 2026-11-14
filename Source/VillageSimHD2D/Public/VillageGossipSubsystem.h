@@ -36,13 +36,17 @@ public:
 	 *  meets under the same rules as in Tick, without speech bubbles (spec Z2). Returns how many pieces of news moved. */
 	int32 SimulateEvening(int32 Day, float FromHour);
 
+	/** Two villagers meet: each tells the other one thing the other does not know (once per pair per day). Returns news moved
+	 *  (0-2); OutTold gets (teller, the told fact in third person). bPhrase: let this subsystem phrase a bubble line itself
+	 *  (false when an overheard conversation, VillageTalkSubsystem, does the talking). */
+	int32 MeetPair(AVillageCharacter* A, AVillageCharacter* B, int32 Day, bool bPhrase, TArray<TPair<AVillageCharacter*, FString>>* OutTold = nullptr);
+
 private:
 	/** Speaker tells Listener one thing they do not know. Returns true if something was shared. */
-	bool Exchange(AVillageCharacter* Speaker, AVillageCharacter* Listener, bool bPhrase = true);
-	/** Two villagers at the gossip places meet once per day: each tells the other one thing. Returns news moved (0-2). */
-	int32 MeetPair(AVillageCharacter* A, AVillageCharacter* B, int32 Day, bool bPhrase);
+	bool Exchange(AVillageCharacter* Speaker, AVillageCharacter* Listener, bool bPhrase = true, FString* OutCore = nullptr);
 
 	float Accum = 0.0f;
+	bool bTavernOnly = false; // the old evening-at-the-tavern trigger, superseded by VillageTalkSubsystem
 	TSet<FString> Done; // "speaker|listener|day"
 
 	float FromHour = 18.5f, ToHour = 22.5f, MaxDistance = 450.0f, BubbleSeconds = 9.0f;

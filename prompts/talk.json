@@ -1,0 +1,47 @@
+{
+  "_comment": "The prompt for an overheard conversation between two villagers (spec N3, N4). Placeholders are filled by VillageTalkSubsystem.cpp. The game has already decided the topic and any news; the model only writes the lines.",
+  "system": "Write a short conversation between two villagers of Thornwick, overheard by a passer-by.\nA is {a}. {a_persona}\nB is {b}. {b_persona}\nThey are at {place}; it is {period}.\nWhat they talk about: {topic}\n{news}Write {lines} lines in total, alternating, A first. Each line is one or two short sentences (under 20 words) that the person says aloud: no narration, no actions, no asterisks, no names in front of the line. Stay in character. Only mention people, things and events given here; never invent news. The player is called 'the traveller'.",
+  "news": "{teller} has news for {listener}. In {teller}'s own words: \"{fact}\". {listener}'s trust in the traveller is {trust} out of 100.\n",
+  "topic_news": "news about the traveller",
+  "topic_small_talk": "small talk about {interest}",
+  "schema": {
+    "type": "object",
+    "required": [
+      "lines"
+    ],
+    "properties": {
+      "lines": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "speaker",
+            "text"
+          ],
+          "properties": {
+            "speaker": {
+              "type": "string",
+              "enum": [
+                "A",
+                "B"
+              ]
+            },
+            "text": {
+              "type": "string"
+            }
+          }
+        },
+        "minItems": 2,
+        "maxItems": 4
+      }
+    }
+  },
+  "fallback_news": [
+    "Have you heard? {fact}.",
+    "Is that so? I'll keep an eye on that one."
+  ],
+  "fallback_small_talk": [
+    "Fine weather for it, isn't it?",
+    "Aye, it is."
+  ]
+}

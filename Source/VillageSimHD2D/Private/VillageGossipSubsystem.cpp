@@ -90,6 +90,12 @@ FString UVillageGossipSubsystem::ToThirdPerson(const FString& Fact, const FStrin
 void UVillageGossipSubsystem::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	// Meetings now happen anywhere, as conversations (VillageTalkSubsystem, spec N1-N3), which call MeetPair for the news.
+	// This subsystem keeps the rules for moving news, and SimulateEvening for nights the player sleeps through.
+	if (bTavernOnly == false)
+	{
+		return;
+	}
 	Accum += DeltaTime;
 	if (Accum < 2.0f || Places.Num() == 0)
 	{
@@ -126,19 +132,21 @@ void UVillageGossipSubsystem::Tick(float DeltaTime)
 	}
 }
 
-int32 UVillageGossipSubsystem::MeetPair(AVillageCharacter* A, AVillageCharacter* B, int32 Day, bool bPhrase)
+int32 UVillageGossipSubsystem::MeetPair(AVillageCharacter* A, AVillageCharacter* B, int32 Day, bool bPhrase, TArray<TPair<AVillageCharacter*, FString>>* OutTold)
 {
-	const FString Key = FString::Printf(TEXT("%s|%s|%d"), *FMath::Min(A->EntityID, B->EntityID), *FMath::Max(A->EntityID, B->EntityID), Day);
-	if (Done.Contains(Key))
+	// No once-a-day limit: villagers now talk whenever they meet (VillageTalkSubsystem), and the same news is never told twice
+	// to the same listener anyway (KnowsEvent in Exchange, spec G2).
+	FString CoreAB, CoreBA;
+	const bool bAB = Exchange(A, B, bPhrase, &CoreAB);
+	const bool bBA = Exchange(B, A, bPhrase, &CoreBA);
+	if (OutTold)
 	{
-		return 0;
+		if (bAB) { OutTold->Add({A, CoreAB}); }
+		if (bBA) { OutTold->Add({B, CoreBA}); }
 	}
-	Done.Add(Key);
-	const bool bAB = Exchange(A, B, bPhrase);
-	const bool bBA = Exchange(B, A, bPhrase);
 	if (!bAB && !bBA)
 	{
-		UE_LOG(LogVillageGossip, Log, TEXT("%s and %s meet at the tavern but have nothing new to tell each other"), *A->EntityID, *B->EntityID);
+		UE_LOG(LogVillageGossip, Verbose, TEXT("%s and %s meet but have nothing new to tell each other"), *A->EntityID, *B->EntityID);
 	}
 	return (bAB ? 1 : 0) + (bBA ? 1 : 0);
 }
@@ -179,7 +187,7 @@ int32 UVillageGossipSubsystem::SimulateEvening(int32 Day, float From)
 	return Moved;
 }
 
-bool UVillageGossipSubsystem::Exchange(AVillageCharacter* Speaker, AVillageCharacter* Listener, bool bPhrase)
+bool UVillageGossipSubsystem::Exchange(AVillageCharacter* Speaker, AVillageCharacter* Listener, bool bPhrase, FString* OutCore)
 {
 	UGameInstance* GI = GetWorld()->GetGameInstance();
 	UVillageMemorySubsystem* Mem = GI ? GI->GetSubsystem<UVillageMemorySubsystem>() : nullptr;
@@ -218,6 +226,12 @@ bool UVillageGossipSubsystem::Exchange(AVillageCharacter* Speaker, AVillageChara
 		Mem->AddTrust(Listener->EntityID, TEXT("player"), Shift);
 	}
 	UE_LOG(LogVillageGossip, Log, TEXT("[gossip] %s -> %s: %s (listener trust %+d)"), *Speaker->EntityID, *Listener->EntityID, *Core, Shift);
+	if (OutCore)
+	{
+		// in the teller's own words, for an overheard conversation: first-hand news as they remember it ("The player spat in
+		// my well"), second-hand as they heard it; the model is told the player is "the traveller"
+		*OutCore = (Shared.Hops == 0 ? Shared.Origin : Shared.Fact).Replace(TEXT("The player"), TEXT("The traveller")).Replace(TEXT("the player"), TEXT("the traveller"));
+	}
 
 	if (!bPhrase)
 	{

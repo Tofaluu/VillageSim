@@ -78,6 +78,22 @@ def life_log(run, since):
     return re.findall(r"\[life\] (.*)", run.new_log()[since:])
 
 
+def scenario(run, name, hour=None, player=None):
+    """Each area of the suite starts from a fresh village, so a check never inherits moods, cooldowns, news or offers left by
+    another area (the checks themselves are unchanged; checks that need each other share one scenario)."""
+    print("--- scenario: %s" % name)
+    te.console("village.UI close")
+    te.console("village.TalkChance -1")
+    te.console("village.Reset")
+    time.sleep(3.0)
+    if hour is not None:
+        set_hour(hour)
+        time.sleep(3.0)
+    if player is not None:
+        te.console("village.TeleportPlayer %d %d" % player)
+        time.sleep(1.0)
+
+
 def light_info(run):
     mark = len(run.new_log())
     te.console("village.LightInfo")
@@ -104,14 +120,8 @@ def main():
         time.sleep(3)
         print("PIE started")
 
-        # seed a piece of news for the gossip test: the blacksmith is insulted (trust -6, a negative fact he will share)
-        a, r = run.say("blacksmith", "You're a worthless old fool.")
-        run.check("G0 seed: the insult is remembered by the blacksmith", a is not None and "rude" in a, a.split("] ", 1)[-1][:90] if a else "no reply")
-        # within earshot of the tavern from now on: whenever the news moves this evening (even during the lighting checks), it is
-        # overheard (spec N3, G4); the villagers' lives bring them to the tavern bench in the evening
-        te.console("village.TeleportPlayer 450 0")
-
         # --- the day/night cycle ------------------------------------------------------------------------------
+        scenario(run, "day and night")
         expect = {  # hour: (sun on?, moon on?)  - clear day, clear night
             12.0: (True, False), 7.0: (True, False), 17.0: (True, False), 19.5: (False, True), 0.0: (False, True),
         }
@@ -140,6 +150,7 @@ def main():
                       "sun noon %.2f horizon %.2f; sky noon %.2f horizon %.2f night %.2f" % (info[12.0][2], horizon[2], info[12.0][4], horizon[4], info[0.0][4]))
 
         # --- routines: the villagers' lives (data/life.json) choose where they go; the navmesh gets them there (R1, LG2) ---
+        scenario(run, "routines")
         with open(os.path.join(te.ROOT, "data", "life.json"), encoding="utf-8") as f:
             PL = {k: (v["x"], v["y"]) for k, v in json.load(f)["places"].items()}
 
@@ -174,6 +185,13 @@ def main():
         run.check("R4 18:40 nobody sends them, yet both spend the evening in company at the tavern (company pull, data/life.json)",
                   all(b and b.startswith("tavern") for b in both), str(both))
         # --- gossip: the news reaches the elder, and moves his trust -------------------------------------------------
+        scenario(run, "gossip", hour=10.0)
+        # seed a piece of news: the blacksmith is insulted (trust -6, a negative fact he will share)
+        a, r = run.say("blacksmith", "You're a worthless old fool.")
+        run.check("G0 seed: the insult is remembered by the blacksmith", a is not None and "rude" in a, a.split("] ", 1)[-1][:90] if a else "no reply")
+        # within earshot of the tavern bench, where the villagers' lives bring them in the evening: the news is overheard (N3, G4)
+        te.console("village.TeleportPlayer 450 0")
+        set_hour(18.7)
         t0 = time.time()
         while "[gossip] blacksmith -> elder" not in run.new_log() and time.time() - t0 < 40:
             time.sleep(1.5)
@@ -219,6 +237,7 @@ def main():
         set_hour(7.0); time.sleep(8); set_hour(18.7); time.sleep(30)
         run.check("G5 the same news is not told twice", run.new_log().count(insult) == gossips, "%d tellings" % run.new_log().count(insult))
         # --- N1-N4: villagers talk to each other ------------------------------------------------------------------------
+        scenario(run, "villagers talking")
         def forced_talk_lines(mk, timeout):
             """The lines the game logged for the forced conversation started after mk (whoever opened it), not every bubble on
             screen: the villagers also speak to the player first and chat on their own (spec C1, N1)."""
@@ -229,7 +248,7 @@ def main():
                 m = re.search(r"\[talk\] (?:blacksmith & elder|elder & blacksmith) \(watched, forced\)", seg)
                 if m:
                     body = seg[m.end():].split("\n", 1)[1] if "\n" in seg[m.end():] else ""
-                    nxt = re.search(r"\[talk\] (?!line )", body)
+                    nxt = re.search(r"\[talk\] \w+ & \w+ \(", body)  # the next conversation (not a dropped-line note)
                     got = re.findall(r"\[talk\] line \d+ (\w+): (.+)", body[:nxt.start()] if nxt else body)
                 time.sleep(1.0)
             return got
@@ -327,6 +346,7 @@ def main():
                   and not any(v == "True" for _, v, _ in off), "on %s | off %s" % ([(w, t[:50]) for w, v, t in on], [(w, v) for w, v, _ in off]))
 
         # --- LG2: night: asleep at home, out of sight and out of reach; morning: up and where the rules say ---------------
+        scenario(run, "night and morning")
         set_hour(23.5)
         time.sleep(6.0)
         st = life_state(run)
@@ -365,6 +385,9 @@ def main():
                 time.sleep(1.0)
             return None
 
+        scenario(run, "the next day", hour=10.0)
+        # yesterday's deed, first-hand: the elder will have it on her mind (spec C5)
+        run.say("elder", "I spat in your well this morning, you old goat.")
         te.console("village.NextDay")
         time.sleep(4.0)
         mk = len(run.new_log())   # day 2 only: she may already have spoken to the player on day 1
@@ -452,6 +475,7 @@ def main():
                   bool(spoke) and bool(ignored) and "ignored me" in facts and re.search(r"elder event source=player .*desirability=-0\.2", run.new_log()[mk:]) is not None,
                   "spoke %r; ignored %s" % (spoke.group(1)[:60] if spoke else None, bool(ignored)))
 
+        scenario(run, "values")
         # --- F4/F5: the real judge, the villagers' values: praise makes the smith proud; a question about what the forest hides
         # unsettles the elder and not the smith; the same insult to the smith's craft angers him more than it moves the elder ---
         def emo(raw, name):
@@ -493,7 +517,9 @@ def main():
                   "smith moved %+.2f (%s), elder %+.2f" % (d_smith, after["blacksmith"]["raw"][:60], d_elder))
 
         # --- LG3/LG4: a threat. The timid elder breaks off the conversation and flees home; the brave smith confronts ----------
+        scenario(run, "a threat", hour=9.0)
         st = life_state(run)
+        pos = npc_positions(run, len(run.new_log()))
         mk = len(run.new_log())
         te.console("village.Mood elder")
         time.sleep(0.8)

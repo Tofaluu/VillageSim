@@ -25,7 +25,7 @@ with open(os.path.join(ROOT, "data", "life.json"), encoding="utf-8") as _f:
 
 PLACES = {k: v for k, v in LIFE["places"].items()}
 NEEDS = ("energy", "satiety", "social")
-EMOTIONS = ("joy", "sadness", "anger", "fear")
+EMOTIONS = ("joy", "sadness", "anger", "fear", "pride", "gratitude", "worry", "hurt")
 WALK_CM_PER_MIN = 120.0
 ARRIVE_CM = 25.0
 NEAR_PLACE_CM = 300.0
@@ -74,6 +74,7 @@ class Villager:
         self.needs = {n: float(LIFE["needs"][n]["start"]) for n in NEEDS}
         self.emo = {e: 0.0 for e in EMOTIONS}
         self.emo_source = {e: "" for e in EMOTIONS}  # who or what last caused it
+        self.emo_cause = {e: "" for e in EMOTIONS}   # what it was about, in words, when a line caused it (spec F3)
         self.rel = {}  # other -> {"affection", "familiarity", "fear"}
         self.activity = "sleep"
         self.reason = "night"
@@ -232,9 +233,39 @@ class Sim:
                 r["fear"] = clamp(r["fear"] + threat * a["relationship_fear_per_threat"] * timid, 0.0, 1.0)
         vil.force_decide = True
 
-    def _feel(self, vil, emo, amount, source):
+    def _feel(self, vil, emo, amount, source, cause=""):
         vil.emo[emo] = clamp(vil.emo[emo] + amount, 0.0, 1.0)
         vil.emo_source[emo] = source
+        vil.emo_cause[emo] = cause
+
+    def line_event(self, source, target, sentiment, act, about, judgement):
+        """Spec F2/F3: a line said to target, as the judge read it. The sentiment gives the general event (judge_to_event, with
+        witnesses); then data/life.json appraisal_rules turn act x about x judgement x how much the villager cares into feelings.
+        Nothing here names a villager, a line or a topic."""
+        self.emit(target, "line", source=source, act=act, about=about, judgement=judgement)
+        f = LIFE["judge_to_event"].get(sentiment, {"desirability": 0.0, "threat": 0.0})
+        if f["desirability"] != 0.0 or f["threat"] != 0.0:
+            self.event(source, target, desirability=f["desirability"], threat=f["threat"], what=act + " " + about)
+        vil = self.v[target]
+        ar = LIFE["appraisal_rules"]
+        care = vil.d.get("values", {}).get(about, 0.0)
+        who = "the " + source if source == "player" else source
+        cause = "%s %s %s" % (who, ar["act_words"].get(act, act), ar["about_words"].get(about, about))
+        for r in ar["rules"]:
+            if act not in r["acts"] or ("judgement" in r and judgement != r["judgement"]) or care < r.get("min_care", 0.0):
+                continue
+            if r.get("guarded") and about not in vil.d.get("guards", []):
+                continue
+            amount = r["base"] + r["per_care"] * care
+            if "trait" in r:
+                amount *= vil.traits[r["trait"]]
+            if "trait_inverse" in r:
+                amount *= 1.0 - vil.traits[r["trait_inverse"]]
+            if amount > 0.0:
+                self._feel(vil, r["feel"], amount, source, cause)
+            if r.get("affection", 0.0) != 0.0:
+                self._affect(vil, source, r["affection"])
+        vil.force_decide = True
 
     def _affect(self, vil, other, amount):
         r = vil.r(other)
@@ -246,16 +277,28 @@ class Sim:
         e = vil.emo
         floors = {"energy": 40.0, "satiety": 40.0, "social": 20.0}  # loneliness only weighs on the mood when it is real
         stress = max(clamp(1.0 - vil.needs[n] / floors[n], 0.0, 1.0) for n in NEEDS)
-        vil.mood = clamp(vil.day_mood + 0.6 * (e["joy"] - e["sadness"]) - 0.4 * e["anger"] - 0.4 * e["fear"] - 0.3 * stress, -1.0, 1.0)
+        vil.mood = clamp(vil.day_mood + 0.6 * (e["joy"] - e["sadness"]) - 0.4 * e["anger"] - 0.4 * e["fear"] - 0.3 * stress
+                         + 0.3 * (e["pride"] + e["gratitude"]) - 0.3 * (e["worry"] + e["hurt"]), -1.0, 1.0)
+
+        def why(emo, default):
+            return default + (" (" + vil.emo_cause[emo] + ")" if vil.emo_cause[emo] else "")
         if e["fear"] >= m["scared_fear"]:
-            label, cause = "scared", "afraid of " + vil.emo_source["fear"]
+            label, cause = "scared", why("fear", "afraid of " + vil.emo_source["fear"])
         elif e["anger"] >= m["irritable_anger"]:
-            label, cause = "irritable", "angry at " + vil.emo_source["anger"]
+            label, cause = "irritable", why("anger", "angry at " + vil.emo_source["anger"])
+        elif e["hurt"] >= m["hurt_hurt"]:
+            label, cause = "hurt", vil.emo_cause["hurt"] or ("hurt by " + vil.emo_source["hurt"])
+        elif e["worry"] >= m["uneasy_worry"]:
+            label, cause = "uneasy", vil.emo_cause["worry"] or "uneasy"
         elif vil.needs["energy"] <= m["tired_energy"]:
             label, cause = "tired", "low on energy"
         elif e["sadness"] >= m["sad_sadness"] or vil.mood <= m["sad_mood"]:
             label = "sad"
             cause = ("sad about " + vil.emo_source["sadness"]) if e["sadness"] >= m["sad_sadness"] else self._low_cause(vil, stress, floors)
+        elif e["gratitude"] >= m["grateful_gratitude"]:
+            label, cause = "grateful", vil.emo_cause["gratitude"] or ("grateful to " + vil.emo_source["gratitude"])
+        elif e["pride"] >= m["proud_pride"]:
+            label, cause = "proud", vil.emo_cause["pride"] or "proud"
         elif vil.mood >= m["cheerful_mood"]:
             label = "cheerful"
             cause = ("happy about " + vil.emo_source["joy"]) if e["joy"] > 0.15 else (vil.day_cause or "a good day")
@@ -661,6 +704,26 @@ def social_scenario(seed, days):
             for name in sorted(sim.v):
                 leave, why = sim.wants_to_leave(sim.v[name], (sim.minute // 60) % 8)
                 sim.emit(name, "leave_check", leave="yes" if leave else "no", why=why)
+    return sim
+
+
+def values_scenario(seed, days):
+    """Spec F2 parity (with FVillageLife, console village.LifeSim scenario=values): each day the player says the same lines, as the
+    judge would read them, to both villagers in turn."""
+    sim = Sim(seed=seed)
+    script = {10 * 60: ("elder", "rude", "insult", "village", "blames"), 10 * 60 + 30: ("blacksmith", "rude", "insult", "craft", "blames"),
+              14 * 60: ("elder", "neutral", "question", "secrets", "neither"), 14 * 60 + 30: ("blacksmith", "neutral", "question", "secrets", "neither"),
+              15 * 60: ("blacksmith", "kind", "compliment", "craft", "praises"), 16 * 60: ("elder", "kind", "thanks", "food", "praises"),
+              17 * 60: ("blacksmith", "neutral", "small_talk", "nothing", "neither")}
+    for _ in range(days * 1440):
+        t = sim.minute % 1440
+        if t in script:
+            target, sentiment, act, about, judgement = script[t]
+            sim.set_source("player", list(sim.v[target].pos))
+            sim.line_event("player", target, sentiment, act, about, judgement)
+        elif t == 20 * 60:
+            sim.set_source("player", None)
+        sim.step()
     return sim
 
 

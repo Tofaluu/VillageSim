@@ -1,51 +1,312 @@
 {
   "_comment": "Living world, stage L1 (ROADMAP 8b, spec L1-L8). General rules only: needs decay and are restored by activities; events are appraised into emotions by their features (desirability, threat, who caused them), never by their name; activities are chosen by utility; relationships between every pair grow or sour through encounters. Read by tools/village_life.py (headless mirror, tests: tools/test_life.py) and later by the game. Positions are world cm in the layout of tools/build_village.py, as in schedules.json.",
-
   "places": {
-    "well":            { "x": -150, "y": 80, "kinds": ["social", "water"] },
-    "plaza_south":     { "x": -350, "y": 200, "kinds": ["social", "outdoors"] },
-    "plaza_east":      { "x": 100, "y": 380, "kinds": ["social", "outdoors"] },
-    "gate":            { "x": -820, "y": 150, "kinds": ["outdoors"] },
-    "forge_anvil":     { "x": 130, "y": 700, "kinds": ["work"], "note": "the forge yard" },
-    "forge_bed":       { "x": 510, "y": 1260, "kinds": ["home"], "note": "inside the forge: the blacksmith lives there" },
-    "tavern_terrace":  { "x": 760, "y": 200, "kinds": ["social", "food"] },
-    "tavern_bench":    { "x": 640, "y": -200, "kinds": ["social", "food"] },
-    "tavern_hall":     { "x": 1200, "y": -150, "kinds": ["social", "food"], "note": "inside the tavern, among the tables" },
-    "tavern_counter":  { "x": 1490, "y": -120, "kinds": ["work", "food"], "note": "behind the counter" },
-    "tavern_room":     { "x": 1510, "y": 300, "kinds": ["home"], "note": "the innkeeper's room at the back of the tavern" },
-    "elder_bed":       { "x": 390, "y": -1190, "kinds": ["home"], "note": "the elder's cottage" },
-    "farmer_bed":      { "x": 1340, "y": -1300, "kinds": ["home"], "note": "the farmer's cottage" },
-    "field":           { "x": 400, "y": -2000, "kinds": ["work", "outdoors"], "note": "the fields west of the village" }
+    "well": {
+      "x": -150,
+      "y": 80,
+      "kinds": [
+        "social",
+        "water"
+      ]
+    },
+    "plaza_south": {
+      "x": -350,
+      "y": 200,
+      "kinds": [
+        "social",
+        "outdoors"
+      ]
+    },
+    "plaza_east": {
+      "x": 100,
+      "y": 380,
+      "kinds": [
+        "social",
+        "outdoors"
+      ]
+    },
+    "gate": {
+      "x": -820,
+      "y": 150,
+      "kinds": [
+        "outdoors"
+      ]
+    },
+    "forge_anvil": {
+      "x": 130,
+      "y": 700,
+      "kinds": [
+        "work"
+      ],
+      "note": "the forge yard"
+    },
+    "forge_bed": {
+      "x": 510,
+      "y": 1260,
+      "kinds": [
+        "home"
+      ],
+      "note": "inside the forge: the blacksmith lives there"
+    },
+    "tavern_terrace": {
+      "x": 760,
+      "y": 200,
+      "kinds": [
+        "social",
+        "food"
+      ]
+    },
+    "tavern_bench": {
+      "x": 640,
+      "y": -200,
+      "kinds": [
+        "social",
+        "food"
+      ]
+    },
+    "tavern_hall": {
+      "x": 1200,
+      "y": -150,
+      "kinds": [
+        "social",
+        "food"
+      ],
+      "note": "inside the tavern, among the tables"
+    },
+    "tavern_counter": {
+      "x": 1490,
+      "y": -120,
+      "kinds": [
+        "work",
+        "food"
+      ],
+      "note": "behind the counter"
+    },
+    "tavern_room": {
+      "x": 1510,
+      "y": 300,
+      "kinds": [
+        "home"
+      ],
+      "note": "the innkeeper's room at the back of the tavern"
+    },
+    "elder_bed": {
+      "x": 390,
+      "y": -1190,
+      "kinds": [
+        "home"
+      ],
+      "note": "the elder's cottage"
+    },
+    "farmer_bed": {
+      "x": 1340,
+      "y": -1300,
+      "kinds": [
+        "home"
+      ],
+      "note": "the farmer's cottage"
+    },
+    "field": {
+      "x": 400,
+      "y": -2000,
+      "kinds": [
+        "work",
+        "outdoors"
+      ],
+      "note": "the fields west of the village"
+    }
   },
-
   "villagers": {
-    "elder":      { "home": "elder_bed", "work": "gate",        "work_hours": [10, 12.5], "wake": 6.5, "bed": 21.5,
-                    "traits": { "bravery": 0.25, "temper": 0.2, "sociability": 0.7, "diligence": 0.4, "stability": 0.7 },
-                    "interests": ["history", "news", "weather", "village"] },
-    "blacksmith": { "home": "forge_bed",    "work": "forge_anvil", "work_hours": [6, 18],    "wake": 5.25, "bed": 22.25,
-                    "traits": { "bravery": 0.85, "temper": 0.75, "sociability": 0.35, "diligence": 0.9, "stability": 0.5 },
-                    "interests": ["craft", "drink", "trade", "village"] },
-    "innkeeper":  { "home": "tavern_room",  "work": "tavern_counter", "work_hours": [11, 23],   "wake": 8.5, "bed": 24.0,
-                    "traits": { "bravery": 0.5, "temper": 0.4, "sociability": 0.9, "diligence": 0.7, "stability": 0.6 },
-                    "interests": ["news", "drink", "food", "trade"], "in_game": false },
-    "farmer":     { "home": "farmer_bed",   "work": "field",       "work_hours": [6, 16],    "wake": 5.0, "bed": 21.0,
-                    "traits": { "bravery": 0.55, "temper": 0.3, "sociability": 0.5, "diligence": 0.8, "stability": 0.8 },
-                    "interests": ["weather", "food", "farming", "village"], "in_game": false }
+    "elder": {
+      "home": "elder_bed",
+      "work": "gate",
+      "work_hours": [
+        10,
+        12.5
+      ],
+      "wake": 6.5,
+      "bed": 21.5,
+      "traits": {
+        "bravery": 0.25,
+        "temper": 0.2,
+        "sociability": 0.7,
+        "diligence": 0.4,
+        "stability": 0.7
+      },
+      "interests": [
+        "history",
+        "news",
+        "weather",
+        "village"
+      ],
+      "values": {
+        "village": 0.9,
+        "secrets": 0.9,
+        "safety": 0.8,
+        "forest": 0.6,
+        "honesty": 0.6,
+        "family": 0.4,
+        "food": 0.4,
+        "reputation": 0.4,
+        "wealth": 0.2,
+        "craft": 0.1
+      },
+      "guards": [
+        "secrets",
+        "safety",
+        "forest"
+      ]
+    },
+    "blacksmith": {
+      "home": "forge_bed",
+      "work": "forge_anvil",
+      "work_hours": [
+        6,
+        18
+      ],
+      "wake": 5.25,
+      "bed": 22.25,
+      "traits": {
+        "bravery": 0.85,
+        "temper": 0.75,
+        "sociability": 0.35,
+        "diligence": 0.9,
+        "stability": 0.5
+      },
+      "interests": [
+        "craft",
+        "drink",
+        "trade",
+        "village"
+      ],
+      "values": {
+        "craft": 0.95,
+        "reputation": 0.8,
+        "honesty": 0.6,
+        "wealth": 0.6,
+        "village": 0.5,
+        "safety": 0.4,
+        "food": 0.3,
+        "family": 0.3,
+        "secrets": 0.1,
+        "forest": 0.1
+      },
+      "guards": [
+        "wealth"
+      ]
+    },
+    "innkeeper": {
+      "home": "tavern_room",
+      "work": "tavern_counter",
+      "work_hours": [
+        11,
+        23
+      ],
+      "wake": 8.5,
+      "bed": 24.0,
+      "traits": {
+        "bravery": 0.5,
+        "temper": 0.4,
+        "sociability": 0.9,
+        "diligence": 0.7,
+        "stability": 0.6
+      },
+      "interests": [
+        "news",
+        "drink",
+        "food",
+        "trade"
+      ],
+      "in_game": false,
+      "values": {
+        "food": 0.9,
+        "reputation": 0.7,
+        "village": 0.7,
+        "wealth": 0.6,
+        "family": 0.5,
+        "honesty": 0.5,
+        "safety": 0.5,
+        "secrets": 0.3,
+        "craft": 0.3,
+        "forest": 0.2
+      },
+      "guards": [
+        "reputation"
+      ]
+    },
+    "farmer": {
+      "home": "farmer_bed",
+      "work": "field",
+      "work_hours": [
+        6,
+        16
+      ],
+      "wake": 5.0,
+      "bed": 21.0,
+      "traits": {
+        "bravery": 0.55,
+        "temper": 0.3,
+        "sociability": 0.5,
+        "diligence": 0.8,
+        "stability": 0.8
+      },
+      "interests": [
+        "weather",
+        "food",
+        "farming",
+        "village"
+      ],
+      "in_game": false,
+      "values": {
+        "food": 0.8,
+        "family": 0.9,
+        "village": 0.6,
+        "safety": 0.6,
+        "forest": 0.5,
+        "honesty": 0.6,
+        "wealth": 0.4,
+        "reputation": 0.3,
+        "craft": 0.2,
+        "secrets": 0.1
+      },
+      "guards": [
+        "family",
+        "forest"
+      ]
+    }
   },
-
   "needs": {
     "_comment": "0 = desperate, 100 = fully satisfied; points per game hour.",
-    "energy":  { "decay": 4.0, "start": 80 },
-    "satiety": { "decay": 6.5, "start": 70 },
-    "social":  { "decay": 3.0, "start": 60, "company_per_hour": 4.0, "_social_decay": "decay is scaled by (0.4 + 0.8 * sociability): introverts need less company", "_company": "regained per hour for each awake person within 300 cm (max 2): being among people, e.g. an innkeeper at work, is company too" },
+    "energy": {
+      "decay": 4.0,
+      "start": 80
+    },
+    "satiety": {
+      "decay": 6.5,
+      "start": 70
+    },
+    "social": {
+      "decay": 3.0,
+      "start": 60,
+      "company_per_hour": 4.0,
+      "_social_decay": "decay is scaled by (0.4 + 0.8 * sociability): introverts need less company",
+      "_company": "regained per hour for each awake person within 300 cm (max 2): being among people, e.g. an innkeeper at work, is company too"
+    },
     "critical": 10
   },
-
   "emotions": {
     "_comment": "0..1, each fades toward 0 with its half-life (game hours).",
-    "half_life_hours": { "joy": 3.0, "sadness": 8.0, "anger": 2.5, "fear": 1.5 }
+    "half_life_hours": {
+      "joy": 3.0,
+      "sadness": 8.0,
+      "anger": 2.5,
+      "fear": 1.5,
+      "pride": 3.0,
+      "gratitude": 6.0,
+      "worry": 2.0,
+      "hurt": 4.0
+    }
   },
-
   "appraisal": {
     "_comment": "How ANY event becomes emotion. Features: desirability -1..1 for the one it happens to, threat 0..1, source (who caused it, may be empty). Witnesses within witness_radius feel it at witness_scale. Nothing here names a specific event.",
     "joy_per_desirability": 0.6,
@@ -61,16 +322,29 @@
     "witness_scale": 0.45,
     "relationship_fear_half_life_days": 0.8
   },
-
   "judge_to_event": {
     "_comment": "The existing appraisal call already labels what the player said (prompts/appraisal.json sentiment). The game turns the label into general event features; the life rules do the rest.",
-    "threatening": { "desirability": -0.6, "threat": 0.85 },
-    "rude":        { "desirability": -0.45, "threat": 0.1 },
-    "neutral":     { "desirability": 0.0, "threat": 0.0 },
-    "kind":        { "desirability": 0.3, "threat": 0.0 },
-    "generous":    { "desirability": 0.6, "threat": 0.0 }
+    "threatening": {
+      "desirability": -0.6,
+      "threat": 0.85
+    },
+    "rude": {
+      "desirability": -0.45,
+      "threat": 0.1
+    },
+    "neutral": {
+      "desirability": 0.0,
+      "threat": 0.0
+    },
+    "kind": {
+      "desirability": 0.3,
+      "threat": 0.0
+    },
+    "generous": {
+      "desirability": 0.6,
+      "threat": 0.0
+    }
   },
-
   "day": {
     "_comment": "Each morning the day gets its own start: wake/bed times jitter, and the mood starts from yesterday's mood, the night's sleep and a personal roll scaled by (1.3 - stability).",
     "wake_jitter_minutes": 25,
@@ -79,45 +353,139 @@
     "mood_roll": 0.6,
     "poor_sleep_energy": 60
   },
-
   "mood_effects": {
     "_comment": "Walk speed factor per mood label; also used by the game for the walk animation rate.",
-    "speed": { "cheerful": 1.1, "content": 1.0, "tired": 0.85, "irritable": 1.1, "sad": 0.8, "scared": 1.45 }
+    "speed": {
+      "cheerful": 1.1,
+      "content": 1.0,
+      "tired": 0.85,
+      "irritable": 1.1,
+      "sad": 0.8,
+      "scared": 1.45
+    }
   },
-
   "utility": {
     "_comment": "Weights of the considerations each activity is scored with. A villager re-decides every decide_minutes, and at once when something happens to it. The running activity gets keep_bonus so villagers do not flicker between choices.",
     "decide_minutes": 10,
     "keep_bonus": 0.15,
-    "sleep":     { "tired": 0.8, "night": 1.2, "nap_below": 20, "nap_until": 60, "exhausted": 0.6, "_nap": "by day a villager only sleeps when energy < nap_below, and wakes again at nap_until" },
-    "eat":       { "hungry": 1.8, "mealtime": 0.5, "full": 80, "meal_hours": [[7, 8.5], [12, 13.5], [18, 19.5]] },
-    "work":      { "duty": 0.9, "sadness_penalty": 0.5, "tired_penalty": 0.4, "leisure_discount": 0.6 },
-    "socialise": { "lonely": 0.9, "evening": 0.25, "evening_hours": [17.5, 22] },
-    "visit":     { "lonely_friend": 1.3, "min_affection": 0.25 },
-    "flee":      { "afraid": 2.2, "danger_radius": 900, "min": 0.2 },
-    "confront":  { "angry": 1.6, "danger_radius": 900, "min": 0.35 },
-    "idle":      { "base": 0.12 },
-    "approach":  { "topic": 1.3, "fondness": 0.8, "min_fondness": 0.3, "radius": 1400, "stop_cm": 200, "cooldown_minutes": 180, "await_minutes": 12, "max_fear": 0.15,
-                   "_approach": "walk up to the player and speak first (spec C1): pulled by something to tell them (topic 0..1, set by the game from what the villager remembers about the player and has not raised with them) and by fondness; never while afraid of them, never twice within the cooldown; after speaking it waits await_minutes for an answer" },
+    "sleep": {
+      "tired": 0.8,
+      "night": 1.2,
+      "nap_below": 20,
+      "nap_until": 60,
+      "exhausted": 0.6,
+      "_nap": "by day a villager only sleeps when energy < nap_below, and wakes again at nap_until"
+    },
+    "eat": {
+      "hungry": 1.8,
+      "mealtime": 0.5,
+      "full": 80,
+      "meal_hours": [
+        [
+          7,
+          8.5
+        ],
+        [
+          12,
+          13.5
+        ],
+        [
+          18,
+          19.5
+        ]
+      ]
+    },
+    "work": {
+      "duty": 0.9,
+      "sadness_penalty": 0.5,
+      "tired_penalty": 0.4,
+      "leisure_discount": 0.6
+    },
+    "socialise": {
+      "lonely": 0.9,
+      "evening": 0.25,
+      "evening_hours": [
+        17.5,
+        22
+      ]
+    },
+    "visit": {
+      "lonely_friend": 1.3,
+      "min_affection": 0.25
+    },
+    "flee": {
+      "afraid": 2.2,
+      "danger_radius": 900,
+      "min": 0.2
+    },
+    "confront": {
+      "angry": 1.6,
+      "danger_radius": 900,
+      "min": 0.35
+    },
+    "idle": {
+      "base": 0.12
+    },
+    "approach": {
+      "topic": 1.3,
+      "fondness": 0.8,
+      "min_fondness": 0.3,
+      "radius": 1400,
+      "stop_cm": 200,
+      "cooldown_minutes": 180,
+      "await_minutes": 12,
+      "max_fear": 0.15,
+      "_approach": "walk up to the player and speak first (spec C1): pulled by something to tell them (topic 0..1, set by the game from what the villager remembers about the player and has not raised with them) and by fondness; never while afraid of them, never twice within the cooldown; after speaking it waits await_minutes for an answer"
+    },
     "place_dislike_penalty": 1.4,
     "dislike_tolerance": 0.15,
     "company_pull": 0.12,
     "distance_cost_per_m": 0.012
   },
-
   "activities": {
     "_comment": "Per game hour while doing it at the right place.",
-    "sleep":     { "kinds": ["home"],   "own": true, "energy": 13.0 },
-    "eat":       { "kinds": ["food"],   "satiety": 70.0, "minutes": 30 },
-    "work":      { "kinds": ["work"],   "own": true, "energy": -0.5 },
-    "socialise": { "kinds": ["social"] },
-    "visit":     {},
-    "flee":      { "kinds": ["home"],   "own": true },
-    "confront":  {},
-    "idle":      { "kinds": ["outdoors", "social"] },
-    "approach":  {}
+    "sleep": {
+      "kinds": [
+        "home"
+      ],
+      "own": true,
+      "energy": 13.0
+    },
+    "eat": {
+      "kinds": [
+        "food"
+      ],
+      "satiety": 70.0,
+      "minutes": 30
+    },
+    "work": {
+      "kinds": [
+        "work"
+      ],
+      "own": true,
+      "energy": -0.5
+    },
+    "socialise": {
+      "kinds": [
+        "social"
+      ]
+    },
+    "visit": {},
+    "flee": {
+      "kinds": [
+        "home"
+      ],
+      "own": true
+    },
+    "confront": {},
+    "idle": {
+      "kinds": [
+        "outdoors",
+        "social"
+      ]
+    },
+    "approach": {}
   },
-
   "conversation": {
     "_comment": "Spec C3: while talking with the player a villager keeps weighing its life. It leaves when its best other activity (not socialising: talking already is that) outscores staying, or when the talk has run its course. Staying is worth stay_base + stay_affection * affection for the player + stay_lonely * loneliness - stay_per_turn per player line beyond free_turns. Never before min_turns, except to flee.",
     "stay_base": 0.55,
@@ -134,7 +502,6 @@
     "topic_min_importance": 6,
     "_answer": "spec C2: after a villager speaks first, the player has answer_seconds (real time) to press E nearby; walking off beyond answer_radius or letting it pass is ignoring them: an event with ignored_desirability from the player (the villager's own temper decides how much it stings) and a memory. Topics (spec C1) are memories about the player of at least topic_min_importance, newer than the last time the two spoke."
   },
-
   "encounters": {
     "_comment": "Two awake, free villagers within radius may start talking (checked every decide_minutes, at most once per cooldown per pair). Whether they do, and how it goes, comes from their needs, traits, moods, shared interests and history; the result moves affection and familiarity, so pairs that get on talk more, and pairs that do not drift apart.",
     "radius": 320,
@@ -154,33 +521,179 @@
     "familiarity_step": 0.04,
     "social_gain": 25,
     "emotion_gain": 0.25,
-    "topics": ["small talk", "news", "work", "weather", "complaint", "memories"]
+    "topics": [
+      "small talk",
+      "news",
+      "work",
+      "weather",
+      "complaint",
+      "memories"
+    ]
   },
-
   "weather": {
     "_comment": "One weather per day for the whole village. mood is added to every villager's start of the day, scaled by (1.3 - stability). Later stages: rain keeps people indoors, storms are events with threat.",
     "kinds": {
-      "sunny":  { "odds": 0.35, "mood": 0.2,  "noun": "sunshine" },
-      "cloudy": { "odds": 0.35, "mood": 0.0,  "noun": "clouds" },
-      "rain":   { "odds": 0.22, "mood": -0.2, "noun": "rain" },
-      "storm":  { "odds": 0.08, "mood": -0.35, "noun": "storm" }
+      "sunny": {
+        "odds": 0.35,
+        "mood": 0.2,
+        "noun": "sunshine"
+      },
+      "cloudy": {
+        "odds": 0.35,
+        "mood": 0.0,
+        "noun": "clouds"
+      },
+      "rain": {
+        "odds": 0.22,
+        "mood": -0.2,
+        "noun": "rain"
+      },
+      "storm": {
+        "odds": 0.08,
+        "mood": -0.35,
+        "noun": "storm"
+      }
     }
   },
-
   "small_events": {
     "_comment": "Everyday ups and downs, rolled once an hour per awake villager during the named activity. Only features: they are appraised like any other event, so a setback saddens, a success cheers, and the mood says why.",
     "list": [
-      { "during": "work",      "what": "work went well",           "desirability": 0.5,  "chance_per_hour": 0.06, "scale_by": "diligence" },
-      { "during": "work",      "what": "a setback at work",        "desirability": -0.55, "chance_per_hour": 0.04 },
-      { "during": "socialise", "what": "a pleasant moment outside", "desirability": 0.4,  "chance_per_hour": 0.05 },
-      { "during": "idle",      "what": "a pleasant moment outside", "desirability": 0.4,  "chance_per_hour": 0.05 },
-      { "during": "eat",       "what": "a bad meal",                "desirability": -0.35, "chance_per_hour": 0.15 },
-      { "during": "eat",       "what": "a good meal",               "desirability": 0.35, "chance_per_hour": 0.2 }
+      {
+        "during": "work",
+        "what": "work went well",
+        "desirability": 0.5,
+        "chance_per_hour": 0.06,
+        "scale_by": "diligence"
+      },
+      {
+        "during": "work",
+        "what": "a setback at work",
+        "desirability": -0.55,
+        "chance_per_hour": 0.04
+      },
+      {
+        "during": "socialise",
+        "what": "a pleasant moment outside",
+        "desirability": 0.4,
+        "chance_per_hour": 0.05
+      },
+      {
+        "during": "idle",
+        "what": "a pleasant moment outside",
+        "desirability": 0.4,
+        "chance_per_hour": 0.05
+      },
+      {
+        "during": "eat",
+        "what": "a bad meal",
+        "desirability": -0.35,
+        "chance_per_hour": 0.15
+      },
+      {
+        "during": "eat",
+        "what": "a good meal",
+        "desirability": 0.35,
+        "chance_per_hour": 0.2
+      }
     ]
   },
-
   "moods": {
     "_comment": "Label from the dominant state, checked in this order. Shown to the player by behaviour (speed, emotes, barks, what they say), never as a number.",
-    "scared_fear": 0.35, "irritable_anger": 0.35, "tired_energy": 25, "sad_sadness": 0.3, "sad_mood": -0.3, "cheerful_mood": 0.3
+    "scared_fear": 0.35,
+    "irritable_anger": 0.35,
+    "tired_energy": 25,
+    "sad_sadness": 0.3,
+    "sad_mood": -0.3,
+    "cheerful_mood": 0.3,
+    "hurt_hurt": 0.3,
+    "uneasy_worry": 0.25,
+    "grateful_gratitude": 0.3,
+    "proud_pride": 0.3,
+    "_order": "checked in this order: scared, irritable, hurt, uneasy, tired, sad, grateful, proud, cheerful, content"
+  },
+  "_values": "Spec F2: values = how much a villager cares about each thing a line can be about (prompts/appraisal.json 'about'); guards = what a question or news about unsettles it (what it protects or fears for). Read by appraisal_rules.",
+  "appraisal_rules": {
+    "_comment": "Spec F2/F3: how a player's line, as the judge read it (act, about, judgement), becomes feelings in the villager it was said to. care = the villager's value for 'about' (0 if none). Each rule that matches adds base + per_care * care to its emotion, times the trait factor (trait: by that trait; trait_inverse: by 1 - trait), and affection_per_care * care + affection to its affection for the speaker. 'guarded' rules match only what the villager guards. No villager, line or topic is named here.",
+    "rules": [
+      {
+        "acts": [
+          "compliment",
+          "thanks"
+        ],
+        "judgement": "praises",
+        "min_care": 0.3,
+        "feel": "pride",
+        "base": 0.0,
+        "per_care": 0.6,
+        "affection": 0.03
+      },
+      {
+        "acts": [
+          "thanks",
+          "offer",
+          "promise"
+        ],
+        "feel": "gratitude",
+        "base": 0.25,
+        "per_care": 0.3,
+        "affection": 0.08
+      },
+      {
+        "acts": [
+          "insult",
+          "accusation"
+        ],
+        "feel": "hurt",
+        "base": 0.1,
+        "per_care": 0.6,
+        "trait_inverse": "temper",
+        "affection": -0.04
+      },
+      {
+        "acts": [
+          "insult",
+          "accusation"
+        ],
+        "feel": "anger",
+        "base": 0.1,
+        "per_care": 0.6,
+        "trait": "temper"
+      },
+      {
+        "acts": [
+          "question",
+          "news",
+          "request"
+        ],
+        "guarded": true,
+        "feel": "worry",
+        "base": 0.0,
+        "per_care": 0.7
+      }
+    ],
+    "act_words": {
+      "compliment": "praised",
+      "thanks": "thanked you for",
+      "offer": "offered help with",
+      "promise": "made you a promise about",
+      "insult": "insulted",
+      "accusation": "accused you over",
+      "question": "asked about",
+      "news": "brought news about",
+      "request": "asked you about"
+    },
+    "about_words": {
+      "nothing": "you",
+      "craft": "your craft",
+      "reputation": "your good name",
+      "family": "your family",
+      "village": "your village",
+      "secrets": "the village's secrets",
+      "safety": "everyone's safety",
+      "wealth": "your money",
+      "honesty": "your honesty",
+      "forest": "the forest",
+      "food": "your food"
+    }
   }
 }

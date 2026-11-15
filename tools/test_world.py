@@ -451,6 +451,46 @@ def main():
                   bool(spoke) and bool(ignored) and "ignored me" in facts and re.search(r"elder event source=player .*desirability=-0\.2", run.new_log()[mk:]) is not None,
                   "spoke %r; ignored %s" % (spoke.group(1)[:60] if spoke else None, bool(ignored)))
 
+        # --- F4/F5: the real judge, the villagers' values: praise makes the smith proud; a question about what the forest hides
+        # unsettles the elder and not the smith; the same insult to the smith's craft angers him more than it moves the elder ---
+        def emo(raw, name):
+            m = re.search(r"%s ([\d.]+)" % name, raw)
+            return float(m.group(1)) if m else 0.0
+
+        def moved(raw):
+            return sum(emo(raw, n) for n in ("joy", "sad", "anger", "fear", "pride", "gratitude", "worry", "hurt"))
+
+        set_hour(10.0)
+        time.sleep(3.0)
+        run.say("blacksmith", "This is the finest forge I have ever seen, your work is superb.")
+        time.sleep(2.0)
+        st = life_state(run)
+        mk = len(run.new_log())
+        te.console("village.Mood blacksmith")
+        time.sleep(0.8)
+        line = re.findall(r"\[village\.Mood\] blacksmith \| (.*)", run.new_log()[mk:])
+        run.check("F5 praise of his work makes the smith proud, and his reply prompt says so and why (F4)",
+                  st.get("blacksmith", {}).get("mood") == "proud" and bool(line) and "proud" in line[0] and "craft" in line[0].lower(),
+                  "%s | prompt %r" % (st.get("blacksmith", {}).get("raw", "")[:90], line[:1]))
+        before = life_state(run)
+        run.say("elder", "What does the forest hide, Elder?")
+        run.say("blacksmith", "What does the forest hide, smith?")
+        time.sleep(2.0)
+        after = life_state(run)
+        run.check("F5 a question about what the forest hides unsettles the elder, not the smith",
+                  after.get("elder", {}).get("mood") == "uneasy" and after.get("blacksmith", {}).get("mood") != "uneasy",
+                  "elder %s | smith %s" % (after.get("elder", {}).get("raw", "")[:70], after.get("blacksmith", {}).get("raw", "")[:70]))
+        before = life_state(run)
+        run.say("blacksmith", "Your horseshoes are rubbish, every one of them.")
+        run.say("elder", "Your blacksmith's horseshoes are rubbish, every one of them.")
+        time.sleep(2.0)
+        after = life_state(run)
+        d_smith = moved(after["blacksmith"]["raw"]) - moved(before["blacksmith"]["raw"])
+        d_elder = moved(after["elder"]["raw"]) - moved(before["elder"]["raw"])
+        run.check("F5 the same insult to the smith's craft angers him more than it moves the elder",
+                  d_smith > d_elder and after["blacksmith"]["mood"] == "irritable" and "craft" in after["blacksmith"]["raw"],
+                  "smith moved %+.2f (%s), elder %+.2f" % (d_smith, after["blacksmith"]["raw"][:60], d_elder))
+
         # --- LG3/LG4: a threat. The timid elder breaks off the conversation and flees home; the brave smith confronts ----------
         st = life_state(run)
         mk = len(run.new_log())

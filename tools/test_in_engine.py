@@ -733,6 +733,22 @@ def main():
                 bad2.append("seed %d: first difference at line %d of %d/%d" % (seed, diff, len(py), len(cpp)))
         run.check("C1 speaking first and leaving a conversation: the game's choices are the mirror's, line for line (3 seeds x 4 days)",
                   not bad2 and approaches > 0, "%s; %d approaches" % ("; ".join(bad2) or "identical", approaches))
+        # --- F2: lines read by values: the game's rules are the mirror's (scripted lines to both villagers, 3 seeds x 2 days) ---
+        bad3 = []
+        for seed in (1, 2, 3):
+            out = os.path.join(ROOT, "Saved", "life_values_%d.txt" % seed)
+            if os.path.exists(out):
+                os.remove(out)
+            console("village.LifeSim %d 2 scenario=values %s" % (seed, out.replace("\\", "/")))
+            t0 = time.time()
+            while not os.path.exists(out) and time.time() - t0 < 20:
+                time.sleep(0.5)
+            cpp = open(out, encoding="utf-8").read().splitlines() if os.path.exists(out) else []
+            py = vl.canonical(vl.values_scenario(seed, 2).log).splitlines() if hasattr(vl, "values_scenario") else []
+            if not py or py != cpp:
+                diff = next((i for i, (a, b) in enumerate(zip(py, cpp)) if a != b), min(len(py), len(cpp)))
+                bad3.append("seed %d: first difference at line %d of %d/%d" % (seed, diff, len(py), len(cpp)))
+        run.check("F2 lines read by the villagers' values: the game's rules are the mirror's, line for line (3 seeds x 2 days)", not bad3, "; ".join(bad3))
         run.check("LG7 lives saved and reloaded part-way write the same day log as one run straight through (3 seeds)", not bad and "NOT restored" not in run.new_log(), "; ".join(bad))
 
         # --- V11: the game's trim cuts only at real sentence ends (the same table as sim_npc's deterministic check) ---------

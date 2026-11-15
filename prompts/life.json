@@ -6,7 +6,11 @@
     "irritable": "angry",
     "tired": "tired",
     "sad": "low",
-    "cheerful": "cheerful"
+    "cheerful": "cheerful",
+    "proud": "proud",
+    "grateful": "grateful",
+    "hurt": "hurt",
+    "uneasy": "uneasy"
   },
   "remark": "{persona}\n\n{memory}JUST NOW: {situation} Say ONE short sentence, in your own voice, straight to them. Only mention what you know from above.\n{rules}",
   "situations": {

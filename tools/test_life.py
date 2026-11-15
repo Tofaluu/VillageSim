@@ -237,6 +237,54 @@ def l8(days):
     check("L8", h(7) == h(7) and h(7) != h(8), "same seed gives the same log; another seed differs")
 
 
+def line_scene(target, sentiment, act, about, judgement, seed=1):
+    """A player's line, as the judge read it, said to target at 10:00 (the player standing next to it). Returns the villager
+    a few minutes later and how much its feelings moved in all (the sum over every emotion)."""
+    sim = Sim(seed=seed, villagers=["elder", "blacksmith"])
+    sim.run_until(1, 10.0)
+    vil = sim.v[target]
+    sim.set_source("player", list(vil.pos))
+    before = sum(vil.emo.values())
+    aff_before = vil.r("player")["affection"]
+    n = len(sim.log)
+    sim.line_event("player", target, sentiment, act, about, judgement)
+    sim.run(3)
+    # the feeling the line caused: the first mood it produced (a minute later the villager may already act on it, e.g. confront
+    # the player standing next to it and vent its anger); feelings that change no mood leave the label as it was
+    first = next(((e[3]["mood"], e[3]["cause"]) for e in sim.log[n:] if e[1] == target and e[2] == "mood"), (vil.mood_label, vil.mood_cause))
+    vil.mood_label, vil.mood_cause = first
+    return vil, sum(vil.emo.values()) - before, vil.r("player")["affection"] - aff_before
+
+
+def f2_f3():
+    """Spec F2, F3: the same kind of line lands differently by what each villager values; richer feelings, each with a cause
+    that says what it was about. Only general rules: the cases use both villagers and several topics."""
+    # F2: what a villager values makes a line weigh more, and two villagers take the same line differently
+    smith_craft, d_sc, _ = line_scene("blacksmith", "rude", "insult", "craft", "blames")
+    elder_craft, d_ec, _ = line_scene("elder", "rude", "insult", "craft", "blames")
+    smith_none, d_sn, _ = line_scene("blacksmith", "rude", "insult", "nothing", "blames")
+    elder_secret, d_es, _ = line_scene("elder", "neutral", "question", "secrets", "neither")
+    smith_secret, d_ss, _ = line_scene("blacksmith", "neutral", "question", "secrets", "neither")
+    check("F2", d_sc > d_ec and d_sc > d_sn and d_es > d_ss + 0.05,
+          "insult about craft: smith %.2f vs elder %.2f, smith about nothing %.2f; question about secrets: elder %.2f vs smith %.2f" % (d_sc, d_ec, d_sn, d_es, d_ss))
+    # F3: richer feelings with causes
+    proud, _, _ = line_scene("blacksmith", "kind", "compliment", "craft", "praises")
+    grateful, _, gained = line_scene("elder", "kind", "thanks", "food", "praises")
+    _, _, gained_chat = line_scene("elder", "neutral", "small_talk", "nothing", "neither")
+    hurt, _, _ = line_scene("elder", "rude", "insult", "village", "blames")
+    angry, _, _ = line_scene("blacksmith", "rude", "insult", "craft", "blames")
+    uneasy, _, _ = line_scene("elder", "neutral", "question", "secrets", "neither")
+    chat, d_chat, _ = line_scene("blacksmith", "neutral", "small_talk", "nothing", "neither")
+    cases = [("praise of his craft -> proud", proud, "proud", "craft"),
+             ("thanks for the bread -> grateful", grateful, "grateful", "food"),
+             ("insult to her village -> hurt (mild temper)", hurt, "hurt", "village"),
+             ("insult to his craft -> irritable (hot temper)", angry, "irritable", "craft"),
+             ("question about secrets -> uneasy", uneasy, "uneasy", "secrets")]
+    bad = ["%s: got %s (%s)" % (label, v.mood_label, v.mood_cause) for label, v, mood, word in cases if v.mood_label != mood or word not in v.mood_cause]
+    check("F3", not bad and gained > gained_chat and abs(d_chat) < 0.01,
+          "; ".join(bad) or "all five; affection from thanks %+.3f vs small talk %+.3f; small talk moved %.3f" % (gained, gained_chat, d_chat))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", type=int, default=5)
@@ -249,6 +297,7 @@ def main():
     l5(seeds)
     l6(runs, args.days)
     l8(args.days)
+    f2_f3()
     print("\n%d failed: %s" % (len(FAILS), ", ".join(FAILS)) if FAILS else "\nall passed")
     sys.exit(1 if FAILS else 0)
 

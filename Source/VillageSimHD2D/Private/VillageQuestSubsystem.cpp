@@ -1,4 +1,5 @@
 #include "VillageQuestSubsystem.h"
+#include "VillageData.h"
 #include "VillagePrompts.h"
 #include "VillageMemorySubsystem.h"
 
@@ -62,22 +63,7 @@ namespace
 			UE_LOG(LogVillageQuest, Log, TEXT("[village.JobOffer] %s => %d"), *Text, VillagePrompts::JobOffer(Text) ? 1 : 0);
 		}));
 
-	const TSharedPtr<FJsonObject>& QuestGoodsJson()
-	{
-		static TSharedPtr<FJsonObject> G;
-		if (!G.IsValid())
-		{
-			FString Text;
-			FFileHelper::LoadFileToString(Text, *FPaths::Combine(FPaths::ProjectDir(), TEXT("prompts"), TEXT("goods.json")));
-			FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), G);
-			if (!G.IsValid())
-			{
-				UE_LOG(LogTemp, Error, TEXT("prompts/goods.json is missing: NPCs do not know what they trade or what work they have"));
-				G = MakeShared<FJsonObject>();
-			}
-		}
-		return G;
-	}
+	TSharedPtr<FJsonObject> QuestGoodsJson() { return VillageData::Json(TEXT("prompts/goods.json")); } // spec X1: re-read when edited
 
 	void ReadStrings(const TSharedPtr<FJsonObject>& Obj, const TCHAR* Field, TArray<FString>& Out)
 	{

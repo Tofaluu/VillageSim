@@ -1,4 +1,5 @@
 #include "VillageLifeSubsystem.h"
+#include "VillageData.h"
 
 #include "AIController.h"
 #include "Components/TextRenderComponent.h"
@@ -30,48 +31,17 @@ namespace
 
 	FString LifeSavePath() { return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Village"), TEXT("life.json")); }
 
-	const TSharedPtr<FJsonObject>& LifePrompts()
-	{
-		static TSharedPtr<FJsonObject> P;
-		if (!P.IsValid())
-		{
-			FString Text;
-			FFileHelper::LoadFileToString(Text, *FPaths::Combine(FPaths::ProjectDir(), TEXT("prompts"), TEXT("life.json")));
-			FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), P);
-			if (!P.IsValid())
-			{
-				UE_LOG(LogVillageLifeGame, Error, TEXT("prompts/life.json is missing: moods do not reach the prompt"));
-				P = MakeShared<FJsonObject>();
-			}
-		}
-		return P;
-	}
+	TSharedPtr<FJsonObject> LifePrompts() { return VillageData::Json(TEXT("prompts/life.json")); } // spec X1: re-read when edited
 
 	UVillageLifeSubsystem* LifeOf(UWorld* World) { return World ? World->GetSubsystem<UVillageLifeSubsystem>() : nullptr; }
 
-	/** data/life.json, for the game-side tuning (answer time and radius, topics, ignoring). */
+	/** data/life.json, for the game-side tuning (answer time and radius, topics, ignoring); checked reads, re-read when edited (spec X1). */
 	struct FLifeTuning
 	{
-		TSharedPtr<FJsonObject> Root;
-		FLifeTuning()
-		{
-			FString Text;
-			FFileHelper::LoadFileToString(Text, *FPaths::Combine(FPaths::ProjectDir(), TEXT("data"), TEXT("life.json")));
-			FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root);
-			if (!Root.IsValid())
-			{
-				Root = MakeShared<FJsonObject>();
-			}
-		}
 		double Num(const TCHAR* A, const TCHAR* B) const
 		{
-			const TSharedPtr<FJsonObject>* O = nullptr;
-			double V = 0.0;
-			if (Root->TryGetObjectField(A, O))
-			{
-				(*O)->TryGetNumberField(B, V);
-			}
-			return V;
+			const FString File = TEXT("data/life.json");
+			return VillageData::Num(VillageData::Obj(VillageData::Json(File), A, File), B, File);
 		}
 	};
 	const FLifeTuning& LifeTuning()

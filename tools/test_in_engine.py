@@ -751,6 +751,34 @@ def main():
         run.check("F2 lines read by the villagers' values: the game's rules are the mirror's, line for line (3 seeds x 2 days)", not bad3, "; ".join(bad3))
         run.check("LG7 lives saved and reloaded part-way write the same day log as one run straight through (3 seeds)", not bad and "NOT restored" not in run.new_log(), "; ".join(bad))
 
+        # --- X1: a prompt edited while the game runs is used at once (no editor restart); a missing data key is reported ---------
+        lp = os.path.join(ROOT, "prompts", "life.json")
+        original = open(lp, encoding="utf-8").read()
+        try:
+            d = json.loads(original)
+            d["mood_line"] = d["mood_line"].replace("HOW YOU FEEL RIGHT NOW", "HOW YOU FEEL RIGHT NOW (edited)")
+            d["_x1_probe"] = "test"
+            with open(lp, "w", encoding="utf-8") as f:
+                json.dump(d, f, indent=2, ensure_ascii=False)
+            time.sleep(2.5)
+            console("village.LifeEvent player elder 0 0.9")   # a fright, so the elder's mood line is not empty
+            time.sleep(1.5)
+            mk = len(run.new_log())
+            console("village.Mood elder")
+            time.sleep(1.0)
+            line = re.findall(r"\[village\.Mood\] elder \| (.*)", run.new_log()[mk:])
+        finally:
+            with open(lp, "w", encoding="utf-8") as f:
+                f.write(original)
+        mk = len(run.new_log())
+        console("village.DataProbe data/life.json moods no_such_key")
+        console("village.DataProbe data/life.json moods no_such_key")
+        time.sleep(1.0)
+        probe = run.new_log()[mk:]
+        reports = len(re.findall(r"data/life\.json has no 'no_such_key'", probe))  # the error line, not the probe's own output
+        run.check("X1 a prompt edited while the game runs is used without a restart; a missing data key is reported once, by file and key",
+                  bool(line) and "(edited)" in line[0] and reports == 1, "mood line %r; missing-key reports %d" % (line[:1], reports))
+
         # --- V11: the game's trim cuts only at real sentence ends (the same table as sim_npc's deterministic check) ---------
         sys.path.insert(0, os.path.join(ROOT, "tools"))
         import sim_npc as sn

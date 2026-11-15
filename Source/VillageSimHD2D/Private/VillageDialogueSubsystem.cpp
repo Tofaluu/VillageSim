@@ -1,4 +1,5 @@
 #include "VillageDialogueSubsystem.h"
+#include "VillageData.h"
 
 #include "Dom/JsonObject.h"
 #include "Misc/FileHelper.h"
@@ -440,17 +441,7 @@ void UVillageDialogueSubsystem::RequestRemark(const AVillageCharacter* Speaker, 
 		OnLine(FString());
 		return;
 	}
-	static TSharedPtr<FJsonObject> P;
-	if (!P.IsValid())
-	{
-		FString Text;
-		FFileHelper::LoadFileToString(Text, *FPaths::Combine(FPaths::ProjectDir(), TEXT("prompts"), TEXT("life.json")));
-		FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), P);
-		if (!P.IsValid())
-		{
-			P = MakeShared<FJsonObject>();
-		}
-	}
+	const TSharedPtr<FJsonObject> P = VillageData::Json(TEXT("prompts/life.json")); // spec X1: re-read when edited
 	FString Template;
 	P->TryGetStringField(TEXT("remark"), Template);
 	FString Memory;
@@ -481,21 +472,7 @@ void UVillageDialogueSubsystem::RequestRemark(const AVillageCharacter* Speaker, 
 
 namespace
 {
-	const TSharedPtr<FJsonObject>& LifePromptsD()
-	{
-		static TSharedPtr<FJsonObject> P;
-		if (!P.IsValid())
-		{
-			FString Text;
-			FFileHelper::LoadFileToString(Text, *FPaths::Combine(FPaths::ProjectDir(), TEXT("prompts"), TEXT("life.json")));
-			FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), P);
-			if (!P.IsValid())
-			{
-				P = MakeShared<FJsonObject>();
-			}
-		}
-		return P;
-	}
+	TSharedPtr<FJsonObject> LifePromptsD() { return VillageData::Json(TEXT("prompts/life.json")); } // spec X1: re-read when edited
 
 	FString StoredReply(const FString& Line)
 	{

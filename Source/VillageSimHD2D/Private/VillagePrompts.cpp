@@ -1,4 +1,5 @@
 #include "VillagePrompts.h"
+#include "VillageData.h"
 
 #include "Dom/JsonObject.h"
 #include "Misc/FileHelper.h"
@@ -38,8 +39,8 @@ namespace
 
 		FPromptData()
 		{
-			const FString Dir = FPaths::Combine(FPaths::ProjectDir(), TEXT("prompts"));
-			FFileHelper::LoadFileToString(Rules, *FPaths::Combine(Dir, TEXT("npc_rules.txt")));
+			const FString Dir = TEXT("prompts");
+			Rules = VillageData::Text(TEXT("prompts/npc_rules.txt"));
 			Rules.TrimEndInline();
 			if (Rules.IsEmpty())
 			{
@@ -191,20 +192,24 @@ namespace
 
 		static TSharedPtr<FJsonObject> LoadJson(const FString& Dir, const TCHAR* File)
 		{
-			FString Text;
-			TSharedPtr<FJsonObject> Obj;
-			if (FFileHelper::LoadFileToString(Text, *FPaths::Combine(Dir, File)))
-			{
-				FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Obj);
-			}
-			return Obj;
+			const TSharedPtr<FJsonObject> O = VillageData::Json(Dir + TEXT("/") + File);
+			return O.IsValid() && O->Values.Num() > 0 ? O : TSharedPtr<FJsonObject>();
 		}
 	};
 
+	/** The prompt files, rebuilt when any of them changes (spec X1). Older builds stay alive: a caller may still hold one. */
 	const FPromptData& PromptData()
 	{
-		static const FPromptData D;
-		return D;
+		static TArray<TUniquePtr<FPromptData>> Builds;
+		static uint32 Built = 0;
+		const uint32 Now = VillageData::Version(TEXT("prompts/npc_rules.txt")) + VillageData::Version(TEXT("prompts/appraisal.json"))
+			+ VillageData::Version(TEXT("prompts/memory_section.json")) + VillageData::Version(TEXT("prompts/guard.json"));
+		if (Builds.Num() == 0 || Now != Built)
+		{
+			Built = Now;
+			Builds.Add(MakeUnique<FPromptData>());
+		}
+		return *Builds.Last();
 	}
 
 	FString Fill(FString Template, std::initializer_list<TPair<const TCHAR*, FString>> Values)

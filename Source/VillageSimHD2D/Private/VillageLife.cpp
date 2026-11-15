@@ -1,4 +1,5 @@
 #include "VillageLife.h"
+#include "VillageData.h"
 
 #include "Dom/JsonObject.h"
 #include "HAL/IConsoleManager.h"
@@ -33,6 +34,8 @@ namespace
 	constexpr double WalkCmPerMin = 120.0;
 	constexpr double NearPlaceCm = 300.0;
 
+	const FString LifeFile = TEXT("data/life.json");
+
 	struct FLifeData
 	{
 		TSharedPtr<FJsonObject> Root;
@@ -43,9 +46,8 @@ namespace
 
 		FLifeData()
 		{
-			FString Text;
-			if (!FFileHelper::LoadFileToString(Text, *FPaths::Combine(FPaths::ProjectDir(), TEXT("data"), TEXT("life.json")))
-				|| !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid())
+			Root = VillageData::Json(LifeFile);
+			if (!Root.IsValid() || !Root->HasField(TEXT("places")) || !Root->HasField(TEXT("villagers")))
 			{
 				UE_LOG(LogVillageLife, Error, TEXT("data/life.json is missing or unreadable: villagers have no lives"));
 				Root.Reset();
@@ -66,9 +68,10 @@ namespace
 			}
 		}
 
-		const TSharedPtr<FJsonObject>& Obj(const TCHAR* A) const { return Root->GetObjectField(A); }
-		double Num(const TCHAR* A, const TCHAR* B) const { return Obj(A)->GetNumberField(B); }
-		double Num(const TCHAR* A, const TCHAR* B, const TCHAR* C) const { return Obj(A)->GetObjectField(B)->GetNumberField(C); }
+		// checked reads (spec X1): a key the rules need that data/life.json lacks is reported once, by file and key
+		TSharedPtr<FJsonObject> Obj(const TCHAR* A) const { return VillageData::Obj(Root, A, LifeFile); }
+		double Num(const TCHAR* A, const TCHAR* B) const { return VillageData::Num(Obj(A), B, LifeFile); }
+		double Num(const TCHAR* A, const TCHAR* B, const TCHAR* C) const { return VillageData::Num(VillageData::Obj(Obj(A), B, LifeFile), C, LifeFile); }
 		bool Has(const TCHAR* A, const TCHAR* B, const TCHAR* C) const
 		{
 			const TSharedPtr<FJsonObject>* O = nullptr;
@@ -76,10 +79,18 @@ namespace
 		}
 	};
 
+	/** data/life.json, rebuilt when the file changes (spec X1). An older build stays alive: a caller may still hold it. */
 	const FLifeData& Data()
 	{
-		static FLifeData D;
-		return D;
+		static TArray<TUniquePtr<FLifeData>> Builds;
+		static uint32 Built = 0;
+		const uint32 Now = VillageData::Version(LifeFile);
+		if (Builds.Num() == 0 || Now != Built)
+		{
+			Built = Now;
+			Builds.Add(MakeUnique<FLifeData>());
+		}
+		return *Builds.Last();
 	}
 
 	double Clamp(double V, double Lo, double Hi) { return V < Lo ? Lo : (V > Hi ? Hi : V); }
@@ -1511,6 +1522,7 @@ FString FVillageLife::CanonicalLog() const
 
 FString FVillageLife::SaveState() const
 {
+	// every field by name (an added field is just a new key; a save without it keeps the default), numbers stored exactly
 	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
 	Root->SetNumberField(TEXT("minute"), static_cast<double>(Minute));
 	Root->SetNumberField(TEXT("seed"), Seed);
@@ -1520,32 +1532,50 @@ FString FVillageLife::SaveState() const
 	{
 		const FVillager& Vil = V[N];
 		TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
-		TArray<TSharedPtr<FJsonValue>> Nums;
-		for (const double X : {Vil.Pos[0], Vil.Pos[1], Vil.Needs[0], Vil.Needs[1], Vil.Needs[2], Vil.Emo[0], Vil.Emo[1], Vil.Emo[2], Vil.Emo[3],
-			Vil.Emo[4], Vil.Emo[5], Vil.Emo[6], Vil.Emo[7],
-			Vil.WakeToday, Vil.BedToday, Vil.DayMood, Vil.DayBase, Vil.SleepAdj, Vil.Mood, Vil.Topic})
+		O->SetStringField(TEXT("x"), Bits(Vil.Pos[0]));
+		O->SetStringField(TEXT("y"), Bits(Vil.Pos[1]));
+		for (int32 n = 0; n < 3; ++n)
 		{
-			Nums.Add(MakeShared<FJsonValueString>(Bits(X)));
+			O->SetStringField(FString(TEXT("need_")) + GNeedNames[n], Bits(Vil.Needs[n]));
 		}
-		O->SetArrayField(TEXT("n"), Nums);
-		TArray<TSharedPtr<FJsonValue>> Strs;
-		for (const FString* X : {&Vil.EmoSource[4], &Vil.EmoSource[5], &Vil.EmoSource[6], &Vil.EmoSource[7], &Vil.EmoCause[0], &Vil.EmoCause[1],
-			&Vil.EmoCause[2], &Vil.EmoCause[3], &Vil.EmoCause[4], &Vil.EmoCause[5], &Vil.EmoCause[6], &Vil.EmoCause[7],
-			&Vil.EmoSource[0], &Vil.EmoSource[1], &Vil.EmoSource[2], &Vil.EmoSource[3], &Vil.Activity, &Vil.Reason, &Vil.Place,
-			&Vil.TargetAgent, &Vil.DayCause, &Vil.MoodLabel, &Vil.MoodCause, &Vil.TopicText})
+		for (int32 e = 0; e < FVillager::NumEmo; ++e)
 		{
-			Strs.Add(MakeShared<FJsonValueString>(*X));
+			TSharedRef<FJsonObject> Em = MakeShared<FJsonObject>();
+			Em->SetStringField(TEXT("value"), Bits(Vil.Emo[e]));
+			Em->SetStringField(TEXT("source"), Vil.EmoSource[e]);
+			Em->SetStringField(TEXT("cause"), Vil.EmoCause[e]);
+			O->SetObjectField(FString(TEXT("emotion_")) + GEmoNames[e], Em);
 		}
-		O->SetArrayField(TEXT("s"), Strs);
+		const TPair<const TCHAR*, double> Nums[] = {{TEXT("wake_today"), Vil.WakeToday}, {TEXT("bed_today"), Vil.BedToday}, {TEXT("day_mood"), Vil.DayMood},
+			{TEXT("day_base"), Vil.DayBase}, {TEXT("sleep_adj"), Vil.SleepAdj}, {TEXT("mood"), Vil.Mood}, {TEXT("topic"), Vil.Topic}};
+		for (const TPair<const TCHAR*, double>& P : Nums)
+		{
+			O->SetStringField(P.Key, Bits(P.Value));
+		}
+		const TPair<const TCHAR*, FString> Strs[] = {{TEXT("activity"), Vil.Activity}, {TEXT("reason"), Vil.Reason}, {TEXT("place"), Vil.Place},
+			{TEXT("target"), Vil.TargetAgent}, {TEXT("day_cause"), Vil.DayCause}, {TEXT("mood_label"), Vil.MoodLabel}, {TEXT("mood_cause"), Vil.MoodCause},
+			{TEXT("topic_text"), Vil.TopicText}};
+		for (const TPair<const TCHAR*, FString>& P : Strs)
+		{
+			O->SetStringField(P.Key, P.Value);
+		}
 		O->SetStringField(TEXT("busy_until"), FString::Printf(TEXT("%lld"), Vil.BusyUntil));
 		O->SetStringField(TEXT("approach_until"), FString::Printf(TEXT("%lld"), Vil.ApproachUntil));
-		O->SetStringField(TEXT("flags"), FString::Printf(TEXT("%d%d%d%d"), Vil.bAsleep ? 1 : 0, Vil.bForceDecide ? 1 : 0, Vil.bEating ? 1 : 0, Vil.bIndoors ? 1 : 0));
+		O->SetBoolField(TEXT("asleep"), Vil.bAsleep);
+		O->SetBoolField(TEXT("force_decide"), Vil.bForceDecide);
+		O->SetBoolField(TEXT("eating"), Vil.bEating);
+		O->SetBoolField(TEXT("indoors"), Vil.bIndoors);
 		TArray<TSharedPtr<FJsonValue>> Rels; // in insertion order (ties in decisions depend on it)
 		for (const TPair<FString, FRel>& R : Vil.Rel)
 		{
-			Rels.Add(MakeShared<FJsonValueString>(R.Key + TEXT("|") + Bits(R.Value.Affection) + TEXT("|") + Bits(R.Value.Familiarity) + TEXT("|") + Bits(R.Value.Fear)));
+			TSharedRef<FJsonObject> RO = MakeShared<FJsonObject>();
+			RO->SetStringField(TEXT("with"), R.Key);
+			RO->SetStringField(TEXT("affection"), Bits(R.Value.Affection));
+			RO->SetStringField(TEXT("familiarity"), Bits(R.Value.Familiarity));
+			RO->SetStringField(TEXT("fear"), Bits(R.Value.Fear));
+			Rels.Add(MakeShared<FJsonValueObject>(RO));
 		}
-		O->SetArrayField(TEXT("rel"), Rels);
+		O->SetArrayField(TEXT("relationships"), Rels);
 		Vs->SetObjectField(N, O);
 	}
 	Root->SetObjectField(TEXT("state"), Vs);
@@ -1574,55 +1604,87 @@ bool FVillageLife::LoadState(const FString& Json)
 	{
 		return false;
 	}
-	const TSharedPtr<FJsonObject> Vs = Root->GetObjectField(TEXT("state"));
+	const TSharedPtr<FJsonObject>* VsP = nullptr;
+	if (!Root->TryGetObjectField(TEXT("state"), VsP))
+	{
+		return false;
+	}
 	for (const FString& N : Order)
 	{
 		const TSharedPtr<FJsonObject>* OP = nullptr;
-		if (!Vs->TryGetObjectField(N, OP) || (*OP)->GetArrayField(TEXT("n")).Num() != 20 || (*OP)->GetArrayField(TEXT("s")).Num() != 24)
+		if (!(*VsP)->TryGetObjectField(N, OP) || !(*OP)->HasField(TEXT("x")))
 		{
-			return false;
+			return false; // not this format (an older save): start the lives afresh
 		}
 	}
 	for (const FString& N : Order)
 	{
-		const TSharedPtr<FJsonObject> O = Vs->GetObjectField(N);
+		const TSharedPtr<FJsonObject> O = (*VsP)->GetObjectField(N);
 		FVillager& Vil = V[N];
-		const TArray<TSharedPtr<FJsonValue>>& Nums = O->GetArrayField(TEXT("n"));
-		const TArray<TSharedPtr<FJsonValue>>& Strs = O->GetArrayField(TEXT("s"));
-		double* NumDst[20] = {&Vil.Pos[0], &Vil.Pos[1], &Vil.Needs[0], &Vil.Needs[1], &Vil.Needs[2], &Vil.Emo[0], &Vil.Emo[1], &Vil.Emo[2], &Vil.Emo[3],
-			&Vil.Emo[4], &Vil.Emo[5], &Vil.Emo[6], &Vil.Emo[7],
-			&Vil.WakeToday, &Vil.BedToday, &Vil.DayMood, &Vil.DayBase, &Vil.SleepAdj, &Vil.Mood, &Vil.Topic};
-		for (int32 i = 0; i < 20; ++i)
+		// a field the save lacks keeps its current value (names, not positions: adding a field never breaks old saves)
+		auto ReadNum = [&O](const TCHAR* K, double& Out) { FString H; if (O->TryGetStringField(K, H)) { Out = FromBits(H); } };
+		auto ReadStr = [&O](const TCHAR* K, FString& Out) { O->TryGetStringField(K, Out); };
+		ReadNum(TEXT("x"), Vil.Pos[0]);
+		ReadNum(TEXT("y"), Vil.Pos[1]);
+		for (int32 n = 0; n < 3; ++n)
 		{
-			*NumDst[i] = FromBits(Nums[i]->AsString());
+			ReadNum(*(FString(TEXT("need_")) + GNeedNames[n]), Vil.Needs[n]);
 		}
-		FString* StrDst[24] = {&Vil.EmoSource[4], &Vil.EmoSource[5], &Vil.EmoSource[6], &Vil.EmoSource[7], &Vil.EmoCause[0], &Vil.EmoCause[1],
-			&Vil.EmoCause[2], &Vil.EmoCause[3], &Vil.EmoCause[4], &Vil.EmoCause[5], &Vil.EmoCause[6], &Vil.EmoCause[7],
-			&Vil.EmoSource[0], &Vil.EmoSource[1], &Vil.EmoSource[2], &Vil.EmoSource[3], &Vil.Activity, &Vil.Reason, &Vil.Place,
-			&Vil.TargetAgent, &Vil.DayCause, &Vil.MoodLabel, &Vil.MoodCause, &Vil.TopicText};
-		for (int32 i = 0; i < 24; ++i)
+		for (int32 e = 0; e < FVillager::NumEmo; ++e)
 		{
-			*StrDst[i] = Strs[i]->AsString();
-		}
-		Vil.BusyUntil = FCString::Atoi64(*O->GetStringField(TEXT("busy_until")));
-		Vil.ApproachUntil = FCString::Atoi64(*O->GetStringField(TEXT("approach_until")));
-		const FString F = O->GetStringField(TEXT("flags"));
-		Vil.bAsleep = F.Len() > 0 && F[0] == TEXT('1');
-		Vil.bForceDecide = F.Len() > 1 && F[1] == TEXT('1');
-		Vil.bEating = F.Len() > 2 && F[2] == TEXT('1');
-		Vil.bIndoors = F.Len() > 3 && F[3] == TEXT('1');
-		Vil.Rel.Reset();
-		for (const TSharedPtr<FJsonValue>& R : O->GetArrayField(TEXT("rel")))
-		{
-			TArray<FString> P;
-			R->AsString().ParseIntoArray(P, TEXT("|"), false);
-			if (P.Num() == 4)
+			const TSharedPtr<FJsonObject>* Em = nullptr;
+			if (O->TryGetObjectField(FString(TEXT("emotion_")) + GEmoNames[e], Em))
 			{
+				FString H;
+				if ((*Em)->TryGetStringField(TEXT("value"), H))
+				{
+					Vil.Emo[e] = FromBits(H);
+				}
+				(*Em)->TryGetStringField(TEXT("source"), Vil.EmoSource[e]);
+				(*Em)->TryGetStringField(TEXT("cause"), Vil.EmoCause[e]);
+			}
+		}
+		ReadNum(TEXT("wake_today"), Vil.WakeToday);
+		ReadNum(TEXT("bed_today"), Vil.BedToday);
+		ReadNum(TEXT("day_mood"), Vil.DayMood);
+		ReadNum(TEXT("day_base"), Vil.DayBase);
+		ReadNum(TEXT("sleep_adj"), Vil.SleepAdj);
+		ReadNum(TEXT("mood"), Vil.Mood);
+		ReadNum(TEXT("topic"), Vil.Topic);
+		ReadStr(TEXT("activity"), Vil.Activity);
+		ReadStr(TEXT("reason"), Vil.Reason);
+		ReadStr(TEXT("place"), Vil.Place);
+		ReadStr(TEXT("target"), Vil.TargetAgent);
+		ReadStr(TEXT("day_cause"), Vil.DayCause);
+		ReadStr(TEXT("mood_label"), Vil.MoodLabel);
+		ReadStr(TEXT("mood_cause"), Vil.MoodCause);
+		ReadStr(TEXT("topic_text"), Vil.TopicText);
+		FString I64;
+		if (O->TryGetStringField(TEXT("busy_until"), I64))
+		{
+			Vil.BusyUntil = FCString::Atoi64(*I64);
+		}
+		if (O->TryGetStringField(TEXT("approach_until"), I64))
+		{
+			Vil.ApproachUntil = FCString::Atoi64(*I64);
+		}
+		O->TryGetBoolField(TEXT("asleep"), Vil.bAsleep);
+		O->TryGetBoolField(TEXT("force_decide"), Vil.bForceDecide);
+		O->TryGetBoolField(TEXT("eating"), Vil.bEating);
+		O->TryGetBoolField(TEXT("indoors"), Vil.bIndoors);
+		const TArray<TSharedPtr<FJsonValue>>* Rels = nullptr;
+		if (O->TryGetArrayField(TEXT("relationships"), Rels))
+		{
+			Vil.Rel.Reset();
+			for (const TSharedPtr<FJsonValue>& RV : *Rels)
+			{
+				const TSharedPtr<FJsonObject> RO = RV->AsObject();
 				FRel Rel;
-				Rel.Affection = FromBits(P[1]);
-				Rel.Familiarity = FromBits(P[2]);
-				Rel.Fear = FromBits(P[3]);
-				Vil.Rel.Add(TPair<FString, FRel>(P[0], Rel));
+				FString H;
+				if (RO->TryGetStringField(TEXT("affection"), H)) { Rel.Affection = FromBits(H); }
+				if (RO->TryGetStringField(TEXT("familiarity"), H)) { Rel.Familiarity = FromBits(H); }
+				if (RO->TryGetStringField(TEXT("fear"), H)) { Rel.Fear = FromBits(H); }
+				Vil.Rel.Add(TPair<FString, FRel>(RO->GetStringField(TEXT("with")), Rel));
 			}
 		}
 	}

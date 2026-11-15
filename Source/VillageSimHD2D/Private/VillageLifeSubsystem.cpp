@@ -236,18 +236,21 @@ void UVillageLifeSubsystem::ApplyToActors(bool bSnap)
 			continue;
 		}
 		const FVillageLife::FVillager& Vil = P.Value;
-		// fear outranks manners: a villager whose life says flee breaks off a conversation with the player at once (spec LG3)
+		// fear outranks manners: a villager whose life says flee breaks off a conversation with the player at once, with a word as
+		// it goes (its goodbye, told why), and is already on its way while the box shows it (spec LG3)
 		if (A->bInConversation && Vil.Activity == TEXT("flee"))
 		{
 			const APlayerController* PC = GetWorld()->GetFirstPlayerController();
 			if (AVillageCharacter* Player = PC ? Cast<AVillageCharacter>(PC->GetPawn()) : nullptr)
 			{
 				UE_LOG(LogVillageLifeGame, Log, TEXT("[life] %s breaks off the conversation (%s)"), *P.Key, *Vil.Reason);
-				Player->CloseDialogue();
+				Player->NpcEndsConversation(Vil.Reason);
+				A->bInConversation = false; // it does not wait for the box to close: it runs
 			}
 		}
-		// asleep at home, or taken refuge indoors: out of sight and out of reach until it comes out (spec LG2)
-		const bool bHide = (Vil.bAsleep || Vil.bIndoors) && !A->bInConversation;
+		// asleep in bed: out of sight and out of reach until it wakes (spec LG2). Taking refuge at home is NOT hidden: the villager
+		// is inside its house, seen through the door or when the player looks in (spec LG3)
+		const bool bHide = Vil.bAsleep && !A->bInConversation;
 		if (A->IsHidden() != bHide)
 		{
 			A->SetActorHiddenInGame(bHide);

@@ -34,5 +34,6 @@
     "the talk has run its course": "you have said all you wanted to say"
   },
   "leave_reason_angry": "the player has angered you",
-  "ignored_fact": "The player ignored me when I came over to speak to them"
+  "ignored_fact": "The player ignored me when I came over to speak to them",
+  "leave_reason_afraid": "the player has frightened you and you are getting away from them, quickly"
 }

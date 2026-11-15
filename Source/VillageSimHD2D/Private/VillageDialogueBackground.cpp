@@ -135,6 +135,10 @@ void UVillageDialogueSubsystem::RequestGoodbye(const AVillageCharacter* Npc, con
 	{
 		P->TryGetStringField(TEXT("leave_reason_angry"), Words);
 	}
+	else if (Why.StartsWith(TEXT("afraid of player")))
+	{
+		P->TryGetStringField(TEXT("leave_reason_afraid"), Words);
+	}
 	FString Note, Cue;
 	P->TryGetStringField(TEXT("goodbye"), Note);
 	P->TryGetStringField(TEXT("goodbye_cue"), Cue);

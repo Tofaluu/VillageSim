@@ -13,6 +13,8 @@
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
 #include "Components/TextRenderComponent.h"
+#include "Components/WidgetComponent.h"
+#include "VillageBubbleWidget.h"
 #include "Materials/MaterialInterface.h"
 #include "PaperFlipbook.h"
 #include "PaperFlipbookComponent.h"
@@ -118,15 +120,14 @@ AVillageCharacter::AVillageCharacter()
 	Sprite->SetCastShadow(true);
 
 	// Speech bubble: text floating above the head, readable from the camera (which looks down +X)
-	Bubble = CreateDefaultSubobject<UTextRenderComponent>(TEXT("Bubble"));
+	// spec U6: the bubble is a panel drawn on the screen above the head (dark backing, fixed size): readable by day and night
+	Bubble = CreateDefaultSubobject<UWidgetComponent>(TEXT("Bubble"));
 	Bubble->SetupAttachment(RootComponent);
 	Bubble->SetRelativeLocation(FVector(0.0f, 0.0f, 150.0f));
-	Bubble->SetRelativeRotation(FRotator(0.0f, 180.0f, 0.0f));
-	Bubble->SetHorizontalAlignment(EHTA_Center);
-	Bubble->SetVerticalAlignment(EVRTA_TextBottom);
-	Bubble->SetWorldSize(26.0f);
-	Bubble->SetTextRenderColor(FColor(255, 232, 160));
-	Bubble->SetText(FText::GetEmpty());
+	Bubble->SetWidgetSpace(EWidgetSpace::Screen);
+	Bubble->SetWidgetClass(UVillageBubbleWidget::StaticClass());
+	Bubble->SetDrawAtDesiredSize(true);
+	Bubble->SetPivot(FVector2D(0.5f, 1.0f));
 	Bubble->SetVisibility(false);
 	Bubble->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Bubble->SetCastShadow(false);
@@ -288,28 +289,18 @@ void AVillageCharacter::BeginPlay()
 void AVillageCharacter::ShowBubble(const FString& Text, float Seconds)
 {
 	UE_LOG(LogTemp, Log, TEXT("[bubble] %s: %s"), EntityID.IsEmpty() ? TEXT("player") : *EntityID, *Text); // tests read bubbles from the log (G4)
-	// wrap into short lines so the bubble stays narrow
-	TArray<FString> Words;
-	Text.ParseIntoArrayWS(Words);
-	FString Wrapped, Line;
-	for (const FString& W : Words)
+	BubbleLine = Text; // the panel wraps it
+	if (UVillageBubbleWidget* W = BubbleWidget(Bubble))
 	{
-		if (Line.Len() + W.Len() + 1 > 30 && !Line.IsEmpty())
-		{
-			Wrapped += Line + TEXT("\n");
-			Line.Reset();
-		}
-		Line += (Line.IsEmpty() ? TEXT("") : TEXT(" ")) + W;
+		W->SetLine(Text, FLinearColor(1.0f, 0.93f, 0.72f), 15);
 	}
-	Wrapped += Line;
-	Bubble->SetText(FText::FromString(Wrapped));
 	Bubble->SetVisibility(true);
 	BubbleUntil = GetWorld()->GetTimeSeconds() + Seconds;
 }
 
 FString AVillageCharacter::GetBubbleText() const
 {
-	return Bubble && Bubble->IsVisible() ? Bubble->Text.ToString().Replace(TEXT("\n"), TEXT(" ")) : FString();
+	return Bubble && Bubble->IsVisible() ? BubbleLine : FString();
 }
 
 void AVillageCharacter::Tick(float DeltaTime)
@@ -413,8 +404,22 @@ void AVillageCharacter::NpcEndsConversation(const FString& Why)
 	});
 }
 
+UVillageBubbleWidget* AVillageCharacter::BubbleWidget(UWidgetComponent* C) const
+{
+	if (!C)
+	{
+		return nullptr;
+	}
+	if (!C->GetUserWidgetObject())
+	{
+		C->InitWidget();
+	}
+	return Cast<UVillageBubbleWidget>(C->GetUserWidgetObject());
+}
+
 void AVillageCharacter::SetDebugText(const FString& Text)
 {
+	DebugLine = Text;
 	if (Text.IsEmpty())
 	{
 		if (DebugText)
@@ -425,21 +430,38 @@ void AVillageCharacter::SetDebugText(const FString& Text)
 	}
 	if (!DebugText)
 	{
-		DebugText = NewObject<UTextRenderComponent>(this, TEXT("DebugText"));
+		// the same readable panel as the bubble (spec U6), higher up and smaller
+		DebugText = NewObject<UWidgetComponent>(this, TEXT("DebugText"));
 		DebugText->SetupAttachment(RootComponent);
-		DebugText->RegisterComponent();
-		DebugText->SetRelativeLocation(FVector(0.0f, 0.0f, 230.0f));
-		DebugText->SetRelativeRotation(FRotator(0.0f, 180.0f, 0.0f));
-		DebugText->SetHorizontalAlignment(EHTA_Center);
-		DebugText->SetVerticalAlignment(EVRTA_TextBottom);
-		DebugText->SetWorldSize(14.0f);
-		DebugText->SetTextRenderColor(FColor(160, 230, 255));
+		DebugText->SetRelativeLocation(FVector(0.0f, 0.0f, 250.0f));
+		DebugText->SetWidgetSpace(EWidgetSpace::Screen);
+		DebugText->SetWidgetClass(UVillageBubbleWidget::StaticClass());
+		DebugText->SetDrawAtDesiredSize(true);
+		DebugText->SetPivot(FVector2D(0.5f, 1.0f));
 		DebugText->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		DebugText->SetCastShadow(false);
+		DebugText->RegisterComponent();
 	}
-	DebugText->SetText(FText::FromString(Text));
+	if (UVillageBubbleWidget* W = BubbleWidget(DebugText))
+	{
+		W->SetLine(Text, FLinearColor(0.65f, 0.9f, 1.0f), 11);
+	}
 	DebugText->SetVisibility(true);
 }
+
+static FAutoConsoleCommandWithWorldAndArgs GOverlayCmd(TEXT("village.Overlay"), TEXT("village.Overlay: log what each villager's debug line shows (tests, spec LG6)"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* World)
+	{
+		for (TActorIterator<AVillageCharacter> It(World); It; ++It)
+		{
+			if (!It->IsPlayerControlled())
+			{
+				const FString Line = It->GetDebugText();
+				UE_LOG(LogTemp, Log, TEXT("[village.Overlay] %s | %s | %s"), *It->EntityID, Line.IsEmpty() ? TEXT("False") : TEXT("True"),
+					*Line.Replace(TEXT("\n"), TEXT(" / ")).Left(120));
+			}
+		}
+	}));
 
 void AVillageCharacter::SetRunning(bool bRun)
 {

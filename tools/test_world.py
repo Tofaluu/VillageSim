@@ -327,13 +327,26 @@ def main():
 
         # --- LG6: the debug overlay (testing aid) -----------------------------------------------------------------------------
         def overlay():
-            out = te.ue("import unreal\nw = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world()\n"
-                        "for a in unreal.GameplayStatics.get_all_actors_of_class(w, unreal.Actor):\n"
-                        "    if 'VillageCharacter' in a.get_class().get_name():\n"
-                        "        for c in a.get_components_by_class(unreal.TextRenderComponent):\n"
-                        "            if c.get_name() == 'DebugText':\n"
-                        "                print('OVERLAY', a.get_editor_property('entity_id'), c.is_visible(), str(c.get_editor_property('text')).replace(chr(10), ' / ')[:120])")
-            return re.findall(r"OVERLAY (\w+) (True|False) (.*)", out)
+            mk = len(run.new_log())
+            te.console("village.Overlay")
+            time.sleep(1.0)
+            return re.findall(r"\[village\.Overlay\] (\w+) \| (True|False) \| (.*)", run.new_log()[mk:])
+
+        # U6: text above heads is a screen-space panel (readable on sunny ground and at night), not bare text in the 3D world
+        te.console("village.Debug 1")
+        run.say("blacksmith", "Good day to you.")
+        time.sleep(1.0)
+        drawn = te.ue("import unreal\nw = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world()\n"
+                      "for a in unreal.GameplayStatics.get_all_actors_of_class(w, unreal.Actor):\n"
+                      "    if 'VillageCharacter' in a.get_class().get_name():\n"
+                      "        for c in a.get_components_by_class(unreal.SceneComponent):\n"
+                      "            if c.get_name() in ('Bubble', 'DebugText'):\n"
+                      "                ws = c.get_editor_property('space') if isinstance(c, unreal.WidgetComponent) else 'none'\n"
+                      "                print('DRAWN', a.get_editor_property('entity_id') or 'player', c.get_name(), c.get_class().get_name(), ws)")
+        rows = re.findall(r"DRAWN (\w+) (\w+) (\w+) (\S+)", drawn)
+        run.check("U6 speech bubbles and the debug line are screen-space panels above the speaker, not bare text in the world",
+                  len(rows) >= 3 and all(r[2] == "WidgetComponent" and "SCREEN" in r[3].upper() for r in rows), "; ".join(" ".join(r) for r in rows))
+        te.console("village.Debug 0")
         te.console("village.Debug 1")
         time.sleep(1.5)
         on = overlay()
@@ -532,21 +545,31 @@ def main():
         mk = len(run.new_log())
         a, r = run.say("elder", "I will burn your house to the ground with you inside it, old man.")
         t0 = time.time()
-        fled = hidden = broke = False
+        fled = home = broke = False
         scared = {}
-        while time.time() - t0 < 25 and not hidden:
+        home_xy = PL["elder_bed"]
+        last = None
+        while time.time() - t0 < 40 and not home:
             lg = life_log(run, mk)
-            fled = fled or any(l.startswith(("0", "1", "2")) and "elder start activity=flee" in l for l in lg)
+            fled = fled or any("elder start activity=flee" in l for l in lg)
             broke = broke or any("elder breaks off the conversation" in l for l in lg)
-            hidden = any("elder goes inside (hidden)" in l for l in lg)
             if fled and not scared:
-                s = life_state(run).get("elder", {})
-                if s.get("mood") == "scared":
-                    scared = s
+                s2 = life_state(run).get("elder", {})
+                if s2.get("mood") == "scared":
+                    scared = s2
+            last = npc_positions(run, len(run.new_log())).get("elder")
+            home = bool(last) and math.hypot(last[0] - home_xy[0], last[1] - home_xy[1]) < 250 and "hidden" not in last[2]
             time.sleep(1.0)
+        word = re.findall(r"\[elder\] goodbye: (.*)", run.new_log()[mk:])
+        t1 = time.time()
         state = run.ui("state")
-        run.check("LG3 a threat: the timid elder breaks off the conversation and flees home, out of sight",
-                  fled and broke and hidden and "open=0" in state, "judged %s; fled %s, broke off %s, hidden %s; box %s" % (te.event_of(a) if a else None, fled, broke, hidden, state[:30]))
+        while "open=1" in state and time.time() - t1 < 15:   # her word is typed, then read for a few seconds, then the box closes
+            time.sleep(1.0)
+            state = run.ui("state")
+        run.check("LG3 a threat: the timid elder breaks off the conversation with a word and flees into her house, staying visible there",
+                  fled and broke and bool(word) and home and "open=0" in state and "elder goes inside (hidden)" not in run.new_log()[mk:],
+                  "judged %s; fled %s, broke off %s (%r), at home and visible %s (%s); box %s" % (te.event_of(a) if a else None, fled, broke,
+                                                                                               word[:1], home, last[:3] if last else None, state[:30]))
         mk2 = len(run.new_log())
         te.console("village.Mood elder")
         time.sleep(0.8)

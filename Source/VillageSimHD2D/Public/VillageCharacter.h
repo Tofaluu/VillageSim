@@ -10,6 +10,7 @@ class UPaperFlipbookComponent;
 class USpringArmComponent;
 class UCameraComponent;
 class UInputAction;
+class UWidgetComponent;
 class UInputMappingContext;
 class UVillageDialogueWidget;
 class UVillageScheduleComponent;
@@ -103,6 +104,8 @@ public:
 	void ShowBubble(const FString& Text, float Seconds);
 	/** village.Debug: a second, smaller text above the head (mood, needs, activity); empty hides it. */
 	void SetDebugText(const FString& Text);
+	/** What the debug line shows ("" when hidden), for tests (village.Overlay). */
+	FString GetDebugText() const { return DebugLine; }
 	FString GetBubbleText() const;
 
 	/** Turns the sprite toward a world position (4 directions, used when talking). */
@@ -181,10 +184,10 @@ protected:
 	TObjectPtr<UVillageHudWidget> Hud;
 
 	UPROPERTY(VisibleAnywhere, Category = "Village|AI")
-	TObjectPtr<UTextRenderComponent> Bubble;
+	TObjectPtr<UWidgetComponent> Bubble; // spec U6: a screen-space panel, readable in any light
 
 	UPROPERTY(Transient)
-	TObjectPtr<UTextRenderComponent> DebugText;
+	TObjectPtr<UWidgetComponent> DebugText;
 
 	double BubbleUntil = 0.0;
 
@@ -193,6 +196,9 @@ protected:
 
 	/** The NPC the open dialogue is with (player only). */
 	TWeakObjectPtr<AVillageCharacter> TalkingTo;
+	FString BubbleLine, DebugLine;
+	/** The bubble widget of one of the two text components, set up on first use. */
+	class UVillageBubbleWidget* BubbleWidget(UWidgetComponent* C) const;
 	int32 PlayerTurns = 0;
 	bool bNpcEnding = false;
 	TWeakObjectPtr<AVillageCharacter> InviteNpc;

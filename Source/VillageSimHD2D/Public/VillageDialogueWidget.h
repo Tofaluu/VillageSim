@@ -62,12 +62,22 @@ public:
 	void ShowLine(const FString& Text);
 	/** Removes the box (does not call OnClosed). */
 	void Close();
+	/** Testing aid (spec LG8): a small line under the name with the villager's mood, trust and what pulls it away; empty hides it. */
+	void SetDebugInfo(const FString& Text);
+	/** True when the box waits for the player (nothing typing, no reply on its way). */
+	bool IsAwaitingInput() const { return bOpen && State == EState::Input && !bFarewell; }
+	/** The NPC is leaving (spec C3): no more input; its goodbye is on its way. */
+	void BeginFarewell();
+	/** Types the NPC's goodbye, then calls OnDone a few seconds after it is fully shown. */
+	void ShowFarewell(const FString& Text, TFunction<void()> OnDone);
 
 	bool IsOpen() const { return bOpen; }
 
 	/** Test hooks (village.UI): what the box shows, and a click on a named button (give, ask_work, buy, sell, accept, decline, plus:<item>, minus:<item>, go:<item>). */
 	FString DebugState() const;
 	bool DebugPress(const FString& Key);
+	/** Test hook (village.UI say): type a line into the box and press Enter, exactly as the player does. False if the box is not waiting for input. */
+	bool DebugSay(const FString& Line);
 
 	/** Characters revealed per second. */
 	float CharsPerSecond = 45.0f;
@@ -98,6 +108,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> NameText;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> MoodText;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> PlayerText;
@@ -146,5 +159,8 @@ private:
 	float Revealed = 0.0f;
 	float DotTimer = 0.0f;
 	EState State = EState::Input;
+	bool bFarewell = false;
+	float FarewellLeft = -1.0f;
+	TFunction<void()> OnFarewellDone;
 	bool bOpen = false;
 };

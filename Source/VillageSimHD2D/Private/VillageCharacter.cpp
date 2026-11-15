@@ -34,6 +34,7 @@
 #include "VillageQuestSubsystem.h"
 #include "VillageHudWidget.h"
 #include "VillageScheduleComponent.h"
+#include "VillageLifeSubsystem.h"
 #include "HAL/IConsoleManager.h"
 #include "TimerManager.h"
 
@@ -331,6 +332,7 @@ void AVillageCharacter::Tick(float DeltaTime)
 		}
 	}
 	UpdateAnimation(false);
+	CheckInvite();
 	if (bTestLogFirstFrame)
 	{
 		// the velocity here is still last frame's: a facing that follows the input already shows the new direction
@@ -338,6 +340,77 @@ void AVillageCharacter::Tick(float DeltaTime)
 		UE_LOG(LogTemp, Log, TEXT("[village.Move] first-frame vel=%.0f,%.0f anim=%s pending=%.2f,%.2f accel=%.0f,%.0f"), GetVelocity().X, GetVelocity().Y, *CurrentTag.ToString(),
 			GetPendingMovementInputVector().X, GetPendingMovementInputVector().Y, GetCharacterMovement()->GetCurrentAcceleration().X, GetCharacterMovement()->GetCurrentAcceleration().Y);
 	}
+}
+
+void AVillageCharacter::OfferConversation(AVillageCharacter* Npc, const FString& Line, float Seconds)
+{
+	InviteNpc = Npc;
+	InviteLine = Line;
+	InviteUntil = GetWorld()->GetTimeSeconds() + Seconds;
+}
+
+void AVillageCharacter::CheckInvite()
+{
+	AVillageCharacter* Npc = InviteNpc.Get();
+	if (!Npc || !IsPlayerControlled())
+	{
+		return;
+	}
+	float Radius = 900.0f;
+	if (UVillageLifeSubsystem* Life = GetWorld()->GetSubsystem<UVillageLifeSubsystem>())
+	{
+		Radius = Life->AnswerRadius();
+	}
+	if (TalkingTo.Get() == Npc)
+	{
+		InviteNpc.Reset(); // answered (the box was opened some other way)
+		return;
+	}
+	if (GetWorld()->GetTimeSeconds() > InviteUntil || FVector::Dist2D(Npc->GetActorLocation(), GetActorLocation()) > Radius)
+	{
+		InviteNpc.Reset();
+		// walking on is something the player did: the villager takes it according to its own temper (spec C2)
+		if (UVillageLifeSubsystem* Life = GetWorld()->GetSubsystem<UVillageLifeSubsystem>())
+		{
+			Life->PlayerIgnored(Npc->EntityID);
+		}
+	}
+}
+
+bool AVillageCharacter::IsDialogueIdle() const
+{
+	return DialogueWidget && DialogueWidget->IsAwaitingInput();
+}
+
+void AVillageCharacter::NpcEndsConversation(const FString& Why)
+{
+	AVillageCharacter* Npc = TalkingTo.Get();
+	UVillageDialogueSubsystem* D = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVillageDialogueSubsystem>() : nullptr;
+	if (!Npc || !D || !DialogueWidget || bNpcEnding)
+	{
+		return;
+	}
+	bNpcEnding = true;
+	UE_LOG(LogTemp, Log, TEXT("[life] %s ends the conversation (%s)"), *Npc->EntityID, *Why);
+	DialogueWidget->BeginFarewell();
+	TWeakObjectPtr<AVillageCharacter> WeakSelf(this);
+	const int32 Serial = ConversationSerial;
+	D->RequestGoodbye(Npc, Why, [WeakSelf, Serial](const FString& Line)
+	{
+		AVillageCharacter* Self = WeakSelf.Get();
+		if (!Self || Self->ConversationSerial != Serial || !Self->DialogueWidget || !Self->DialogueWidget->IsOpen())
+		{
+			return;
+		}
+		Self->DialogueWidget->ShowFarewell(Line, [WeakSelf, Serial]()
+		{
+			AVillageCharacter* S = WeakSelf.Get();
+			if (S && S->ConversationSerial == Serial)
+			{
+				S->CloseDialogue();
+			}
+		});
+	});
 }
 
 void AVillageCharacter::SetDebugText(const FString& Text)
@@ -560,6 +633,24 @@ void AVillageCharacter::Interact()
 		return;
 	}
 
+	// a villager who just spoke to the player first: E answers it, and the conversation opens with its line (spec C2)
+	if (AVillageCharacter* Inviter = InviteNpc.Get(); Inviter && !Inviter->IsHidden()
+		&& FVector::Dist2D(Inviter->GetActorLocation(), GetActorLocation()) <= InteractRange * 1.5f)
+	{
+		const FString Line = InviteLine;
+		InviteNpc.Reset();
+		UE_LOG(LogTemp, Log, TEXT("[life] the player answers %s"), *Inviter->EntityID);
+		if (UVillageDialogueSubsystem* D = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVillageDialogueSubsystem>() : nullptr)
+		{
+			D->SeedOpening(Inviter->EntityID, Line);
+		}
+		StartConversation(Inviter);
+		if (DialogueWidget && DialogueWidget->IsOpen())
+		{
+			DialogueWidget->ShowLine(Line);
+		}
+		return;
+	}
 	if (AVillageCharacter* Npc = FindInteractTarget())
 	{
 		StartConversation(Npc);
@@ -717,6 +808,8 @@ void AVillageCharacter::StartConversation(AVillageCharacter* Npc)
 	TalkingTo = Npc;
 	Npc->bInConversation = true;
 	++ConversationSerial;
+	PlayerTurns = 0;
+	bNpcEnding = false;
 	// the village clock keeps running while we talk (spec R2); the memory notes when this conversation began (spec M7)
 	if (UVillageMemorySubsystem* Mem = GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>())
 	{
@@ -755,10 +848,14 @@ void AVillageCharacter::StartConversation(AVillageCharacter* Npc)
 	auto Memory = [](const UGameInstance* GI) { return GI ? GI->GetSubsystem<UVillageMemorySubsystem>() : nullptr; };
 
 	FVillageDialogueHooks Hooks;
-	Hooks.OnSubmit = [WeakNpc, WeakDialogue, OnReply](const FString& PlayerLine)
+	Hooks.OnSubmit = [WeakSelf, WeakNpc, WeakDialogue, OnReply](const FString& PlayerLine)
 	{
 		UVillageDialogueSubsystem* D = WeakDialogue.Get();
 		AVillageCharacter* N = WeakNpc.Get();
+		if (AVillageCharacter* Self = WeakSelf.Get())
+		{
+			++Self->PlayerTurns;
+		}
 		if (D && N)
 		{
 			D->RequestDialogue(N, PlayerLine, OnReply);
@@ -772,10 +869,14 @@ void AVillageCharacter::StartConversation(AVillageCharacter* Npc)
 		A.Items = Items;
 		return D ? D->ActionLine(A) : Kind;
 	};
-	Hooks.OnAction = [WeakNpc, WeakDialogue, OnReply](const FString& Kind, const TArray<TPair<FString, int32>>& Items)
+	Hooks.OnAction = [WeakSelf, WeakNpc, WeakDialogue, OnReply](const FString& Kind, const TArray<TPair<FString, int32>>& Items)
 	{
 		UVillageDialogueSubsystem* D = WeakDialogue.Get();
 		AVillageCharacter* N = WeakNpc.Get();
+		if (AVillageCharacter* Self = WeakSelf.Get())
+		{
+			++Self->PlayerTurns;
+		}
 		if (D && N)
 		{
 			FVillagePlayerAction A;
@@ -877,6 +978,13 @@ static FAutoConsoleCommandWithWorldAndArgs GUiCmd(TEXT("village.UI"), TEXT("vill
 		else if (Args[0] == TEXT("close"))
 		{
 			Player->CloseDialogue();
+		}
+		else if (Args[0] == TEXT("say") && Args.Num() > 1)
+		{
+			TArray<FString> Words(Args);
+			Words.RemoveAt(0);
+			const bool bOk = W && W->DebugSay(FString::Join(Words, TEXT(" ")));
+			UE_LOG(LogTemp, Log, TEXT("[village.UI] say -> %s"), bOk ? TEXT("sent") : TEXT("the box is not waiting for input"));
 		}
 		UE_LOG(LogTemp, Log, TEXT("[village.UI] state %s cursor=%d"), W ? *W->DebugState() : TEXT("no dialogue box"), PC && PC->bShowMouseCursor ? 1 : 0);
 	}));

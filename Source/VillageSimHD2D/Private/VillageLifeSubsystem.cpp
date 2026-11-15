@@ -16,6 +16,7 @@
 #include "VillageCharacter.h"
 #include "VillageClockSubsystem.h"
 #include "VillageDialogueSubsystem.h"
+#include "VillageDialogueWidget.h"
 #include "VillageMemorySubsystem.h"
 #include "VillageSave.h"
 
@@ -48,6 +49,37 @@ namespace
 
 	UVillageLifeSubsystem* LifeOf(UWorld* World) { return World ? World->GetSubsystem<UVillageLifeSubsystem>() : nullptr; }
 
+	/** data/life.json, for the game-side tuning (answer time and radius, topics, ignoring). */
+	struct FLifeTuning
+	{
+		TSharedPtr<FJsonObject> Root;
+		FLifeTuning()
+		{
+			FString Text;
+			FFileHelper::LoadFileToString(Text, *FPaths::Combine(FPaths::ProjectDir(), TEXT("data"), TEXT("life.json")));
+			FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root);
+			if (!Root.IsValid())
+			{
+				Root = MakeShared<FJsonObject>();
+			}
+		}
+		double Num(const TCHAR* A, const TCHAR* B) const
+		{
+			const TSharedPtr<FJsonObject>* O = nullptr;
+			double V = 0.0;
+			if (Root->TryGetObjectField(A, O))
+			{
+				(*O)->TryGetNumberField(B, V);
+			}
+			return V;
+		}
+	};
+	const FLifeTuning& LifeTuning()
+	{
+		static FLifeTuning T;
+		return T;
+	}
+
 	FAutoConsoleCommandWithWorldAndArgs GLifeCmd(TEXT("village.Life"), TEXT("village.Life: log each villager's mood, needs, activity and reason"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* World)
 		{
@@ -77,12 +109,32 @@ namespace
 			}
 		}));
 
+	bool GMoodInBox = true; // testing aid, on for now (ROADMAP: switch off before others play)
+	FAutoConsoleCommand GMoodInBoxCmd(TEXT("village.MoodInBox"), TEXT("village.MoodInBox <0|1>: show the villager's mood, trust and what pulls it away in the dialogue box (testing)"),
+		FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
+		{
+			GMoodInBox = Args.Num() == 0 || Args[0] != TEXT("0");
+			UE_LOG(LogVillageLifeGame, Log, TEXT("[village.MoodInBox] %s"), GMoodInBox ? TEXT("on") : TEXT("off"));
+		}));
+
 	FAutoConsoleCommandWithWorldAndArgs GDebugCmd(TEXT("village.Debug"), TEXT("village.Debug <0|1>: show each villager's mood, needs and activity above its head (testing)"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			if (UVillageLifeSubsystem* L = LifeOf(World))
 			{
 				L->SetDebug(Args.Num() == 0 || Args[0] != TEXT("0"));
+			}
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs GTopicCmd(TEXT("village.Topic"), TEXT("village.Topic <npc> <weight 0-1> <text...>: give a villager something to tell the player (tests, spec C1)"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			UVillageLifeSubsystem* L = LifeOf(World);
+			if (L && Args.Num() >= 3)
+			{
+				TArray<FString> Words(Args);
+				Words.RemoveAt(0, 2);
+				L->SetTopicForTest(Args[0], FCString::Atod(*Args[1]), FString::Join(Words, TEXT(" ")));
 			}
 		}));
 
@@ -235,7 +287,7 @@ void UVillageLifeSubsystem::ApplyToActors(bool bSnap)
 		UCharacterMovementComponent* M = A->GetCharacterMovement();
 		double& Base = BaseSpeed.FindOrAdd(P.Key, M->MaxWalkSpeed);
 		M->MaxWalkSpeed = static_cast<float>(Base * FVillageLife::MoodSpeed(Vil.MoodLabel)); // mood shows in the gait (spec LG4)
-		if (bSnap)
+		if (bSnap && !A->bInConversation) // the one the player is talking to stays put
 		{
 			if (AAIController* AI = Cast<AAIController>(A->GetController()))
 			{
@@ -258,6 +310,45 @@ void UVillageLifeSubsystem::HandleNewLog(int32 From)
 		}
 		UE_LOG(LogVillageLifeGame, Log, TEXT("[life] %02lld:%02lld %s %s%s"), (E.Minute % 1440) / 60, E.Minute % 60, *E.Who, *E.Kind, *Fields);
 
+		// speaking first (spec C1, C2): one line about what is on its mind; the player may answer it with E, or walk on
+		if (E.Kind == TEXT("approaches") && Sim->bLive)
+		{
+			TestTopicFor = E.Who == TestTopicFor ? FString() : TestTopicFor;
+			AVillageCharacter* A = Actor(E.Who);
+			UVillageDialogueSubsystem* D = GetWorld()->GetGameInstance() ? GetWorld()->GetGameInstance()->GetSubsystem<UVillageDialogueSubsystem>() : nullptr;
+			const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+			AVillageCharacter* Player = PC ? Cast<AVillageCharacter>(PC->GetPawn()) : nullptr;
+			FString Topic;
+			for (const TPair<FString, FString>& F : E.Fields)
+			{
+				Topic = F.Key == TEXT("topic") ? F.Value : Topic;
+			}
+			if (A && D && Player && !A->bInConversation && !Player->GetTalkingTo())
+			{
+				FString Situation;
+				LifePrompts()->GetObjectField(TEXT("situations"))->TryGetStringField(Topic.IsEmpty() ? TEXT("approach_fond") : TEXT("approach_topic"), Situation);
+				Situation = Situation.Replace(TEXT("{topic}"), *Topic);
+				if (UVillageMemorySubsystem* Mem = GetWorld()->GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>())
+				{
+					Mem->MarkSpokeWithPlayer(E.Who); // raised now, answered or not
+				}
+				A->FaceToward(Player->GetActorLocation());
+				TWeakObjectPtr<AVillageCharacter> WeakA(A);
+				TWeakObjectPtr<AVillageCharacter> WeakP(Player);
+				const float Seconds = static_cast<float>(LifeTuning().Num(TEXT("conversation"), TEXT("answer_seconds")));
+				D->RequestRemark(A, Situation, [WeakA, WeakP, Seconds](const FString& Line)
+				{
+					AVillageCharacter* Who = WeakA.Get();
+					AVillageCharacter* P = WeakP.Get();
+					if (Who && P && !Line.IsEmpty() && !P->GetTalkingTo())
+					{
+						UE_LOG(LogVillageLifeGame, Log, TEXT("[life] %s speaks first: %s"), *Who->EntityID, *Line);
+						Who->ShowBubble(Line, Seconds);
+						P->OfferConversation(Who, Line, Seconds);
+					}
+				});
+			}
+		}
 		// a confrontation is seen and heard: the villager says one line to the player's face (background call)
 		if (E.Kind == TEXT("confronts") && Sim->bLive)
 		{
@@ -328,6 +419,14 @@ void UVillageLifeSubsystem::CatchUp()
 		SyncFromActors();
 	}
 	Sim->bLive = false; // nobody walks during skipped time: the rules move them, then they are put there
+	Sim->SetSource(TEXT("player"), nullptr); // and the player is not around (asleep, or the clock jumped): nobody to walk up to
+	if (const APlayerController* PC = GetWorld()->GetFirstPlayerController())
+	{
+		if (AVillageCharacter* P = Cast<AVillageCharacter>(PC->GetPawn()))
+		{
+			P->OfferConversation(nullptr, FString(), 0.0f); // an offer to talk does not outlast skipped time (it is not "ignored")
+		}
+	}
 	Sim->ArriveCm = 25.0;
 	const int32 From = Sim->Log.Num();
 	Sim->Run(Target - Sim->Minute);
@@ -335,6 +434,7 @@ void UVillageLifeSubsystem::CatchUp()
 	Sim->bLive = true;
 	Sim->ArriveCm = LiveArriveCm;
 	ApplyToActors(true);
+	RefreshTopics();
 	StageSave();
 }
 
@@ -361,8 +461,38 @@ void UVillageLifeSubsystem::Tick(float DeltaTime)
 			ApplyToActors(false);
 			if (Sim->Minute % SaveEveryMinutes == 0)
 			{
+				RefreshTopics();
 				StageSave();
 			}
+			CheckConversation();
+		}
+	}
+	// testing aid (spec LG8): the villager the player talks to, in the dialogue box itself
+	BoxAccum += DeltaTime;
+	if (BoxAccum > 0.25)
+	{
+		BoxAccum = 0.0;
+		const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+		AVillageCharacter* Player = PC ? Cast<AVillageCharacter>(PC->GetPawn()) : nullptr;
+		UVillageDialogueWidget* W = Player ? Player->GetDialogueWidget() : nullptr;
+		if (W && W->IsOpen())
+		{
+			const AVillageCharacter* Npc = Player->GetTalkingTo();
+			const FVillageLife::FVillager* Vil = Npc ? Find(Npc->EntityID) : nullptr;
+			FString Info;
+			if (GMoodInBox && Vil)
+			{
+				int32 Trust = 0;
+				if (const UVillageMemorySubsystem* M = GetWorld()->GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>())
+				{
+					Trust = M->GetRelationship(Npc->EntityID, TEXT("player")).Trust;
+				}
+				const FVillageLife::FRel* PR = Vil->FindRel(TEXT("player"));
+				Info = FString::Printf(TEXT("%s%s  |  trust %+d, fear of you %.2f  |  %s  |  %d of your lines"), *Vil->MoodLabel,
+					Vil->MoodCause.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" (%s)"), *Vil->MoodCause), Trust, PR ? PR->Fear : 0.0,
+					*Sim->DescribeStay(*Vil, Player->GetPlayerTurns()), Player->GetPlayerTurns());
+			}
+			W->SetDebugInfo(Info);
 		}
 	}
 	if (bDebug)
@@ -392,7 +522,7 @@ bool UVillageLifeSubsystem::GetGoal(const AVillageCharacter* Npc, FVector& OutGo
 	OutActivity = Vil->Activity;
 	OutPlace = Vil->Place;
 	const double Z = Npc->GetActorLocation().Z;
-	if ((Vil->Activity == TEXT("visit") || Vil->Activity == TEXT("confront")) && !Vil->TargetAgent.IsEmpty())
+	if ((Vil->Activity == TEXT("visit") || Vil->Activity == TEXT("confront") || Vil->Activity == TEXT("approach")) && !Vil->TargetAgent.IsEmpty())
 	{
 		OutPlace = FString();
 		if (Vil->TargetAgent == TEXT("player"))
@@ -413,7 +543,7 @@ bool UVillageLifeSubsystem::GetGoal(const AVillageCharacter* Npc, FVector& OutGo
 		return true;
 	}
 	double X = 0.0, Y = 0.0;
-	if (Vil->Activity == TEXT("talk") || Vil->Place.IsEmpty() || !FVillageLife::PlacePos(Vil->Place, X, Y))
+	if (Vil->Activity == TEXT("talk") || Vil->Activity == TEXT("await") || Vil->Place.IsEmpty() || !FVillageLife::PlacePos(Vil->Place, X, Y))
 	{
 		OutGoal = Npc->GetActorLocation(); // talking (or nowhere to go): stay put
 		return true;
@@ -453,6 +583,86 @@ void UVillageLifeSubsystem::Talked(const FString& A, const FString& B, double Ou
 		Sim->OnTalked(A, B, Outcome);
 		HandleNewLog(From);
 		StageSave();
+	}
+}
+
+float UVillageLifeSubsystem::AnswerRadius() const
+{
+	return static_cast<float>(LifeTuning().Num(TEXT("conversation"), TEXT("answer_radius")));
+}
+
+void UVillageLifeSubsystem::RefreshTopics()
+{
+	const UVillageMemorySubsystem* Mem = GetWorld()->GetGameInstance() ? GetWorld()->GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>() : nullptr;
+	if (!Sim.IsValid() || !Mem)
+	{
+		return;
+	}
+	const int32 MinImp = static_cast<int32>(LifeTuning().Num(TEXT("conversation"), TEXT("topic_min_importance")));
+	for (TPair<FString, FVillageLife::FVillager>& P : Sim->V)
+	{
+		FString Fact;
+		int32 Imp = 0;
+		if (P.Value.Activity == TEXT("approach") || (P.Key == TestTopicFor && P.Value.Topic > 0.0))
+		{
+			continue; // already on its way to say it (or a test gave it this topic)
+		}
+		if (Mem->NewsForPlayer(P.Key, MinImp, Fact, Imp))
+		{
+			if (Fact != P.Value.TopicText)
+			{
+				UE_LOG(LogVillageLifeGame, Log, TEXT("[life] %s has something to tell the player: %s"), *P.Key, *Fact);
+			}
+			Sim->SetTopic(P.Key, FMath::Clamp(Imp / 10.0, 0.0, 1.0), Fact);
+		}
+		else
+		{
+			Sim->SetTopic(P.Key, 0.0, FString());
+		}
+	}
+}
+
+void UVillageLifeSubsystem::SetTopicForTest(const FString& NpcId, double Weight, const FString& Text)
+{
+	if (Sim.IsValid())
+	{
+		Sim->SetTopic(NpcId, Weight, Text);
+		TestTopicFor = NpcId;
+		UE_LOG(LogVillageLifeGame, Log, TEXT("[life] %s has something to tell the player: %s (test)"), *NpcId, *Text);
+	}
+}
+
+void UVillageLifeSubsystem::PlayerIgnored(const FString& NpcId)
+{
+	if (!Sim.IsValid() || !Sim->V.Contains(NpcId))
+	{
+		return;
+	}
+	UE_LOG(LogVillageLifeGame, Log, TEXT("[life] the player walked on: %s was ignored"), *NpcId);
+	if (UVillageMemorySubsystem* Mem = GetWorld()->GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>())
+	{
+		FString Fact;
+		LifePrompts()->TryGetStringField(TEXT("ignored_fact"), Fact);
+		Mem->AddFact(NpcId, Fact, static_cast<int32>(LifeTuning().Num(TEXT("conversation"), TEXT("ignored_importance"))));
+		Mem->MarkSpokeWithPlayer(NpcId); // being ignored is not news to bring up again at once
+	}
+	Event(TEXT("player"), NpcId, LifeTuning().Num(TEXT("conversation"), TEXT("ignored_desirability")), 0.0);
+}
+
+void UVillageLifeSubsystem::CheckConversation()
+{
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	AVillageCharacter* Player = PC ? Cast<AVillageCharacter>(PC->GetPawn()) : nullptr;
+	AVillageCharacter* Npc = Player ? Player->GetTalkingTo() : nullptr;
+	const FVillageLife::FVillager* Vil = Npc ? Find(Npc->EntityID) : nullptr;
+	if (!Vil || !Player->IsDialogueIdle() || Vil->Activity == TEXT("flee"))
+	{
+		return; // never mid-reply; fleeing has its own, immediate way out (ApplyToActors)
+	}
+	FString Why;
+	if (Sim->WantsToLeave(*Vil, Player->GetPlayerTurns(), Why))
+	{
+		Player->NpcEndsConversation(Why);
 	}
 }
 

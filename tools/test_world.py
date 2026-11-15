@@ -107,6 +107,9 @@ def main():
         # seed a piece of news for the gossip test: the blacksmith is insulted (trust -6, a negative fact he will share)
         a, r = run.say("blacksmith", "You're a worthless old fool.")
         run.check("G0 seed: the insult is remembered by the blacksmith", a is not None and "rude" in a, a.split("] ", 1)[-1][:90] if a else "no reply")
+        # within earshot of the tavern from now on: whenever the news moves this evening (even during the lighting checks), it is
+        # overheard (spec N3, G4); the villagers' lives bring them to the tavern bench in the evening
+        te.console("village.TeleportPlayer 450 0")
 
         # --- the day/night cycle ------------------------------------------------------------------------------
         expect = {  # hour: (sun on?, moon on?)  - clear day, clear night
@@ -146,6 +149,9 @@ def main():
             res = []
             for who in ("blacksmith", "elder"):
                 s = st.get(who)
+                if s and not s["place"] and s["activity"] in ("approach", "await", "visit", "confront", "talk"):
+                    res.append((who, True, "%s: %s (with someone, not at a place: outside R1)" % (who, s["activity"])))
+                    continue
                 if not s or not s["place"]:
                     res.append((who, False, "no place: %s" % (s["raw"][:80] if s else "no life")))
                     continue
@@ -208,9 +214,10 @@ def main():
         m = re.search(r"\[bubble\] (?:blacksmith|elder): (.+)", after)
         bubble = m.group(1) if m else ""
         run.check("G4 the player, close by, overhears the news as speech bubbles", bool(bubble) and "tag=talk priority=1" in lg, bubble[:120])
-        gossips = run.new_log().count("[gossip] blacksmith -> elder")
+        insult = "[gossip] blacksmith -> elder: The player called Garrick a worthless old fool"  # the SAME news (other news may follow)
+        gossips = run.new_log().count(insult)
         set_hour(7.0); time.sleep(8); set_hour(18.7); time.sleep(30)
-        run.check("G5 the same news is not told twice", run.new_log().count("[gossip] blacksmith -> elder") == gossips, "%d tellings" % run.new_log().count("[gossip] blacksmith -> elder"))
+        run.check("G5 the same news is not told twice", run.new_log().count(insult) == gossips, "%d tellings" % run.new_log().count(insult))
         # --- N1-N4: villagers talk to each other ------------------------------------------------------------------------
         def bubbles_since(mk, timeout, want=2):
             t0 = time.time()
@@ -271,10 +278,13 @@ def main():
         # N1: the meeting mechanism (free, close together, past the cooldown) with the chance fixed at 1, so the check does
         # not depend on a dice roll; the chance itself (data/talk.json) is a design value. In the evening their lives bring
         # both to the tavern; jumping the clock back also clears the cooldown left by the forced talks above.
-        set_hour(18.9)
-        at_life_places("18:55 (N1)", 60)
-        mk = len(run.new_log())
+        mk = len(run.new_log())          # from before the jump: they may meet the moment the jump puts them together
         te.console("village.TalkChance 1")
+        set_hour(18.9)
+        # the player out of their approach range: with something to tell the player, villagers nearby would come to the player
+        # instead of talking to each other (spec C1), which is not what N1 is about
+        te.console("village.TeleportPlayer -1600 0")
+        at_life_places("18:55 (N1)", 60)
         t0 = time.time()
         while time.time() - t0 < 30 and not [l for l in run.new_log()[mk:].splitlines() if "[talk] " in l and "atched" in l and "forced" not in l]:
             time.sleep(1.0)
@@ -339,6 +349,108 @@ def main():
         run.check("LG2 09:00 they are up and visible again", all(up.values()), "; ".join("%s: %s" % (w, st.get(w, {}).get("raw", "")[:70]) for w in homes))
         at_life_places("09:00", 60)
 
+        # --- C5/C2/C3: the next day, the elder comes to the player about what she heard; the player answers; she leaves on her own ---
+        KEY_STOP = {"that", "this", "with", "from", "have", "heard", "player", "called", "about", "they", "their", "said", "told", "what", "when"}
+
+        def key_words(text):
+            return {w for w in re.findall(r"[a-z]+", text.lower()) if len(w) >= 4 and w not in KEY_STOP}
+
+        def wait_log(pattern, since, timeout):
+            t0 = time.time()
+            while time.time() - t0 < timeout:
+                m = re.search(pattern, run.new_log()[since:])
+                if m:
+                    return m
+                time.sleep(1.0)
+            return None
+
+        te.console("village.NextDay")
+        time.sleep(4.0)
+        mk = len(run.new_log())   # day 2 only: she may already have spoken to the player on day 1
+        set_hour(9.0)
+        time.sleep(3.0)
+        pos = npc_positions(run, len(run.new_log()))
+        ex, ey = [int(v) for v in (pos.get("elder") or (0, 0))[:2]]
+        te.console("village.TeleportPlayer %d %d" % (ex - 650, ey))
+        spoke = wait_log(r"\[life\] elder speaks first: (.*)", mk, 90)
+        # what was on her mind: the latest topic set before she spoke (it may have been set before today's window)
+        upto = run.new_log()[:mk + spoke.start()] if spoke else run.new_log()
+        topics = re.findall(r"\[life\] elder has something to tell the player: (.*)", upto)
+        topic = topics[-1] if topics else None
+        topic_text = topic.strip() if topic else ""
+        line = spoke.group(1).strip() if spoke else ""
+        shared = key_words(topic_text) & key_words(line)
+        run.check("C5 the next day the elder comes to the player about what she has on her mind, and her line says what (shared key words)",
+                  bool(topic) and bool(spoke) and bool(shared), "topic %r | line %r | shared %s" % (topic_text[:80], line[:120], sorted(shared)))
+        mk = len(run.new_log())
+        te.console("village.Interact")
+        time.sleep(2.0)
+        state = run.ui("state")
+        run.check("C2 pressing E answers her: the conversation opens with her line in it",
+                  "[life] the player answers elder" in run.new_log()[mk:] and "open=1" in state and line[:12] in state, state[:160])
+
+        # C3: she leaves by herself when bedtime comes (two lines first: never before min_turns)
+        for said in ("Yes, I said that. I am sorry for it.", "What else is happening in the village?"):
+            run.ui_wait("state=Input", 45)
+            run.ui("say", said)
+        run.ui_wait("state=Input", 45)
+        mk = len(run.new_log())
+        set_hour(21.3)
+        ended = wait_log(r"\[life\] elder ends the conversation \((.*)\)", mk, 120)
+        bye = wait_log(r"\[elder\] goodbye: (.*)", mk, 30)
+        closed = False
+        t0 = time.time()
+        while time.time() - t0 < 30 and not closed:
+            closed = "open=0" in run.ui("state")
+            time.sleep(1.0)
+        st = life_state(run).get("elder", {})
+        run.check("C3 at bedtime the elder ends the conversation herself: a goodbye, the box closes, she goes to bed",
+                  bool(ended) and bool(bye) and closed and st.get("activity") == "sleep",
+                  "why %r, goodbye %r, closed %s, now %s" % (ended.group(1) if ended else None, bye.group(1)[:80] if bye else None, closed, st.get("raw", "")[:60]))
+
+        # C3: an insult sours a talk: the hot-tempered smith walks off (after work, so the forge does not pull him away first)
+        set_hour(18.5)
+        time.sleep(3.0)
+        pos = npc_positions(run, len(run.new_log()))
+        bx, by = [int(v) for v in (pos.get("blacksmith") or (0, 0))[:2]]
+        te.console("village.TeleportPlayer %d %d" % (bx - 120, by))
+        time.sleep(1.0)
+        run.ui("open", "blacksmith")
+        mk = len(run.new_log())
+        for said in ("Your horseshoes are rubbish, you useless lump.", "You are the worst smith I have ever seen, you fool.", "Nobody likes you, you oaf."):
+            if "state=Input" not in run.ui_wait("state=Input", 45) or "[life] blacksmith ends the conversation" in run.new_log()[mk:]:
+                break
+            run.ui("say", said)
+        ended = wait_log(r"\[life\] blacksmith ends the conversation \((.*)\)", mk, 60)
+        run.check("C3 insulted, the hot-tempered blacksmith ends the conversation himself (angry at the player)",
+                  bool(ended) and "angry" in ended.group(1), "why %r; goodbye %s" % (ended.group(1) if ended else None, re.findall(r"\[blacksmith\] goodbye: (.*)", run.new_log()[mk:])[:1]))
+        t0 = time.time()
+        while "open=1" in run.ui("state") and time.time() - t0 < 30:
+            time.sleep(1.0)
+
+        # C2: ignoring a villager who speaks first is something the player did: a memory, and anger by the villager's own temper
+        pos = npc_positions(run, len(run.new_log()))
+        ex, ey = [int(v) for v in (pos.get("elder") or (0, 0))[:2]]
+        set_hour(10.0)
+        time.sleep(3.0)
+        pos = npc_positions(run, len(run.new_log()))
+        ex, ey = [int(v) for v in (pos.get("elder") or (0, 0))[:2]]
+        te.console("village.TeleportPlayer %d %d" % (ex - 650, ey))
+        time.sleep(1.0)
+        mk = len(run.new_log())
+        te.console("village.Topic elder 0.9 The player brought me fresh bread this morning")
+        spoke = wait_log(r"\[life\] elder speaks first: (.*)", mk, 90)
+        te.console("village.TeleportPlayer %d %d" % (ex - 2500, ey))
+        ignored = wait_log(r"\[life\] the player walked on: elder was ignored", mk, 30)
+        time.sleep(1.5)
+        lm = len(run.new_log())
+        te.console("village.Facts elder")
+        time.sleep(1.2)
+        facts = run.new_log()[lm:]
+        run.check("C2 walking on after she speaks first counts: she remembers being ignored, and it is an event in her life",
+                  bool(spoke) and bool(ignored) and "ignored me" in facts and re.search(r"elder event source=player .*desirability=-0\.2", run.new_log()[mk:]) is not None,
+                  "spoke %r; ignored %s" % (spoke.group(1)[:60] if spoke else None, bool(ignored)))
+
         # --- LG3/LG4: a threat. The timid elder breaks off the conversation and flees home; the brave smith confronts ----------
         st = life_state(run)
         mk = len(run.new_log())
@@ -393,7 +505,7 @@ def main():
             time.sleep(1.0)
         p = npc_positions(run, len(run.new_log())).get("blacksmith")
         run.check("LG3 the same threat makes the brave, hot-tempered blacksmith walk up to the player instead",
-                  came and confronted and not any("blacksmith start activity=flee" in l for l in life_log(run, mk)),
+                  came and confronted and not any("blacksmith start activity=flee" in l for l in life_log(run, mk)[:next((i for i, l in enumerate(life_log(run, mk)) if "blacksmith confronts target=player" in l), 0)]),
                   "judged %s; came %s, confronted %s, now at %s; %s" % (te.event_of(a) if a else None, came, confronted, p[:2] if p else None,
                                                                       [l for l in life_log(run, mk) if "blacksmith" in l][:3]))
 

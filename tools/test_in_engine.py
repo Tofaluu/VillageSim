@@ -152,7 +152,7 @@ def restore_user_save():
             _retry(os.remove, f)
     for f in glob.glob(os.path.join(BACKUP, "*")):
         _retry(shutil.copy, f, SAVE_DIR)
-    if sorted(os.listdir(BACKUP)) == sorted(os.listdir(SAVE_DIR)):
+    if sorted(os.listdir(BACKUP)) == sorted(f for f in os.listdir(SAVE_DIR)):
         shutil.rmtree(BACKUP)
 
 
@@ -165,15 +165,16 @@ def backup_user_save():
         restore_user_save()
         if os.path.isdir(BACKUP):
             raise RuntimeError("could not restore the user's save from %s; not touching anything" % BACKUP)
-    if os.path.isdir(SAVE_DIR) and os.listdir(SAVE_DIR):
+    os.makedirs(SAVE_DIR, exist_ok=True)
+    if os.listdir(SAVE_DIR):
         os.makedirs(SAFETY_DIR, exist_ok=True)
         shutil.copytree(SAVE_DIR, os.path.join(SAFETY_DIR, time.strftime("%Y%m%d_%H%M%S")))
         for old in sorted(os.listdir(SAFETY_DIR))[:-5]:
             shutil.rmtree(os.path.join(SAFETY_DIR, old), ignore_errors=True)
-        shutil.copytree(SAVE_DIR, BACKUP)
-        for f in glob.glob(os.path.join(SAVE_DIR, "*")):
-            if os.path.isfile(f):
-                _retry(os.remove, f)
+    shutil.copytree(SAVE_DIR, BACKUP)  # even an empty one: afterwards the folder is put back exactly as it was
+    for f in glob.glob(os.path.join(SAVE_DIR, "*")):
+        if os.path.isfile(f):
+            _retry(os.remove, f)
 
 
 def end_pie_and_restore():
@@ -440,6 +441,9 @@ def main():
         time.sleep(2.0)
         st = run.ui("state")
         run.check("U2 the text box already has keyboard focus when the box opens (no click needed to type)", "input_focus=1" in st, st)
+        m = re.search(r"mood=<([^>]*)>", st)
+        run.check("LG8 (testing aid) the box shows the villager's mood, trust and what pulls it away, under its name",
+                  bool(m) and "trust" in m.group(1) and "stay" in m.group(1), m.group(1) if m else st[:120])
         st = run.ui("press", "buy")
         m = re.search(r"rows=(\d+)", st)
         run.check("U2 clicking Buy opens the item list", "panel=buy" in st and m is not None and int(m.group(1)) >= 1, st)
@@ -710,6 +714,25 @@ def main():
             if py != cpp:
                 diff = next((i for i, (a, b) in enumerate(zip(py, cpp)) if a != b), min(len(py), len(cpp)))
                 bad.append("seed %d split %d: first difference at line %d of %d/%d" % (seed, split, diff, len(py), len(cpp)))
+        # --- C1/C3: speaking first and leaving: the game's rules are the mirror's (scenario: a player with news, 3 seeds x 4 days) ---
+        bad2 = []
+        approaches = 0
+        for seed in (1, 2, 3):
+            out = os.path.join(ROOT, "Saved", "life_social_%d.txt" % seed)
+            if os.path.exists(out):
+                os.remove(out)
+            console("village.LifeSim %d 4 scenario=social %s" % (seed, out.replace("\\", "/")))
+            t0 = time.time()
+            while not os.path.exists(out) and time.time() - t0 < 20:
+                time.sleep(0.5)
+            cpp = open(out, encoding="utf-8").read().splitlines() if os.path.exists(out) else []
+            py = vl.canonical(vl.social_scenario(seed, 4).log).splitlines()
+            approaches += sum(" approaches " in l for l in py)
+            if py != cpp:
+                diff = next((i for i, (a, b) in enumerate(zip(py, cpp)) if a != b), min(len(py), len(cpp)))
+                bad2.append("seed %d: first difference at line %d of %d/%d" % (seed, diff, len(py), len(cpp)))
+        run.check("C1 speaking first and leaving a conversation: the game's choices are the mirror's, line for line (3 seeds x 4 days)",
+                  not bad2 and approaches > 0, "%s; %d approaches" % ("; ".join(bad2) or "identical", approaches))
         run.check("LG7 lives saved and reloaded part-way write the same day log as one run straight through (3 seeds)", not bad and "NOT restored" not in run.new_log(), "; ".join(bad))
 
         # --- V11: the game's trim cuts only at real sentence ends (the same table as sim_npc's deterministic check) ---------

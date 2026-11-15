@@ -94,9 +94,11 @@
     "work":      { "duty": 0.9, "sadness_penalty": 0.5, "tired_penalty": 0.4, "leisure_discount": 0.6 },
     "socialise": { "lonely": 0.9, "evening": 0.25, "evening_hours": [17.5, 22] },
     "visit":     { "lonely_friend": 1.3, "min_affection": 0.25 },
-    "flee":      { "afraid": 2.2, "danger_radius": 900 },
+    "flee":      { "afraid": 2.2, "danger_radius": 900, "min": 0.2 },
     "confront":  { "angry": 1.6, "danger_radius": 900, "min": 0.35 },
     "idle":      { "base": 0.12 },
+    "approach":  { "topic": 1.3, "fondness": 0.8, "min_fondness": 0.3, "radius": 1400, "stop_cm": 200, "cooldown_minutes": 180, "await_minutes": 12, "max_fear": 0.15,
+                   "_approach": "walk up to the player and speak first (spec C1): pulled by something to tell them (topic 0..1, set by the game from what the villager remembers about the player and has not raised with them) and by fondness; never while afraid of them, never twice within the cooldown; after speaking it waits await_minutes for an answer" },
     "place_dislike_penalty": 1.4,
     "dislike_tolerance": 0.15,
     "company_pull": 0.12,
@@ -112,7 +114,25 @@
     "visit":     {},
     "flee":      { "kinds": ["home"],   "own": true },
     "confront":  {},
-    "idle":      { "kinds": ["outdoors", "social"] }
+    "idle":      { "kinds": ["outdoors", "social"] },
+    "approach":  {}
+  },
+
+  "conversation": {
+    "_comment": "Spec C3: while talking with the player a villager keeps weighing its life. It leaves when its best other activity (not socialising: talking already is that) outscores staying, or when the talk has run its course. Staying is worth stay_base + stay_affection * affection for the player + stay_lonely * loneliness - stay_per_turn per player line beyond free_turns. Never before min_turns, except to flee.",
+    "stay_base": 0.55,
+    "stay_affection": 0.6,
+    "stay_lonely": 0.5,
+    "stay_per_turn": 0.07,
+    "free_turns": 4,
+    "min_turns": 2,
+    "stay_floor": 0.0,
+    "answer_seconds": 12,
+    "answer_radius": 900,
+    "ignored_desirability": -0.2,
+    "ignored_importance": 4,
+    "topic_min_importance": 6,
+    "_answer": "spec C2: after a villager speaks first, the player has answer_seconds (real time) to press E nearby; walking off beyond answer_radius or letting it pass is ignoring them: an event with ignored_desirability from the player (the villager's own temper decides how much it stings) and a memory. Topics (spec C1) are memories about the player of at least topic_min_importance, newer than the last time the two spoke."
   },
 
   "encounters": {

@@ -1,5 +1,5 @@
 {
-  "_comment": "Wording for the living world in the game (UVillageLifeSubsystem). The game decides the mood, the activity and what happens; these only let the model phrase it. mood_line goes into the reply prompt when the mood is not content (spec LG4). remark is one background call for a line a villager says unprompted (a confrontation now; later, speaking first to the player).",
+  "_comment": "Wording for the living world in the game (UVillageLifeSubsystem). The game decides the mood, the activity and what happens; these only let the model phrase it. mood_line goes into the reply prompt when the mood is not content (spec LG4). remark is one background call for a line a villager says unprompted (a confrontation now; later, speaking first to the player). approach_*: the line a villager opens with when it walks up to the player (spec C1). goodbye: the last reply when the villager ends a conversation itself (spec C3); leave_reasons turns the life rules' reason into words.",
   "mood_line": "HOW YOU FEEL RIGHT NOW: {mood} ({cause}). Let it colour how you speak; do not explain it unless asked.\n",
   "moods": {
     "scared": "frightened",
@@ -10,6 +10,25 @@
   },
   "remark": "{persona}\n\n{memory}JUST NOW: {situation} Say ONE short sentence, in your own voice, straight to them. Only mention what you know from above.\n{rules}",
   "situations": {
-    "confront": "you have marched up to the player, angry about what they just did to you (the newest of your memories above). Tell them so."
-  }
+    "confront": "you have marched up to the player, angry about what they just did to you (the newest of your memories above). Tell them so.",
+    "approach_topic": "you have walked up to the player because this is on your mind about them: \"{topic}\". Bring it up with them, saying plainly what it is.",
+    "approach_fond": "you have walked up to the player because you are glad to see them. Greet them."
+  },
+  "goodbye": "JUST NOW: you are ending this conversation and leaving now, because {why}. Say goodbye in your own way, in one or two short sentences, giving your reason in your own words.\n",
+  "goodbye_cue": "(you have to go now)",
+  "goodbye_fallback": [
+    "I must be off now.",
+    "I'd best be going.",
+    "That's all for now. Off I go."
+  ],
+  "leave_reasons": {
+    "night": "it is late and you are going to bed",
+    "exhausted": "you are worn out and need rest",
+    "work hours": "you have work to get back to",
+    "mealtime": "it is time to eat",
+    "hungry": "you are hungry",
+    "the talk has run its course": "you have said all you wanted to say"
+  },
+  "leave_reason_angry": "the player has angered you",
+  "ignored_fact": "The player ignored me when I came over to speak to them"
 }

@@ -30,6 +30,7 @@ struct FVillageNPCRecord
 {
 	TArray<FVillageMemoryFact> Facts;
 	TMap<FString, FVillageRelationship> Relationships;
+	double LastSpoke = -1.0; // day*24+hour of the last conversation with the player (or the last time it spoke to them first)
 };
 
 /**
@@ -58,7 +59,11 @@ public:
 
 	/** A conversation with this NPC starts / ends: what is stored in between is "just now, in this conversation" (spec M7). */
 	void BeginConversation(const FString& NpcId) { ConversationStart.Add(NpcId, TimeKey(CurrentDay, Hour)); }
-	void EndConversation(const FString& NpcId) { ConversationStart.Remove(NpcId); }
+	void EndConversation(const FString& NpcId) { ConversationStart.Remove(NpcId); MarkSpokeWithPlayer(NpcId); }
+	/** The villager and the player spoke: what it remembers from before is no longer news to raise with them (spec C1). */
+	void MarkSpokeWithPlayer(const FString& NpcId);
+	/** The most important memory about the player, of at least MinImportance, newer than the last time they spoke (spec C1, C5). */
+	bool NewsForPlayer(const FString& NpcId, int32 MinImportance, FString& OutFact, int32& OutImportance) const;
 
 	/** Adds a fact, merging duplicates and evicting the least important/oldest beyond MaxFacts. */
 	void AddFact(const FString& NpcId, const FString& Fact, int32 Importance, int32 Valence = 0, int32 Hops = 0, const FString& Source = FString(), const FString& Origin = FString());

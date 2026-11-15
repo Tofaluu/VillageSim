@@ -255,6 +255,7 @@ void UVillageMemorySubsystem::Save() const
 			Rels->SetObjectField(R.Key, O);
 		}
 		N->SetObjectField(TEXT("relationships"), Rels);
+		N->SetNumberField(TEXT("last_spoke_with_player"), P.Value.LastSpoke);
 		Npcs->SetObjectField(P.Key, N);
 	}
 	Root->SetObjectField(TEXT("npcs"), Npcs);
@@ -263,6 +264,40 @@ void UVillageMemorySubsystem::Save() const
 	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Text);
 	FJsonSerializer::Serialize(Root, Writer);
 	VillageSave::Stage(SavePath(), Text); // written with the other files at the end of the frame (spec W1)
+}
+
+void UVillageMemorySubsystem::MarkSpokeWithPlayer(const FString& NpcId)
+{
+	Records.FindOrAdd(NpcId).LastSpoke = TimeKey(CurrentDay, Hour);
+	Save();
+}
+
+bool UVillageMemorySubsystem::NewsForPlayer(const FString& NpcId, int32 MinImportance, FString& OutFact, int32& OutImportance) const
+{
+	const FVillageNPCRecord* Rec = Records.Find(NpcId);
+	if (!Rec)
+	{
+		return false;
+	}
+	const FVillageMemoryFact* Best = nullptr;
+	for (const FVillageMemoryFact& F : Rec->Facts)
+	{
+		if (F.Hour < 0.0f || F.Importance < MinImportance || TimeKey(F.Day, F.Hour) <= Rec->LastSpoke)
+		{
+			continue;
+		}
+		if (!Best || F.Importance > Best->Importance || (F.Importance == Best->Importance && TimeKey(F.Day, F.Hour) > TimeKey(Best->Day, Best->Hour)))
+		{
+			Best = &F;
+		}
+	}
+	if (!Best)
+	{
+		return false;
+	}
+	OutFact = Best->Fact;
+	OutImportance = Best->Importance;
+	return true;
 }
 
 void UVillageMemorySubsystem::Load()
@@ -298,6 +333,7 @@ void UVillageMemorySubsystem::Load()
 			continue;
 		}
 		FVillageNPCRecord& Rec = Records.FindOrAdd(P.Key);
+		N->TryGetNumberField(TEXT("last_spoke_with_player"), Rec.LastSpoke);
 		const TArray<TSharedPtr<FJsonValue>>* Facts = nullptr;
 		if (N->TryGetArrayField(TEXT("episodic_memory"), Facts))
 		{

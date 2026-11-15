@@ -479,6 +479,103 @@ void UVillageDialogueSubsystem::RequestRemark(const AVillageCharacter* Speaker, 
 	});
 }
 
+namespace
+{
+	const TSharedPtr<FJsonObject>& LifePromptsD()
+	{
+		static TSharedPtr<FJsonObject> P;
+		if (!P.IsValid())
+		{
+			FString Text;
+			FFileHelper::LoadFileToString(Text, *FPaths::Combine(FPaths::ProjectDir(), TEXT("prompts"), TEXT("life.json")));
+			FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), P);
+			if (!P.IsValid())
+			{
+				P = MakeShared<FJsonObject>();
+			}
+		}
+		return P;
+	}
+
+	FString StoredReply(const FString& Line)
+	{
+		TSharedRef<FJsonObject> Stored = MakeShared<FJsonObject>();
+		Stored->SetStringField(TEXT("dialogue"), Line);
+		Stored->SetStringField(TEXT("emotion"), TEXT("neutral"));
+		Stored->SetStringField(TEXT("audio_bark"), TEXT("grunt"));
+		FString Out;
+		FJsonSerializer::Serialize(Stored, TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out));
+		return Out;
+	}
+}
+
+void UVillageDialogueSubsystem::SeedOpening(const FString& EntityId, const FString& Line)
+{
+	TArray<FVillageChatMessage>& H = History.FindOrAdd(EntityId);
+	H.Add({TEXT("user"), TEXT("(you walk up to the player)")});
+	H.Add({TEXT("assistant"), StoredReply(Line)});
+	while (H.Num() > MaxHistoryMessages)
+	{
+		H.RemoveAt(0);
+	}
+}
+
+void UVillageDialogueSubsystem::RequestGoodbye(const AVillageCharacter* Npc, const FString& Why, TFunction<void(const FString&)> OnLine)
+{
+	const TSharedPtr<FJsonObject>& P = LifePromptsD();
+	TArray<FString> Fallback;
+	P->TryGetStringArrayField(TEXT("goodbye_fallback"), Fallback);
+	const FString Plain = Fallback.Num() > 0 ? Fallback[FMath::RandRange(0, Fallback.Num() - 1)] : FString(TEXT("I must be going."));
+	if (!Npc || !Backend)
+	{
+		OnLine(Plain);
+		return;
+	}
+	FString Words = Why;
+	const TSharedPtr<FJsonObject>* Reasons = nullptr;
+	if (P->TryGetObjectField(TEXT("leave_reasons"), Reasons))
+	{
+		(*Reasons)->TryGetStringField(Why, Words);
+	}
+	if (Why.StartsWith(TEXT("angry at player")))
+	{
+		P->TryGetStringField(TEXT("leave_reason_angry"), Words);
+	}
+	FString Note, Cue;
+	P->TryGetStringField(TEXT("goodbye"), Note);
+	P->TryGetStringField(TEXT("goodbye_cue"), Cue);
+	FVillageAppraisal A;
+	A.Notes = Note.Replace(TEXT("{why}"), *Words);
+	FVillageLLMRequest Req;
+	Req.SystemPrompt = BuildSystemPrompt(Npc, A);
+	Req.Messages = History.FindOrAdd(Npc->EntityID);
+	Req.Messages.Add({TEXT("user"), Cue});
+	Req.SchemaJson = SchemaJson;
+	Req.Tag = Npc->EntityID;
+	FString Context = Req.SystemPrompt;
+	for (const FVillageChatMessage& M : Req.Messages)
+	{
+		Context += TEXT(" ") + M.Content;
+	}
+	TWeakObjectPtr<UVillageDialogueSubsystem> WeakThis(this);
+	const FString Id = Npc->EntityID;
+	Submit(Req, [WeakThis, Id, Plain, Context, OnLine](bool bOk, const FString& Content, const FString& Error)
+	{
+		FString Line = bOk ? TrimToSentences(ParseResponse(Content).Dialogue, 2) : FString();
+		if (Line.IsEmpty() || VillagePrompts::LeaksCharacter(Line) || VillagePrompts::Ungrounded(Line, Context).Num() > 0)
+		{
+			Line = Plain; // never a made-up or out-of-character last word
+		}
+		if (UVillageDialogueSubsystem* Self = WeakThis.Get())
+		{
+			TArray<FVillageChatMessage>& H = Self->History.FindOrAdd(Id);
+			H.Add({TEXT("assistant"), StoredReply(Line)});
+		}
+		UE_LOG(LogVillageLLM, Log, TEXT("[%s] goodbye: %s"), *Id, *Line);
+		OnLine(Line);
+	});
+}
+
 void UVillageDialogueSubsystem::QueueBackgroundLoad(int32 Count)
 {
 	for (int32 i = 0; i < Count; ++i)

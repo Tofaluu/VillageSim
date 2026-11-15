@@ -113,6 +113,14 @@ public:
 
 	/** Opens the dialogue box with this NPC (E finds the one in front of the player; the village.UI test hook names one). */
 	void StartConversation(AVillageCharacter* Npc);
+	/** A villager spoke first (spec C2): for Seconds, E nearby answers it and the conversation opens with its line. */
+	void OfferConversation(AVillageCharacter* Npc, const FString& Line, float Seconds);
+	/** The villager the player is talking to, how many lines the player has said in this conversation, and whether the box waits for input. */
+	AVillageCharacter* GetTalkingTo() const { return TalkingTo.Get(); }
+	int32 GetPlayerTurns() const { return PlayerTurns; }
+	bool IsDialogueIdle() const;
+	/** The villager ends the conversation itself (spec C3): its goodbye, then the box closes. */
+	void NpcEndsConversation(const FString& Why);
 	void CloseDialogue();
 	UVillageDialogueWidget* GetDialogueWidget() const { return DialogueWidget; }
 
@@ -185,6 +193,12 @@ protected:
 
 	/** The NPC the open dialogue is with (player only). */
 	TWeakObjectPtr<AVillageCharacter> TalkingTo;
+	int32 PlayerTurns = 0;
+	bool bNpcEnding = false;
+	TWeakObjectPtr<AVillageCharacter> InviteNpc;
+	FString InviteLine;
+	double InviteUntil = 0.0;
+	void CheckInvite();
 
 private:
 	void EnsureInputAssets();

@@ -90,6 +90,10 @@ public:
 	/** One line a villager says unprompted about a situation the game decided (prompts/life.json remark), at background
 	 *  priority. OnLine gets "" if it fails, breaks character or makes something up (spec V4, V8, V9). */
 	void RequestRemark(const AVillageCharacter* Speaker, const FString& Situation, TFunction<void(const FString&)> OnLine);
+	/** The villager spoke first (spec C2): its line opens the conversation's history, so its next reply follows on from it. */
+	void SeedOpening(const FString& EntityId, const FString& Line);
+	/** The villager ends the conversation itself (spec C3): its goodbye, told why, with everything a reply knows. */
+	void RequestGoodbye(const AVillageCharacter* Npc, const FString& Why, TFunction<void(const FString&)> OnLine);
 	/** Test hook (village.BgLoad): queue N cheap background requests. */
 	void QueueBackgroundLoad(int32 Count);
 

@@ -93,6 +93,9 @@ class Villager:
         self.eating = False
         self.indoors = True  # inside one's home (asleep, or taken refuge): hidden in the game, out of reach
         self.mood_cause = ""
+        self.topic = 0.0          # something to tell the player (0..1), set by the game from memory (spec C1)
+        self.topic_text = ""
+        self.approach_until = 0   # no approaching the player again before this minute
 
     def r(self, other):
         if other not in self.rel:
@@ -140,6 +143,11 @@ class Sim:
             self.sources.pop(name, None)
         else:
             self.sources[name] = [float(pos[0]), float(pos[1])]
+
+    def set_topic(self, name, weight, text=""):
+        """The game tells a villager it has something to say to the player (spec C1); 0 clears it."""
+        vil = self.v[name]
+        vil.topic, vil.topic_text = float(weight), text
 
     def teleport(self, name, pos):
         vil = self.v[name]
@@ -349,9 +357,9 @@ class Sim:
         duty = 1.0 - u["work"]["leisure_discount"] * t["diligence"] if wh0 and in_window(h, wh0[0], wh0[1]) else 1.0
 
         def add(activity, score, reason, target=""):
-            if activity in ("socialise", "idle", "visit"):
+            if activity in ("socialise", "idle", "visit", "approach"):
                 score *= duty  # on shift, leisure counts for less, the more so the more diligent
-            if activity in ("visit", "confront"):
+            if activity in ("visit", "confront", "approach"):
                 opts.append((score, activity, "", target, reason))
                 return
             bp = self._best_place(vil, activity)
@@ -382,13 +390,46 @@ class Sim:
         if best_friend:
             add("visit", u["visit"]["lonely_friend"] * lonely * best_aff, "misses " + best_friend, best_friend)
         src = self._threat_nearby(vil, "fear", u["flee"]["danger_radius"])
-        if src:
+        if src and e["fear"] >= u["flee"]["min"]:  # real fear, as confronting needs real anger
             add("flee", u["flee"]["afraid"] * e["fear"], "afraid of " + src, src)
         src = self._threat_nearby(vil, "anger", u["confront"]["danger_radius"])
         if src and e["anger"] >= u["confront"]["min"]:
             opts.append((u["confront"]["angry"] * e["anger"] * (0.5 + t["temper"]), "confront", "", src, "angry at " + src))
+        # speak first (spec C1): something to tell the player, or fondness for them, while they are near and not feared
+        ap = u["approach"]
+        pp = self.pos_of("player")
+        if pp is not None and self.minute >= vil.approach_until and not vil.asleep:
+            r = vil.rel.get("player")
+            fond = r["affection"] if r else 0.0
+            fear = r["fear"] if r else 0.0
+            if fear <= ap["max_fear"] and dist(vil.pos, pp) <= ap["radius"]:
+                s = ap["topic"] * vil.topic + (ap["fondness"] * fond if fond >= ap["min_fondness"] else 0.0)
+                if s > 0:
+                    add("approach", s, "has something to tell the player" if vil.topic > 0 else "fond of the player", "player")
         add("idle", u["idle"]["base"], "nothing to do")
         return opts
+
+    def wants_to_leave(self, vil, turns):
+        """Spec C3: (leave?, why) for a villager talking with the player after `turns` player lines."""
+        c = LIFE["conversation"]
+        opts = [o for o in self._options(vil) if o[1] not in ("socialise", "idle", "visit", "approach")]
+        r = vil.rel.get("player")
+        aff = r["affection"] if r else 0.0
+        lonely = 1.0 - vil.needs["social"] / 100.0
+        stay = c["stay_base"] + c["stay_affection"] * aff + c["stay_lonely"] * lonely - c["stay_per_turn"] * max(0, turns - c["free_turns"])
+        best = None
+        for o in opts:
+            if best is None or o[0] > best[0]:
+                best = o
+        if best is not None and best[1] == "flee" and best[0] > stay:
+            return True, best[4]  # fear does not wait for min_turns, but it must still outweigh staying
+        if turns < c["min_turns"]:
+            return False, ""
+        if best is not None and best[0] > stay:
+            return True, best[4]
+        if stay < c["stay_floor"]:
+            return True, "the talk has run its course"
+        return False, ""
 
     def _decide(self, vil):
         opts = self._options(vil)
@@ -407,7 +448,7 @@ class Sim:
 
     # ---------- encounters ----------
     def _free(self, vil):
-        return not vil.asleep and not vil.eating and vil.activity not in ("flee", "confront", "talk", "sleep")
+        return not vil.asleep and not vil.eating and vil.activity not in ("flee", "confront", "talk", "sleep", "approach", "await")
 
     def _encounters(self):
         c = LIFE["encounters"]
@@ -522,11 +563,11 @@ class Sim:
         """Move toward the activity's place or person, and apply its effect once there."""
         a = vil.activity
         spec = LIFE["activities"].get(a, {})
-        if a == "talk":
+        if a in ("talk", "await"):
             if self.minute >= vil.busy_until:
                 vil.force_decide = True
             return
-        if a in ("visit", "confront", "flee") and vil.target_agent:
+        if a in ("visit", "confront", "flee", "approach") and vil.target_agent:
             tp = self.pos_of(vil.target_agent)
             if a == "flee":
                 goal = self.place_pos(vil.place) if vil.place else None
@@ -535,10 +576,10 @@ class Sim:
         else:
             goal = self.place_pos(vil.place) if vil.place else None
         if goal is None:
-            vil.force_decide = a in ("visit", "confront")
+            vil.force_decide = a in ("visit", "confront", "approach")
             return
         d = dist(vil.pos, goal)
-        stop = 150.0 if a in ("visit", "confront") else ARRIVE_CM
+        stop = LIFE["utility"]["approach"]["stop_cm"] if a == "approach" else (150.0 if a in ("visit", "confront") else ARRIVE_CM)
         if d > stop:
             vil.indoors = False
             if vil.asleep:
@@ -574,6 +615,13 @@ class Sim:
         if a == "work":
             vil.needs["energy"] += spec["energy"] / 60.0
             return
+        if a == "approach":
+            self.emit(vil.name, "approaches", target=vil.target_agent, topic=vil.topic_text)
+            vil.topic, vil.topic_text = 0.0, ""
+            vil.approach_until = self.minute + LIFE["utility"]["approach"]["cooldown_minutes"]
+            vil.activity, vil.reason = "await", "waits for the player's answer"  # spec C2: stays a moment for an answer
+            vil.busy_until = self.minute + LIFE["utility"]["approach"]["await_minutes"]
+            return
         if a == "confront":
             self.emit(vil.name, "confronts", target=vil.target_agent)
             vil.emo["anger"] *= 0.4  # vented
@@ -591,6 +639,29 @@ class Sim:
     def run_until(self, day, hour, on_minute=None):
         target = (day - 1) * 1440 + int(round(hour * 60))
         self.run(max(0, target - self.minute), on_minute)
+
+
+def social_scenario(seed, days):
+    """Spec C1/C3 parity (with FVillageLife, console village.LifeSim scenario=social): the player stands at the well from 09:00
+    with news for the elder, at the forge from 13:00 with news for the blacksmith, gone from 20:00; every hour each villager's
+    'would it leave a conversation after n lines' is logged."""
+    sim = Sim(seed=seed)
+    for _ in range(days * 1440):
+        t = sim.minute % 1440
+        if t == 9 * 60:
+            sim.set_source("player", sim.place_pos("well"))
+            sim.set_topic("elder", 0.8, "news about the player")
+        elif t == 13 * 60:
+            sim.set_source("player", sim.place_pos("forge_anvil"))
+            sim.set_topic("blacksmith", 0.6, "a deed of the player")
+        elif t == 20 * 60:
+            sim.set_source("player", None)
+        sim.step()
+        if sim.minute % 60 == 0:
+            for name in sorted(sim.v):
+                leave, why = sim.wants_to_leave(sim.v[name], (sim.minute // 60) % 8)
+                sim.emit(name, "leave_check", leave="yes" if leave else "no", why=why)
+    return sim
 
 
 def canonical(log):

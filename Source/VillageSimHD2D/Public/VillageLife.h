@@ -38,6 +38,9 @@ public:
 		bool bAsleep = true, bForceDecide = false, bEating = false, bIndoors = true;
 		double WakeToday = 6.0, BedToday = 22.0, DayMood = 0.0, DayBase = 0.0, SleepAdj = 0.0, Mood = 0.0;
 		FString DayCause, MoodLabel = TEXT("content"), MoodCause;
+		double Topic = 0.0;      // something to tell the player (0..1), set by the game from memory (spec C1)
+		FString TopicText;
+		int64 ApproachUntil = 0; // no approaching the player again before this minute
 
 		FRel& R(const FString& Other);
 		const FRel* FindRel(const FString& Other) const;
@@ -86,6 +89,12 @@ public:
 	void SetSource(const FString& Name, const double* XY);
 
 	void Event(const FString& Source, const FString& Target, double Desirability, double Threat, const FString& What);
+	/** The game tells a villager it has something to say to the player (spec C1); 0 clears it. */
+	void SetTopic(const FString& Name, double Weight, const FString& Text);
+	/** Spec C3: would this villager, talking with the player after Turns player lines, leave now, and why. */
+	bool WantsToLeave(const FVillager& Vil, int32 Turns, FString& OutWhy) const;
+	/** Testing aid: "stay 0.92 vs eat 0.40 (mealtime)", the numbers WantsToLeave compares. */
+	FString DescribeStay(const FVillager& Vil, int32 Turns) const;
 	/** A conversation between two villagers happened elsewhere (the talk system): company and a lift, as in Talk(). */
 	void OnTalked(const FString& A, const FString& B, double Outcome);
 

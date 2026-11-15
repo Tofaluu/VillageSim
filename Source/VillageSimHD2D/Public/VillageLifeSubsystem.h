@@ -47,6 +47,12 @@ public:
 	void Event(const FString& Source, const FString& Target, double Desirability, double Threat);
 	/** Run the rules over skipped time at once and put everyone where they end up (sleeping through the night). */
 	void CatchUp();
+	/** The player walked on after a villager spoke to them first (spec C2). */
+	void PlayerIgnored(const FString& NpcId);
+	/** Test hook (village.Topic): a topic set by hand, kept until the villager raises it. */
+	void SetTopicForTest(const FString& NpcId, double Weight, const FString& Text);
+	FString TestTopicFor;
+	float AnswerRadius() const;
 
 private:
 	int64 ClockMinute() const;
@@ -58,10 +64,15 @@ private:
 	void SyncFromActors();
 	void ApplyToActors(bool bSnap);
 	void HandleNewLog(int32 From);
+	/** What each villager has on its mind about the player (memories newer than their last talk, spec C1). */
+	void RefreshTopics();
+	/** Spec C3: the villager talking with the player leaves when its life outweighs the talk. */
+	void CheckConversation();
 	AVillageCharacter* Actor(const FString& EntityId) const;
 
 	TUniquePtr<FVillageLife> Sim;
 	bool bDebug = false;
 	double DebugAccum = 0.0;
+	double BoxAccum = 0.0;
 	TMap<FString, double> BaseSpeed;
 };

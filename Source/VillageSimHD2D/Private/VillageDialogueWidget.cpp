@@ -66,6 +66,8 @@ TSharedRef<SWidget> UVillageDialogueWidget::RebuildWidget()
 			return T;
 		};
 		NameText = MakeText(TEXT("Name"), FLinearColor(0.99f, 0.78f, 0.35f), 24, TEXT("Bold"));
+		MoodText = MakeText(TEXT("Mood"), FLinearColor(0.55f, 0.85f, 0.95f), 14, TEXT("Regular"));
+		MoodText->SetVisibility(ESlateVisibility::Collapsed);
 		PlayerText = MakeText(TEXT("Player"), FLinearColor(0.55f, 0.75f, 0.98f), 18, TEXT("Italic"));
 		BodyText = MakeText(TEXT("Body"), FLinearColor(0.96f, 0.95f, 0.9f), 22, TEXT("Regular"));
 
@@ -123,6 +125,9 @@ void UVillageDialogueWidget::Begin(const FString& SpeakerName, FVillageDialogueH
 		bOpen = true;
 	}
 	NameText->SetText(FText::FromString(SpeakerName));
+	bFarewell = false;
+	FarewellLeft = -1.0f;
+	OnFarewellDone = nullptr;
 	PlayerText->SetVisibility(ESlateVisibility::Collapsed);
 	BodyText->SetText(FText::GetEmpty());
 	Full.Reset();
@@ -149,7 +154,7 @@ void UVillageDialogueWidget::EnterInputState(bool bFocus)
 
 void UVillageDialogueWidget::RefreshActions()
 {
-	const bool bInput = State == EState::Input;
+	const bool bInput = State == EState::Input && !bFarewell;
 	ActionRow->SetVisibility(bInput ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 	// Accept / Decline only while the NPC is waiting for an answer to an offer or a price
 	const bool bPending = bInput && Hooks.PendingKind && !Hooks.PendingKind().IsEmpty();
@@ -171,9 +176,20 @@ void UVillageDialogueWidget::StartWaiting(const FString& PlayerLine)
 	SetKeyboardFocus(); // keep Esc working while the text box is hidden
 }
 
+bool UVillageDialogueWidget::DebugSay(const FString& Line)
+{
+	if (!bOpen || State != EState::Input || bFarewell)
+	{
+		return false;
+	}
+	InputBox->SetText(FText::FromString(Line));
+	HandleCommitted(FText::FromString(Line), ETextCommit::OnEnter);
+	return true;
+}
+
 void UVillageDialogueWidget::HandleCommitted(const FText& Text, ETextCommit::Type Method)
 {
-	if (State != EState::Input || Method != ETextCommit::OnEnter)
+	if (State != EState::Input || Method != ETextCommit::OnEnter || bFarewell)
 	{
 		return;
 	}
@@ -287,6 +303,16 @@ void UVillageDialogueWidget::OpenItemPanel(const FString& Mode)
 	ItemPanel->SetVisibility(ESlateVisibility::Visible);
 }
 
+void UVillageDialogueWidget::SetDebugInfo(const FString& Text)
+{
+	if (!MoodText)
+	{
+		return;
+	}
+	MoodText->SetText(FText::FromString(Text));
+	MoodText->SetVisibility(Text.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+}
+
 FString UVillageDialogueWidget::DebugState() const
 {
 	const TCHAR* StateName = State == EState::Input ? TEXT("Input") : State == EState::Waiting ? TEXT("Waiting") : TEXT("Typing");
@@ -297,9 +323,10 @@ FString UVillageDialogueWidget::DebugState() const
 		Qty.Add(FString::Printf(TEXT("%s=%d"), *P.Key, P.Value));
 	}
 	Qty.Sort();
-	return FString::Printf(TEXT("open=%d state=%s input_focus=%d actions=%d accept=%d decline=%d panel=%s rows=%d qty={%s} body=<%s>"), bOpen ? 1 : 0, StateName,
+	return FString::Printf(TEXT("open=%d state=%s input_focus=%d actions=%d accept=%d decline=%d panel=%s rows=%d qty={%s} mood=<%s> body=<%s>"), bOpen ? 1 : 0, StateName,
 		InputBox && InputBox->HasKeyboardFocus() ? 1 : 0, Shown(ActionRow) ? 1 : 0, Shown(AcceptButton) ? 1 : 0, Shown(DeclineButton) ? 1 : 0,
-		Shown(ItemPanel) ? *ItemMode : TEXT("closed"), Rows.Num(), *FString::Join(Qty, TEXT(",")), BodyText ? *BodyText->GetText().ToString().Left(80) : TEXT(""));
+		Shown(ItemPanel) ? *ItemMode : TEXT("closed"), Rows.Num(), *FString::Join(Qty, TEXT(",")),
+		MoodText && MoodText->GetVisibility() != ESlateVisibility::Collapsed ? *MoodText->GetText().ToString() : TEXT(""), BodyText ? *BodyText->GetText().ToString().Left(80) : TEXT(""));
 }
 
 bool UVillageDialogueWidget::DebugPress(const FString& Key)
@@ -348,7 +375,37 @@ void UVillageDialogueWidget::FinishTyping()
 {
 	Revealed = static_cast<float>(Full.Len());
 	BodyText->SetText(FText::FromString(Full));
+	if (bFarewell)
+	{
+		State = EState::Input; // done typing; input stays hidden and blocked while bFarewell
+		FarewellLeft = 3.5f; // let the goodbye be read, then the box closes (spec C3)
+		InputBox->SetVisibility(ESlateVisibility::Collapsed);
+		HintText->SetText(FText::FromString(TEXT("[Esc] close")));
+		return;
+	}
 	EnterInputState();
+}
+
+void UVillageDialogueWidget::BeginFarewell()
+{
+	bFarewell = true;
+	FarewellLeft = -1.0f;
+	PlayerText->SetVisibility(ESlateVisibility::Collapsed);
+	InputBox->SetVisibility(ESlateVisibility::Collapsed);
+	HintText->SetText(FText::FromString(TEXT("[Esc] close")));
+	BodyText->SetText(FText::FromString(TEXT(".")));
+	State = EState::Waiting;
+	DotTimer = 0.0f;
+	HideItemPanel();
+	RefreshActions();
+	SetKeyboardFocus();
+}
+
+void UVillageDialogueWidget::ShowFarewell(const FString& Text, TFunction<void()> OnDone)
+{
+	bFarewell = true;
+	OnFarewellDone = MoveTemp(OnDone);
+	ShowLine(Text);
 }
 
 void UVillageDialogueWidget::Close()
@@ -395,6 +452,17 @@ void UVillageDialogueWidget::NativeTick(const FGeometry& MyGeometry, float InDel
 	if (!bOpen)
 	{
 		return;
+	}
+	if (bFarewell && FarewellLeft > 0.0f)
+	{
+		FarewellLeft -= InDeltaTime;
+		if (FarewellLeft <= 0.0f && OnFarewellDone)
+		{
+			TFunction<void()> Done = MoveTemp(OnFarewellDone);
+			OnFarewellDone = nullptr;
+			Done();
+			return;
+		}
 	}
 	if (FocusDelayTicks > 0 && --FocusDelayTicks == 0 && State == EState::Input)
 	{

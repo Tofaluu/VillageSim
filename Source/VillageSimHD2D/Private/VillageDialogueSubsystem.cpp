@@ -136,7 +136,7 @@ void UVillageDialogueSubsystem::RequestDialogue(const AVillageCharacter* Npc, co
 		{
 			if (UVillageLifeSubsystem* Life = N->GetWorld() ? N->GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr)
 			{
-				Life->PlayerEvent(Id, Appraisal.Sentiment);
+				Life->PlayerLine(Id, Appraisal.Sentiment, Appraisal.Act, Appraisal.About, Appraisal.Judgement);
 			}
 		}
 		if (UVillageDialogueSubsystem* Self = WeakThis.Get())
@@ -756,7 +756,15 @@ void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& Np
 			Mem->AddFact(NpcId, FString::Printf(TEXT("The player said to me: \"%s\""), *PlayerLine.Left(120)), 2);
 		}
 
-		Then(Self->ApplyRules(NpcId, PlayerLine, Sentiment, Fact, Importance, bJudged, nullptr));
+		FVillageAppraisal Read = Self->ApplyRules(NpcId, PlayerLine, Sentiment, Fact, Importance, bJudged, nullptr);
+		if (bJudged)
+		{
+			Obj->TryGetStringField(TEXT("act"), Read.Act);
+			Obj->TryGetStringField(TEXT("about"), Read.About);
+			Obj->TryGetStringField(TEXT("judgement"), Read.Judgement);
+			UE_LOG(LogVillageLLM, Log, TEXT("[%s] read: act=%s about=%s judgement=%s"), *NpcId, *Read.Act, *Read.About, *Read.Judgement);
+		}
+		Then(Read);
 	});
 }
 

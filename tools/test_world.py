@@ -219,6 +219,21 @@ def main():
         set_hour(7.0); time.sleep(8); set_hour(18.7); time.sleep(30)
         run.check("G5 the same news is not told twice", run.new_log().count(insult) == gossips, "%d tellings" % run.new_log().count(insult))
         # --- N1-N4: villagers talk to each other ------------------------------------------------------------------------
+        def forced_talk_lines(mk, timeout):
+            """The lines the game logged for the forced conversation started after mk (whoever opened it), not every bubble on
+            screen: the villagers also speak to the player first and chat on their own (spec C1, N1)."""
+            t0 = time.time()
+            got = []
+            while time.time() - t0 < timeout and not got:
+                seg = run.new_log()[mk:]
+                m = re.search(r"\[talk\] (?:blacksmith & elder|elder & blacksmith) \(watched, forced\)", seg)
+                if m:
+                    body = seg[m.end():].split("\n", 1)[1] if "\n" in seg[m.end():] else ""
+                    nxt = re.search(r"\[talk\] (?!line )", body)
+                    got = re.findall(r"\[talk\] line \d+ (\w+): (.+)", body[:nxt.start()] if nxt else body)
+                time.sleep(1.0)
+            return got
+
         def bubbles_since(mk, timeout, want=2):
             t0 = time.time()
             while time.time() - t0 < timeout:
@@ -233,12 +248,7 @@ def main():
         at_life_places("19:00 (talks)", 60)
         mk = len(run.new_log())
         te.console("village.Talk blacksmith elder")
-        t0 = time.time()
-        while "(watched, forced)" not in run.new_log()[mk:] and time.time() - t0 < 10:
-            time.sleep(0.5)
-        # count only this conversation's lines: the villagers also chat on their own, and a line from an earlier talk may still be playing
-        mk = mk + run.new_log()[mk:].find("[talk] blacksmith & elder (watched, forced)") if "(watched, forced)" in run.new_log()[mk:] else mk
-        got = bubbles_since(mk, 35, 2)
+        got = forced_talk_lines(mk, 35)
         seg = run.new_log()[mk:]
         speakers = {w for w, _ in got}
         run.check("N3 within earshot a conversation is heard: alternating bubbles from both villagers, one background call",
@@ -251,16 +261,7 @@ def main():
         te.console("village.Talk elder blacksmith")
         # all of THIS conversation's lines (the game logs each as soon as the model wrote them; the news may come in any line),
         # not the first bubbles seen: the villagers also chat on their own, so an earlier talk's line may still be on screen
-        t0 = time.time()
-        got = []
-        while time.time() - t0 < 40 and not got:
-            seg = run.new_log()[mk:]
-            at = seg.find("[talk] elder & blacksmith (watched, forced)")
-            if at >= 0:
-                body = seg[at:].split("\n", 1)[1] if "\n" in seg[at:] else ""
-                nxt = re.search(r"\[talk\] (?!line )", body)
-                got = re.findall(r"\[talk\] line \d+ (\w+): (.+)", body[:nxt.start()] if nxt else body)
-            time.sleep(1.0)
+        got = forced_talk_lines(mk, 40)
         seg = run.new_log()[mk:]
         said = " ".join(t for _, t in got).lower()
         run.check("N4 a conversation about news carries it (key words of the told fact appear)",

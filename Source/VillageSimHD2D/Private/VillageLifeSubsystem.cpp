@@ -562,6 +562,19 @@ void UVillageLifeSubsystem::PlayerEvent(const FString& NpcId, const FString& Sen
 	Event(TEXT("player"), NpcId, Des, Threat);
 }
 
+void UVillageLifeSubsystem::PlayerLine(const FString& NpcId, const FString& Sentiment, const FString& Act, const FString& About, const FString& Judgement)
+{
+	if (!Sim.IsValid() || !Sim->V.Contains(NpcId))
+	{
+		return;
+	}
+	SyncFromActors();
+	const int32 From = Sim->Log.Num();
+	Sim->LineEvent(TEXT("player"), NpcId, Sentiment, Act, About, Judgement);
+	HandleNewLog(From);
+	StageSave(); // a feeling the player caused must survive a quit right after it (spec LG7)
+}
+
 void UVillageLifeSubsystem::Event(const FString& Source, const FString& Target, double Desirability, double Threat)
 {
 	if (!Sim.IsValid())
@@ -696,10 +709,10 @@ FString UVillageLifeSubsystem::Describe(const FString& EntityId) const
 		Trust = M->GetRelationship(EntityId, TEXT("player")).Trust;
 	}
 	const FVillageLife::FRel* PR = Vil->FindRel(TEXT("player"));
-	return FString::Printf(TEXT("%s%s | %s%s%s (%s) | energy %.0f food %.0f company %.0f | joy %.2f sad %.2f anger %.2f fear %.2f | trust %+d, fear of player %.2f%s"),
+	return FString::Printf(TEXT("%s%s | %s%s%s (%s) | energy %.0f food %.0f company %.0f | joy %.2f sad %.2f anger %.2f fear %.2f pride %.2f gratitude %.2f worry %.2f hurt %.2f | trust %+d, fear of player %.2f%s"),
 		*Vil->MoodLabel, Vil->MoodCause.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" (%s)"), *Vil->MoodCause),
 		*Vil->Activity, Vil->Place.IsEmpty() ? TEXT("") : *(TEXT(" @") + Vil->Place), Vil->TargetAgent.IsEmpty() ? TEXT("") : *(TEXT(" -> ") + Vil->TargetAgent), *Vil->Reason,
-		Vil->Needs[0], Vil->Needs[1], Vil->Needs[2], Vil->Emo[0], Vil->Emo[1], Vil->Emo[2], Vil->Emo[3],
+		Vil->Needs[0], Vil->Needs[1], Vil->Needs[2], Vil->Emo[0], Vil->Emo[1], Vil->Emo[2], Vil->Emo[3], Vil->Emo[4], Vil->Emo[5], Vil->Emo[6], Vil->Emo[7],
 		Trust, PR ? PR->Fear : 0.0, Vil->bAsleep ? TEXT(" | asleep") : (Vil->bIndoors ? TEXT(" | indoors") : TEXT("")));
 }
 

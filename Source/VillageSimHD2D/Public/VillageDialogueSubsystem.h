@@ -20,6 +20,9 @@ struct FVillageAppraisal
 	FString Sentiment = TEXT("neutral"); // threatening | rude | neutral | kind | generous (generous only for verified gifts)
 	bool bApologised = false;            // an apology that counted (spec S7)
 	FString Notes;                       // extra "JUST NOW" text, e.g. a verified or fake handover of items
+	FString Act = TEXT("other");         // spec F1: what the line does, what it is about, whether it praises or blames
+	FString About = TEXT("nothing");
+	FString Judgement = TEXT("neither");
 };
 
 /** A dialogue button instead of a typed line (give / ask_work / accept / decline / buy / sell). */

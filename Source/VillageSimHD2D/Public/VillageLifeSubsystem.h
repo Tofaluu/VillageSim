@@ -37,6 +37,8 @@ public:
 
 	/** What the player said, as the judge labelled it, becomes an event for that villager (and witnesses). */
 	void PlayerEvent(const FString& NpcId, const FString& Sentiment);
+	/** Spec F2-F5: what the player said, as the judge read it, through the villager's values (FVillageLife::LineEvent). */
+	void PlayerLine(const FString& NpcId, const FString& Sentiment, const FString& Act, const FString& About, const FString& Judgement);
 	/** Two villagers talked (the talk system, spec N1-N4): their need for company and their regard. */
 	void Talked(const FString& A, const FString& B, double Outcome);
 	/** The mood line for the reply prompt, empty when content (prompts/life.json, spec LG4). */

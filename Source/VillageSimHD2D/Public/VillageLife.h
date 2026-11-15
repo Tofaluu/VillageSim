@@ -30,8 +30,12 @@ public:
 
 		double Pos[2] = {0.0, 0.0};
 		double Needs[3] = {0.0, 0.0, 0.0}; // energy, satiety, social
-		double Emo[4] = {0.0, 0.0, 0.0, 0.0}; // joy, sadness, anger, fear
-		FString EmoSource[4];
+		static constexpr int32 NumEmo = 8;
+		double Emo[NumEmo] = {}; // joy, sadness, anger, fear, pride, gratitude, worry, hurt (tools/village_life.py EMOTIONS)
+		FString EmoSource[NumEmo]; // who or what last caused it
+		FString EmoCause[NumEmo];  // what it was about, in words, when a line caused it (spec F3)
+		TMap<FString, double> Values; // how much it cares about each thing a line can be about (spec F2)
+		TArray<FString> Guards;       // what a question or news about unsettles it
 		TArray<TPair<FString, FRel>> Rel; // insertion order matters (ties), as in the Python dict
 		FString Activity = TEXT("sleep"), Reason = TEXT("night"), Place, TargetAgent;
 		int64 BusyUntil = 0;
@@ -89,6 +93,9 @@ public:
 	void SetSource(const FString& Name, const double* XY);
 
 	void Event(const FString& Source, const FString& Target, double Desirability, double Threat, const FString& What);
+	/** Spec F2/F3: a line said to Target, as the judge read it (sentiment, act, about, judgement): the general event, then
+	 *  data/life.json appraisal_rules by how much the villager cares. Mirrors Sim.line_event. */
+	void LineEvent(const FString& Source, const FString& Target, const FString& Sentiment, const FString& Act, const FString& About, const FString& Judgement);
 	/** The game tells a villager it has something to say to the player (spec C1); 0 clears it. */
 	void SetTopic(const FString& Name, double Weight, const FString& Text);
 	/** Spec C3: would this villager, talking with the player after Turns player lines, leave now, and why. */
@@ -114,7 +121,7 @@ private:
 	void StartDay(FVillager& Vil);
 	void OnWake(FVillager& Vil);
 	void Appraise(FVillager& Vil, const FString& Source, double Desirability, double Threat, const FString& Cause);
-	void Feel(FVillager& Vil, int32 Emo, double Amount, const FString& Source);
+	void Feel(FVillager& Vil, int32 Emo, double Amount, const FString& Source, const FString& Cause = FString());
 	void Affect(FVillager& Vil, const FString& Other, double Amount);
 	void UpdateMood(FVillager& Vil);
 	FString LowCause(const FVillager& Vil, double Stress, const double* Floors) const;

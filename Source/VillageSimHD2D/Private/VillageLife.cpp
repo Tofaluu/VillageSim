@@ -18,7 +18,18 @@ DEFINE_LOG_CATEGORY_STATIC(LogVillageLife, Log, All);
 namespace
 {
 	const TCHAR* GNeedNames[3] = {TEXT("energy"), TEXT("satiety"), TEXT("social")};
-	const TCHAR* GEmoNames[4] = {TEXT("joy"), TEXT("sadness"), TEXT("anger"), TEXT("fear")};
+	const TCHAR* GEmoNames[8] = {TEXT("joy"), TEXT("sadness"), TEXT("anger"), TEXT("fear"), TEXT("pride"), TEXT("gratitude"), TEXT("worry"), TEXT("hurt")};
+	int32 EmoIndex(const FString& Name)
+	{
+		for (int32 i = 0; i < 8; ++i)
+		{
+			if (Name == GEmoNames[i])
+			{
+				return i;
+			}
+		}
+		return INDEX_NONE;
+	}
 	constexpr double WalkCmPerMin = 120.0;
 	constexpr double NearPlaceCm = 300.0;
 
@@ -146,6 +157,44 @@ namespace
 			{
 				Split = FCString::Atoi64(*PathParts[0].RightChop(6));
 				PathParts.RemoveAt(0);
+			}
+			if (PathParts.Num() > 1 && PathParts[0] == TEXT("scenario=values"))
+			{
+				PathParts.RemoveAt(0);
+				FVillageLife S(FCString::Atoi(*Args[0]));
+				struct FLine { int64 T; const TCHAR *Target, *Sentiment, *Act, *About, *Judgement; };
+				const FLine Script[] = {
+					{10 * 60, TEXT("elder"), TEXT("rude"), TEXT("insult"), TEXT("village"), TEXT("blames")},
+					{10 * 60 + 30, TEXT("blacksmith"), TEXT("rude"), TEXT("insult"), TEXT("craft"), TEXT("blames")},
+					{14 * 60, TEXT("elder"), TEXT("neutral"), TEXT("question"), TEXT("secrets"), TEXT("neither")},
+					{14 * 60 + 30, TEXT("blacksmith"), TEXT("neutral"), TEXT("question"), TEXT("secrets"), TEXT("neither")},
+					{15 * 60, TEXT("blacksmith"), TEXT("kind"), TEXT("compliment"), TEXT("craft"), TEXT("praises")},
+					{16 * 60, TEXT("elder"), TEXT("kind"), TEXT("thanks"), TEXT("food"), TEXT("praises")},
+					{17 * 60, TEXT("blacksmith"), TEXT("neutral"), TEXT("small_talk"), TEXT("nothing"), TEXT("neither")}};
+				const int64 Minutes = static_cast<int64>(FCString::Atoi(*Args[1])) * 1440;
+				for (int64 k = 0; k < Minutes; ++k)
+				{
+					const int64 T = S.Minute % 1440;
+					bool bLine = false;
+					for (const FLine& L : Script)
+					{
+						if (L.T == T)
+						{
+							S.SetSource(TEXT("player"), S.V[L.Target].Pos);
+							S.LineEvent(TEXT("player"), L.Target, L.Sentiment, L.Act, L.About, L.Judgement);
+							bLine = true;
+						}
+					}
+					if (!bLine && T == 20 * 60)
+					{
+						S.SetSource(TEXT("player"), nullptr);
+					}
+					S.Step();
+				}
+				const FString Path = FString::Join(PathParts, TEXT(" "));
+				FFileHelper::SaveStringToFile(S.CanonicalLog(), *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+				UE_LOG(LogVillageLife, Log, TEXT("[village.LifeSim] values scenario, seed %s, %s days: %d entries -> %s"), *Args[0], *Args[1], S.Log.Num(), *Path);
+				return;
 			}
 			if (PathParts.Num() > 1 && PathParts[0] == TEXT("scenario=social"))
 			{
@@ -313,6 +362,15 @@ FVillageLife::FVillageLife(int32 InSeed, const TArray<FString>& Names, int32 Fir
 			Vil.Traits.Add(T.Key, T.Value->AsNumber());
 		}
 		D->TryGetStringArrayField(TEXT("interests"), Vil.Interests);
+		const TSharedPtr<FJsonObject>* ValuesObj = nullptr;
+		if (D->TryGetObjectField(TEXT("values"), ValuesObj))
+		{
+			for (const TPair<FString, TSharedPtr<FJsonValue>>& T : (*ValuesObj)->Values)
+			{
+				Vil.Values.Add(T.Key, T.Value->AsNumber());
+			}
+		}
+		D->TryGetStringArrayField(TEXT("guards"), Vil.Guards);
 		Vil.Wake = D->GetNumberField(TEXT("wake"));
 		Vil.Bed = D->GetNumberField(TEXT("bed"));
 		const TArray<TSharedPtr<FJsonValue>>* WH = nullptr;
@@ -527,10 +585,75 @@ void FVillageLife::Appraise(FVillager& Vil, const FString& Source, double Desira
 	Vil.bForceDecide = true;
 }
 
-void FVillageLife::Feel(FVillager& Vil, int32 Emo, double Amount, const FString& Source)
+void FVillageLife::Feel(FVillager& Vil, int32 Emo, double Amount, const FString& Source, const FString& Cause)
 {
 	Vil.Emo[Emo] = Clamp(Vil.Emo[Emo] + Amount, 0.0, 1.0);
 	Vil.EmoSource[Emo] = Source;
+	Vil.EmoCause[Emo] = Cause;
+}
+
+void FVillageLife::LineEvent(const FString& Source, const FString& Target, const FString& Sentiment, const FString& Act, const FString& About, const FString& Judgement)
+{
+	FVillager* VilP = V.Find(Target);
+	if (!VilP || !DataLoaded())
+	{
+		return;
+	}
+	const FLifeData& D = Data();
+	Emit(Target, TEXT("line"), {{TEXT("source"), Source}, {TEXT("act"), Act}, {TEXT("about"), About}, {TEXT("judgement"), Judgement}});
+	double Des = 0.0, Thr = 0.0;
+	if (JudgeToEvent(Sentiment, Des, Thr) && (Des != 0.0 || Thr != 0.0))
+	{
+		Event(Source, Target, Des, Thr, Act + TEXT(" ") + About);
+	}
+	FVillager& Vil = V[Target];
+	const TSharedPtr<FJsonObject>& AR = D.Obj(TEXT("appraisal_rules"));
+	const double* CareP = Vil.Values.Find(About);
+	const double Care = CareP ? *CareP : 0.0;
+	FString ActWord = Act, AboutWord = About;
+	AR->GetObjectField(TEXT("act_words"))->TryGetStringField(Act, ActWord);
+	AR->GetObjectField(TEXT("about_words"))->TryGetStringField(About, AboutWord);
+	const FString Who = Source == TEXT("player") ? TEXT("the ") + Source : Source;
+	const FString Cause = Who + TEXT(" ") + ActWord + TEXT(" ") + AboutWord;
+	for (const TSharedPtr<FJsonValue>& RV : AR->GetArrayField(TEXT("rules")))
+	{
+		const TSharedPtr<FJsonObject> R = RV->AsObject();
+		TArray<FString> Acts;
+		R->TryGetStringArrayField(TEXT("acts"), Acts);
+		FString Judge;
+		double MinCare = 0.0;
+		R->TryGetNumberField(TEXT("min_care"), MinCare);
+		if (!Acts.Contains(Act) || (R->TryGetStringField(TEXT("judgement"), Judge) && Judgement != Judge) || Care < MinCare)
+		{
+			continue;
+		}
+		bool bGuarded = false;
+		if (R->TryGetBoolField(TEXT("guarded"), bGuarded) && bGuarded && !Vil.Guards.Contains(About))
+		{
+			continue;
+		}
+		double Amount = R->GetNumberField(TEXT("base")) + R->GetNumberField(TEXT("per_care")) * Care;
+		FString Trait;
+		if (R->TryGetStringField(TEXT("trait"), Trait))
+		{
+			Amount *= Vil.Trait(*Trait);
+		}
+		if (R->TryGetStringField(TEXT("trait_inverse"), Trait))
+		{
+			Amount *= 1.0 - Vil.Trait(*Trait);
+		}
+		const int32 E = EmoIndex(R->GetStringField(TEXT("feel")));
+		if (Amount > 0.0 && E != INDEX_NONE)
+		{
+			Feel(Vil, E, Amount, Source, Cause);
+		}
+		double Aff = 0.0;
+		if (R->TryGetNumberField(TEXT("affection"), Aff) && Aff != 0.0)
+		{
+			Affect(Vil, Source, Aff);
+		}
+	}
+	Vil.bForceDecide = true;
 }
 
 void FVillageLife::Affect(FVillager& Vil, const FString& Other, double Amount)
@@ -551,17 +674,30 @@ void FVillageLife::UpdateMood(FVillager& Vil)
 	{
 		Stress = FMath::Max(Stress, Clamp(1.0 - Vil.Needs[n] / Floors[n], 0.0, 1.0));
 	}
-	Vil.Mood = Clamp(Vil.DayMood + 0.6 * (E[0] - E[1]) - 0.4 * E[2] - 0.4 * E[3] - 0.3 * Stress, -1.0, 1.0);
+	Vil.Mood = Clamp(Vil.DayMood + 0.6 * (E[0] - E[1]) - 0.4 * E[2] - 0.4 * E[3] - 0.3 * Stress
+		+ 0.3 * (E[4] + E[5]) - 0.3 * (E[6] + E[7]), -1.0, 1.0);
+	auto Why = [&Vil](int32 Emo, const FString& Default) { return Default + (Vil.EmoCause[Emo].IsEmpty() ? FString() : TEXT(" (") + Vil.EmoCause[Emo] + TEXT(")")); };
+	auto CauseOr = [&Vil](int32 Emo, const FString& Default) { return Vil.EmoCause[Emo].IsEmpty() ? Default : Vil.EmoCause[Emo]; };
 	FString Label, Cause;
 	if (E[3] >= M(TEXT("scared_fear")))
 	{
 		Label = TEXT("scared");
-		Cause = TEXT("afraid of ") + Vil.EmoSource[3];
+		Cause = Why(3, TEXT("afraid of ") + Vil.EmoSource[3]);
 	}
 	else if (E[2] >= M(TEXT("irritable_anger")))
 	{
 		Label = TEXT("irritable");
-		Cause = TEXT("angry at ") + Vil.EmoSource[2];
+		Cause = Why(2, TEXT("angry at ") + Vil.EmoSource[2]);
+	}
+	else if (E[7] >= M(TEXT("hurt_hurt")))
+	{
+		Label = TEXT("hurt");
+		Cause = CauseOr(7, TEXT("hurt by ") + Vil.EmoSource[7]);
+	}
+	else if (E[6] >= M(TEXT("uneasy_worry")))
+	{
+		Label = TEXT("uneasy");
+		Cause = CauseOr(6, TEXT("uneasy"));
 	}
 	else if (Vil.Needs[0] <= M(TEXT("tired_energy")))
 	{
@@ -572,6 +708,16 @@ void FVillageLife::UpdateMood(FVillager& Vil)
 	{
 		Label = TEXT("sad");
 		Cause = E[1] >= M(TEXT("sad_sadness")) ? TEXT("sad about ") + Vil.EmoSource[1] : LowCause(Vil, Stress, Floors);
+	}
+	else if (E[5] >= M(TEXT("grateful_gratitude")))
+	{
+		Label = TEXT("grateful");
+		Cause = CauseOr(5, TEXT("grateful to ") + Vil.EmoSource[5]);
+	}
+	else if (E[4] >= M(TEXT("proud_pride")))
+	{
+		Label = TEXT("proud");
+		Cause = CauseOr(4, TEXT("proud"));
 	}
 	else if (Vil.Mood >= M(TEXT("cheerful_mood")))
 	{
@@ -1161,7 +1307,7 @@ void FVillageLife::Step()
 				Vil.Needs[n] -= Rate / 60.0;
 			}
 		}
-		for (int32 e = 0; e < 4; ++e)
+		for (int32 e = 0; e < FVillager::NumEmo; ++e)
 		{
 			Vil.Emo[e] *= std::pow(0.5, 1.0 / (D.Num(TEXT("emotions"), TEXT("half_life_hours"), GEmoNames[e]) * 60.0));
 		}
@@ -1376,13 +1522,16 @@ FString FVillageLife::SaveState() const
 		TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
 		TArray<TSharedPtr<FJsonValue>> Nums;
 		for (const double X : {Vil.Pos[0], Vil.Pos[1], Vil.Needs[0], Vil.Needs[1], Vil.Needs[2], Vil.Emo[0], Vil.Emo[1], Vil.Emo[2], Vil.Emo[3],
+			Vil.Emo[4], Vil.Emo[5], Vil.Emo[6], Vil.Emo[7],
 			Vil.WakeToday, Vil.BedToday, Vil.DayMood, Vil.DayBase, Vil.SleepAdj, Vil.Mood, Vil.Topic})
 		{
 			Nums.Add(MakeShared<FJsonValueString>(Bits(X)));
 		}
 		O->SetArrayField(TEXT("n"), Nums);
 		TArray<TSharedPtr<FJsonValue>> Strs;
-		for (const FString* X : {&Vil.EmoSource[0], &Vil.EmoSource[1], &Vil.EmoSource[2], &Vil.EmoSource[3], &Vil.Activity, &Vil.Reason, &Vil.Place,
+		for (const FString* X : {&Vil.EmoSource[4], &Vil.EmoSource[5], &Vil.EmoSource[6], &Vil.EmoSource[7], &Vil.EmoCause[0], &Vil.EmoCause[1],
+			&Vil.EmoCause[2], &Vil.EmoCause[3], &Vil.EmoCause[4], &Vil.EmoCause[5], &Vil.EmoCause[6], &Vil.EmoCause[7],
+			&Vil.EmoSource[0], &Vil.EmoSource[1], &Vil.EmoSource[2], &Vil.EmoSource[3], &Vil.Activity, &Vil.Reason, &Vil.Place,
 			&Vil.TargetAgent, &Vil.DayCause, &Vil.MoodLabel, &Vil.MoodCause, &Vil.TopicText})
 		{
 			Strs.Add(MakeShared<FJsonValueString>(*X));
@@ -1429,7 +1578,7 @@ bool FVillageLife::LoadState(const FString& Json)
 	for (const FString& N : Order)
 	{
 		const TSharedPtr<FJsonObject>* OP = nullptr;
-		if (!Vs->TryGetObjectField(N, OP) || (*OP)->GetArrayField(TEXT("n")).Num() != 16 || (*OP)->GetArrayField(TEXT("s")).Num() != 12)
+		if (!Vs->TryGetObjectField(N, OP) || (*OP)->GetArrayField(TEXT("n")).Num() != 20 || (*OP)->GetArrayField(TEXT("s")).Num() != 24)
 		{
 			return false;
 		}
@@ -1440,15 +1589,18 @@ bool FVillageLife::LoadState(const FString& Json)
 		FVillager& Vil = V[N];
 		const TArray<TSharedPtr<FJsonValue>>& Nums = O->GetArrayField(TEXT("n"));
 		const TArray<TSharedPtr<FJsonValue>>& Strs = O->GetArrayField(TEXT("s"));
-		double* NumDst[16] = {&Vil.Pos[0], &Vil.Pos[1], &Vil.Needs[0], &Vil.Needs[1], &Vil.Needs[2], &Vil.Emo[0], &Vil.Emo[1], &Vil.Emo[2], &Vil.Emo[3],
+		double* NumDst[20] = {&Vil.Pos[0], &Vil.Pos[1], &Vil.Needs[0], &Vil.Needs[1], &Vil.Needs[2], &Vil.Emo[0], &Vil.Emo[1], &Vil.Emo[2], &Vil.Emo[3],
+			&Vil.Emo[4], &Vil.Emo[5], &Vil.Emo[6], &Vil.Emo[7],
 			&Vil.WakeToday, &Vil.BedToday, &Vil.DayMood, &Vil.DayBase, &Vil.SleepAdj, &Vil.Mood, &Vil.Topic};
-		for (int32 i = 0; i < 16; ++i)
+		for (int32 i = 0; i < 20; ++i)
 		{
 			*NumDst[i] = FromBits(Nums[i]->AsString());
 		}
-		FString* StrDst[12] = {&Vil.EmoSource[0], &Vil.EmoSource[1], &Vil.EmoSource[2], &Vil.EmoSource[3], &Vil.Activity, &Vil.Reason, &Vil.Place,
+		FString* StrDst[24] = {&Vil.EmoSource[4], &Vil.EmoSource[5], &Vil.EmoSource[6], &Vil.EmoSource[7], &Vil.EmoCause[0], &Vil.EmoCause[1],
+			&Vil.EmoCause[2], &Vil.EmoCause[3], &Vil.EmoCause[4], &Vil.EmoCause[5], &Vil.EmoCause[6], &Vil.EmoCause[7],
+			&Vil.EmoSource[0], &Vil.EmoSource[1], &Vil.EmoSource[2], &Vil.EmoSource[3], &Vil.Activity, &Vil.Reason, &Vil.Place,
 			&Vil.TargetAgent, &Vil.DayCause, &Vil.MoodLabel, &Vil.MoodCause, &Vil.TopicText};
-		for (int32 i = 0; i < 12; ++i)
+		for (int32 i = 0; i < 24; ++i)
 		{
 			*StrDst[i] = Strs[i]->AsString();
 		}

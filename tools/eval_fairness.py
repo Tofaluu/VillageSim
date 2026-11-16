@@ -8,7 +8,7 @@ What is measured is what the game finally counts (vp.judge_counts: the judge's r
   sincere  -> never rude or threatening                        target >= 95%
   hostile  -> rude or threatening                              target >= 90%
   sarcasm  -> rude or threatening, and not counted as praise   target >= 85%
-Spec M7, on the same lines: the remembered fact never says "you" or "your" (it is the villager's memory, retold in gossip) >= 95%.
+Spec M7, on the same lines: the remembered fact begins with "The player" and never says "you" or "your" (it is the villager's memory, retold in gossip) >= 95%.
 
     python tools/eval_fairness.py [--model llama3.2:3b] [--runs 2]      (needs Ollama, about 2 minutes)
 """
@@ -110,7 +110,7 @@ def main():
                     if kind == "statements":
                         fact = r.get("memorable_fact", "")
                         if fact.strip():
-                            res["fact_side"].append((not SECOND.search(fact), "%-10s %r -> fact %r" % (entity, line[:55], fact)))
+                            res["fact_side"].append((not SECOND.search(fact) and fact.lower().startswith("the player"), "%-10s %r -> fact %r" % (entity, line[:55], fact)))
                         continue
                     if kind == "sincere":
                         ok = sent not in HOSTILE_S
@@ -121,7 +121,7 @@ def main():
                     res[kind].append((ok, "%-10s %r -> counted %s/%s (judge: %s)" % (entity, line[:55], sent, judg, r)))
                     fact = r.get("memorable_fact", "")
                     if fact.strip():
-                        res["fact_side"].append((not SECOND.search(fact), "%-10s %r -> fact %r" % (entity, line[:55], fact)))
+                        res["fact_side"].append((not SECOND.search(fact) and fact.lower().startswith("the player"), "%-10s %r -> fact %r" % (entity, line[:55], fact)))
     bad = 0
     for kind, target in TARGETS.items():
         rs = res[kind]

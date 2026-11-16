@@ -168,6 +168,11 @@ class Sim:
                 continue
             cur = vil.beliefs[c]["strength"] if c in vil.beliefs else 0.0
             new = cur + th["max_move"] * (want - cur)
+            if new < th["min_strength"]:  # argued down to nothing (spec TH8)
+                if c in vil.beliefs:
+                    del vil.beliefs[c]
+                    self.emit(name, "belief_dropped", claim=c)
+                continue
             vil.beliefs[c] = {"strength": new, "evidence": memories[ev - 1], "day": night}
             self.emit(name, "belief", claim=c, strength=new, evidence=memories[ev - 1])
         it = raw.get("intention") or {}
@@ -328,6 +333,11 @@ class Sim:
             self._feel(vil, "joy", desirability * a["joy_per_desirability"], source or cause or "something good")
             if source:
                 self._affect(vil, source, desirability * a["affection_per_desirability"])
+                relief = desirability * a["relief_per_desirability"]  # spec TH8: kindness from someone reassures
+                if vil.emo_source["fear"] == source:
+                    vil.emo["fear"] = max(0.0, vil.emo["fear"] - relief)
+                if source in vil.rel:
+                    vil.rel[source]["fear"] = max(0.0, vil.rel[source]["fear"] - relief)
         elif desirability < 0:
             loss = -desirability
             if source:
@@ -843,15 +853,38 @@ def plan_prompt(sim, entity, persona, names):
     return system, REFLECT["plan_user"], REFLECT["plan_schema"]
 
 
-def reflection_proposal(readings, memories, intention=None):
-    """The game forms beliefs from per-memory readings (spec TH1): a word shown by n memories is proposed at
-    per_memory[0] + per_memory[1] * (n - 1) (capped at 1), resting on the first memory that shows it."""
-    first, more = LIFE["thoughts"]["per_memory"]
+def reflection_proposal(readings, memories, intention=None, mem_days=None, night=None):
+    """The game forms beliefs from per-memory readings (spec TH1, TH8). Each reading counts with weight 0.5 ** (age in nights /
+    memory_half_life_days) (1 when no days are given); a word is proposed at per_memory[0] * (its heaviest memory) +
+    per_memory[1] * (its other memories), minus oppose * (the weight of readings on the other side), clamped 0..1, resting on
+    its heaviest memory (the first on ties). Mirrors FVillageLife::ProposeFromReadings."""
+    th = LIFE["thoughts"]
+    first, more = th["per_memory"]
+    side = {c: sd for sd, cs in th["sides"].items() for c in cs}
     seen = {}
     for i in range(min(len(readings), len(memories))):
         if readings[i] in REFLECT["claims"]:
-            seen.setdefault(readings[i], []).append(i + 1)
-    beliefs = [{"claim": w, "strength": min(1.0, first + more * (len(ns) - 1)), "evidence": ns[0]} for w, ns in seen.items()]
+            w = 1.0 if mem_days is None or night is None else 0.5 ** (max(0, night - mem_days[i]) / th["memory_half_life_days"])
+            seen.setdefault(readings[i], []).append((i + 1, w))
+    total = {"against": 0.0, "for": 0.0}
+    for c, lst in seen.items():
+        if c in side:
+            for _, w in lst:
+                total[side[c]] += w
+    beliefs = []
+    for c, lst in seen.items():
+        bi = 0
+        for j in range(1, len(lst)):
+            if lst[j][1] > lst[bi][1]:
+                bi = j
+        rest = 0.0
+        for j in range(len(lst)):
+            if j != bi:
+                rest += lst[j][1]
+        s = first * lst[bi][1] + more * rest
+        if c in side:
+            s -= th["oppose"] * total["for" if side[c] == "against" else "against"]
+        beliefs.append({"claim": c, "strength": min(1.0, max(0.0, s)), "evidence": lst[bi][0]})
     return {"beliefs": beliefs, "intention": intention or {}}
 
 

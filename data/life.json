@@ -338,7 +338,9 @@
     "affection_per_desirability": 0.15,
     "witness_radius": 500,
     "witness_scale": 0.45,
-    "relationship_fear_half_life_days": 0.8
+    "relationship_fear_half_life_days": 0.8,
+    "relief_per_desirability": 0.6,
+    "_relief": "spec TH8: kindness reassures: a good event from a source lowers the fear felt of it (if that is who it is afraid of) and the relationship fear of it, by desirability * relief_per_desirability"
   },
   "judge_to_event": {
     "_comment": "The existing appraisal call already labels what the player said (prompts/appraisal.json sentiment). The game turns the label into general event features; the life rules do the rest.",
@@ -715,7 +717,7 @@
     }
   },
   "thoughts": {
-    "_comment": "Stage D1 (spec TH2, TH3). max_move: a belief moves at most this fraction of the way to the proposed strength per night; fade: strength lost each night a belief is not supported again; effects: what a belief about the player does, scaled by its strength (fear_floor: fear of the player kept at least at value*strength; affection_floor / affection_ceiling likewise); intentions: what tomorrow's intention does (approach_bonus: added to approaching the player; visit_bonus: added to visiting the target; keep_away_fear: counts as fear of the player (where to be, whether to walk up) while the plan holds). warn_strength: on a warning, the listener takes on the teller's beliefs about the player at this fraction of their strength (hearsay), with 'X told me: ...' as evidence. per_memory [first, each more]: the strength the game proposes for a word one memory shows, and what each further memory showing it adds (capped at 1). intentions.requires (spec TH2): what the villager must believe for the intention to stand: 'against' a belief whose effect sets it against the player (fear_floor or affection_ceiling); 'unafraid' no belief with a fear_floor; 'any' some belief. resolve / shyness (spec TH7, owner's rule): a plan to keep away holds only while shyness = timidity*(1-bravery) + fear*(fear felt now) outweighs resolve = bravery*bravery + temper_anger*temper*(anger felt now); checked every minute.",
+    "_comment": "Stage D1 (spec TH2, TH3). max_move: a belief moves at most this fraction of the way to the proposed strength per night; fade: strength lost each night a belief is not supported again; effects: what a belief about the player does, scaled by its strength (fear_floor: fear of the player kept at least at value*strength; affection_floor / affection_ceiling likewise); intentions: what tomorrow's intention does (approach_bonus: added to approaching the player; visit_bonus: added to visiting the target; keep_away_fear: counts as fear of the player (where to be, whether to walk up) while the plan holds). warn_strength: on a warning, the listener takes on the teller's beliefs about the player at this fraction of their strength (hearsay), with 'X told me: ...' as evidence. per_memory [first, each more]: the strength the game proposes for a word one memory shows, and what each further memory showing it adds (capped at 1). intentions.requires (spec TH2): what the villager must believe for the intention to stand: 'against' a belief whose effect sets it against the player (fear_floor or affection_ceiling); 'unafraid' no belief with a fear_floor; 'any' some belief. resolve / shyness (spec TH7, owner's rule): a plan to keep away holds only while shyness = timidity*(1-bravery) + fear*(fear felt now) outweighs resolve = bravery*bravery + temper_anger*temper*(anger felt now); checked every minute. Spec TH8: a memory's reading counts with weight 0.5 ** (age in nights / memory_half_life_days); a word's proposal is per_memory[0] * (heaviest) + per_memory[1] * (the others), minus oppose * (weight of readings on the other side, sides), clamped 0..1; a belief that falls below min_strength is dropped.",
     "max_move": 0.5,
     "fade": 0.1,
     "effects": {
@@ -768,6 +770,22 @@
     "shyness": {
       "timidity": 1.0,
       "fear": 1.0
-    }
+    },
+    "memory_half_life_days": 3.0,
+    "oppose": 0.3,
+    "sides": {
+      "against": [
+        "dangerous",
+        "rude",
+        "dishonest"
+      ],
+      "for": [
+        "kind",
+        "generous",
+        "helpful",
+        "trustworthy"
+      ]
+    },
+    "min_strength": 0.1
   }
 }

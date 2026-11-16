@@ -626,6 +626,16 @@ void FVillageLife::ApplyReflection(const FString& Name, const FReflection& R, co
 		const FBelief* Old = Vil.FindBelief(B.Claim);
 		const double Cur = Old ? Old->Strength : 0.0;
 		const double New = Cur + VillageData::Num(Th, TEXT("max_move"), LifeFile) * (Want - Cur);
+		if (New < VillageData::Num(Th, TEXT("min_strength"), LifeFile)) // argued down to nothing (spec TH8)
+		{
+			const int32 Idx = Vil.Beliefs.IndexOfByPredicate([&B](const TPair<FString, FBelief>& P) { return P.Key == B.Claim; });
+			if (Idx != INDEX_NONE)
+			{
+				Vil.Beliefs.RemoveAt(Idx);
+				Emit(Name, TEXT("belief_dropped"), {{TEXT("claim"), B.Claim}});
+			}
+			continue;
+		}
 		FBelief& Nb = SetBelief(Vil.Beliefs, B.Claim);
 		Nb.Strength = New;
 		Nb.Evidence = Memories[B.Evidence - 1];
@@ -651,32 +661,68 @@ void FVillageLife::ApplyReflection(const FString& Name, const FReflection& R, co
 	}
 }
 
-TArray<FVillageLife::FProposedBelief> FVillageLife::ProposeFromReadings(const TArray<FString>& Readings, int32 NumMemories)
+TArray<FVillageLife::FProposedBelief> FVillageLife::ProposeFromReadings(const TArray<FString>& Readings, int32 NumMemories, const TArray<int32>& MemDays, int32 Night)
 {
 	TArray<FProposedBelief> Out;
 	if (!DataLoaded())
 	{
 		return Out;
 	}
-	const TArray<TSharedPtr<FJsonValue>>& Pm = Data().Obj(TEXT("thoughts"))->GetArrayField(TEXT("per_memory"));
+	const TSharedPtr<FJsonObject> Th = Data().Obj(TEXT("thoughts"));
+	const TArray<TSharedPtr<FJsonValue>>& Pm = Th->GetArrayField(TEXT("per_memory"));
 	const double First = Pm[0]->AsNumber(), More = Pm[1]->AsNumber();
-	TArray<TPair<FString, TArray<int32>>> Seen;
+	const double HalfLife = Th->GetNumberField(TEXT("memory_half_life_days"));
+	const double Oppose = Th->GetNumberField(TEXT("oppose"));
+	TArray<FString> Against, For;
+	Th->GetObjectField(TEXT("sides"))->TryGetStringArrayField(TEXT("against"), Against);
+	Th->GetObjectField(TEXT("sides"))->TryGetStringArrayField(TEXT("for"), For);
+	struct FSeen { int32 Num; double W; };
+	TArray<TPair<FString, TArray<FSeen>>> Seen;
 	for (int32 i = 0; i < FMath::Min(Readings.Num(), NumMemories); ++i)
 	{
 		if (!KnownClaim(Readings[i]))
 		{
 			continue;
 		}
-		TPair<FString, TArray<int32>>* S = Seen.FindByPredicate([&](const TPair<FString, TArray<int32>>& P) { return P.Key == Readings[i]; });
+		const double W = (MemDays.Num() <= i || Night < 0) ? 1.0 : std::pow(0.5, FMath::Max(0, Night - MemDays[i]) / HalfLife);
+		TPair<FString, TArray<FSeen>>* S = Seen.FindByPredicate([&](const TPair<FString, TArray<FSeen>>& P) { return P.Key == Readings[i]; });
 		if (!S)
 		{
-			S = &Seen.Add_GetRef(TPair<FString, TArray<int32>>(Readings[i], TArray<int32>()));
+			S = &Seen.Add_GetRef(TPair<FString, TArray<FSeen>>(Readings[i], TArray<FSeen>()));
 		}
-		S->Value.Add(i + 1);
+		S->Value.Add({i + 1, W});
 	}
-	for (const TPair<FString, TArray<int32>>& S : Seen)
+	double TotalAgainst = 0.0, TotalFor = 0.0;
+	for (const TPair<FString, TArray<FSeen>>& S : Seen)
 	{
-		Out.Add({S.Key, FMath::Min(1.0, First + More * (S.Value.Num() - 1)), S.Value[0]});
+		for (const FSeen& X : S.Value)
+		{
+			if (Against.Contains(S.Key)) { TotalAgainst += X.W; }
+			else if (For.Contains(S.Key)) { TotalFor += X.W; }
+		}
+	}
+	for (const TPair<FString, TArray<FSeen>>& S : Seen)
+	{
+		int32 Bi = 0;
+		for (int32 j = 1; j < S.Value.Num(); ++j)
+		{
+			if (S.Value[j].W > S.Value[Bi].W)
+			{
+				Bi = j;
+			}
+		}
+		double Rest = 0.0;
+		for (int32 j = 0; j < S.Value.Num(); ++j)
+		{
+			if (j != Bi)
+			{
+				Rest += S.Value[j].W;
+			}
+		}
+		double Str = First * S.Value[Bi].W + More * Rest;
+		if (Against.Contains(S.Key)) { Str -= Oppose * TotalFor; }
+		else if (For.Contains(S.Key)) { Str -= Oppose * TotalAgainst; }
+		Out.Add({S.Key, FMath::Min(1.0, FMath::Max(0.0, Str)), S.Value[Bi].Num});
 	}
 	return Out;
 }
@@ -909,6 +955,15 @@ void FVillageLife::Appraise(FVillager& Vil, const FString& Source, double Desira
 		if (!Source.IsEmpty())
 		{
 			Affect(Vil, Source, Desirability * A(TEXT("affection_per_desirability")));
+			const double Relief = Desirability * A(TEXT("relief_per_desirability")); // spec TH8: kindness from someone reassures
+			if (Vil.EmoSource[3] == Source)
+			{
+				Vil.Emo[3] = FMath::Max(0.0, Vil.Emo[3] - Relief);
+			}
+			if (FRel* R = const_cast<FRel*>(Vil.FindRel(Source)))
+			{
+				R->Fear = FMath::Max(0.0, R->Fear - Relief);
+			}
 		}
 	}
 	else if (Desirability < 0)

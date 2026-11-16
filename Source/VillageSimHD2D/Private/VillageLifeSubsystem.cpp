@@ -832,9 +832,11 @@ void UVillageLifeSubsystem::Reflect(const FString& EntityId, int64 AsleepAt)
 	}
 	const int64 At = AsleepAt < 0 ? Sim->Minute : AsleepAt;
 	TArray<FString> Memories, ToRead;
+	MemoryDays.FindOrAdd(EntityId).Reset();
 	for (const FVillageMemoryFact& F : *Facts)
 	{
 		Memories.Add(F.Fact);
+		MemoryDays[EntityId].Add(F.Day);
 		if (!Vil->Readings.Contains(F.Fact))
 		{
 			ToRead.AddUnique(F.Fact);
@@ -913,7 +915,8 @@ void UVillageLifeSubsystem::FinishReflection(const FString& Id, int64 AsleepAt, 
 		Readings.Add(Vil->Readings.FindRef(M));
 	}
 	FVillageLife::FReflection R;
-	R.Beliefs = FVillageLife::ProposeFromReadings(Readings, Memories.Num());
+	const int64 NightOf = (AsleepAt - 4 * 60 >= 0 ? (AsleepAt - 4 * 60) / 1440 : -1) + 1; // days start at 04:00
+	R.Beliefs = FVillageLife::ProposeFromReadings(Readings, Memories.Num(), MemoryDays.FindRef(Id), static_cast<int32>(NightOf));
 	const TMap<FString, FString> Names = VillagerNames();
 	int32 From = Sim->Log.Num();
 	Sim->ApplyReflection(Id, R, Memories, Names, AsleepAt);

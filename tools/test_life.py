@@ -10,6 +10,7 @@ import hashlib
 import statistics
 import sys
 
+import village_life as vl  # noqa: E402
 from village_life import LIFE, PLACES, Sim, dist
 
 FAILS = []
@@ -412,6 +413,49 @@ def th7():
                      "once the fright fades %s" % (elder, smith, scared, later))
 
 
+def making_up(apology):
+    """Spec TH8: threatened at 10:00 on day 1; at 10:30, still frightened, the player apologises and gives a gift (or, in the
+    control, does nothing). That night she reflects on what she remembers. Returns (her fear just before and just after the
+    apology, her belief 'dangerous' after the night, whether she came over on day 2 with something on her mind)."""
+    sim = Sim(seed=1, villagers=["elder", "blacksmith"])
+    sim.run_until(1, 10.0)
+    el = sim.v["elder"]
+    sim.set_source("player", list(el.pos))
+    sim.line_event("player", "elder", "threatening", "threat", "safety", "blames")
+    sim.run(30)
+    sim.set_source("player", list(el.pos))
+    before = el.emo["fear"] + el.rel["player"]["fear"]
+    mems = ["The player threatened to burn my house down"]
+    if apology:
+        sim.line_event("player", "elder", "kind", "apology", "nothing", "neither")
+        sim.line_event("player", "elder", "generous", "offer", "food", "praises")
+        mems += ["The player told me they were sorry", "The player gave me fresh bread"]
+    after = el.emo["fear"] + el.rel["player"]["fear"]
+    sim.set_source("player", None)
+    readings = {mems[0]: "dangerous", "The player told me they were sorry": "kind", "The player gave me fresh bread": "generous"}
+    sim.run_until(1, 22.0)
+    sim.apply_reflection("elder", vl.reflection_proposal([readings[m] for m in mems], mems, mem_days=[1] * len(mems), night=1), mems)
+    belief = el.beliefs.get("dangerous", {}).get("strength", 0.0)
+    sim.run_until(2, 10.0)
+    sim.set_source("player", [el.pos[0] + 300.0, el.pos[1]])
+    sim.set_topic("elder", 0.8, "something on her mind")
+    n0 = len(sim.log)
+    sim.run(120)
+    came = any(e[1] == "elder" and e[2] == "approaches" for e in sim.log[n0:])
+    return before, after, belief, came
+
+
+def th8():
+    """Spec TH8: making up works, through general rules (kindness reassures; evidence against weighs in; old memories fade)."""
+    b0, a0, bel0, came0 = making_up(False)
+    b1, a1, bel1, came1 = making_up(True)
+    fresh = vl.reflection_proposal(["rude"], ["The player called me a fool"], mem_days=[1], night=1)["beliefs"][0]["strength"]
+    old = vl.reflection_proposal(["rude"], ["The player called me a fool"], mem_days=[1], night=6)["beliefs"][0]["strength"]
+    ok = a1 < b1 * 0.8 and bel1 < bel0 and not came0 and came1 and old < fresh
+    check("TH8", ok, "apology and gift: fear %.2f -> %.2f at once; belief 'dangerous' that night %.2f (no apology %.2f); came over next day: "
+                     "%s (no apology %s); a memory 5 nights old counts %.2f vs %.2f fresh" % (b1, a1, bel1, bel0, came1, came0, old, fresh))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", type=int, default=5)
@@ -428,6 +472,7 @@ def main():
     th2()
     th3()
     th7()
+    th8()
     print("\n%d failed: %s" % (len(FAILS), ", ".join(FAILS)) if FAILS else "\nall passed")
     sys.exit(1 if FAILS else 0)
 

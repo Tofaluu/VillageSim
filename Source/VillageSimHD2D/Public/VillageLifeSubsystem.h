@@ -90,6 +90,7 @@ private:
 	FString BeliefsText(const FVillageLife::FVillager& Vil) const;
 	uint32 SimGen = 0;          // a new set of lives: answers to an older one's reflections are dropped
 	TSet<FString> Reflecting;   // one reflection at a time per villager
+	TMap<FString, TArray<int32>> MemoryDays; // the day each memory being reflected on was formed (spec TH8)
 
 	TUniquePtr<FVillageLife> Sim;
 	bool bDebug = false;

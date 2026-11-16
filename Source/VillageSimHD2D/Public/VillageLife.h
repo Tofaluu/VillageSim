@@ -131,8 +131,10 @@ public:
 	 *  villager (Names: id -> display name, for targets given by name). At = the minute the villager fell asleep (-1: now).
 	 *  Mirrors Sim.apply_reflection. */
 	void ApplyReflection(const FString& Name, const FReflection& R, const TArray<FString>& Memories, const TMap<FString, FString>& Names, int64 At = -1);
-	/** Spec TH1: beliefs from per-memory readings (Readings[i] = the word memory i+1 showed, or empty). Mirrors reflection_proposal. */
-	static TArray<FProposedBelief> ProposeFromReadings(const TArray<FString>& Readings, int32 NumMemories);
+	/** Spec TH1, TH8: beliefs from per-memory readings (Readings[i] = the word memory i+1 showed, or empty). MemDays[i] = the day
+	 *  memory i was formed (empty: all count fully); Night = the night of the reflection. Older memories count for less, and
+	 *  readings on the other side weigh against a word. Mirrors reflection_proposal. */
+	static TArray<FProposedBelief> ProposeFromReadings(const TArray<FString>& Readings, int32 NumMemories, const TArray<int32>& MemDays = TArray<int32>(), int32 Night = -1);
 	/** The intention for today, if any (null once it has run out). */
 	const FIntention* CurIntention(const FVillager& Vil) const;
 	/** The game tells a villager it has something to say to the player (spec C1); 0 clears it. */

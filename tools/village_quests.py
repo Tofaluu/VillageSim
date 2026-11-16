@@ -173,6 +173,18 @@ class Quests:
         intent = {"decline": _has(line, "decline"), "accept": _has(line, "accept"), "ask_work": _has(line, "ask_work"),
                   "sell": bool(items) and _has(line, "sell") and not w.is_gift_line(line),
                   "buy": bool(items) and _has(line, "buy"), "items": items}
+        # An elliptical answer refers only to this villager's outstanding trade, never to another conversation.
+        pend = self.pending.get(npc, {})
+        if pend.get("kind") in ("buy", "sell") and _has(line, "buy"):
+            qty = next((int(t) if t.isdigit() else w.NUMBER_WORDS[t] for t in w.tokens(line)
+                        if t.isdigit() or (t in w.NUMBER_WORDS and t not in ("a", "an"))), pend["qty"])
+            if not items:
+                items = [(pend["item"], qty)]
+                intent["items"] = items
+                intent["buy"] = pend["kind"] == "buy"
+                intent["sell"] = pend["kind"] == "sell"
+            intent["accept"] = (items == [(pend["item"], pend["qty"])] and "?" not in line
+                                and not _has(line, "ask_price"))
         intent["price_pays"] = any((" " + p + " ") in " " + " ".join(w.tokens(line)) + " " for p in DATA["intents"]["ask_price"]["pays_phrases"])
         if items and intent["price_pays"] and _has(line, "ask_price") and not intent["sell"]:
             intent["buy"] = False  # "how much would you give for X": what the NPC pays, not what it charges
@@ -226,7 +238,8 @@ class Quests:
                 out["notes"] = NOTES["declined"]
                 out["event"] = "declined"
                 return out
-            if intent["accept"]:
+            matching_trade = pend["kind"] in ("buy", "sell") and intent["items"] == [(pend["item"], pend["qty"])]
+            if intent["accept"] and ((not intent["buy"] and not intent["sell"]) or matching_trade):
                 return self._accept(npc, pend, out)
 
         # 3. new requests
@@ -324,8 +337,10 @@ class Quests:
             out["event"] = "refused"
             return out
         item, qty = items[0]  # one item type per deal keeps the quote clear
+        if kind == "buy" and qty > 0:
+            qty = min(qty, w.count(self.inv, npc, item))
         if kind == "buy":
-            if item not in rules["sells"] or w.count(self.inv, npc, item) < qty:
+            if item not in rules["sells"] or qty <= 0:
                 out["notes"] = _fill(NOTES["refuse_trade"], reason="you do not have %s to sell" % w.describe([(item, qty)]))
                 out["event"] = "refused"
                 return out

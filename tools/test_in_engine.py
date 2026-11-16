@@ -862,6 +862,31 @@ def main():
         run.check("U4 village.Reset: day 1 08:00, no memories, trust 0, starting inventory, no chores, and it is saved",
                   ok_mem and ok_inv and ok_time and ok_quests and ok_saved,
                   "facts %s | inv %s | time %s | quests ok %s | saved %s" % (facts, held.group(1) if held else None, ok_time, ok_quests, ok_saved))
+        # T15: typed quantities and elliptical follow-ups, checked against persisted inventory (not guard output).
+        for npc, item in [("elder", "bread"), ("blacksmith", "horseshoe")]:
+            console("village.Reset")
+            time.sleep(1)
+            def inventories():
+                with open(os.path.join(SAVE_DIR, "world_state.json"), encoding="utf-8") as f:
+                    return json.load(f)["inventories"]
+            start_inv = inventories()
+            available = start_inv[npc].get(item, 0)
+            first, _ = run.say(npc, "can I buy %d %s" % (available + 1, item))
+            quote_inv = inventories()
+            changed, _ = run.say(npc, "ill take 2, how much?")
+            changed_inv = inventories()
+            accepted, _ = run.say(npc, "I'll take two")
+            final_inv = inventories()
+            # Catalogue values are fixture ground truth; no production pricing/guard function grades the result.
+            with open(os.path.join(ROOT, "data", "items.json"), encoding="utf-8") as f:
+                value = json.load(f)["items"][item]["value"]
+            run.check("T15 %s: stock-limited quote, quantity amendment without item, then confirmed transfer" % npc,
+                      [event_of(x) for x in (first, changed, accepted)] == ["quoted", "quoted", "traded"]
+                      and quote_inv == start_inv and changed_inv == start_inv
+                      and final_inv["player"].get(item, 0) == start_inv["player"].get(item, 0) + 2
+                      and final_inv["player"]["coin"] == start_inv["player"]["coin"] - 2 * value
+                      and final_inv[npc].get(item, 0) == available - 2,
+                      str([event_of(x) for x in (first, changed, accepted)]))
     finally:
         end_pie_and_restore()
 

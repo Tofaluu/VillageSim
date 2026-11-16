@@ -68,6 +68,21 @@ void UVillageInventorySubsystem::Tokenize(const FString& Line, TArray<FString>& 
 	}
 }
 
+int32 UVillageInventorySubsystem::ExplicitQuantity(const FString& Line, int32 Default) const
+{
+	TArray<FString> Toks;
+	Tokenize(Line, Toks);
+	for (const FString& T : Toks)
+	{
+		if (T.IsNumeric()) return FCString::Atoi(*T);
+		if (T != TEXT("a") && T != TEXT("an"))
+		{
+			if (const int32* N = NumberWords.Find(T)) return *N;
+		}
+	}
+	return Default;
+}
+
 void UVillageInventorySubsystem::LoadCatalogue()
 {
 	FString Text;

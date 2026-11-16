@@ -59,6 +59,43 @@ def t14():
                                                   q.status.get(task["id"]) if task else None, w.count(inv, "player", "coin"), other["event"]))
 
 
+def t15():
+    # Assert state and transactions, not a particular model sentence or the production guard's verdict.
+    for item, npc in [("bread", "elder"), ("horseshoe", "blacksmith")]:
+        for follow in ["ill take four, how much?", "I'll take 4", "I will take four"]:
+            inv = w.new_inventories()
+            inv[npc][item] = 4
+            inv["player"]["coin"] = 100
+            before = w.count(inv, "player", item)
+            q = vq.Quests(inv)
+            gift = w.make_gift([], inv)
+            first = q.handle(npc, "can I buy 5 " + item, 0, gift)
+            mid = q.handle(npc, follow, 0, gift)
+            quoted = dict(q.pending.get(npc, {}))
+            unmoved = w.count(inv, "player", item) == before and w.count(inv, "player", "coin") == 100
+            # A price question repeats the quote; a matching unqualified acceptance completes it.
+            final = q.handle(npc, "deal", 0, gift) if "?" in follow else mid
+            want = w.CATALOGUE[item]["value"] * 4
+            check("T15", first["event"] == "quoted" and first["price"] == want
+                  and final["event"] == "traded" and w.count(inv, "player", item) == before + 4
+                  and w.count(inv, "player", "coin") == 100 - want
+                  and ("?" not in follow or (mid["event"] == "quoted" and unmoved and quoted.get("qty") == 4)),
+                  "%s: request beyond stock then %r -> %s/%s/%s" % (item, follow, first["event"], mid["event"], final["event"]))
+    inv = w.new_inventories()
+    inv["player"]["coin"] = 100
+    q = vq.Quests(inv)
+    gift = w.make_gift([], inv)
+    q.handle("elder", "buy 3 bread", 0, gift)
+    changed = q.handle("elder", "ill take 2", 0, gift)
+    pending = dict(q.pending.get("elder", {}))
+    unrelated = q.handle("blacksmith", "ill take 2", 0, gift)
+    no_context = vq.Quests(w.new_inventories()).handle("elder", "ill take 2", 0, gift)
+    check("T15", changed["event"] == "quoted" and pending.get("qty") == 2
+          and pending.get("price") == 4 and w.count(inv, "player", "coin") == 100
+          and not unrelated["event"] and not no_context["event"],
+          "changed quantity requires confirmation; missing/cross-villager context never guesses an item")
+
+
 def f7():
     def read(sentiment, act, judgement):
         return vp.judge_counts({"sentiment": sentiment, "act": act, "about": "nothing", "judgement": judgement})
@@ -82,6 +119,7 @@ def f7():
 
 def main():
     t14()
+    t15()
     f7()
     print("\n%d failed: %s" % (len(FAILS), ", ".join(FAILS)) if FAILS else "\nall passed")
     return 1 if FAILS else 0

@@ -410,6 +410,17 @@ FVillageQuestResult UVillageQuestSubsystem::Handle(const FString& Npc, const FSt
 		Intent.Items = I->MentionedItems(Line);
 		Intent.bSell = Intent.Items.Num() > 0 && Has(Line, TEXT("sell")) && !I->IsGiftLine(Line);
 		Intent.bBuy = Intent.Items.Num() > 0 && Has(Line, TEXT("buy"));
+		if (const FPending* P = Pending.Find(Npc); P && (P->Kind == TEXT("buy") || P->Kind == TEXT("sell")) && Has(Line, TEXT("buy")))
+		{
+			if (Intent.Items.Num() == 0)
+			{
+				Intent.Items.Add({P->Item, I->ExplicitQuantity(Line, P->Qty)});
+				Intent.bBuy = P->Kind == TEXT("buy");
+				Intent.bSell = P->Kind == TEXT("sell");
+			}
+			Intent.bAccept = Intent.Items.Num() == 1 && Intent.Items[0].Key == P->Item && Intent.Items[0].Value == P->Qty
+				&& !Line.Contains(TEXT("?")) && !Has(Line, TEXT("ask_price"));
+		}
 		TArray<FString> Toks;
 		FString Cur;
 		for (const TCHAR Ch : Line.ToLower())
@@ -824,7 +835,8 @@ FVillageQuestResult UVillageQuestSubsystem::Resolve(const FString& Npc, int32 Tr
 			Out.Event = TEXT("declined");
 			return Out;
 		}
-		if (Intent.bAccept)
+		if (Intent.bAccept && ((!Intent.bBuy && !Intent.bSell) || ((Pend.Kind == TEXT("buy") || Pend.Kind == TEXT("sell"))
+			&& Intent.Items.Num() == 1 && Intent.Items[0].Key == Pend.Item && Intent.Items[0].Value == Pend.Qty)))
 		{
 			return Accept(Npc, Pend);
 		}
@@ -898,14 +910,14 @@ FVillageQuestResult UVillageQuestSubsystem::Quote(const FString& Npc, int32 Trus
 		return Out;
 	}
 	const FString Item = Items[0].Key; // one item type per deal keeps the quote clear
-	const int32 Qty = Items[0].Value;
+	const int32 Qty = bBuy && Items[0].Value > 0 ? FMath::Min(Items[0].Value, I->Count(Npc, Item)) : Items[0].Value;
 	const TArray<TPair<FString, int32>> One = {{Item, Qty}};
 	FPending P;
 	P.Item = Item;
 	P.Qty = Qty;
 	if (bBuy)
 	{
-		if (!Rules->Sells.Contains(Item) || I->Count(Npc, Item) < Qty)
+		if (!Rules->Sells.Contains(Item) || Qty <= 0)
 		{
 			Out.Notes = Note(TEXT("refuse_trade"), {{TEXT("reason"), FString::Printf(TEXT("you do not have %s to sell"), *I->Describe(One))}});
 			Out.Event = TEXT("refused");

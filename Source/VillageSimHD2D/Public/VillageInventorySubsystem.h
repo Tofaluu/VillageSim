@@ -50,6 +50,8 @@ public:
 	TArray<TPair<FString, int32>> MentionedItems(const FString& Line) const;
 	/** Lower-case word tokens ([a-z0-9']+), the unit all the game's keyword rules work on. */
 	static void Tokenize(const FString& Line, TArray<FString>& Out);
+	/** First explicit number in an elliptical trade answer; articles a/an are not quantities here. */
+	int32 ExplicitQuantity(const FString& Line, int32 Default) const;
 
 	int32 ItemValue(const FString& Item) const;
 	bool HasItem(const FString& Item) const { return Catalogue.Contains(Item); }

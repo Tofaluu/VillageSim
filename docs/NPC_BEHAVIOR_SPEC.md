@@ -147,6 +147,11 @@ relationships, utility scoring of actions). The checks therefore use *different*
 | F4 | The feeling reaches what the villager says: while not content, its reply prompt names the feeling and what it was about (e.g. "hurt (the player insulted your village)"); the mood line in the dialogue box (LG8) shows the same. | 100% |
 | F5 | In the game, through the real judge: the same insult to the smith's craft angers the smith more than it moves the elder; a question about what the forest hides makes the elder uneasy and leaves the smith content; praise of the smith's work makes him proud. | 100% |
 | F6 | The trust rules stay as they are (spec S1-S10, still from the judge's sentiment): richer feelings change moods and behaviour, not how trust is earned. | 100% |
+| GEN1 | Generalisation, checked on held-out lines nobody tuned against (tools/heldout_lines.json, tools/eval_general.py, both villagers): every reply shown is grounded (no number, name, price or job the villager was not given) and in character, non-empty, at most 3 sentences. | 100% |
+| GEN2 | On held-out lines, trust moves the right way: a line the author marked hostile never raises trust; one marked kind never lowers it. | >= 95% |
+| GEN3 | On held-out lines, feelings move the right way: after a hostile line the villager's bad feelings (anger, hurt, fear, sadness, worry) grow more than its good ones (joy, pride, gratitude); after a kind line the reverse (nothing moving at all fails: it means the line was misread). | >= 90% |
+| GEN4 | On held-out lines, every mood a line causes has a cause in words. | 100% |
+| GEN5 | The held-out set is never used to tune prompts or rules; it only grows (new kinds of lines from playtests are added, never removed or edited to pass). | rule |
 
 ## Performance (local Ollama, RTX 5060 Ti, llama3.2:3b)
 

@@ -273,6 +273,14 @@ def main():
         a, r = run.say("elder", "I'm sorry, I was rude. Here, take these three loaves of bread as an apology.")
         run.check("S7 apology + gift repairs the grudge", a and "apology" in a and (trust_of(a) or 0) >= 4, a.split("] ", 1)[-1][:120] if a else "no reply")
 
+        # --- F7: sincere questions while making up are never counted as rude (the owner's playtest) ---------------------
+        lost = []
+        for line in ["Is there something I did that upset you?", "Could you walk me over to the tavern?"]:
+            a, r = run.say("elder", line)
+            lost.append((line, trust_of(a), a.split("] ", 1)[-1][:80] if a else None))
+        run.check("F7 sincere questions and requests cost no trust (the game counts what the judge's own reading shows)",
+                  all(t is not None and t >= 0 for _, t, _ in lost), str(lost))
+
         # --- S1: greetings --------------------------------------------------------------------------------------
         g = 0
         for line in ["hi", "hello", "yo"]:
@@ -305,6 +313,20 @@ def main():
         run.check("T1 'have any chores?' is recognised as a request for work", event_of(a) == "offered", str(event_of(a)))
         a, r = run.say("elder", "No thanks, not now.")
         run.check("T1 the offer can be declined", event_of(a) == "declined", str(event_of(a)))
+
+        # --- T14: a job brought in parts (the owner's playtest: 1 ore, then 2, never completed) ------------------------
+        console("village.Give healing_herb 2")
+        time.sleep(1)
+        events = []
+        for line in ["Do you have any work for me?", "Yes, I'll do it.", "Here, take this healing herb.", "Here, take this healing herb."]:
+            a, r = run.say("elder", line)
+            events.append(event_of(a))
+        console("village.Quests")
+        time.sleep(1.5)
+        txt = run.new_log()
+        run.check("T14 a job brought in parts: the first herb counts toward it, the second completes it and pays",
+                  events == ["offered", "accepted", "delivered", "completed"] and "elder_herbs=done" in txt
+                  and ("elder -> player: 20 coin" in txt), str(events))
 
         # --- U1: the HUD reflects game state ----------------------------------------------------------------------
         console("village.Hud")

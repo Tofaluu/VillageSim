@@ -39,7 +39,9 @@ def judge(model, name, line):
         r = json.loads(content)
     except ValueError:
         r = {}
-    return {k: r.get(k, d) for k, d in (("sentiment", "neutral"), ("act", "other"), ("about", "nothing"), ("judgement", "neither"))}
+    out = {k: r.get(k, d) for k, d in (("sentiment", "neutral"), ("act", "other"), ("about", "nothing"), ("judgement", "neither"))}
+    out["sentiment"], out["judgement"] = vp.judge_counts(out)  # what the game counts (spec F7)
+    return out
 
 
 def feelings(entity, read):

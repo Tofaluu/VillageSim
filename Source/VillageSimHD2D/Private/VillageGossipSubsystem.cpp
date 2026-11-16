@@ -80,7 +80,7 @@ FString UVillageGossipSubsystem::ToThirdPerson(const FString& Fact, const FStrin
 			W.LeftChopInline(1);
 		}
 		const FString L = W.ToLower();
-		if (L == TEXT("me") || L == TEXT("i")) W = Name;
+		if (L == TEXT("me") || L == TEXT("i") || L == TEXT("myself")) W = Name; // facts are the villager's own memory, first person (spec M7)
 		else if (L == TEXT("my") || L == TEXT("mine")) W = Name + TEXT("'s");
 		W += Tail;
 	}

@@ -165,6 +165,7 @@ class Npc:
         try:
             r = json.loads(rc)
             sent, fact, imp = r["sentiment"], r["memorable_fact"], int(r["importance"])
+            sent = vp.judge_counts(r)[0]  # what the game counts, consistent with the judge's own reading (spec F7)
             judged_ok = True
         except (ValueError, KeyError):
             sent, fact, imp, judged_ok = "neutral", 'The player said to me: "%s"' % line[:120], 2, False

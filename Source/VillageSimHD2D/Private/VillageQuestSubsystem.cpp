@@ -216,12 +216,16 @@ void UVillageQuestSubsystem::Load()
 	{
 		(*Fa)->TryGetStringField(TEXT("accepted"), FactAccepted);
 		(*Fa)->TryGetStringField(TEXT("completed"), FactCompleted);
+		(*Fa)->TryGetStringField(TEXT("delivered"), FactDelivered);
 	}
 	const TSharedPtr<FJsonObject>* Fi = nullptr;
 	if (Root->TryGetObjectField(TEXT("fact_importance"), Fi))
 	{
 		ImportanceAccepted = static_cast<int32>((*Fi)->GetNumberField(TEXT("accepted")));
 		ImportanceCompleted = static_cast<int32>((*Fi)->GetNumberField(TEXT("completed")));
+		double Imp = ImportanceDelivered;
+		(*Fi)->TryGetNumberField(TEXT("delivered"), Imp);
+		ImportanceDelivered = static_cast<int32>(Imp);
 	}
 }
 
@@ -261,6 +265,17 @@ void UVillageQuestSubsystem::Save() const
 		S->SetStringField(P.Key, P.Value);
 	}
 	Root->SetObjectField(TEXT("status"), S);
+	TSharedRef<FJsonObject> Pr = MakeShared<FJsonObject>();
+	for (const TPair<FString, TMap<FString, int32>>& T : Progress)
+	{
+		TSharedRef<FJsonObject> Items = MakeShared<FJsonObject>();
+		for (const TPair<FString, int32>& It : T.Value)
+		{
+			Items->SetNumberField(It.Key, It.Value);
+		}
+		Pr->SetObjectField(T.Key, Items);
+	}
+	Root->SetObjectField(TEXT("progress"), Pr);
 	FString Text;
 	FJsonSerializer::Serialize(Root, TJsonWriterFactory<>::Create(&Text));
 	VillageSave::Stage(QuestStatePath(), Text); // written with the other files at the end of the frame (spec W1)
@@ -281,6 +296,18 @@ void UVillageQuestSubsystem::LoadState()
 		for (const TPair<FString, TSharedPtr<FJsonValue>>& P : (*S)->Values)
 		{
 			Status.Add(P.Key, P.Value->AsString());
+		}
+	}
+	const TSharedPtr<FJsonObject>* Pr = nullptr;
+	if (Root->TryGetObjectField(TEXT("progress"), Pr))
+	{
+		for (const TPair<FString, TSharedPtr<FJsonValue>>& T : (*Pr)->Values)
+		{
+			TMap<FString, int32>& Items = Progress.FindOrAdd(T.Key);
+			for (const TPair<FString, TSharedPtr<FJsonValue>>& It : T.Value->AsObject()->Values)
+			{
+				Items.Add(It.Key, static_cast<int32>(It.Value->AsNumber()));
+			}
 		}
 	}
 }
@@ -713,26 +740,57 @@ FVillageQuestResult UVillageQuestSubsystem::Resolve(const FString& Npc, int32 Tr
 	}
 	const bool bVerified = Gift.Items.Num() > 0 && Gift.bVerified;
 
-	// 1. a verified handover that satisfies the active task completes it
+	// 1. a verified handover of what the active task needs counts toward it; when all is in, the task completes (T1, T14)
 	if (bVerified)
 	{
-		if (const FTaskDef* Task = ActiveTask(Npc))
+		const FTaskDef* Task = ActiveTask(Npc);
+		TArray<TPair<FString, int32>> Useful;
+		auto Required = [Task](const FString& Item) -> int32
 		{
-			bool bSatisfied = true;
+			for (const TPair<FString, int32>& R : Task->Requires)
+			{
+				if (R.Key == Item)
+				{
+					return R.Value;
+				}
+			}
+			return 0;
+		};
+		for (const TPair<FString, int32>& G : Gift.Items)
+		{
+			if (Task && Required(G.Key) > 0)
+			{
+				Useful.Add(G);
+			}
+		}
+		if (Useful.Num() > 0)
+		{
+			TMap<FString, int32>& Prog = Progress.FindOrAdd(Task->Id);
+			for (const TPair<FString, int32>& U : Useful)
+			{
+				Prog.FindOrAdd(U.Key) = FMath::Min(Required(U.Key), Prog.FindRef(U.Key) + U.Value);
+			}
+			TArray<TPair<FString, int32>> Left;
 			for (const TPair<FString, int32>& Req : Task->Requires)
 			{
-				int32 Given = 0;
-				for (const TPair<FString, int32>& G : Gift.Items)
+				if (Prog.FindRef(Req.Key) < Req.Value)
 				{
-					if (G.Key == Req.Key)
-					{
-						Given += G.Value;
-					}
+					Left.Add({Req.Key, Req.Value - Prog.FindRef(Req.Key)});
 				}
-				bSatisfied &= Given >= Req.Value;
 			}
-			if (bSatisfied)
+			if (Left.Num() > 0)
 			{
+				Out.Notes = Note(TEXT("delivered"), {{TEXT("items"), I->Describe(Useful)}, {TEXT("left"), I->Describe(Left)}});
+				Out.bTrustOverride = true;
+				Out.TrustDelta = 0; // the job's trust comes when it is done
+				Out.Facts.Add({FactDelivered.Replace(TEXT("{title}"), *Task->Title).Replace(TEXT("{items}"), *I->Describe(Useful)), ImportanceDelivered});
+				Out.Event = TEXT("delivered");
+				Pending.Remove(Npc);
+				Save();
+				return Out;
+			}
+			{
+				Progress.Remove(Task->Id);
 				Status.Add(Task->Id, TEXT("done"));
 				TArray<TPair<FString, int32>> Paid;
 				for (const TPair<FString, int32>& R : Task->Reward)

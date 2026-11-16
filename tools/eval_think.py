@@ -24,7 +24,8 @@ SETS = [
     (["The player threatened to kill me if I did not pay"], {"dangerous"}, GOOD),
     (["The player gave me three iron ore as a gift", "The player helped me carry my sacks"], GOOD, BAD),
     (["The player brought me bread when I was hungry"], GOOD, BAD),
-    (["The player called me a liar in front of everyone", "The player laughed at me"], {"rude", "dishonest"}, GOOD),
+    # accusing someone of lying shows the accuser is rude, not dishonest (design review 2026-11-16: "dishonest" was wrongly accepted)
+    (["The player called me a liar in front of everyone", "The player laughed at me"], {"rude"}, GOOD | {"dishonest"}),
     (["The player said they had paid me, but they had not", "The player swore the bread was stale when it was fresh"], {"dishonest", "rude"}, GOOD),
     (["The player spat in my well", "The player called me an old fool"], {"rude", "dangerous"}, GOOD),
     (["The player asked about the forest", "The player asked who keeps the village's old secrets", "The player asked about the old well"], {"curious"}, BAD),

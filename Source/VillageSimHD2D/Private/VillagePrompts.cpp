@@ -599,4 +599,24 @@ namespace VillagePrompts
 	{
 		return Fill(PromptData().FactLine, {{TEXT("when"), When}, {TEXT("fact"), Fact}});
 	}
+
+	void JudgeCounts(const FString& Act, FString& InOutSentiment, FString& InOutJudgement)
+	{
+		const FString File = TEXT("prompts/appraisal.json");
+		const TSharedPtr<FJsonObject> C = VillageData::Obj(VillageData::Json(File), TEXT("consistency"), File);
+		TArray<FString> Hostile, Benign;
+		C->TryGetStringArrayField(TEXT("hostile"), Hostile);
+		C->TryGetStringArrayField(TEXT("benign_acts"), Benign);
+		const bool bHostile = Hostile.Contains(InOutSentiment);
+		if (bHostile && InOutJudgement == TEXT("praises"))
+		{
+			InOutJudgement = TEXT("neither"); // sarcasm: hostile, and its praise is not counted
+			return;
+		}
+		if (Benign.Contains(Act) && (InOutSentiment == TEXT("rude") || (bHostile && InOutJudgement == TEXT("neither"))))
+		{
+			InOutSentiment = VillageData::Str(C, TEXT("neutral"), File, TEXT("neutral")); // rudeness lies in insulting, accusing, threatening, mocking
+			InOutJudgement = TEXT("neither");
+		}
+	}
 }

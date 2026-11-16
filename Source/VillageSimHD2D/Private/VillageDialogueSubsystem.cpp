@@ -459,10 +459,20 @@ void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& Np
 		TSharedPtr<FJsonObject> Obj;
 		const bool bJudged = bOk && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Content), Obj) && Obj.IsValid()
 			&& Obj->TryGetStringField(TEXT("sentiment"), Sentiment);
+		FString Act = TEXT("other"), About = TEXT("nothing"), Judgement = TEXT("neither");
 		if (bJudged)
 		{
 			Obj->TryGetStringField(TEXT("memorable_fact"), Fact);
 			Obj->TryGetNumberField(TEXT("importance"), Importance);
+			Obj->TryGetStringField(TEXT("act"), Act);
+			Obj->TryGetStringField(TEXT("about"), About);
+			Obj->TryGetStringField(TEXT("judgement"), Judgement);
+			const FString Said = Sentiment;
+			VillagePrompts::JudgeCounts(Act, Sentiment, Judgement); // what the game counts follows the judge's own reading (spec F7)
+			if (Said != Sentiment)
+			{
+				UE_LOG(LogVillageLLM, Log, TEXT("[%s] judged %s, but the reading (%s, %s) shows nothing hostile: counted %s"), *NpcId, *Said, *Act, *Judgement, *Sentiment);
+			}
 		}
 		else
 		{
@@ -474,9 +484,9 @@ void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& Np
 		FVillageAppraisal Read = Self->ApplyRules(NpcId, PlayerLine, Sentiment, Fact, Importance, bJudged, nullptr);
 		if (bJudged)
 		{
-			Obj->TryGetStringField(TEXT("act"), Read.Act);
-			Obj->TryGetStringField(TEXT("about"), Read.About);
-			Obj->TryGetStringField(TEXT("judgement"), Read.Judgement);
+			Read.Act = Act;
+			Read.About = About;
+			Read.Judgement = Judgement;
 			UE_LOG(LogVillageLLM, Log, TEXT("[%s] read: act=%s about=%s judgement=%s"), *NpcId, *Read.Act, *Read.About, *Read.Judgement);
 		}
 		Then(Read);

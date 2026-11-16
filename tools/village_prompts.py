@@ -55,6 +55,19 @@ def appraisal_prompt(name):
     return _fill(_APPRAISAL["prompt"], name=name)
 
 
+def judge_counts(r):
+    """Spec F7: what the game counts from the judge's reply (sentiment, judgement), consistent with the judge's own reading.
+    Sarcasm (hostile and praising) stays hostile without the praise; hostility with nothing hostile in the reading is neutral.
+    Mirrors VillagePrompts::JudgeCounts."""
+    c = _APPRAISAL["consistency"]
+    s, j = r.get("sentiment", "neutral"), r.get("judgement", "neither")
+    if s in c["hostile"] and j == "praises":
+        return s, "neither"
+    if r.get("act") in c["benign_acts"] and (s == "rude" or (s in c["hostile"] and j == "neither")):
+        return c["neutral"], "neither"  # rudeness lies in insulting, accusing, threatening or mocking; a threat needs blame
+    return s, j
+
+
 _APOLOGY = _APPRAISAL["apology"]
 _APOLOGY_RE = re.compile(_APOLOGY["pattern"], re.I)
 APOLOGY_BONUS = _APOLOGY["bonus"]

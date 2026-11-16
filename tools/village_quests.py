@@ -148,6 +148,7 @@ class Quests:
     def __init__(self, inv):
         self.inv = inv
         self.status = {}   # task id -> "active" | "done"
+        self.progress = {}  # task id -> {item: brought so far} (spec T14: a job may be brought in parts)
         self.pending = {}  # npc entity -> proposal dict
 
     def task_for(self, npc):
@@ -189,23 +190,34 @@ class Quests:
         out = {"notes": "", "trust_delta": None, "facts": [], "event": "", "price": None}
         verified = bool(gift["items"]) and gift["verified"]
 
-        # 1. a verified handover that satisfies the active task completes it
+        # 1. a verified handover of what the active task needs counts toward it; when all is in, the task completes (T1, T14)
         task = self.active_task(npc)
-        if verified and task:
-            given = dict(gift["items"])
-            if all(given.get(it, 0) >= q for it, q in task["requires"].items()):
-                self.status[task["id"]] = "done"
-                reward = []
-                for item, qty in task["reward"].items():
-                    n = min(qty, w.count(self.inv, npc, item))
-                    if n and w.transfer(self.inv, npc, "player", item, n):
-                        reward.append((item, n))
-                out["notes"] = _fill(NOTES["completed"], items=w.describe(gift["items"]), reward=w.describe(reward) or "nothing this time")
-                out["trust_delta"] = task["trust"]
-                out["facts"].append((_fill(DATA["facts"]["completed"], title=task["title"]), DATA["fact_importance"]["completed"]))
-                out["event"] = "completed"
+        useful = [(it, n) for it, n in gift["items"] if task and it in task["requires"]] if verified else []
+        if useful:
+            prog = self.progress.setdefault(task["id"], {})
+            for it, n in useful:
+                prog[it] = min(task["requires"][it], prog.get(it, 0) + n)
+            if not all(prog.get(it, 0) >= q for it, q in task["requires"].items()):
+                left = [(it, q - prog.get(it, 0)) for it, q in task["requires"].items() if prog.get(it, 0) < q]
+                out["notes"] = _fill(NOTES["delivered"], items=w.describe(useful), left=w.describe(left))
+                out["trust_delta"] = 0  # the job's trust comes when it is done
+                out["facts"].append((_fill(DATA["facts"]["delivered"], title=task["title"], items=w.describe(useful)), DATA["fact_importance"]["delivered"]))
+                out["event"] = "delivered"
                 self.pending.pop(npc, None)
                 return out
+            self.progress.pop(task["id"], None)
+            self.status[task["id"]] = "done"
+            reward = []
+            for item, qty in task["reward"].items():
+                n = min(qty, w.count(self.inv, npc, item))
+                if n and w.transfer(self.inv, npc, "player", item, n):
+                    reward.append((item, n))
+            out["notes"] = _fill(NOTES["completed"], items=w.describe(gift["items"]), reward=w.describe(reward) or "nothing this time")
+            out["trust_delta"] = task["trust"]
+            out["facts"].append((_fill(DATA["facts"]["completed"], title=task["title"]), DATA["fact_importance"]["completed"]))
+            out["event"] = "completed"
+            self.pending.pop(npc, None)
+            return out
 
         # 2. an answer to a pending offer or quote
         pend = self.pending.pop(npc, None)

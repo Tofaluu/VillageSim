@@ -38,7 +38,7 @@ class VILLAGESIMHD2D_API UVillageQuestSubsystem : public UGameInstanceSubsystem
 
 public:
 	/** village.Reset: no chore taken or done, no open offer; saved at once. */
-	void ResetAll() { Status.Empty(); Pending.Empty(); Save(); }
+	void ResetAll() { Status.Empty(); Progress.Empty(); Pending.Empty(); Save(); }
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 
 	/** Gift is the parsed player line; a verified gift has ALREADY been moved into the NPC's inventory. */
@@ -124,8 +124,9 @@ private:
 	TMap<FString, TArray<FString>> IntentWords, IntentPhrases;
 	TMap<FString, FString> Notes;
 	TMap<FString, FString> ActionLines;
-	FString FactAccepted, FactCompleted;
-	int32 ImportanceAccepted = 6, ImportanceCompleted = 8;
+	FString FactAccepted, FactCompleted, FactDelivered;
+	int32 ImportanceAccepted = 6, ImportanceCompleted = 8, ImportanceDelivered = 5;
+	TMap<FString, TMap<FString, int32>> Progress; // task id -> item -> brought so far (spec T14: a job may come in parts)
 
 	TMap<FString, FString> Status;   // task id -> active | done
 	TMap<FString, FPending> Pending; // npc -> open offer or quote

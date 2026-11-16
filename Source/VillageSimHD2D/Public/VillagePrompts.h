@@ -19,6 +19,10 @@ namespace VillagePrompts
 	VILLAGESIMHD2D_API FString AppraisalPrompt(const FString& NpcName);
 	VILLAGESIMHD2D_API const FString& AppraisalSchema();
 
+	/** Spec F7: what the game counts from the judge's reply, consistent with its own reading (prompts/appraisal.json consistency):
+	 *  sarcasm stays hostile without its praise; rudeness needs an insult, accusation, threat or mockery; a threat needs blame. */
+	VILLAGESIMHD2D_API void JudgeCounts(const FString& Act, FString& InOutSentiment, FString& InOutJudgement);
+
 	/** How far a judged sentiment moves trust (the game decides this, never the model). */
 	VILLAGESIMHD2D_API int32 SentimentDelta(const FString& Sentiment);
 	/** Daily cap on trust earned by words alone (spec S9). */

@@ -272,9 +272,11 @@ for player visibility (Saved/eval/b4_behind_*.png). Owner save restored byte-for
    at once, 'dangerous' argued down to nothing that night (0.30 without), she comes over the next day (not without).
 5. **TODO (spec V12):** replies promise actions, places or offers the game cannot do ("Follow me, I'll show you the hut at
    the edge of the square" — no such hut, no leading; "I'll give you a small reward"; "I have bread and ale" then "my ale is
-   empty"). General fix: the reply prompt lists what the villager can do; a guard (like T12 job offers) flags promises of
-   actions/rewards/places not in the game (`prompts/guard.json`), retry, then drop the sentence. Places come from
-   `data/life.json places` (unknown place names = ungrounded).
+   empty"). **Owner clarification (2026-11-16):** ground requests, decisions, replies and validation in an extensible set
+   of executable capabilities and current world facts. New abilities must not require rewiring generic conversation or
+   adding a forbidden phrase for each feature (spec A6). Ability, willingness and execution status are separate. Guards
+   still catch unsupported claims, but are a defence around that shared contract. The earlier guard-only implementation
+   proposal is superseded. See docs/NPC_CAPABILITIES.md for the planned contract and tests; runtime not implemented yet.
 6. **DONE (spec T15; built, headless and in-engine checked):** buying by typing must work like the button ("can i buy 5 bread" -> "ill take 4, how much?"): the
    intent rules exist (`data/tasks.json intents`, `Quests.handle`); check why "ill take 4" and a quantity missed; the guard
    removed the made-up price, leaving "A fair price for the bread" with no price and no sale.
@@ -296,7 +298,8 @@ for player visibility (Saved/eval/b4_behind_*.png). Owner save restored byte-for
    only talk about them. Owner's second playtest (2026-11-16): the elder said she would lead the player to the inn, share a
    meal, introduce them to the innkeeper; nothing happened (she later ate alone because she was hungry). A small vocabulary
    of shared activities the game recognises from what the player asks (like trade and job intents, `data/tasks.json
-   intents`): walk the player somewhere (lead / accompany to a place in `data/life.json places`), eat or sit together at the
+   intents`, interpreted through the shared capability contract in docs/NPC_CAPABILITIES.md): walk the player somewhere
+   (lead / accompany to a place in `data/life.json places`), eat or sit together at the
    tavern, wait for the player. The villager decides whether to do it by personality, mood, needs and what it thinks of the
    player (owner's rule), carried out by the life rules as an activity (new activities in `data/life.json`, mirrored in
    `tools/village_life.py`, parity-tested), and the model only phrases the decision. Anything outside the vocabulary is not

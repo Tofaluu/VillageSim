@@ -1,0 +1,49 @@
+# Extensible NPC capabilities — implementation plan
+
+Status: planned, not implemented. Owner intent is recorded in OWNER_DIRECTION.md (2026-11-16, extensible NPC agency).
+The interface below is an agent implementation proposal for A5/A6/V12, subject to revision as it is implemented and tested.
+
+## Intention
+
+Villagers should gain freedom as the world gains features. Their dialogue should express what they can actually attempt
+and what they choose to do. General mechanics enforce limits; personality, mood, needs and relationships influence choices.
+Adding a feature still requires implementing its world behaviour and tests. It should not require rewriting the generic
+conversation pipeline, scripting responses, or teaching a new blacklist which promises to forbid.
+
+## Shared contract
+
+Each capability registers a stable ID, description, typed arguments, valid target lookup, preconditions and an executable
+handler. State-dependent availability comes from that handler's checks, not a second hand-maintained prompt list. Values
+such as destinations, prices, inventory and quest rewards come from their authoritative subsystems.
+
+1. Build the NPC's available capability descriptions and targets from the registry and current world state.
+2. Interpret a request or propose an intention using those descriptions and typed targets. The model may propose an
+   action; its text or proposal alone never authorises or performs a state change. Preserve existing deterministic
+   mechanics where appropriate rather than moving every decision into an LLM call.
+3. Validate the proposal, including actor permissions and real targets. Evaluate willingness separately using personality,
+   mood, needs and relationships. Possible does not mean willing; willing does not mean successful.
+4. When accepted, create a real commitment backed by the handler before dialogue claims agreement. The handler carries
+   it out through the relevant game system. Long activities need progress, cancellation and failure states; agreeing to
+   lead the player is not the same as arriving at the destination.
+5. Phrase the actual decision and commitment state freely. Output checks compare claims with that same authoritative
+   capability/state snapshot. If state changes before execution, revalidate and communicate the resulting failure or
+   interruption; do not fabricate success or imply an impossible promise was kept.
+
+Prefer one definition shared by discovery, prompting, execution and grounding. Adding a capability should register its
+definition and handler with that contract. No per-villager switches or per-example response branches. Any C++/Python
+mechanical contract must remain in parity. The small local model and disabled-model path must remain usable.
+
+## Tests before implementation
+
+- First cover a real vertical slice: accepting an available activity causes observable world behaviour; refusal causes
+  none. Rephrased requests and different villagers exercise the same mechanics with different willingness.
+- Register varied test capabilities with handlers that have observable effects. Verify discovery, validated parameters,
+  acceptance and execution through the unchanged common pipeline. Removing/disabling one must remove its availability.
+- Check unknown targets, missing prerequisites, lack of stock/funds, and state changes between acceptance and execution.
+  Verify cancellation/failure does not become a success claim. Exercise more than one outstanding activity as appropriate.
+- Preserve trade/quest outcomes and the model-off fallback while introducing the interface incrementally.
+- Keep deterministic contract tests separate from model interpretation and dialogue evaluations. Grade dialogue against
+  independently supplied world facts and expected behaviour ranges, not against the production detector or exact wording.
+
+Existing phrase guards may remain as fallbacks during migration. The previous V12 guard-only proposal is superseded;
+do not remove working protection before replacement behaviour has tests and verification.

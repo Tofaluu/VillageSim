@@ -1,4 +1,7 @@
 #include "VillageInteriorSubsystem.h"
+#include "VillageData.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 #include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
@@ -61,6 +64,10 @@ void UVillageInteriorSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 			{
 				Buildings.FindOrAdd(Name).Cut.Add(*It);
 			}
+			else if (T.StartsWith(TEXT("occluder:")) && T.Split(TEXT(":"), nullptr, &Name))
+			{
+				Buildings.FindOrAdd(Name).Shell.Add(*It);
+			}
 		}
 	}
 	int32 Pieces = 0;
@@ -73,12 +80,6 @@ void UVillageInteriorSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 
 void UVillageInteriorSubsystem::Tick(float DeltaTime)
 {
-	Accum += DeltaTime;
-	if (Accum < 0.1f)
-	{
-		return;
-	}
-	Accum = 0.0f;
 	const APawn* P = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 	if (!P)
 	{
@@ -107,6 +108,78 @@ void UVillageInteriorSubsystem::Tick(float DeltaTime)
 		}
 		UE_LOG(LogVillageInterior, Log, TEXT("player %s"), Now.IsEmpty() ? *FString::Printf(TEXT("left %s"), *Inside) : *FString::Printf(TEXT("entered %s"), *Now));
 		Inside = Now;
+	}
+	UpdateOcclusion(P, DeltaTime);
+}
+
+void UVillageInteriorSubsystem::UpdateOcclusion(const APawn* Player, float DeltaTime)
+{
+	const APlayerCameraManager* Camera = UGameplayStatics::GetPlayerCameraManager(GetWorld(), 0);
+	if (!Camera) return;
+	const FString File = TEXT("data/camera_visibility.json");
+	const auto Settings = VillageData::Json(File);
+	const float Low = FMath::Clamp(static_cast<float>(VillageData::Num(Settings, TEXT("occluded_opacity"), File, 0.12)), 0.0f, 1.0f);
+	const float Seconds = FMath::Max(0.01f, static_cast<float>(VillageData::Num(Settings, TEXT("fade_seconds"), File, 0.2)));
+	const float Margin = FMath::Max(0.0f, static_cast<float>(VillageData::Num(Settings, TEXT("view_margin_cm"), File, 35.0)));
+	const FVector Start = Camera->GetCameraLocation();
+	const FVector End = Player->GetActorLocation() + FVector(0, 0, VillageData::Num(Settings, TEXT("player_target_height_cm"), File, 30.0));
+	const FVector Direction = End - Start;
+	for (auto& Pair : Buildings)
+	{
+		FBuilding& B = Pair.Value;
+		bool bBlocks = false;
+		if (Pair.Key != Inside)
+		{
+			for (const auto& Actor : B.Shell)
+			{
+				if (!Actor.IsValid()) continue;
+				TArray<UPrimitiveComponent*> Components;
+				Actor->GetComponents(Components);
+				for (const auto* C : Components)
+				{
+					if (!C->bHiddenInGame && FMath::LineBoxIntersection(C->Bounds.GetBox().ExpandBy(Margin), Start, End, Direction))
+					{
+						bBlocks = true;
+						break;
+					}
+				}
+				if (bBlocks) break;
+			}
+		}
+		const float Target = bBlocks ? Low : 1.0f;
+		if (bBlocks && B.FadeSlots.IsEmpty())
+		{
+			for (const auto& Actor : B.Shell)
+			{
+				if (!Actor.IsValid()) continue;
+				TArray<UPrimitiveComponent*> Components;
+				Actor->GetComponents(Components);
+				for (auto* C : Components)
+				{
+					for (int32 Index = 0; Index < C->GetNumMaterials(); ++Index)
+					{
+						UMaterialInterface* Original = C->GetMaterial(Index);
+						if (auto* M = C->CreateDynamicMaterialInstance(Index, Original))
+						{
+							B.FadeSlots.Add({C, Index, Original, M});
+						}
+					}
+				}
+			}
+		}
+		B.Opacity = FMath::FInterpConstantTo(B.Opacity, Target, DeltaTime, (1.0f - Low) / Seconds);
+		for (const auto& Slot : B.FadeSlots)
+		{
+			if (Slot.Dynamic.IsValid()) Slot.Dynamic->SetScalarParameterValue(TEXT("CameraOpacity"), B.Opacity);
+		}
+		if (B.Opacity >= 1.0f && !B.FadeSlots.IsEmpty())
+		{
+			for (const auto& Slot : B.FadeSlots)
+			{
+				if (Slot.Component.IsValid()) Slot.Component->SetMaterial(Slot.Index, Slot.Original.Get());
+			}
+			B.FadeSlots.Empty();
+		}
 	}
 }
 

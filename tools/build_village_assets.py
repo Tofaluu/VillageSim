@@ -96,11 +96,34 @@ def link(a, out, b, inp):
         raise RuntimeError("could not connect %s.%s -> %s.%s" % (a.get_class().get_name(), out, b.get_class().get_name(), inp))
 
 
+def add_camera_fade(mat):
+    """B4: masked temporal fade retains the lit texture and full physical shadows. Default opacity is exactly one."""
+    if "CameraOpacity" in [str(n) for n in mel.get_scalar_parameter_names(mat)]:
+        return
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    opacity = expr(mat, unreal.MaterialExpressionScalarParameter, 0, 550)
+    opacity.set_editor_property("parameter_name", "CameraOpacity")
+    opacity.set_editor_property("default_value", 1.0)
+    dither = expr(mat, unreal.MaterialExpressionMaterialFunctionCall, 250, 550)
+    dither.set_material_function(unreal.load_asset("/Engine/Functions/Engine_MaterialFunctions02/Utility/DitherTemporalAA"))
+    link(opacity, "", dither, "Alpha Threshold")
+    shadow = expr(mat, unreal.MaterialExpressionShadowReplace, 500, 550)
+    link(dither, "", shadow, "Default")
+    solid = expr(mat, unreal.MaterialExpressionConstant, 250, 750)
+    solid.set_editor_property("r", 1.0)
+    link(solid, "", shadow, "Shadow")
+    mel.connect_material_property(shadow, "", unreal.MaterialProperty.MP_OPACITY_MASK)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+
+
 def build_master():
     path = MAT_DEST + "/M_HD2D_World"
     if exists(path):
         if not REBUILD_MATERIALS:
-            return unreal.EditorAssetLibrary.load_asset(path)
+            mat = unreal.EditorAssetLibrary.load_asset(path)
+            add_camera_fade(mat)
+            return mat
         unreal.EditorAssetLibrary.delete_asset(path)
     mat = tools.create_asset("M_HD2D_World", MAT_DEST, unreal.Material, unreal.MaterialFactoryNew())
     mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
@@ -177,6 +200,7 @@ def build_master():
     mel.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
     mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
     mel.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+    add_camera_fade(mat)
     mel.recompile_material(mat)
     unreal.EditorAssetLibrary.save_loaded_asset(mat)
     log("built M_HD2D_World")
@@ -243,4 +267,5 @@ def main():
     log("done")
 
 
-main()
+if __name__ == "__main__":
+    main()

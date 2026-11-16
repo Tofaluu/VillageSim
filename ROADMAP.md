@@ -236,6 +236,12 @@ Status: M0 done; M1 (conversation) essentially done; M2 (living village) done fo
 **0a. Owner's playtest fixes (2026-11-16) — IN PROGRESS, do these first.** The owner played day 1-2 (log analysed: insulted the
 elder earlier, then tried to make up; took both jobs; tried to buy by typing). Order agreed with the owner: finish these, then
 the test overhaul (0b), then D4.
+**DONE: immediate visibility fix** (owner, 2026-11-16, spec B4): building shells between the active camera and the player
+outside them fade, then restore their original materials when clear. Walls stay solid, shadows remain intact and the
+interior cutaway is unchanged. Generic `occluder:<Building>` tags, emitted by the builder and migrated onto the existing
+106 shell actors; no per-house runtime cases. Settings in `data/camera_visibility.json`. Tests written/run red (0/13)
+before implementation; build passes, `tools/test_occlusion.py --screenshots` 13/13, layout suite 7/7. Screenshots reviewed
+for player visibility (Saved/eval/b4_behind_*.png). Owner save restored byte-for-byte after tests; editor left open.
 1. **DONE (code, headless-tested; in-game check T14 written, not yet run):** a job's items may be brought in parts (spec T14):
    1 ore then 2 never completed the smith's job. `Quests.progress` / `UVillageQuestSubsystem::Progress` (saved), note
    `data/tasks.json notes.delivered`. Tests: `tools/test_rules.py` T14, `tools/test_in_engine.py` T14.

@@ -1,0 +1,7 @@
+{
+  "_comment": "B4: visual fade only; physical collision and indoor cutaway stay unchanged.",
+  "occluded_opacity": 0.12,
+  "fade_seconds": 0.2,
+  "view_margin_cm": 35.0,
+  "player_target_height_cm": 30.0
+}

@@ -79,6 +79,17 @@ def log(msg):
 
 # ------------------------------------------------------------------------------------------------ spawning helpers
 CUT = {"tag": None}   # while set, every spawned actor also gets the tag "cut:<building>"
+OCCLUDER = {"tag": None}
+
+
+def building_shell(fn):
+    def wrapped(tag, *args, **kwargs):
+        OCCLUDER["tag"] = tag
+        try:
+            return fn(tag, *args, **kwargs)
+        finally:
+            OCCLUDER["tag"] = None
+    return wrapped
 
 
 def _tags(a, extra):
@@ -106,6 +117,8 @@ def _spawn(shape, label, centre, size, mat, rot=(0.0, 0.0, 0.0), collide=True, s
         comp.set_collision_profile_name("NoCollision")
     comp.set_cast_shadow(shadow)
     _tags(a, tags)
+    if OCCLUDER["tag"] and sub == "Buildings" and not label.endswith(("_Floor", "_Foundation", "_Step")):
+        a.tags = list(a.tags) + [unreal.Name("occluder:" + OCCLUDER["tag"])]
     _attach(a)
     count["actors"] += 1
     return a
@@ -234,6 +247,7 @@ def wall(tag, a0, a1, fixed, axis, mat, z0, gaps=(), windows=(), sub="Buildings"
             box("%s_WinFrame%d" % (tag, k), (fixed, wc), (WALL_T + 2, ww + 12, wh + 12), "DarkWood", z0=z0 + sill - 6, collide=False, sub=sub)
 
 
+@building_shell
 def building(tag, x0, x1, y0, y1, wall_mat, door, door_at, windows=None, chimney_at=None, door_lantern=True):
     """A real room: foundation and floor, four walls (one with the doorway), a gable roof facing the camera.
     door = "S" (-X, toward the camera), "N", "W" (-Y) or "E" (+Y); door_at = the doorway's centre along that wall.

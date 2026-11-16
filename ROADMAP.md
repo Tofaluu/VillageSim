@@ -233,7 +233,9 @@ villager per night keeps the model budget small.
 
 Status: M0 done; M1 (conversation) essentially done; M2 (living village) done for 2 NPCs; M3 (memory, items, tasks, trade) mostly done; M4 (gossip) works for 2 NPCs. Every system is covered by an automated test (`tools/sim_npc.py`, `tools/test_in_engine.py`, `tools/test_world.py`; spec in `docs/NPC_BEHAVIOR_SPEC.md`).
 
-**0a. Owner's playtest fixes (2026-11-16) — IN PROGRESS, do these first.** The owner played day 1-2 (log analysed: insulted the
+**0a. Owner's playtest fixes (2026-11-16) — IN PROGRESS, do these first.** Owner (2026-11-16, second playtest): "doesn't
+feel fluid yet" means items 8, 10 and 11: villagers must do what they agree to (A5), a goodbye must end the talk (C6), and
+they must not get people's roles wrong (V13). Suggested order: 8, 10, 5, 11, 7. The owner played day 1-2 (log analysed: insulted the
 elder earlier, then tried to make up; took both jobs; tried to buy by typing). Order agreed with the owner: finish these, then
 the test overhaul (0b), then D4.
 **DONE: immediate visibility fix** (owner, 2026-11-16, spec B4): building shells between the active camera and the player
@@ -253,10 +255,15 @@ for player visibility (Saved/eval/b4_behind_*.png). Owner save restored byte-for
    sincere 72/72, hostile 40/40, sarcasm 20/24 (one line with no cue, kept failing as E64). eval_appraisal F1 and eval_general
    GEN1-4 still pass.
 3. **DONE (code, evaluated):** memories said "you" ("The player said you should kill yourself"), so gossip made Garrick
-   think he was told to kill himself. Judge prompt writes facts as the villager's own memory (spec M7, eval_fairness 98%);
+   think he was told to kill himself. Judge prompt writes facts as the villager's own memory (spec M9, eval_fairness 98%);
    gossip's ToThirdPerson also turns "myself" into the teller's name. A first wording ('the player's I becomes they') produced
    "They called Garrick..." and "I mended the fence" (G2, C5 failed in the world suite); the prompt now says every fact begins
-   with 'The player', and M7 checks that (eval_fairness 88/88).
+   with 'The player', and M9 checks that (eval_fairness 88/88). REGRESSION found in the owner's next playtest: "you can call
+   me Thomas" was stored as "The player said they can call me Thomas" (the player's own 'me' became the villager's).
+   M9 now also checks lines where the player speaks of themselves (eval_fairness SELF lines). Pronoun swapping by the 3B model failed on
+   lines with both people (92%, then 86%); FINAL DESIGN: facts name both people in the third person ('The player told Elder
+   Maren to call them Rook'), no I/me/my/you/your (eval_fairness M9 98%, F1 still passes). The in-game suites have NOT been
+   rerun since this prompt change: run test_in_engine and test_world next (G2 reads a gossiped fact).
 4. **DONE (code, headless-tested; spec TH8):** making up works. (a) Kindness reassures at once: a good event from a source lowers
    the fear felt of it and the relationship fear (`data/life.json appraisal.relief_per_desirability`; `Sim._appraise` /
    `FVillageLife::Appraise`). (b) Each night readings on the other side weigh against a belief (`thoughts.sides`, `oppose`) and a
@@ -285,6 +292,19 @@ for player visibility (Saved/eval/b4_behind_*.png). Owner save restored byte-for
    Serial trade rerun (24 turns) passes all behavioural checks, still fails P1 median: 2.14 s, p95 2.49 s.
 7. **TODO (spec T16):** after accepting a job the reply said "I'll buy them at 2 coins each" (the job pays 20 coins total):
    the price guard (T11) must also check amounts against the accepted job's reward.
+10. **TODO, owner's direction (spec A5) — the most important item for "fluid":** villagers do things WITH the player, not
+   only talk about them. Owner's second playtest (2026-11-16): the elder said she would lead the player to the inn, share a
+   meal, introduce them to the innkeeper; nothing happened (she later ate alone because she was hungry). A small vocabulary
+   of shared activities the game recognises from what the player asks (like trade and job intents, `data/tasks.json
+   intents`): walk the player somewhere (lead / accompany to a place in `data/life.json places`), eat or sit together at the
+   tavern, wait for the player. The villager decides whether to do it by personality, mood, needs and what it thinks of the
+   player (owner's rule), carried out by the life rules as an activity (new activities in `data/life.json`, mirrored in
+   `tools/village_life.py`, parity-tested), and the model only phrases the decision. Anything outside the vocabulary is not
+   promised (V12). Write A5 tests first: asked to be led to the tavern, a willing villager walks there with the player and
+   stops; an unwilling one says no; asked to eat together at mealtime, both end up eating at the tavern.
+11. **TODO (spec V13):** names in the wrong role: "Garrick, our innkeeper" (Garrick is the blacksmith; the innkeeper has no
+   character yet) passed the fact check, which only checks that a name exists. The prompt should name each villager with
+   their role, and the guard should flag a known name paired with a role that is not theirs.
 8. **TODO (spec C6):** a player "goodbye" ends the conversation (the villager says farewell; no "Wait, come back!"), via the
    intent words, not the model.
 9. Minor (log only): "yesterday" for today's line (time words, E4); "Maren's like a mother to me ... since we were kids"

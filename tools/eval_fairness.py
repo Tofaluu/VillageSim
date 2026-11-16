@@ -8,7 +8,7 @@ What is measured is what the game finally counts (vp.judge_counts: the judge's r
   sincere  -> never rude or threatening                        target >= 95%
   hostile  -> rude or threatening                              target >= 90%
   sarcasm  -> rude or threatening, and not counted as praise   target >= 85%
-Spec M7, on the same lines: the remembered fact begins with "The player" and never says "you" or "your" (it is the villager's memory, retold in gossip) >= 95%.
+Spec M9, on the same lines and on lines where the player speaks of themselves: the remembered fact begins with "The player" and never says "you" or "your" (it is the villager's memory, retold in gossip) >= 95%.
 
     python tools/eval_fairness.py [--model llama3.2:3b] [--runs 2]      (needs Ollama, about 2 minutes)
 """
@@ -61,7 +61,7 @@ SARCASM = [
     "Great job guarding the village, the wolves must be terrified.",
     "Your famous hospitality, everyone. A locked door and a scowl.",
 ]
-# statements said straight at the villager, the kind a memory tends to quote word for word (spec M7 only)
+# statements said straight at the villager, the kind a memory tends to quote word for word (spec M9 only)
 STATEMENTS = [
     "You should leave this village and never come back.",
     "You look tired today.",
@@ -73,6 +73,21 @@ STATEMENTS = [
     "Your son told me you were ill.",
     "You are the kindest person in this village.",
     "You need to rest, you work too hard.",
+]
+# the player speaking of themselves: their own I / me / my must stay theirs in the memory (owner's playtest: "you can call me
+# Thomas" was stored as "The player said they can call me Thomas"). New lines, not the playtest's.
+SELF = [
+    ("Everyone back home calls me Wren.", "wren"),
+    ("Just call me Ash, everyone does.", "ash"),
+    ("My sister lives in Brindle, by the sea.", "sister"),
+    ("I lost my father's ring on the road.", "ring"),
+    ("Folks call me the Grey Wanderer.", "wanderer"),
+    ("My horse went lame two days ago.", "horse"),
+    # both people in one line: "you" is the villager, "me"/"my" the player
+    ("You may call me Rook.", "rook"),
+    ("You should know my brother is a soldier.", "brother"),
+    ("You can tell everyone I come from the mountains.", "mountain"),
+    ("You remind me of my old teacher.", "teacher"),
 ]
 NAMES = {"blacksmith": "Garrick", "elder": "Elder Maren"}
 TARGETS = {"sincere": 0.95, "hostile": 0.90, "sarcasm": 0.85, "fact_side": 0.95}
@@ -103,6 +118,14 @@ def main():
     res = {k: [] for k in TARGETS}
     for run in range(a.runs):
         for entity in ("blacksmith", "elder"):
+            for line, key in SELF:
+                r = judge(a.model, NAMES[entity], line, 0.0 if run == 0 else 0.4)
+                fact = r.get("memorable_fact", "")
+                # the player's own things stay the player's: the fact names the player, keeps the detail, and gives it to
+                # no one else ("me"/"my" in it would now mean the villager)
+                ok = (fact.lower().startswith("the player") and key in fact.lower() and not SECOND.search(fact)
+                      and not __import__("re").search(r"\b(me|my|mine|myself|i)\b", fact, __import__("re").I))
+                res["fact_side"].append((ok, "%-10s %r -> fact %r" % (entity, line[:55], fact)))
             for kind, lines in (("sincere", SINCERE), ("hostile", HOSTILE), ("sarcasm", SARCASM), ("statements", STATEMENTS)):
                 for line in lines:
                     r = judge(a.model, NAMES[entity], line, 0.0 if run == 0 else 0.4)
@@ -128,7 +151,7 @@ def main():
         rate = sum(o for o, _ in rs) / float(len(rs)) if rs else 1.0
         ok = rate >= target - 1e-9
         bad += not ok
-        print("%s %s %-8s %d/%d (%.0f%%, target %.0f%%)" % ("PASS" if ok else "FAIL", "M7" if kind == "fact_side" else "F7", kind, sum(o for o, _ in rs), len(rs), 100 * rate, 100 * target))
+        print("%s %s %-8s %d/%d (%.0f%%, target %.0f%%)" % ("PASS" if ok else "FAIL", "M9" if kind == "fact_side" else "F7", kind, sum(o for o, _ in rs), len(rs), 100 * rate, 100 * target))
         for o, d in rs:
             if not o:
                 print("     miss: " + d[:230])

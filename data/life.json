@@ -155,6 +155,11 @@
         "secrets",
         "safety",
         "forest"
+      ],
+      "goals": [
+        "keep the forest road safe",
+        "keep the village's old secrets",
+        "see newcomers settle in well"
       ]
     },
     "blacksmith": {
@@ -193,6 +198,11 @@
       },
       "guards": [
         "wealth"
+      ],
+      "goals": [
+        "find an apprentice worth teaching",
+        "keep the forge supplied with ore and charcoal",
+        "be known for honest work"
       ]
     },
     "innkeeper": {
@@ -232,6 +242,10 @@
       },
       "guards": [
         "reputation"
+      ],
+      "goals": [
+        "keep the tavern full and friendly",
+        "hear every piece of news first"
       ]
     },
     "farmer": {
@@ -272,6 +286,10 @@
       "guards": [
         "family",
         "forest"
+      ],
+      "goals": [
+        "bring the harvest in",
+        "keep the family safe"
       ]
     }
   },
@@ -694,6 +712,62 @@
       "honesty": "your honesty",
       "forest": "the forest",
       "food": "your food"
+    }
+  },
+  "thoughts": {
+    "_comment": "Stage D1 (spec TH2, TH3). max_move: a belief moves at most this fraction of the way to the proposed strength per night; fade: strength lost each night a belief is not supported again; effects: what a belief about the player does, scaled by its strength (fear_floor: fear of the player kept at least at value*strength; affection_floor / affection_ceiling likewise); intentions: what tomorrow's intention does (approach_bonus: added to approaching the player; visit_bonus: added to visiting the target; keep_away_fear: counts as fear of the player (where to be, whether to walk up) while the plan holds). warn_strength: on a warning, the listener takes on the teller's beliefs about the player at this fraction of their strength (hearsay), with 'X told me: ...' as evidence. per_memory [first, each more]: the strength the game proposes for a word one memory shows, and what each further memory showing it adds (capped at 1). intentions.requires (spec TH2): what the villager must believe for the intention to stand: 'against' a belief whose effect sets it against the player (fear_floor or affection_ceiling); 'unafraid' no belief with a fear_floor; 'any' some belief. resolve / shyness (spec TH7, owner's rule): a plan to keep away holds only while shyness = timidity*(1-bravery) + fear*(fear felt now) outweighs resolve = bravery*bravery + temper_anger*temper*(anger felt now); checked every minute.",
+    "max_move": 0.5,
+    "fade": 0.1,
+    "effects": {
+      "dangerous": {
+        "fear_floor": 0.6
+      },
+      "kind": {
+        "affection_floor": 0.6
+      },
+      "generous": {
+        "affection_floor": 0.6
+      },
+      "helpful": {
+        "affection_floor": 0.5
+      },
+      "trustworthy": {
+        "affection_floor": 0.6
+      },
+      "rude": {
+        "affection_ceiling": -0.5
+      },
+      "dishonest": {
+        "affection_ceiling": -0.5
+      },
+      "curious": {}
+    },
+    "intentions": {
+      "seek_player": {
+        "approach_bonus": 1.0,
+        "requires": "unafraid"
+      },
+      "avoid_player": {
+        "keep_away_fear": 0.5,
+        "requires": "against"
+      },
+      "warn": {
+        "visit_bonus": 1.2,
+        "requires": "any"
+      }
+    },
+    "warn_strength": 0.5,
+    "per_memory": [
+      0.6,
+      0.2
+    ],
+    "resolve": {
+      "bravery": 1.0,
+      "temper_anger": 1.0
+    },
+    "shyness": {
+      "timidity": 1.0,
+      "fear": 1.0
     }
   }
 }

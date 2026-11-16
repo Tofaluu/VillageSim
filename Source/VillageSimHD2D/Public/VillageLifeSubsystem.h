@@ -18,6 +18,13 @@ class AVillageCharacter;
  *   console: village.Life              log each villager's mood, needs, activity and reason
  *            village.Debug <0|1>       show that above their heads (testing aid; players see moods only through behaviour)
  *            village.LifeEvent <source> <target> <desirability> <threat>   an event, as any source (tests)
+ *            village.Thoughts <npc>    log what it believes about the player (the line its reply prompt gets) and its plan
+ *            village.Reflect <npc>     make it think over its memories now, as it does when it falls asleep (tests)
+ *
+ * Stage D1 (spec TH1-TH4): when a villager falls asleep it thinks over what it remembers about the player. Each memory is
+ * read once by a small background call (one word it shows, prompts/reflect.json); the rules (FVillageLife::ApplyReflection)
+ * form beliefs from the readings and keep only what is grounded; one more call picks tomorrow's plan from its goals and
+ * beliefs, and the rules keep it only if it fits them. Beliefs bound its feelings for the player and go into its reply prompt.
  */
 UCLASS()
 class VILLAGESIMHD2D_API UVillageLifeSubsystem : public UTickableWorldSubsystem
@@ -43,6 +50,12 @@ public:
 	void Talked(const FString& A, const FString& B, double Outcome);
 	/** The mood line for the reply prompt, empty when content (prompts/life.json, spec LG4). */
 	FString MoodLine(const FString& EntityId) const;
+	/** Spec TH4: what it believes about the player and why, for the reply prompt; empty when it believes nothing yet. */
+	FString BeliefLine(const FString& EntityId) const;
+	/** Testing aid: beliefs and today's plan, in words. */
+	FString DescribeThoughts(const FString& EntityId) const;
+	/** Spec TH1: think over its memories of the player (done when it falls asleep; AsleepAt dates the night). */
+	void Reflect(const FString& EntityId, int64 AsleepAt = -1);
 
 	FString Describe(const FString& EntityId) const;
 	void SetDebug(bool bOn);
@@ -71,6 +84,12 @@ private:
 	/** Spec C3: the villager talking with the player leaves when its life outweighs the talk. */
 	void CheckConversation();
 	AVillageCharacter* Actor(const FString& EntityId) const;
+
+	void FinishReflection(const FString& Id, int64 AsleepAt, const TArray<FString>& Memories, uint32 Gen);
+	TMap<FString, FString> VillagerNames() const;
+	FString BeliefsText(const FVillageLife::FVillager& Vil) const;
+	uint32 SimGen = 0;          // a new set of lives: answers to an older one's reflections are dropped
+	TSet<FString> Reflecting;   // one reflection at a time per villager
 
 	TUniquePtr<FVillageLife> Sim;
 	bool bDebug = false;

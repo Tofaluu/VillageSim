@@ -749,6 +749,26 @@ def main():
                 diff = next((i for i, (a, b) in enumerate(zip(py, cpp)) if a != b), min(len(py), len(cpp)))
                 bad3.append("seed %d: first difference at line %d of %d/%d" % (seed, diff, len(py), len(cpp)))
         run.check("F2 lines read by the villagers' values: the game's rules are the mirror's, line for line (3 seeds x 2 days)", not bad3, "; ".join(bad3))
+        # --- TH2/TH3: beliefs and plans: the game's rules are the mirror's (scripted reflections each night, 3 seeds x 4 days) ---
+        bad4 = []
+        kinds = set()
+        for seed in (1, 2, 3):
+            out = os.path.join(ROOT, "Saved", "life_thoughts_%d.txt" % seed)
+            if os.path.exists(out):
+                os.remove(out)
+            console("village.LifeSim %d 4 scenario=thoughts %s" % (seed, out.replace("\\", "/")))
+            t0 = time.time()
+            while not os.path.exists(out) and time.time() - t0 < 20:
+                time.sleep(0.5)
+            cpp = open(out, encoding="utf-8").read().splitlines() if os.path.exists(out) else []
+            py = vl.canonical(vl.thoughts_scenario(seed, 4).log).splitlines() if hasattr(vl, "thoughts_scenario") else []
+            kinds |= {l.split(" ")[2] for l in cpp if len(l.split(" ")) > 2}
+            if not py or py != cpp:
+                diff = next((i for i, (a, b) in enumerate(zip(py, cpp)) if a != b), min(len(py), len(cpp)))
+                bad4.append("seed %d: first difference at line %d of %d/%d%s" % (seed, diff, len(py), len(cpp),
+                            (" (py %r | game %r)" % (py[diff][:90], cpp[diff][:90])) if diff < min(len(py), len(cpp)) else ""))
+        run.check("TH2 beliefs and plans: the game's rules are the mirror's, line for line, warnings and seeking the player included (3 seeds x 4 days)",
+                  not bad4 and {"belief", "intention", "warns", "approaches"} <= kinds, "; ".join(bad4) or "identical; kinds %s" % sorted(kinds & {"belief", "intention", "warns", "approaches"}))
         run.check("LG7 lives saved and reloaded part-way write the same day log as one run straight through (3 seeds)", not bad and "NOT restored" not in run.new_log(), "; ".join(bad))
 
         # --- X1: a prompt edited while the game runs is used at once (no editor restart); a missing data key is reported ---------

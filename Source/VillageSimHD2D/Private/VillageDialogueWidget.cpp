@@ -326,7 +326,9 @@ FString UVillageDialogueWidget::DebugState() const
 	return FString::Printf(TEXT("open=%d state=%s input_focus=%d actions=%d accept=%d decline=%d panel=%s rows=%d qty={%s} mood=<%s> body=<%s>"), bOpen ? 1 : 0, StateName,
 		InputBox && InputBox->HasKeyboardFocus() ? 1 : 0, Shown(ActionRow) ? 1 : 0, Shown(AcceptButton) ? 1 : 0, Shown(DeclineButton) ? 1 : 0,
 		Shown(ItemPanel) ? *ItemMode : TEXT("closed"), Rows.Num(), *FString::Join(Qty, TEXT(",")),
-		MoodText && MoodText->GetVisibility() != ESlateVisibility::Collapsed ? *MoodText->GetText().ToString() : TEXT(""), BodyText ? *BodyText->GetText().ToString().Left(80) : TEXT(""));
+		// one log line: the box's own line breaks (the "thinks" line) become " / "
+		MoodText && MoodText->GetVisibility() != ESlateVisibility::Collapsed ? *MoodText->GetText().ToString().Replace(TEXT("\n"), TEXT(" / ")) : TEXT(""),
+		BodyText ? *BodyText->GetText().ToString().Left(80).Replace(TEXT("\n"), TEXT(" / ")) : TEXT(""));
 }
 
 bool UVillageDialogueWidget::DebugPress(const FString& Key)

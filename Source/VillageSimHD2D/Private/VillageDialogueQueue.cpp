@@ -5,6 +5,7 @@
 
 #include "Dom/JsonObject.h"
 #include "EngineUtils.h"
+#include "Containers/Ticker.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -19,8 +20,29 @@
 #include "VillagePrompts.h"
 #include "VillageQuestSubsystem.h"
 
+namespace
+{
+	bool GModelOff = false;
+	FAutoConsoleCommand GModelOffCmd(TEXT("village.LLM"), TEXT("village.LLM <0|1>: switch the model off (every request fails, as when Ollama is down) or on (tests)"),
+		FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
+		{
+			GModelOff = Args.Num() > 0 && Args[0] == TEXT("0");
+			UE_LOG(LogVillageLLM, Log, TEXT("[village.LLM] model %s"), GModelOff ? TEXT("off") : TEXT("on"));
+		}));
+}
+
 void UVillageDialogueSubsystem::Submit(const FVillageLLMRequest& Req, FVillageLLMCallback Callback)
 {
+	if (GModelOff)
+	{
+		TSharedRef<FVillageLLMCallback> Cb = MakeShared<FVillageLLMCallback>(MoveTemp(Callback));
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Cb](float)
+		{
+			(*Cb)(false, FString(), TEXT("model off (village.LLM 0)"));
+			return false;
+		}));
+		return;
+	}
 	FQueued Q;
 	Q.Req = Req;
 	Q.Callback = MoveTemp(Callback);

@@ -12,8 +12,10 @@
 #include "HAL/IConsoleManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Policies/CondensedJsonPrintPolicy.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
 #include "VillageCharacter.h"
 #include "VillageClockSubsystem.h"
 #include "VillageDialogueSubsystem.h"
@@ -34,6 +36,67 @@ namespace
 	TSharedPtr<FJsonObject> LifePrompts() { return VillageData::Json(TEXT("prompts/life.json")); } // spec X1: re-read when edited
 
 	UVillageLifeSubsystem* LifeOf(UWorld* World) { return World ? World->GetSubsystem<UVillageLifeSubsystem>() : nullptr; }
+
+	TSharedPtr<FJsonObject> ThoughtPrompts() { return VillageData::Json(TEXT("prompts/reflect.json")); } // stage D1, spec TH1
+
+	FString ThoughtSchemaText(const TSharedRef<FJsonObject>& Schema)
+	{
+		FString Out;
+		FJsonSerializer::Serialize(Schema, TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out));
+		return Out;
+	}
+
+	/** tools/village_life.py reading_prompt: one memory, the one word it shows about the player. */
+	FString ThoughtReadPrompt(const FString& Persona, const FString& Memory, FString& OutSchema)
+	{
+		const TSharedPtr<FJsonObject> P = ThoughtPrompts();
+		TArray<FString> Words;
+		Words.Add(P->GetStringField(TEXT("nothing")));
+		TArray<FString> Claims;
+		P->TryGetStringArrayField(TEXT("claims"), Claims);
+		Words.Append(Claims);
+		TArray<FString> Listed;
+		TArray<TSharedPtr<FJsonValue>> Enum;
+		for (const FString& W : Words)
+		{
+			FString Meaning;
+			P->GetObjectField(TEXT("meanings"))->TryGetStringField(W, Meaning);
+			Listed.Add(FString::Printf(TEXT("%s (%s)"), *W, *Meaning));
+			Enum.Add(MakeShared<FJsonValueString>(W));
+		}
+		TSharedRef<FJsonObject> Shows = MakeShared<FJsonObject>();
+		Shows->SetStringField(TEXT("type"), TEXT("string"));
+		Shows->SetArrayField(TEXT("enum"), Enum);
+		TSharedRef<FJsonObject> Props = MakeShared<FJsonObject>();
+		Props->SetObjectField(TEXT("shows"), Shows);
+		TSharedRef<FJsonObject> Schema = MakeShared<FJsonObject>();
+		Schema->SetStringField(TEXT("type"), TEXT("object"));
+		TArray<TSharedPtr<FJsonValue>> Required;
+		Required.Add(MakeShared<FJsonValueString>(TEXT("shows")));
+		Schema->SetArrayField(TEXT("required"), Required);
+		Schema->SetObjectField(TEXT("properties"), Props);
+		OutSchema = ThoughtSchemaText(Schema);
+		return P->GetStringField(TEXT("read_prompt")).Replace(TEXT("{persona}"), *Persona).Replace(TEXT("{memory}"), *Memory)
+			.Replace(TEXT("{words}"), *FString::Join(Listed, TEXT("; ")));
+	}
+
+	FAutoConsoleCommandWithWorldAndArgs GThoughtsCmd(TEXT("village.Thoughts"), TEXT("village.Thoughts <npc>: log what it believes about the player and its plan (tests, spec TH4)"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			if (UVillageLifeSubsystem* L = LifeOf(World); L && Args.Num() > 0)
+			{
+				UE_LOG(LogVillageLifeGame, Log, TEXT("[village.Thoughts] %s | %s | %s"), *Args[0], *L->BeliefLine(Args[0]).TrimEnd(), *L->DescribeThoughts(Args[0]));
+			}
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs GReflectCmd(TEXT("village.Reflect"), TEXT("village.Reflect <npc>: think over its memories of the player now, as when falling asleep (tests, spec TH1)"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			if (UVillageLifeSubsystem* L = LifeOf(World); L && Args.Num() > 0)
+			{
+				L->Reflect(Args[0]);
+			}
+		}));
 
 	/** data/life.json, for the game-side tuning (answer time and radius, topics, ignoring); checked reads, re-read when edited (spec X1). */
 	struct FLifeTuning
@@ -156,6 +219,8 @@ const FVillageLife::FVillager* UVillageLifeSubsystem::Find(const FString& Entity
 bool UVillageLifeSubsystem::Restart(int64 Target)
 {
 	// the lives start at 04:00 of the day (as in tools/village_life.py) and are run forward to now
+	++SimGen;
+	Reflecting.Reset();
 	const int64 DayStart = (Target / 1440) * 1440 + 4 * 60;
 	const int32 StartDay = static_cast<int32>(Target / 1440) + (Target >= DayStart ? 1 : 0);
 	TArray<FString> Names;
@@ -283,6 +348,11 @@ void UVillageLifeSubsystem::HandleNewLog(int32 From)
 		}
 		UE_LOG(LogVillageLifeGame, Log, TEXT("[life] %02lld:%02lld %s %s%s"), (E.Minute % 1440) / 60, E.Minute % 60, *E.Who, *E.Kind, *Fields);
 
+		// falling asleep, it thinks over what it remembers about the player (stage D1, spec TH1)
+		if (E.Kind == TEXT("asleep"))
+		{
+			Reflect(E.Who, E.Minute);
+		}
 		// speaking first (spec C1, C2): one line about what is on its mind; the player may answer it with E, or walk on
 		if (E.Kind == TEXT("approaches") && Sim->bLive)
 		{
@@ -464,6 +534,10 @@ void UVillageLifeSubsystem::Tick(float DeltaTime)
 				Info = FString::Printf(TEXT("%s%s  |  trust %+d, fear of you %.2f  |  %s  |  %d of your lines"), *Vil->MoodLabel,
 					Vil->MoodCause.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" (%s)"), *Vil->MoodCause), Trust, PR ? PR->Fear : 0.0,
 					*Sim->DescribeStay(*Vil, Player->GetPlayerTurns()), Player->GetPlayerTurns());
+					if (Vil->Beliefs.Num() > 0 || Sim->CurIntention(*Vil))
+					{
+						Info += TEXT("\n") + DescribeThoughts(Npc->EntityID);
+					}
 			}
 			W->SetDebugInfo(Info);
 		}
@@ -667,6 +741,249 @@ FString UVillageLifeSubsystem::MoodLine(const FString& EntityId) const
 	}
 	LifePrompts()->TryGetStringField(TEXT("mood_line"), Line);
 	return Line.Replace(TEXT("{mood}"), *Word).Replace(TEXT("{cause}"), *Vil->MoodCause);
+}
+
+// ---------- thoughts (stage D1, spec TH1-TH4) ----------
+TMap<FString, FString> UVillageLifeSubsystem::VillagerNames() const
+{
+	TMap<FString, FString> Names;
+	for (TActorIterator<AVillageCharacter> It(GetWorld()); It; ++It)
+	{
+		if (!It->IsPlayerControlled() && !It->EntityID.IsEmpty() && !It->DisplayName.IsEmpty())
+		{
+			Names.Add(It->EntityID, It->DisplayName);
+		}
+	}
+	return Names;
+}
+
+FString UVillageLifeSubsystem::BeliefsText(const FVillageLife::FVillager& Vil) const
+{
+	// tools/village_life.py beliefs_text: strongest first, each with what it rests on
+	const TSharedPtr<FJsonObject> P = ThoughtPrompts();
+	TArray<TPair<FString, FVillageLife::FBelief>> Sorted = Vil.Beliefs;
+	Sorted.StableSort([](const TPair<FString, FVillageLife::FBelief>& A, const TPair<FString, FVillageLife::FBelief>& B) { return A.Value.Strength > B.Value.Strength; });
+	const TMap<FString, FString> Names = VillagerNames();
+	TArray<FString> Items;
+	for (const TPair<FString, FVillageLife::FBelief>& B : Sorted)
+	{
+		FString How;
+		for (const TSharedPtr<FJsonValue>& W : P->GetArrayField(TEXT("strength_words")))
+		{
+			const TArray<TSharedPtr<FJsonValue>>& Pair = W->AsArray();
+			if (B.Value.Strength >= Pair[0]->AsNumber())
+			{
+				How = Pair[1]->AsString();
+				break;
+			}
+		}
+		FString Evidence = B.Value.Evidence; // hearsay names the teller: "blacksmith told me: ..." reads as "Garrick told me: ..."
+		for (const TPair<FString, FString>& N : Names)
+		{
+			if (Evidence.StartsWith(N.Key + TEXT(" told me: ")))
+			{
+				Evidence = N.Value + Evidence.RightChop(N.Key.Len());
+				break;
+			}
+		}
+		Items.Add(P->GetStringField(TEXT("belief_item")).Replace(TEXT("{claim}"), *B.Key).Replace(TEXT("{how}"), *How).Replace(TEXT("{evidence}"), *Evidence));
+	}
+	return Items.Num() > 0 ? FString::Join(Items, TEXT("; ")) : P->GetStringField(TEXT("no_beliefs"));
+}
+
+FString UVillageLifeSubsystem::BeliefLine(const FString& EntityId) const
+{
+	const FVillageLife::FVillager* Vil = Find(EntityId);
+	if (!Vil || Vil->Beliefs.Num() == 0)
+	{
+		return FString();
+	}
+	return ThoughtPrompts()->GetStringField(TEXT("belief_line")).Replace(TEXT("{beliefs}"), *BeliefsText(*Vil));
+}
+
+FString UVillageLifeSubsystem::DescribeThoughts(const FString& EntityId) const
+{
+	const FVillageLife::FVillager* Vil = Find(EntityId);
+	if (!Vil)
+	{
+		return TEXT("(no life)");
+	}
+	TArray<FString> Bs;
+	for (const TPair<FString, FVillageLife::FBelief>& B : Vil->Beliefs)
+	{
+		Bs.Add(FString::Printf(TEXT("%s %.2f"), *B.Key, B.Value.Strength));
+	}
+	const FVillageLife::FIntention* It = Sim->CurIntention(*Vil);
+	return FString::Printf(TEXT("thinks: %s  |  plan: %s"), Bs.Num() ? *FString::Join(Bs, TEXT(", ")) : TEXT("nothing yet"),
+		It ? *FString::Printf(TEXT("%s%s (%s)"), *It->Verb, It->Target.IsEmpty() ? TEXT("") : *(TEXT(" ") + It->Target), *It->Reason) : TEXT("none"));
+}
+
+void UVillageLifeSubsystem::Reflect(const FString& EntityId, int64 AsleepAt)
+{
+	UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+	const UVillageMemorySubsystem* Mem = GI ? GI->GetSubsystem<UVillageMemorySubsystem>() : nullptr;
+	UVillageDialogueSubsystem* D = GI ? GI->GetSubsystem<UVillageDialogueSubsystem>() : nullptr;
+	const AVillageCharacter* A = Actor(EntityId);
+	FVillageLife::FVillager* Vil = Sim.IsValid() ? Sim->V.Find(EntityId) : nullptr;
+	const TArray<FVillageMemoryFact>* Facts = Mem ? Mem->GetFacts(EntityId) : nullptr;
+	if (!Vil || !D || !A || !Facts || Facts->Num() == 0 || Reflecting.Contains(EntityId))
+	{
+		return;
+	}
+	const int64 At = AsleepAt < 0 ? Sim->Minute : AsleepAt;
+	TArray<FString> Memories, ToRead;
+	for (const FVillageMemoryFact& F : *Facts)
+	{
+		Memories.Add(F.Fact);
+		if (!Vil->Readings.Contains(F.Fact))
+		{
+			ToRead.AddUnique(F.Fact);
+		}
+	}
+	Reflecting.Add(EntityId);
+	UE_LOG(LogVillageLifeGame, Log, TEXT("[think] %s thinks over %d memories (%d new)"), *EntityId, Memories.Num(), ToRead.Num());
+	const uint32 Gen = SimGen;
+	if (ToRead.Num() == 0)
+	{
+		FinishReflection(EntityId, At, Memories, Gen);
+		return;
+	}
+	TSharedRef<int32> Left = MakeShared<int32>(ToRead.Num());
+	TWeakObjectPtr<UVillageLifeSubsystem> WeakThis(this);
+	const FString Id = EntityId;
+	FString User;
+	ThoughtPrompts()->TryGetStringField(TEXT("read_user"), User);
+	for (const FString& M : ToRead)
+	{
+		FVillageLLMRequest Req;
+		Req.SystemPrompt = ThoughtReadPrompt(A->Persona, M, Req.SchemaJson);
+		Req.Messages.Add({TEXT("user"), User});
+		Req.Temperature = 0.0f;
+		Req.MaxTokens = 30;
+		Req.NumCtx = 2048;
+		Req.Priority = 1;
+		Req.Tag = TEXT("think:") + Id;
+		D->Submit(Req, [WeakThis, Id, M, Memories, At, Gen, Left](bool bOk, const FString& Content, const FString& Error)
+		{
+			UVillageLifeSubsystem* Self = WeakThis.Get();
+			if (!Self || Gen != Self->SimGen || !Self->Sim.IsValid())
+			{
+				return;
+			}
+			FVillageLife::FVillager* V = Self->Sim->V.Find(Id);
+			TSharedPtr<FJsonObject> J;
+			FString Word;
+			if (bOk && V && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Content), J) && J.IsValid() && J->TryGetStringField(TEXT("shows"), Word))
+			{
+				TArray<FString> Claims;
+				ThoughtPrompts()->TryGetStringArrayField(TEXT("claims"), Claims);
+				if (Claims.Contains(Word) || Word == ThoughtPrompts()->GetStringField(TEXT("nothing")))
+				{
+					V->Readings.Add(M, Word); // read once, kept (spec TH1)
+					UE_LOG(LogVillageLifeGame, Log, TEXT("[think] %s reads \"%s\" as: %s"), *Id, *M, *Word);
+				}
+			}
+			else
+			{
+				UE_LOG(LogVillageLifeGame, Log, TEXT("[think] %s could not read \"%s\" (%s)"), *Id, *M, bOk ? TEXT("no answer in the reply") : *Error);
+			}
+			if (--(*Left) == 0)
+			{
+				Self->FinishReflection(Id, At, Memories, Gen);
+			}
+		});
+	}
+}
+
+void UVillageLifeSubsystem::FinishReflection(const FString& Id, int64 AsleepAt, const TArray<FString>& Memories, uint32 Gen)
+{
+	FVillageLife::FVillager* Vil = Sim.IsValid() && Gen == SimGen ? Sim->V.Find(Id) : nullptr;
+	UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+	UVillageDialogueSubsystem* D = GI ? GI->GetSubsystem<UVillageDialogueSubsystem>() : nullptr;
+	const AVillageCharacter* A = Actor(Id);
+	if (!Vil || !D || !A)
+	{
+		Reflecting.Remove(Id);
+		return;
+	}
+	// the game forms the beliefs from the readings and keeps what is grounded (spec TH1, TH2)
+	TArray<FString> Readings;
+	for (const FString& M : Memories)
+	{
+		Readings.Add(Vil->Readings.FindRef(M));
+	}
+	FVillageLife::FReflection R;
+	R.Beliefs = FVillageLife::ProposeFromReadings(Readings, Memories.Num());
+	const TMap<FString, FString> Names = VillagerNames();
+	int32 From = Sim->Log.Num();
+	Sim->ApplyReflection(Id, R, Memories, Names, AsleepAt);
+	HandleNewLog(From);
+	StageSave();
+	if (Vil->Beliefs.Num() == 0)
+	{
+		UE_LOG(LogVillageLifeGame, Log, TEXT("[think] %s makes nothing of it yet"), *Id);
+		Reflecting.Remove(Id);
+		return;
+	}
+	// then one call picks tomorrow's plan from its goals and beliefs; the rules keep it only if it fits them
+	const TSharedPtr<FJsonObject> P = ThoughtPrompts();
+	TArray<FString> Goals;
+	if (const TSharedPtr<FJsonObject>* VO = nullptr; VillageData::Json(TEXT("data/life.json"))->GetObjectField(TEXT("villagers"))->TryGetObjectField(Id, VO))
+	{
+		(*VO)->TryGetStringArrayField(TEXT("goals"), Goals);
+	}
+	TArray<FString> Others, Verbs;
+	for (const FString& N : Sim->Order)
+	{
+		if (N != Id)
+		{
+			Others.Add(FString::Printf(TEXT("%s (%s)"), Names.Contains(N) ? *Names[N] : *N, *N));
+		}
+	}
+	TArray<FString> VerbIds;
+	P->TryGetStringArrayField(TEXT("verbs"), VerbIds);
+	for (const FString& Vb : VerbIds)
+	{
+		FString W = Vb;
+		P->GetObjectField(TEXT("verb_words"))->TryGetStringField(Vb, W);
+		Verbs.Add(W);
+	}
+	FVillageLLMRequest Req;
+	Req.SystemPrompt = P->GetStringField(TEXT("plan_prompt")).Replace(TEXT("{persona}"), *A->Persona).Replace(TEXT("{goals}"), *FString::Join(Goals, TEXT("; ")))
+		.Replace(TEXT("{beliefs}"), *BeliefsText(*Vil)).Replace(TEXT("{others}"), *FString::Join(Others, TEXT(", "))).Replace(TEXT("{verbs}"), *FString::Join(Verbs, TEXT(", ")));
+	Req.Messages.Add({TEXT("user"), P->GetStringField(TEXT("plan_user"))});
+	Req.SchemaJson = ThoughtSchemaText(P->GetObjectField(TEXT("plan_schema")).ToSharedRef());
+	Req.Temperature = 0.0f;
+	Req.MaxTokens = 120;
+	Req.NumCtx = 2048;
+	Req.Priority = 1;
+	Req.Tag = TEXT("think:") + Id;
+	TWeakObjectPtr<UVillageLifeSubsystem> WeakThis(this);
+	D->Submit(Req, [WeakThis, Id, Memories, AsleepAt, Gen, Names](bool bOk, const FString& Content, const FString& Error)
+	{
+		UVillageLifeSubsystem* Self = WeakThis.Get();
+		if (!Self || Gen != Self->SimGen || !Self->Sim.IsValid())
+		{
+			return;
+		}
+		Self->Reflecting.Remove(Id);
+		TSharedPtr<FJsonObject> J;
+		if (!bOk || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Content), J) || !J.IsValid())
+		{
+			UE_LOG(LogVillageLifeGame, Log, TEXT("[think] %s made no plan (%s)"), *Id, bOk ? TEXT("no answer in the reply") : *Error);
+			return;
+		}
+		FVillageLife::FReflection Plan;
+		J->TryGetStringField(TEXT("verb"), Plan.Verb);
+		J->TryGetStringField(TEXT("target"), Plan.Target);
+		J->TryGetStringField(TEXT("reason"), Plan.Reason);
+		const int32 From = Self->Sim->Log.Num();
+		Self->Sim->ApplyReflection(Id, Plan, Memories, Names, AsleepAt);
+		UE_LOG(LogVillageLifeGame, Log, TEXT("[think] %s proposed plan: %s %s (%s) -> %s"), *Id, *Plan.Verb, *Plan.Target, *Plan.Reason,
+			Self->Sim->V[Id].bHasIntention ? TEXT("kept") : TEXT("not kept"));
+		Self->HandleNewLog(From);
+		Self->StageSave();
+	});
 }
 
 FString UVillageLifeSubsystem::Describe(const FString& EntityId) const

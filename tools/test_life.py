@@ -285,6 +285,133 @@ def f2_f3():
           "; ".join(bad) or "all five; affection from thanks %+.3f vs small talk %+.3f; small talk moved %.3f" % (gained, gained_chat, d_chat))
 
 
+MEMS = ["The player threatened to burn my house down", "The player asked about the forest", "The player gave me fresh bread"]
+
+
+def th2():
+    """Spec TH2: the game decides what of a reflection counts: real memory numbers only, known words only, at most halfway per
+    night, fading when not supported, an intention for one day."""
+    sim = Sim(seed=1, villagers=["elder", "blacksmith"])
+    sim.run_until(1, 22.0)
+    sim.apply_reflection("elder", {"beliefs": [{"claim": "dangerous", "strength": 0.9, "evidence": 1},
+                                               {"claim": "wizard", "strength": 1.0, "evidence": 1},     # not a known word
+                                               {"claim": "kind", "strength": 0.8, "evidence": 7}],      # no memory 7
+                                   "intention": {"verb": "avoid_player", "target": "", "reason": "he scares me"}}, MEMS)
+    el = sim.v["elder"]
+    first = dict((k, dict(v)) for k, v in el.beliefs.items())
+    ok1 = set(el.beliefs) == {"dangerous"} and abs(el.beliefs["dangerous"]["strength"] - 0.45) < 1e-9 and el.beliefs["dangerous"]["evidence"] == MEMS[0] \
+        and el.intention and el.intention["verb"] == "avoid_player"
+    sim.run_until(2, 22.0)
+    sim.apply_reflection("elder", {"beliefs": [{"claim": "dangerous", "strength": 0.9, "evidence": 1}],
+                                   "intention": {"verb": "fly_away", "target": "", "reason": "x"}}, MEMS)          # not a known verb
+    s2 = el.beliefs["dangerous"]["strength"]
+    ok2 = abs(s2 - 0.675) < 1e-9 and el.intention is None
+    sim.run_until(3, 12.0)
+    s3 = el.beliefs["dangerous"]["strength"]   # supported on day 2: no fade yet
+    sim.run_until(4, 12.0)
+    s4 = el.beliefs["dangerous"]["strength"]   # not supported on day 3: fades
+    ok3 = abs(s3 - 0.675) < 1e-9 and abs(s4 - 0.575) < 1e-9
+    # an intention must fit what the villager believes; a target may be named
+    def plan(beliefs, verb, target=""):
+        s = Sim(seed=1, villagers=["elder", "blacksmith"])
+        s.run_until(1, 22.0)
+        s.apply_reflection("elder", {"beliefs": [{"claim": c, "strength": 0.9, "evidence": 1} for c in beliefs],
+                                     "intention": {"verb": verb, "target": target, "reason": "r"}}, MEMS, names={"blacksmith": "Garrick", "elder": "Elder Maren"})
+        return (s.v["elder"].intention or {}).get("verb"), (s.v["elder"].intention or {}).get("target")
+    fit = {"avoid, kind": plan(["kind"], "avoid_player"), "avoid, rude": plan(["rude"], "avoid_player"),
+           "seek, dangerous": plan(["dangerous"], "seek_player"), "seek, kind": plan(["kind"], "seek_player"),
+           "warn, nothing": plan([], "warn", "blacksmith"), "warn Garrick, dangerous": plan(["dangerous"], "warn", "Garrick"),
+           "warn herself": plan(["dangerous"], "warn", "Elder Maren")}
+    ok4 = fit == {"avoid, kind": (None, None), "avoid, rude": ("avoid_player", ""), "seek, dangerous": (None, None),
+                  "seek, kind": ("seek_player", ""), "warn, nothing": (None, None), "warn Garrick, dangerous": ("warn", "blacksmith"),
+                  "warn herself": (None, None)}
+    late = Sim(seed=1, villagers=["elder", "blacksmith"])
+    late.run_until(1, 22.0)
+    asleep_at = late.minute
+    late.run_until(2, 1.0)   # the answer comes after midnight
+    late.apply_reflection("elder", {"beliefs": [{"claim": "rude", "strength": 0.9, "evidence": 1}],
+                                    "intention": {"verb": "avoid_player", "target": "", "reason": "r"}}, MEMS, at=asleep_at)
+    ok5 = late.v["elder"].beliefs["rude"]["day"] == 1 and late.v["elder"].intention["until"] == 2 * 1440 + 4 * 60
+    check("TH2", ok1 and ok2 and ok3 and ok4 and ok5, "first night %s; second %.3f (intention %s); day 3 %.3f, day 4 %.3f; plans that must fit: %s; answered after midnight: day %s, until %s" % (first, s2, el.intention, s3, s4, fit,
+        late.v["elder"].beliefs["rude"]["day"], late.v["elder"].intention and late.v["elder"].intention["until"]))
+
+
+def day_near_player(belief=None, nights=1, intention=None, topic=0.0, seed=1):
+    """Day 2, 08:00-18:00, the player at the tavern bench (where the elder spends her day): minutes the elder spends near the
+    player, whether she approached, and what she started."""
+    sim = Sim(seed=seed, villagers=["elder", "blacksmith"])
+    for n in range(nights):
+        sim.run_until(1 + n, 22.0)
+        sim.apply_reflection("elder", {"beliefs": [{"claim": belief, "strength": 0.9, "evidence": 1}] if belief else [],
+                                       "intention": intention or {"verb": "none", "target": "", "reason": ""}}, MEMS)
+    n_night = len(sim.log)  # what she does on her plans counts from the night she made them
+    sim.run_until(1 + nights, 8.0)
+    sim.set_source("player", [640.0, -200.0])
+    if topic:
+        sim.set_topic("elder", topic, "something on her mind")
+    n0 = len(sim.log)
+    near = 0
+    for _ in range(10 * 60):
+        sim.step()
+        near += dist(sim.v["elder"].pos, [640.0, -200.0]) <= 300
+    starts = [e[3] for e in sim.log[n_night:] if e[1] == "elder" and e[2] == "start"]
+    approached = any(e[1] == "elder" and e[2] == "approaches" for e in sim.log[n0:])
+    warned = [e[3] for e in sim.log[n_night:] if e[1] == "elder" and e[2] == "warns"]
+    return near, approached, starts, warned
+
+
+def th3():
+    """Spec TH3: beliefs and intentions change what the villager does, through general rules. (Each intention comes with a
+    belief it fits, spec TH2; 'rude' sets her against the player without the fear 'dangerous' brings, so the plan is what is measured.)"""
+    base_near, base_app, _, _ = day_near_player(topic=0.8)
+    dang_near, dang_app, _, _ = day_near_player(belief="dangerous", topic=0.8)
+    _, kind_app, _, _ = day_near_player(belief="kind", nights=2)
+    _, plain_app, _, _ = day_near_player()
+    _, seek_app, _, _ = day_near_player(intention={"verb": "seek_player", "target": "", "reason": "I want to know who he is"})
+    avoid_near, _, _, _ = day_near_player(belief="rude", intention={"verb": "avoid_player", "target": "", "reason": "he frightens me"})
+    _, _, warn_starts, warned = day_near_player(belief="rude", intention={"verb": "warn", "target": "blacksmith", "reason": "he threatened me"})
+    plain_near, _, _, _ = day_near_player()
+    ok = (base_app and not dang_app and dang_near < base_near and kind_app and not plain_app and seek_app and avoid_near < plain_near
+          and any(s["activity"] == "visit" and s["target"] == "blacksmith" for s in warn_starts) and bool(warned))
+    check("TH3", ok, "approach: with news %s, believing him dangerous %s, believing him kind %s, plain %s, intending to seek him %s; minutes near: "
+                     "news %d, dangerous %d, avoid %d, plain %d; warn: visits %s, warned %s" % (
+                         base_app, dang_app, kind_app, plain_app, seek_app, base_near, dang_near, avoid_near, plain_near,
+                         [s["target"] for s in warn_starts if s["activity"] == "visit"], warned[:1]))
+
+
+def grievance_evening(who, fear=0.0, minutes=60, fear_minutes=0):
+    """Spec TH7: night 1 the villager comes to believe the player rude and plans to keep away; day 2 at 18:00 (after work) the
+    player stands beside it and it has the insult on its mind. Returns the minute it came over (None if it did not)."""
+    sim = Sim(seed=1, villagers=["elder", "blacksmith"])
+    sim.run_until(1, 22.0)
+    sim.apply_reflection(who, {"beliefs": [{"claim": "rude", "strength": 0.9, "evidence": 1}],
+                               "intention": {"verb": "avoid_player", "target": "", "reason": "he insulted me"}},
+                         ["The player insulted me in front of everyone"])
+    sim.run_until(2, 18.0)
+    p = sim.v[who].pos
+    sim.set_source("player", [p[0] + 300.0, p[1]])
+    sim.set_topic(who, 0.8, "The player insulted me in front of everyone")
+    n0 = len(sim.log)
+    for k in range(minutes):
+        if k < fear_minutes:
+            sim.v[who].emo["fear"] = max(sim.v[who].emo["fear"], fear)  # frightened (by anything) for this long: how it feels
+        sim.step()
+        if any(e[1] == who and e[2] == "approaches" for e in sim.log[n0:]):
+            return k
+    return None
+
+
+def th7():
+    """Spec TH7: personality and mood decide whether a grievance is raised or avoided, not the event."""
+    elder = grievance_evening("elder")
+    smith = grievance_evening("blacksmith")
+    scared = grievance_evening("blacksmith", fear=0.95, minutes=60, fear_minutes=60)      # frightened the whole hour
+    later = grievance_evening("blacksmith", fear=0.95, minutes=300, fear_minutes=60)     # and after the fright fades
+    ok = elder is None and smith is not None and smith < 60 and scared is None and later is not None and later >= 60
+    check("TH7", ok, "same grievance and plan to keep away: timid elder came at %s, bold smith at %s; smith frightened for an hour: in that hour %s, "
+                     "once the fright fades %s" % (elder, smith, scared, later))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", type=int, default=5)
@@ -298,6 +425,9 @@ def main():
     l6(runs, args.days)
     l8(args.days)
     f2_f3()
+    th2()
+    th3()
+    th7()
     print("\n%d failed: %s" % (len(FAILS), ", ".join(FAILS)) if FAILS else "\nall passed")
     sys.exit(1 if FAILS else 0)
 

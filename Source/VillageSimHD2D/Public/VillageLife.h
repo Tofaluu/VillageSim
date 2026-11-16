@@ -19,6 +19,31 @@ public:
 		double Affection = 0.0, Familiarity = 0.0, Fear = 0.0;
 	};
 
+	/** Stage D1 (spec TH1-TH3): what a villager believes about the player, and what it means to do tomorrow. */
+	struct FBelief
+	{
+		double Strength = 0.0;
+		FString Evidence; // the memory it rests on, in words
+		int32 Day = 0;    // the night it was last supported
+	};
+	struct FIntention
+	{
+		FString Verb, Target, Reason;
+		int64 Until = 0;
+	};
+	/** A night's reflection as proposed (by the model, or a script): the game decides what of it counts (ApplyReflection). */
+	struct FProposedBelief
+	{
+		FString Claim;
+		double Strength = 0.0;
+		int32 Evidence = 0; // memory number, from 1
+	};
+	struct FReflection
+	{
+		TArray<FProposedBelief> Beliefs;
+		FString Verb, Target, Reason;
+	};
+
 	struct FVillager
 	{
 		FString Name, Home, Work;
@@ -45,6 +70,11 @@ public:
 		double Topic = 0.0;      // something to tell the player (0..1), set by the game from memory (spec C1)
 		FString TopicText;
 		int64 ApproachUntil = 0; // no approaching the player again before this minute
+		TArray<TPair<FString, FBelief>> Beliefs; // claim about the player -> belief, in insertion order (as the Python dict)
+		bool bHasIntention = false;
+		FIntention Intention;
+		TMap<FString, FString> Readings; // game only: memory text -> the word it showed (each memory is read once, spec TH1)
+		const FBelief* FindBelief(const FString& Claim) const;
 
 		FRel& R(const FString& Other);
 		const FRel* FindRel(const FString& Other) const;
@@ -96,6 +126,15 @@ public:
 	/** Spec F2/F3: a line said to Target, as the judge read it (sentiment, act, about, judgement): the general event, then
 	 *  data/life.json appraisal_rules by how much the villager cares. Mirrors Sim.line_event. */
 	void LineEvent(const FString& Source, const FString& Target, const FString& Sentiment, const FString& Act, const FString& About, const FString& Judgement);
+	/** Spec TH2: what of a night's reflection counts. A belief needs a known word and a real memory number, and moves at most
+	 *  max_move of the way to the proposed strength; an intention needs a known verb that fits the beliefs and, to warn, another
+	 *  villager (Names: id -> display name, for targets given by name). At = the minute the villager fell asleep (-1: now).
+	 *  Mirrors Sim.apply_reflection. */
+	void ApplyReflection(const FString& Name, const FReflection& R, const TArray<FString>& Memories, const TMap<FString, FString>& Names, int64 At = -1);
+	/** Spec TH1: beliefs from per-memory readings (Readings[i] = the word memory i+1 showed, or empty). Mirrors reflection_proposal. */
+	static TArray<FProposedBelief> ProposeFromReadings(const TArray<FString>& Readings, int32 NumMemories);
+	/** The intention for today, if any (null once it has run out). */
+	const FIntention* CurIntention(const FVillager& Vil) const;
 	/** The game tells a villager it has something to say to the player (spec C1); 0 clears it. */
 	void SetTopic(const FString& Name, double Weight, const FString& Text);
 	/** Spec C3: would this villager, talking with the player after Turns player lines, leave now, and why. */
@@ -143,4 +182,9 @@ private:
 	void Talk(FVillager& A, FVillager& B, double Aff);
 	void SmallEvents();
 	void Act(FVillager& Vil);
+	FString VillagerNamed(const FString& Said, const TMap<FString, FString>& Names) const;
+	bool PlanFits(const FVillager& Vil, const FString& Requires) const;
+	void BeliefEffects(FVillager& Vil);
+	double PlanFear(const FVillager& Vil, const FString& Other) const;
+	void Warn(FVillager& Teller, FVillager& Listener, const FIntention& It);
 };

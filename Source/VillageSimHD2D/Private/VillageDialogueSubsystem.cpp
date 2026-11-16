@@ -109,7 +109,7 @@ FString UVillageDialogueSubsystem::BuildSystemPrompt(const AVillageCharacter* Np
 	FString Mood;
 	if (const UVillageLifeSubsystem* Life = Npc->GetWorld() ? Npc->GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr)
 	{
-		Mood = Life->MoodLine(Npc->EntityID);
+		Mood = Life->MoodLine(Npc->EntityID) + Life->BeliefLine(Npc->EntityID); // and what it thinks of the player, and why (spec TH4)
 	}
 	return Persona + TEXT("\n\n") + Neighbours + Memory + Goods + Mood + VillagePrompts::JustNow(Appraisal.Sentiment, Appraisal.bApologised) + Appraisal.Notes + TEXT("\n") + VillagePrompts::Rules(Npc->DisplayName);
 }

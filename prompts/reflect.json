@@ -1,0 +1,83 @@
+{
+  "_comment": "Stage D1, spec TH1. Two kinds of background call, made when a villager falls asleep. read_prompt: one memory about the player, one word it shows (kept per memory, so each memory is read once). The game forms beliefs from the readings (data/life.json thoughts.per_memory) and checks them (TH2). plan_prompt: goals and beliefs -> at most one intention for tomorrow from the menu. Read by the game (UVillageLifeSubsystem) and tools/village_life.py / tools/eval_think.py.",
+  "claims": [
+    "dangerous",
+    "kind",
+    "generous",
+    "rude",
+    "dishonest",
+    "helpful",
+    "trustworthy",
+    "curious"
+  ],
+  "nothing": "nothing",
+  "meanings": {
+    "nothing": "it shows nothing about them",
+    "dangerous": "they might hurt you or others, or threatened to",
+    "kind": "they were warm or caring",
+    "generous": "they gave something freely",
+    "rude": "they insulted or mocked you",
+    "dishonest": "they lied or cheated",
+    "helpful": "they did work or a favour for you",
+    "trustworthy": "they kept their word",
+    "curious": "they asked questions or wanted to know things"
+  },
+  "read_prompt": "{persona}\n\nThink over one memory of yours about the traveller (the player):\n\"{memory}\"\nWhich one word best describes what this memory shows about the traveller? Choose from: {words}. Say nothing if it shows nothing about them.",
+  "read_user": "(think it over)",
+  "plan_prompt": "{persona}\n\nIt is night and you are falling asleep.\nWhat you want in life: {goals}\nWhat you think of the traveller (the player): {beliefs}\nThe other villagers: {others}\nChoose at most one thing to do tomorrow because of the traveller, or none: {verbs}. Give a short reason in your own words.",
+  "plan_user": "(decide)",
+  "verbs": [
+    "none",
+    "seek_player",
+    "avoid_player",
+    "warn"
+  ],
+  "verb_words": {
+    "seek_player": "seek_player (go and talk to the traveller)",
+    "avoid_player": "avoid_player (keep away from the traveller)",
+    "warn": "warn (tell another villager what you think of the traveller; give their name as target)",
+    "none": "none"
+  },
+  "plan_schema": {
+    "type": "object",
+    "required": [
+      "verb",
+      "target",
+      "reason"
+    ],
+    "properties": {
+      "verb": {
+        "type": "string",
+        "enum": [
+          "none",
+          "seek_player",
+          "avoid_player",
+          "warn"
+        ]
+      },
+      "target": {
+        "type": "string"
+      },
+      "reason": {
+        "type": "string"
+      }
+    }
+  },
+  "no_beliefs": "nothing yet",
+  "belief_line": "WHAT YOU THINK OF THE TRAVELLER: {beliefs}. Let it show in how you treat them; if asked why, say what it rests on.\n",
+  "belief_item": "{claim} ({how}, because: {evidence})",
+  "strength_words": [
+    [
+      0.66,
+      "firmly"
+    ],
+    [
+      0.33,
+      "fairly sure"
+    ],
+    [
+      0.0,
+      "a little"
+    ]
+  ]
+}

@@ -24,6 +24,8 @@ with open(os.path.join(ROOT, "data", "life.json"), encoding="utf-8") as _f:
     LIFE = json.load(_f)
 
 PLACES = {k: v for k, v in LIFE["places"].items()}
+with open(os.path.join(ROOT, "prompts", "reflect.json"), encoding="utf-8") as _f:
+    REFLECT = json.load(_f)  # stage D1: the nightly reflection call (spec TH1)
 NEEDS = ("energy", "satiety", "social")
 EMOTIONS = ("joy", "sadness", "anger", "fear", "pride", "gratitude", "worry", "hurt")
 WALK_CM_PER_MIN = 120.0
@@ -97,6 +99,8 @@ class Villager:
         self.topic = 0.0          # something to tell the player (0..1), set by the game from memory (spec C1)
         self.topic_text = ""
         self.approach_until = 0   # no approaching the player again before this minute
+        self.beliefs = {}         # stage D1: claim about the player -> {"strength", "evidence", "day"} (spec TH2)
+        self.intention = None     # {"verb", "target", "reason", "until"}: tomorrow's plan, for one day
 
     def r(self, other):
         if other not in self.rel:
@@ -145,6 +149,107 @@ class Sim:
         else:
             self.sources[name] = [float(pos[0]), float(pos[1])]
 
+    # ---------- thoughts (stage D1, spec TH1-TH3) ----------
+    def apply_reflection(self, name, raw, memories, names=None, at=None):
+        """What a night's reflection (the model's proposal) changes, decided by the game: a belief only with a real memory
+        number as evidence and a known word, moving at most max_move of the way to the proposed strength; an intention only
+        with a known verb that fits the beliefs (and, to warn, another villager), for the next day. `at` is the minute the
+        villager fell asleep (in the game the answer comes later): the night it belongs to dates the beliefs and the plan."""
+        vil = self.v[name]
+        th = LIFE["thoughts"]
+        night = ((self.minute if at is None else at) - 4 * 60) // 1440 + 1  # days start at 04:00
+        for b in (raw.get("beliefs") or [])[:4]:
+            c, ev = b.get("claim"), b.get("evidence")
+            if c not in REFLECT["claims"] or isinstance(ev, bool) or not isinstance(ev, int) or not 1 <= ev <= len(memories):
+                continue
+            try:
+                want = clamp(float(b.get("strength", 0.0)), 0.0, 1.0)
+            except (TypeError, ValueError):
+                continue
+            cur = vil.beliefs[c]["strength"] if c in vil.beliefs else 0.0
+            new = cur + th["max_move"] * (want - cur)
+            vil.beliefs[c] = {"strength": new, "evidence": memories[ev - 1], "day": night}
+            self.emit(name, "belief", claim=c, strength=new, evidence=memories[ev - 1])
+        it = raw.get("intention") or {}
+        verb, target = it.get("verb"), self._villager_named(it.get("target") or "", names or {})
+        if verb in th["intentions"] and self._plan_fits(vil, th["intentions"][verb].get("requires", "any")) \
+                and (verb != "warn" or (target in self.v and target != name)):
+            vil.intention = {"verb": verb, "target": target if verb == "warn" else "", "reason": (it.get("reason") or "")[:120],
+                             "until": night * 1440 + 4 * 60 + 1440}  # through the next day, to 04:00 after it
+            self.emit(name, "intention", verb=verb, target=vil.intention["target"], reason=vil.intention["reason"])
+        else:
+            vil.intention = None
+
+    def _villager_named(self, said, names):
+        """A villager the model named, by id or by name (case and a leading 'the' ignored); '' if none."""
+        k = said.strip().lower()
+        k = k[4:] if k.startswith("the ") else k
+        if not k:
+            return ""
+        for vid in self.v:
+            if k == vid or k == names.get(vid, "").lower():
+                return vid
+        return ""
+
+    def _plan_fits(self, vil, requires):
+        """Spec TH2: an intention must fit what the villager believes about the player."""
+        eff = LIFE["thoughts"]["effects"]
+        if requires == "against":
+            return any("fear_floor" in eff.get(c, {}) or "affection_ceiling" in eff.get(c, {}) for c in vil.beliefs)
+        if requires == "unafraid":
+            return not any("fear_floor" in eff.get(c, {}) for c in vil.beliefs)
+        return bool(vil.beliefs)
+
+    def _intention(self, vil):
+        return vil.intention if vil.intention and self.minute < vil.intention["until"] else None
+
+    def _belief_effects(self, vil):
+        """Beliefs and the day's intention keep the villager's feelings for the player within bounds (data/life.json thoughts)."""
+        if not vil.beliefs:
+            return
+        th = LIFE["thoughts"]
+        fear_floor, aff_floor, aff_ceil = 0.0, None, None
+        for c, b in vil.beliefs.items():
+            e = th["effects"].get(c, {})
+            if "fear_floor" in e:
+                fear_floor = max(fear_floor, e["fear_floor"] * b["strength"])
+            if "affection_floor" in e:
+                aff_floor = e["affection_floor"] * b["strength"] if aff_floor is None else max(aff_floor, e["affection_floor"] * b["strength"])
+            if "affection_ceiling" in e:
+                aff_ceil = e["affection_ceiling"] * b["strength"] if aff_ceil is None else min(aff_ceil, e["affection_ceiling"] * b["strength"])
+        if fear_floor <= 0.0 and aff_floor is None and aff_ceil is None:
+            return
+        r = vil.r("player")
+        if r["fear"] < fear_floor:
+            r["fear"] = fear_floor
+        if aff_floor is not None and r["affection"] < aff_floor:
+            r["affection"] = aff_floor
+        if aff_ceil is not None and r["affection"] > aff_ceil:
+            r["affection"] = aff_ceil
+
+    def _plan_fear(self, vil, other):
+        """Spec TH3/TH7: a plan to keep away from the player counts as fear of them, but only while the villager's shyness
+        (timidity, fear felt now) outweighs its resolve (bravery, temper times anger felt now): personality and mood decide."""
+        it = self._intention(vil) if other == "player" else None
+        spec = LIFE["thoughts"]["intentions"][it["verb"]] if it is not None else {}
+        if "keep_away_fear" not in spec:
+            return 0.0
+        th, t, e = LIFE["thoughts"], vil.traits, vil.emo
+        resolve = th["resolve"]["bravery"] * t["bravery"] + th["resolve"]["temper_anger"] * t["temper"] * e["anger"]
+        shy = th["shyness"]["timidity"] * (1.0 - t["bravery"]) + th["shyness"]["fear"] * e["fear"]
+        return spec["keep_away_fear"] if shy > resolve else 0.0
+
+    def _warn(self, teller, listener, it):
+        """Telling someone what one believes about the player: the listener takes it on at warn_strength (hearsay)."""
+        self.emit(teller.name, "warns", target=listener.name, reason=it["reason"])
+        k = LIFE["thoughts"]["warn_strength"]
+        for c, b in teller.beliefs.items():
+            s = b["strength"] * k
+            if s > (listener.beliefs[c]["strength"] if c in listener.beliefs else 0.0):
+                ev = teller.name + " told me: " + b["evidence"]
+                listener.beliefs[c] = {"strength": s, "evidence": ev, "day": self.day}
+                self.emit(listener.name, "belief", claim=c, strength=s, evidence=ev)
+
     def set_topic(self, name, weight, text=""):
         """The game tells a villager it has something to say to the player (spec C1); 0 clears it."""
         vil = self.v[name]
@@ -167,6 +272,12 @@ class Sim:
         roll = (self.rnd("mood", vil.name, d) * 2 - 1) * cfg["mood_roll"] * (1.3 - vil.traits["stability"])
         vil.day_base = cfg["mood_carry"] * vil.day_base + roll  # carries over; tonight's sleep and the weather do not
         vil.sleep_adj = 0.0
+        for c in list(vil.beliefs):  # a belief not supported again last night fades (spec TH2)
+            b = vil.beliefs[c]
+            if b["day"] < self.day - 1:
+                b["strength"] = max(0.0, b["strength"] - LIFE["thoughts"]["fade"])
+                if b["strength"] <= 0.0:
+                    del vil.beliefs[c]
         w = self.weather()
         wmood = LIFE["weather"]["kinds"][w]["mood"] * (1.3 - vil.traits["stability"])
         vil.day_mood = vil.day_base + wmood
@@ -333,7 +444,7 @@ class Sim:
                 continue
             if dist(op, pp) <= NEAR_PLACE_CM:
                 r = vil.rel[other]
-                pen += w * (r["fear"] + max(0.0, -r["affection"] - tol))
+                pen += w * (max(r["fear"], self._plan_fear(vil, other)) + max(0.0, -r["affection"] - tol))
         return pen
 
     def _company_at(self, vil, place):
@@ -441,14 +552,21 @@ class Sim:
         # speak first (spec C1): something to tell the player, or fondness for them, while they are near and not feared
         ap = u["approach"]
         pp = self.pos_of("player")
+        it = self._intention(vil)
         if pp is not None and self.minute >= vil.approach_until and not vil.asleep:
             r = vil.rel.get("player")
             fond = r["affection"] if r else 0.0
-            fear = r["fear"] if r else 0.0
+            fear = max(r["fear"] if r else 0.0, self._plan_fear(vil, "player"))
+            seek = it is not None and it["verb"] == "seek_player"
             if fear <= ap["max_fear"] and dist(vil.pos, pp) <= ap["radius"]:
-                s = ap["topic"] * vil.topic + (ap["fondness"] * fond if fond >= ap["min_fondness"] else 0.0)
+                # fondness pulls like a friend's company does (as visiting a friend: the lonelier, the stronger)
+                s = ap["topic"] * vil.topic + ((ap["fondness"] + u["visit"]["lonely_friend"] * lonely) * fond if fond >= ap["min_fondness"] else 0.0) \
+                    + (LIFE["thoughts"]["intentions"]["seek_player"]["approach_bonus"] if seek else 0.0)
                 if s > 0:
-                    add("approach", s, "has something to tell the player" if vil.topic > 0 else "fond of the player", "player")
+                    add("approach", s, "has something to tell the player" if vil.topic > 0 else ("wants to see the player" if seek else "fond of the player"), "player")
+        # tomorrow's plan, decided last night (spec TH3): go and warn someone about the player
+        if it is not None and it["verb"] == "warn" and it["target"] in self.v and not self.v[it["target"]].asleep:
+            add("visit", LIFE["thoughts"]["intentions"]["warn"]["visit_bonus"], "means to warn " + it["target"] + " about the player", it["target"])
         add("idle", u["idle"]["base"], "nothing to do")
         return opts
 
@@ -585,6 +703,7 @@ class Sim:
                 vil.emo[e] *= 0.5 ** (1.0 / (hl[e] * 60.0))
             for r in vil.rel.values():
                 r["fear"] *= 0.5 ** (1.0 / rel_hl)
+            self._belief_effects(vil)
             self._act(vil)
             if not vil.asleep:
                 company = sum(1 for o in list(self.v) + list(self.sources)
@@ -658,8 +777,19 @@ class Sim:
         if a == "work":
             vil.needs["energy"] += spec["energy"] / 60.0
             return
+        if a == "visit":
+            it = self._intention(vil)
+            if it is not None and it["verb"] == "warn" and vil.target_agent == it["target"]:
+                self._warn(vil, self.v[it["target"]], it)
+                vil.intention = None
+                vil.force_decide = True
+            return
         if a == "approach":
-            self.emit(vil.name, "approaches", target=vil.target_agent, topic=vil.topic_text)
+            it = self._intention(vil)
+            seek = it is not None and it["verb"] == "seek_player"
+            self.emit(vil.name, "approaches", target=vil.target_agent, topic=vil.topic_text or (it["reason"] if seek else ""))
+            if seek:
+                vil.intention = None
             vil.topic, vil.topic_text = 0.0, ""
             vil.approach_until = self.minute + LIFE["utility"]["approach"]["cooldown_minutes"]
             vil.activity, vil.reason = "await", "waits for the player's answer"  # spec C2: stays a moment for an answer
@@ -684,6 +814,47 @@ class Sim:
         self.run(max(0, target - self.minute), on_minute)
 
 
+def reading_prompt(persona, memory):
+    """Spec TH1: the call that reads one memory about the player: (system prompt, user line, schema)."""
+    words = [REFLECT["nothing"]] + REFLECT["claims"]
+    listed = "; ".join("%s (%s)" % (w, REFLECT["meanings"][w]) for w in words)
+    system = REFLECT["read_prompt"].replace("{persona}", persona).replace("{memory}", memory).replace("{words}", listed)
+    schema = {"type": "object", "required": ["shows"], "properties": {"shows": {"type": "string", "enum": words}}}
+    return system, REFLECT["read_user"], schema
+
+
+def strength_word(s):
+    return next(w for lim, w in REFLECT["strength_words"] if s >= lim)
+
+
+def beliefs_text(vil):
+    """What a villager thinks of the player, with what each belief rests on (prompts/reflect.json belief_item)."""
+    return "; ".join(REFLECT["belief_item"].replace("{claim}", c).replace("{how}", strength_word(b["strength"])).replace("{evidence}", b["evidence"])
+                     for c, b in sorted(vil.beliefs.items(), key=lambda kv: -kv[1]["strength"])) or REFLECT["no_beliefs"]
+
+
+def plan_prompt(sim, entity, persona, names):
+    """Spec TH1: the call that picks tomorrow's intention from the villager's goals and beliefs: (system, user line, schema)."""
+    vil = sim.v[entity]
+    others = ", ".join("%s (%s)" % (names.get(n, n), n) for n in sim.v if n != entity)
+    system = (REFLECT["plan_prompt"].replace("{persona}", persona).replace("{goals}", "; ".join(vil.d.get("goals", [])))
+              .replace("{beliefs}", beliefs_text(vil)).replace("{others}", others)
+              .replace("{verbs}", ", ".join(REFLECT["verb_words"][v] for v in REFLECT["verbs"])))
+    return system, REFLECT["plan_user"], REFLECT["plan_schema"]
+
+
+def reflection_proposal(readings, memories, intention=None):
+    """The game forms beliefs from per-memory readings (spec TH1): a word shown by n memories is proposed at
+    per_memory[0] + per_memory[1] * (n - 1) (capped at 1), resting on the first memory that shows it."""
+    first, more = LIFE["thoughts"]["per_memory"]
+    seen = {}
+    for i in range(min(len(readings), len(memories))):
+        if readings[i] in REFLECT["claims"]:
+            seen.setdefault(readings[i], []).append(i + 1)
+    beliefs = [{"claim": w, "strength": min(1.0, first + more * (len(ns) - 1)), "evidence": ns[0]} for w, ns in seen.items()]
+    return {"beliefs": beliefs, "intention": intention or {}}
+
+
 def social_scenario(seed, days):
     """Spec C1/C3 parity (with FVillageLife, console village.LifeSim scenario=social): the player stands at the well from 09:00
     with news for the elder, at the forge from 13:00 with news for the blacksmith, gone from 20:00; every hour each villager's
@@ -704,6 +875,41 @@ def social_scenario(seed, days):
             for name in sorted(sim.v):
                 leave, why = sim.wants_to_leave(sim.v[name], (sim.minute // 60) % 8)
                 sim.emit(name, "leave_check", leave="yes" if leave else "no", why=why)
+    return sim
+
+
+THOUGHT_MEMS = ["The player threatened to burn my house down", "The player gave me fresh bread", "The player asked about the forest",
+                "The player called me a liar"]
+THOUGHT_NAMES = {"elder": "Elder Maren", "blacksmith": "Garrick"}
+THOUGHT_PLANS = [  # what a night's reflection proposes, taken in turn by villager and night; some must be refused (spec TH2)
+    {"beliefs": [{"claim": "dangerous", "strength": 0.9, "evidence": 1}, {"claim": "rude", "strength": 0.7, "evidence": 4}],
+     "intention": {"verb": "warn", "target": "Garrick", "reason": "he threatened me"}},
+    {"beliefs": [{"claim": "generous", "strength": 0.8, "evidence": 2}, {"claim": "wizard", "strength": 1.0, "evidence": 1}],
+     "intention": {"verb": "seek_player", "target": "", "reason": "to thank them for the bread"}},
+    {"beliefs": [{"claim": "kind", "strength": 0.6, "evidence": 9}, {"claim": "curious", "strength": 0.5, "evidence": 3}],
+     "intention": {"verb": "avoid_player", "target": "", "reason": "no reason"}},
+    {"beliefs": [], "intention": {"verb": "none", "target": "", "reason": ""}},
+    {"beliefs": [{"claim": "rude", "strength": 1.0, "evidence": 4}], "intention": {"verb": "avoid_player", "target": "", "reason": "he called me a liar"}},
+    {"beliefs": [{"claim": "dangerous", "strength": 0.4, "evidence": 1}], "intention": {"verb": "warn", "target": "the elder", "reason": "to keep her safe"}},
+]
+
+
+def thoughts_scenario(seed, days):
+    """Spec TH2/TH3 parity (with FVillageLife, console village.LifeSim scenario=thoughts): the player at the well from 09:00, at
+    the forge from 13:00, gone from 20:00; at 22:30 each villager takes a scripted reflection (THOUGHT_PLANS, in turn)."""
+    sim = Sim(seed=seed)
+    for _ in range(days * 1440):
+        t = sim.minute % 1440
+        if t == 9 * 60:
+            sim.set_source("player", sim.place_pos("well"))
+        elif t == 13 * 60:
+            sim.set_source("player", sim.place_pos("forge_anvil"))
+        elif t == 20 * 60:
+            sim.set_source("player", None)
+        elif t == 22 * 60 + 30:
+            for i, name in enumerate(sim.v):
+                sim.apply_reflection(name, THOUGHT_PLANS[(sim.day + i) % len(THOUGHT_PLANS)], THOUGHT_MEMS, names=THOUGHT_NAMES)
+        sim.step()
     return sim
 
 

@@ -207,6 +207,63 @@ namespace
 				UE_LOG(LogVillageLife, Log, TEXT("[village.LifeSim] values scenario, seed %s, %s days: %d entries -> %s"), *Args[0], *Args[1], S.Log.Num(), *Path);
 				return;
 			}
+			if (PathParts.Num() > 1 && PathParts[0] == TEXT("scenario=thoughts"))
+			{
+				// tools/village_life.py thoughts_scenario, step for step (spec TH2/TH3 parity)
+				PathParts.RemoveAt(0);
+				FVillageLife S(FCString::Atoi(*Args[0]));
+				const TArray<FString> Mems = {TEXT("The player threatened to burn my house down"), TEXT("The player gave me fresh bread"),
+					TEXT("The player asked about the forest"), TEXT("The player called me a liar")};
+				const TMap<FString, FString> Names = {{TEXT("elder"), TEXT("Elder Maren")}, {TEXT("blacksmith"), TEXT("Garrick")}};
+				auto Plan = [](std::initializer_list<FVillageLife::FProposedBelief> B, const TCHAR* Verb, const TCHAR* Target, const TCHAR* Reason)
+				{
+					FVillageLife::FReflection R;
+					R.Beliefs = TArray<FVillageLife::FProposedBelief>(B);
+					R.Verb = Verb;
+					R.Target = Target;
+					R.Reason = Reason;
+					return R;
+				};
+				const TArray<FVillageLife::FReflection> Plans = {
+					Plan({{TEXT("dangerous"), 0.9, 1}, {TEXT("rude"), 0.7, 4}}, TEXT("warn"), TEXT("Garrick"), TEXT("he threatened me")),
+					Plan({{TEXT("generous"), 0.8, 2}, {TEXT("wizard"), 1.0, 1}}, TEXT("seek_player"), TEXT(""), TEXT("to thank them for the bread")),
+					Plan({{TEXT("kind"), 0.6, 9}, {TEXT("curious"), 0.5, 3}}, TEXT("avoid_player"), TEXT(""), TEXT("no reason")),
+					Plan({}, TEXT("none"), TEXT(""), TEXT("")),
+					Plan({{TEXT("rude"), 1.0, 4}}, TEXT("avoid_player"), TEXT(""), TEXT("he called me a liar")),
+					Plan({{TEXT("dangerous"), 0.4, 1}}, TEXT("warn"), TEXT("the elder"), TEXT("to keep her safe"))};
+				const int64 Minutes = static_cast<int64>(FCString::Atoi(*Args[1])) * 1440;
+				for (int64 k = 0; k < Minutes; ++k)
+				{
+					const int64 T = S.Minute % 1440;
+					double XY[2];
+					if (T == 9 * 60)
+					{
+						FVillageLife::PlacePos(TEXT("well"), XY[0], XY[1]);
+						S.SetSource(TEXT("player"), XY);
+					}
+					else if (T == 13 * 60)
+					{
+						FVillageLife::PlacePos(TEXT("forge_anvil"), XY[0], XY[1]);
+						S.SetSource(TEXT("player"), XY);
+					}
+					else if (T == 20 * 60)
+					{
+						S.SetSource(TEXT("player"), nullptr);
+					}
+					else if (T == 22 * 60 + 30)
+					{
+						for (int32 i = 0; i < S.Order.Num(); ++i)
+						{
+							S.ApplyReflection(S.Order[i], Plans[(S.Day() + i) % Plans.Num()], Mems, Names);
+						}
+					}
+					S.Step();
+				}
+				const FString Path = FString::Join(PathParts, TEXT(" "));
+				FFileHelper::SaveStringToFile(S.CanonicalLog(), *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+				UE_LOG(LogVillageLife, Log, TEXT("[village.LifeSim] thoughts scenario, seed %s, %s days: %d entries -> %s"), *Args[0], *Args[1], S.Log.Num(), *Path);
+				return;
+			}
 			if (PathParts.Num() > 1 && PathParts[0] == TEXT("scenario=social"))
 			{
 				// tools/village_life.py social_scenario, step for step (spec C1/C3 parity)
@@ -479,6 +536,20 @@ void FVillageLife::StartDay(FVillager& Vil)
 	const double Roll = (Rnd({TEXT("mood"), Vil.Name, I(Dd)}) * 2 - 1) * D.Num(TEXT("day"), TEXT("mood_roll")) * (1.3 - Vil.Trait(TEXT("stability")));
 	Vil.DayBase = D.Num(TEXT("day"), TEXT("mood_carry")) * Vil.DayBase + Roll;
 	Vil.SleepAdj = 0.0;
+	for (int32 i = 0; i < Vil.Beliefs.Num();) // a belief not supported again last night fades (spec TH2)
+	{
+		FBelief& B = Vil.Beliefs[i].Value;
+		if (B.Day < Day() - 1)
+		{
+			B.Strength = FMath::Max(0.0, B.Strength - Data().Num(TEXT("thoughts"), TEXT("fade")));
+			if (B.Strength <= 0.0)
+			{
+				Vil.Beliefs.RemoveAt(i);
+				continue;
+			}
+		}
+		++i;
+	}
 	const FString W = Weather();
 	const double WMood = D.Obj(TEXT("weather"))->GetObjectField(TEXT("kinds"))->GetObjectField(W)->GetNumberField(TEXT("mood")) * (1.3 - Vil.Trait(TEXT("stability")));
 	Vil.DayMood = Vil.DayBase + WMood;
@@ -489,6 +560,277 @@ void FVillageLife::StartDay(FVillager& Vil)
 	else
 	{
 		Vil.DayCause = Roll > 0.12 ? TEXT("a good start to the day") : (Roll < -0.12 ? TEXT("a bad start to the day") : TEXT(""));
+	}
+}
+
+// ---------- thoughts (stage D1, spec TH1-TH3) ----------
+namespace
+{
+	const FString ReflectFile = TEXT("prompts/reflect.json");
+	bool KnownClaim(const FString& C)
+	{
+		TArray<FString> Claims;
+		VillageData::Json(ReflectFile)->TryGetStringArrayField(TEXT("claims"), Claims);
+		return Claims.Contains(C);
+	}
+	/** Python's a // b for integers (rounds toward minus infinity). */
+	int64 FloorDiv(int64 A, int64 B) { return A >= 0 ? A / B : -((-A + B - 1) / B); }
+}
+
+const FVillageLife::FBelief* FVillageLife::FVillager::FindBelief(const FString& Claim) const
+{
+	for (const TPair<FString, FBelief>& B : Beliefs)
+	{
+		if (B.Key == Claim)
+		{
+			return &B.Value;
+		}
+	}
+	return nullptr;
+}
+
+namespace
+{
+	FVillageLife::FBelief& SetBelief(TArray<TPair<FString, FVillageLife::FBelief>>& Beliefs, const FString& Claim)
+	{
+		for (TPair<FString, FVillageLife::FBelief>& B : Beliefs)
+		{
+			if (B.Key == Claim)
+			{
+				return B.Value; // an existing key keeps its place, as in a Python dict
+			}
+		}
+		return Beliefs.Add_GetRef(TPair<FString, FVillageLife::FBelief>(Claim, FVillageLife::FBelief())).Value;
+	}
+}
+
+void FVillageLife::ApplyReflection(const FString& Name, const FReflection& R, const TArray<FString>& Memories, const TMap<FString, FString>& Names, int64 At)
+{
+	FVillager* VilP = V.Find(Name);
+	if (!VilP || !DataLoaded())
+	{
+		return;
+	}
+	FVillager& Vil = *VilP;
+	const FLifeData& D = Data();
+	const TSharedPtr<FJsonObject> Th = D.Obj(TEXT("thoughts"));
+	const int64 Night = FloorDiv((At < 0 ? Minute : At) - 4 * 60, 1440) + 1; // days start at 04:00
+	for (int32 i = 0; i < FMath::Min(4, R.Beliefs.Num()); ++i)
+	{
+		const FProposedBelief& B = R.Beliefs[i];
+		if (!KnownClaim(B.Claim) || B.Evidence < 1 || B.Evidence > Memories.Num())
+		{
+			continue;
+		}
+		const double Want = Clamp(B.Strength, 0.0, 1.0);
+		const FBelief* Old = Vil.FindBelief(B.Claim);
+		const double Cur = Old ? Old->Strength : 0.0;
+		const double New = Cur + VillageData::Num(Th, TEXT("max_move"), LifeFile) * (Want - Cur);
+		FBelief& Nb = SetBelief(Vil.Beliefs, B.Claim);
+		Nb.Strength = New;
+		Nb.Evidence = Memories[B.Evidence - 1];
+		Nb.Day = static_cast<int32>(Night);
+		Emit(Name, TEXT("belief"), {{TEXT("claim"), B.Claim}, {TEXT("strength"), F(New)}, {TEXT("evidence"), Nb.Evidence}});
+	}
+	const FString Target = VillagerNamed(R.Target, Names);
+	const TSharedPtr<FJsonObject>* ItSpec = nullptr;
+	if (VillageData::Obj(Th, TEXT("intentions"), LifeFile)->TryGetObjectField(R.Verb, ItSpec)
+		&& PlanFits(Vil, (*ItSpec)->HasField(TEXT("requires")) ? (*ItSpec)->GetStringField(TEXT("requires")) : FString(TEXT("any")))
+		&& (R.Verb != TEXT("warn") || (!Target.IsEmpty() && V.Contains(Target) && Target != Name)))
+	{
+		Vil.bHasIntention = true;
+		Vil.Intention.Verb = R.Verb;
+		Vil.Intention.Target = R.Verb == TEXT("warn") ? Target : FString();
+		Vil.Intention.Reason = R.Reason.Left(120);
+		Vil.Intention.Until = Night * 1440 + 4 * 60 + 1440; // through the next day, to 04:00 after it
+		Emit(Name, TEXT("intention"), {{TEXT("verb"), Vil.Intention.Verb}, {TEXT("target"), Vil.Intention.Target}, {TEXT("reason"), Vil.Intention.Reason}});
+	}
+	else
+	{
+		Vil.bHasIntention = false;
+	}
+}
+
+TArray<FVillageLife::FProposedBelief> FVillageLife::ProposeFromReadings(const TArray<FString>& Readings, int32 NumMemories)
+{
+	TArray<FProposedBelief> Out;
+	if (!DataLoaded())
+	{
+		return Out;
+	}
+	const TArray<TSharedPtr<FJsonValue>>& Pm = Data().Obj(TEXT("thoughts"))->GetArrayField(TEXT("per_memory"));
+	const double First = Pm[0]->AsNumber(), More = Pm[1]->AsNumber();
+	TArray<TPair<FString, TArray<int32>>> Seen;
+	for (int32 i = 0; i < FMath::Min(Readings.Num(), NumMemories); ++i)
+	{
+		if (!KnownClaim(Readings[i]))
+		{
+			continue;
+		}
+		TPair<FString, TArray<int32>>* S = Seen.FindByPredicate([&](const TPair<FString, TArray<int32>>& P) { return P.Key == Readings[i]; });
+		if (!S)
+		{
+			S = &Seen.Add_GetRef(TPair<FString, TArray<int32>>(Readings[i], TArray<int32>()));
+		}
+		S->Value.Add(i + 1);
+	}
+	for (const TPair<FString, TArray<int32>>& S : Seen)
+	{
+		Out.Add({S.Key, FMath::Min(1.0, First + More * (S.Value.Num() - 1)), S.Value[0]});
+	}
+	return Out;
+}
+
+const FVillageLife::FIntention* FVillageLife::CurIntention(const FVillager& Vil) const
+{
+	return Vil.bHasIntention && Minute < Vil.Intention.Until ? &Vil.Intention : nullptr;
+}
+
+FString FVillageLife::VillagerNamed(const FString& Said, const TMap<FString, FString>& Names) const
+{
+	FString K = Said.TrimStartAndEnd().ToLower();
+	if (K.StartsWith(TEXT("the ")))
+	{
+		K = K.RightChop(4);
+	}
+	if (K.IsEmpty())
+	{
+		return FString();
+	}
+	for (const FString& Id : Order)
+	{
+		const FString* N = Names.Find(Id);
+		if (K == Id || (N && K == N->ToLower()))
+		{
+			return Id;
+		}
+	}
+	return FString();
+}
+
+bool FVillageLife::PlanFits(const FVillager& Vil, const FString& Requires) const
+{
+	const TSharedPtr<FJsonObject> Eff = Data().Obj(TEXT("thoughts"))->GetObjectField(TEXT("effects"));
+	auto Has = [&Eff](const FString& C, const TCHAR* K)
+	{
+		const TSharedPtr<FJsonObject>* E = nullptr;
+		return Eff->TryGetObjectField(C, E) && (*E)->HasField(K);
+	};
+	if (Requires == TEXT("against"))
+	{
+		for (const TPair<FString, FBelief>& B : Vil.Beliefs)
+		{
+			if (Has(B.Key, TEXT("fear_floor")) || Has(B.Key, TEXT("affection_ceiling")))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+	if (Requires == TEXT("unafraid"))
+	{
+		for (const TPair<FString, FBelief>& B : Vil.Beliefs)
+		{
+			if (Has(B.Key, TEXT("fear_floor")))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+	return Vil.Beliefs.Num() > 0;
+}
+
+void FVillageLife::BeliefEffects(FVillager& Vil)
+{
+	if (Vil.Beliefs.Num() == 0)
+	{
+		return;
+	}
+	const TSharedPtr<FJsonObject> Th = Data().Obj(TEXT("thoughts"));
+	const TSharedPtr<FJsonObject> Eff = Th->GetObjectField(TEXT("effects"));
+	double FearFloor = 0.0, AffFloor = 0.0, AffCeil = 0.0;
+	bool bAffFloor = false, bAffCeil = false;
+	for (const TPair<FString, FBelief>& B : Vil.Beliefs)
+	{
+		const TSharedPtr<FJsonObject>* E = nullptr;
+		if (!Eff->TryGetObjectField(B.Key, E))
+		{
+			continue;
+		}
+		double X = 0.0;
+		if ((*E)->TryGetNumberField(TEXT("fear_floor"), X))
+		{
+			FearFloor = FMath::Max(FearFloor, X * B.Value.Strength);
+		}
+		if ((*E)->TryGetNumberField(TEXT("affection_floor"), X))
+		{
+			AffFloor = bAffFloor ? FMath::Max(AffFloor, X * B.Value.Strength) : X * B.Value.Strength;
+			bAffFloor = true;
+		}
+		if ((*E)->TryGetNumberField(TEXT("affection_ceiling"), X))
+		{
+			AffCeil = bAffCeil ? FMath::Min(AffCeil, X * B.Value.Strength) : X * B.Value.Strength;
+			bAffCeil = true;
+		}
+	}
+	if (FearFloor <= 0.0 && !bAffFloor && !bAffCeil)
+	{
+		return;
+	}
+	FRel& R = Vil.R(TEXT("player"));
+	if (R.Fear < FearFloor)
+	{
+		R.Fear = FearFloor;
+	}
+	if (bAffFloor && R.Affection < AffFloor)
+	{
+		R.Affection = AffFloor;
+	}
+	if (bAffCeil && R.Affection > AffCeil)
+	{
+		R.Affection = AffCeil;
+	}
+}
+
+double FVillageLife::PlanFear(const FVillager& Vil, const FString& Other) const
+{
+	// spec TH3/TH7: a plan to keep away counts as fear of the player only while shyness outweighs resolve (personality and mood)
+	const FIntention* It = Other == TEXT("player") ? CurIntention(Vil) : nullptr;
+	if (!It)
+	{
+		return 0.0;
+	}
+	const TSharedPtr<FJsonObject> Th = Data().Obj(TEXT("thoughts"));
+	double Keep = 0.0;
+	if (!Th->GetObjectField(TEXT("intentions"))->GetObjectField(It->Verb)->TryGetNumberField(TEXT("keep_away_fear"), Keep))
+	{
+		return 0.0;
+	}
+	const TSharedPtr<FJsonObject> Rs = Th->GetObjectField(TEXT("resolve"));
+	const TSharedPtr<FJsonObject> Sh = Th->GetObjectField(TEXT("shyness"));
+	const double Resolve = Rs->GetNumberField(TEXT("bravery")) * Vil.Trait(TEXT("bravery")) + Rs->GetNumberField(TEXT("temper_anger")) * Vil.Trait(TEXT("temper")) * Vil.Emo[2];
+	const double Shy = Sh->GetNumberField(TEXT("timidity")) * (1.0 - Vil.Trait(TEXT("bravery"))) + Sh->GetNumberField(TEXT("fear")) * Vil.Emo[3];
+	return Shy > Resolve ? Keep : 0.0;
+}
+
+void FVillageLife::Warn(FVillager& Teller, FVillager& Listener, const FIntention& It)
+{
+	Emit(Teller.Name, TEXT("warns"), {{TEXT("target"), Listener.Name}, {TEXT("reason"), It.Reason}});
+	const double K = Data().Num(TEXT("thoughts"), TEXT("warn_strength"));
+	for (const TPair<FString, FBelief>& B : Teller.Beliefs)
+	{
+		const double S = B.Value.Strength * K;
+		const FBelief* Has = Listener.FindBelief(B.Key);
+		if (S > (Has ? Has->Strength : 0.0))
+		{
+			const FString Ev = Teller.Name + TEXT(" told me: ") + B.Value.Evidence;
+			FBelief& Nb = SetBelief(Listener.Beliefs, B.Key);
+			Nb.Strength = S;
+			Nb.Evidence = Ev;
+			Nb.Day = Day();
+			Emit(Listener.Name, TEXT("belief"), {{TEXT("claim"), B.Key}, {TEXT("strength"), F(S)}, {TEXT("evidence"), Ev}});
+		}
 	}
 }
 
@@ -795,7 +1137,7 @@ double FVillageLife::PlacePenalty(const FVillager& Vil, const FString& Place) co
 		}
 		if (Dist(OP, PP) <= NearPlaceCm)
 		{
-			Pen += W * (R->Fear + FMath::Max(0.0, -R->Affection - Tol));
+			Pen += W * (FMath::Max(R->Fear, PlanFear(Vil, Other)) + FMath::Max(0.0, -R->Affection - Tol));
 		}
 	}
 	return Pen;
@@ -988,18 +1330,33 @@ TArray<FVillageLife::FOption> FVillageLife::Options(const FVillager& Vil) const
 		Opts.Add({U(TEXT("confront"), TEXT("angry")) * E[2] * (0.5 + Vil.Trait(TEXT("temper"))), TEXT("confront"), FString(), Src, TEXT("angry at ") + Src});
 	}
 	// speak first (spec C1): something to tell the player, or fondness for them, while they are near and not feared
+	const FIntention* It = CurIntention(Vil);
 	if (const double* PP = PosOf(TEXT("player")); PP && Minute >= Vil.ApproachUntil && !Vil.bAsleep)
 	{
 		const FRel* R = Vil.FindRel(TEXT("player"));
 		const double Fond = R ? R->Affection : 0.0;
-		const double FearP = R ? R->Fear : 0.0;
+		const double FearP = FMath::Max(R ? R->Fear : 0.0, PlanFear(Vil, TEXT("player")));
+		const bool bSeek = It && It->Verb == TEXT("seek_player");
 		if (FearP <= U(TEXT("approach"), TEXT("max_fear")) && Dist(Vil.Pos, PP) <= U(TEXT("approach"), TEXT("radius")))
 		{
-			const double S = U(TEXT("approach"), TEXT("topic")) * Vil.Topic + (Fond >= U(TEXT("approach"), TEXT("min_fondness")) ? U(TEXT("approach"), TEXT("fondness")) * Fond : 0.0);
+			// fondness pulls like a friend's company does (as visiting a friend: the lonelier, the stronger)
+			const double S = U(TEXT("approach"), TEXT("topic")) * Vil.Topic
+				+ (Fond >= U(TEXT("approach"), TEXT("min_fondness")) ? (U(TEXT("approach"), TEXT("fondness")) + U(TEXT("visit"), TEXT("lonely_friend")) * Lonely) * Fond : 0.0)
+				+ (bSeek ? VillageData::Num(VillageData::Obj(VillageData::Obj(D.Obj(TEXT("thoughts")), TEXT("intentions"), LifeFile), TEXT("seek_player"), LifeFile), TEXT("approach_bonus"), LifeFile) : 0.0);
 			if (S > 0)
 			{
-				Add(TEXT("approach"), S, Vil.Topic > 0 ? TEXT("has something to tell the player") : TEXT("fond of the player"), TEXT("player"));
+				Add(TEXT("approach"), S, Vil.Topic > 0 ? TEXT("has something to tell the player") : (bSeek ? TEXT("wants to see the player") : TEXT("fond of the player")), TEXT("player"));
 			}
+		}
+	}
+	// tomorrow's plan, decided last night (spec TH3): go and warn someone about the player
+	if (It && It->Verb == TEXT("warn"))
+	{
+		const FVillager* T = V.Find(It->Target);
+		if (T && !T->bAsleep)
+		{
+			Add(TEXT("visit"), VillageData::Num(VillageData::Obj(VillageData::Obj(D.Obj(TEXT("thoughts")), TEXT("intentions"), LifeFile), TEXT("warn"), LifeFile), TEXT("visit_bonus"), LifeFile),
+				TEXT("means to warn ") + It->Target + TEXT(" about the player"), It->Target);
 		}
 	}
 	Add(TEXT("idle"), U(TEXT("idle"), TEXT("base")), TEXT("nothing to do"), FString());
@@ -1326,6 +1683,7 @@ void FVillageLife::Step()
 		{
 			R.Value.Fear *= std::pow(0.5, 1.0 / RelHl);
 		}
+		BeliefEffects(Vil);
 		Act(Vil);
 		if (!Vil.bAsleep)
 		{
@@ -1474,9 +1832,27 @@ void FVillageLife::Act(FVillager& Vil)
 		Vil.Needs[0] += (*SpecP)->GetNumberField(TEXT("energy")) / 60.0;
 		return;
 	}
+	if (A == TEXT("visit"))
+	{
+		const FIntention* It = CurIntention(Vil);
+		if (It && It->Verb == TEXT("warn") && Vil.TargetAgent == It->Target && V.Contains(It->Target))
+		{
+			const FIntention Copy = *It;
+			Warn(Vil, V[Copy.Target], Copy);
+			Vil.bHasIntention = false;
+			Vil.bForceDecide = true;
+		}
+		return;
+	}
 	if (A == TEXT("approach"))
 	{
-		Emit(Vil.Name, TEXT("approaches"), {{TEXT("target"), Vil.TargetAgent}, {TEXT("topic"), Vil.TopicText}});
+		const FIntention* It = CurIntention(Vil);
+		const bool bSeek = It && It->Verb == TEXT("seek_player");
+		Emit(Vil.Name, TEXT("approaches"), {{TEXT("target"), Vil.TargetAgent}, {TEXT("topic"), !Vil.TopicText.IsEmpty() ? Vil.TopicText : (bSeek ? It->Reason : FString())}});
+		if (bSeek)
+		{
+			Vil.bHasIntention = false;
+		}
 		Vil.Topic = 0.0;
 		Vil.TopicText.Reset();
 		Vil.ApproachUntil = Minute + static_cast<int64>(D.Num(TEXT("utility"), TEXT("approach"), TEXT("cooldown_minutes")));
@@ -1576,6 +1952,32 @@ FString FVillageLife::SaveState() const
 			Rels.Add(MakeShared<FJsonValueObject>(RO));
 		}
 		O->SetArrayField(TEXT("relationships"), Rels);
+		TArray<TSharedPtr<FJsonValue>> Bs; // in insertion order
+		for (const TPair<FString, FBelief>& B : Vil.Beliefs)
+		{
+			TSharedRef<FJsonObject> BO = MakeShared<FJsonObject>();
+			BO->SetStringField(TEXT("claim"), B.Key);
+			BO->SetStringField(TEXT("strength"), Bits(B.Value.Strength));
+			BO->SetStringField(TEXT("evidence"), B.Value.Evidence);
+			BO->SetNumberField(TEXT("day"), B.Value.Day);
+			Bs.Add(MakeShared<FJsonValueObject>(BO));
+		}
+		O->SetArrayField(TEXT("beliefs"), Bs);
+		if (Vil.bHasIntention)
+		{
+			TSharedRef<FJsonObject> IO = MakeShared<FJsonObject>();
+			IO->SetStringField(TEXT("verb"), Vil.Intention.Verb);
+			IO->SetStringField(TEXT("target"), Vil.Intention.Target);
+			IO->SetStringField(TEXT("reason"), Vil.Intention.Reason);
+			IO->SetStringField(TEXT("until"), FString::Printf(TEXT("%lld"), Vil.Intention.Until));
+			O->SetObjectField(TEXT("intention"), IO);
+		}
+		TSharedRef<FJsonObject> RdO = MakeShared<FJsonObject>();
+		for (const TPair<FString, FString>& Rd : Vil.Readings)
+		{
+			RdO->SetStringField(Rd.Key, Rd.Value);
+		}
+		O->SetObjectField(TEXT("readings"), RdO);
 		Vs->SetObjectField(N, O);
 	}
 	Root->SetObjectField(TEXT("state"), Vs);
@@ -1685,6 +2087,39 @@ bool FVillageLife::LoadState(const FString& Json)
 				if (RO->TryGetStringField(TEXT("familiarity"), H)) { Rel.Familiarity = FromBits(H); }
 				if (RO->TryGetStringField(TEXT("fear"), H)) { Rel.Fear = FromBits(H); }
 				Vil.Rel.Add(TPair<FString, FRel>(RO->GetStringField(TEXT("with")), Rel));
+			}
+		}
+		const TArray<TSharedPtr<FJsonValue>>* Bs = nullptr;
+		if (O->TryGetArrayField(TEXT("beliefs"), Bs))
+		{
+			Vil.Beliefs.Reset();
+			for (const TSharedPtr<FJsonValue>& BV : *Bs)
+			{
+				const TSharedPtr<FJsonObject> BO = BV->AsObject();
+				FBelief B;
+				FString H;
+				if (BO->TryGetStringField(TEXT("strength"), H)) { B.Strength = FromBits(H); }
+				BO->TryGetStringField(TEXT("evidence"), B.Evidence);
+				B.Day = static_cast<int32>(BO->GetNumberField(TEXT("day")));
+				Vil.Beliefs.Add(TPair<FString, FBelief>(BO->GetStringField(TEXT("claim")), B));
+			}
+		}
+		const TSharedPtr<FJsonObject>* IO = nullptr;
+		Vil.bHasIntention = O->TryGetObjectField(TEXT("intention"), IO);
+		if (Vil.bHasIntention)
+		{
+			(*IO)->TryGetStringField(TEXT("verb"), Vil.Intention.Verb);
+			(*IO)->TryGetStringField(TEXT("target"), Vil.Intention.Target);
+			(*IO)->TryGetStringField(TEXT("reason"), Vil.Intention.Reason);
+			Vil.Intention.Until = FCString::Atoi64(*(*IO)->GetStringField(TEXT("until")));
+		}
+		const TSharedPtr<FJsonObject>* RdO = nullptr;
+		if (O->TryGetObjectField(TEXT("readings"), RdO))
+		{
+			Vil.Readings.Reset();
+			for (const TPair<FString, TSharedPtr<FJsonValue>>& Rd : (*RdO)->Values)
+			{
+				Vil.Readings.Add(Rd.Key, Rd.Value->AsString());
 			}
 		}
 	}

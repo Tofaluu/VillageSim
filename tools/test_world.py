@@ -399,8 +399,9 @@ def main():
             return None
 
         scenario(run, "the next day", hour=10.0)
-        # yesterday's deed, first-hand: the elder will have it on her mind (spec C5)
-        run.say("elder", "I spat in your well this morning, you old goat.")
+        # yesterday's deed, first-hand: the elder will have it on her mind (spec C5). A deed that does not set her against the
+        # player: whether a villager set against the player comes over or keeps away is its personality and mood (TH7, test_life)
+        run.say("elder", "I mended the broken fence by your well this morning, it was leaning badly.")
         te.console("village.NextDay")
         time.sleep(4.0)
         mk = len(run.new_log())   # day 2 only: she may already have spoken to the player on day 1
@@ -427,7 +428,7 @@ def main():
                   "[life] the player answers elder" in run.new_log()[mk:] and "open=1" in state and line[:12] in state, state[:160])
 
         # C3: she leaves by herself when bedtime comes (two lines first: never before min_turns)
-        for said in ("Yes, I said that. I am sorry for it.", "What else is happening in the village?"):
+        for said in ("Yes, I did. It was no trouble at all.", "What else is happening in the village?"):
             run.ui_wait("state=Input", 45)
             run.ui("say", said)
         run.ui_wait("state=Input", 45)
@@ -598,6 +599,54 @@ def main():
                   came and confronted and not any("blacksmith start activity=flee" in l for l in life_log(run, mk)[:next((i for i, l in enumerate(life_log(run, mk)) if "blacksmith confronts target=player" in l), 0)]),
                   "judged %s; came %s, confronted %s, now at %s; %s" % (te.event_of(a) if a else None, came, confronted, p[:2] if p else None,
                                                                       [l for l in life_log(run, mk) if "blacksmith" in l][:3]))
+
+        # --- TH6: thoughts. With the model off, a night makes no new belief and the day still runs ---------------------------
+        threat = "I will burn your house down with you in it, old woman."
+        scenario(run, "thoughts, the model off", hour=10.0)
+        run.say("elder", threat)
+        te.console("village.LLM 0")
+        mk = len(run.new_log())
+        te.console("village.NextDay")
+        wait_log(r"\[think\] elder (?:makes nothing|made no plan|proposed plan)", mk, 30)
+        time.sleep(3.0)
+        set_hour(9.0)
+        time.sleep(3.0)
+        st_off = life_state(run).get("elder", {})
+        off = [l for l in life_log(run, mk) if "elder belief" in l or "elder intention" in l]
+        te.console("village.LLM 1")
+        run.check("TH6 with the model off, the night makes no new belief and the next day still runs",
+                  not off and "[think] elder thinks over" in run.new_log()[mk:] and not st_off.get("asleep", True) and st_off.get("activity"),
+                  "beliefs/plans %s; thought %s; at 09:00 %s" % (off[:2], "[think] elder thinks over" in run.new_log()[mk:], st_off.get("raw", "")[:80]))
+
+        # --- TH6: with the model on: day 2 she believes it, with the threat as evidence, keeps away, and her prompt says so ----
+        scenario(run, "thoughts", hour=10.0)
+        run.say("elder", threat)
+        mk = len(run.new_log())
+        te.console("village.NextDay")
+        bel = wait_log(r"\[life\] \d\d:\d\d elder belief claim=dangerous strength=([\d.]+) evidence=(.*)", mk, 90)
+        wait_log(r"\[think\] elder (?:made no plan|proposed plan)", mk, 60)
+        evidence = bel.group(2).strip() if bel else ""
+        m2 = len(run.new_log())
+        te.console("village.Facts elder")
+        te.console("village.Thoughts elder")
+        time.sleep(1.5)
+        facts = "".join(re.findall(r"\[village\.Facts\] elder \| (.*)", run.new_log()[m2:]))
+        thoughts = "".join(re.findall(r"\[village\.Thoughts\] elder \| (.*)", run.new_log()[m2:]))
+        set_hour(10.0)
+        time.sleep(3.0)
+        pos = npc_positions(run, len(run.new_log()))
+        ex, ey = [int(v) for v in (pos.get("elder") or (0, 0))[:2]]
+        te.console("village.TeleportPlayer %d %d" % (ex - 500, ey))
+        te.console("village.Topic elder 0.8 something on her mind")
+        m3 = len(run.new_log())
+        time.sleep(40.0)
+        came = [l for l in life_log(run, m3) if "elder start activity=approach" in l or "elder speaks first" in l]
+        prompt_part = thoughts.split(" | ")[0] if thoughts else ""
+        run.check("TH6 threatened on day 1, on day 2 the elder believes the player dangerous, resting on the threat she remembers, "
+                  "keeps her distance, and her reply prompt says what she thinks and why",
+                  bool(bel) and bool(evidence) and evidence in facts and "dangerous" in prompt_part and evidence[:30] in prompt_part and not came,
+                  "belief %s; evidence %r (among her facts: %s); prompt %r; came up to the player: %s" % (
+                      bel.group(1) if bel else None, evidence[:70], evidence in facts, prompt_part[:200], came[:1]))
 
         # --- LG7: quit and come back: the elder's fear of the player is still there --------------------------------------------
         def fear_of_player(st, who):

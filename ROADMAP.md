@@ -242,6 +242,11 @@ and uses nearly 15 GiB device-wide with the editor open. Keep 3B default; no ove
 See docs/REPLY_MODEL_BENCHMARKS.md. New baseline quote-completeness miss remains open as E70. Semantic evaluation 0b
 is still needed before selecting an optional Quality model. No prompts, scoring requirements or hardware targets relaxed.
 
+**Public showcase refresh (owner, 2026-11-17):** prepare actual gameplay GIFs, MP4s and varied screenshots in the separate
+VillageSim-Showcase repository. Show conversation, a verified purchase, a guided walk and building fades; keep the
+prototype status and limitations clear. Capture sessions use protected temporary saves, with the owner's save restored
+byte-for-byte. This is presentation work; source remains private and the gameplay work order below is unchanged.
+
 **Review note (2026-11-14):** an external review found the engineering further along than the playable loop and recommended finishing one small, complete social-consequence loop before more simulation: get something through play, help someone, see it remembered, overhear it spread, meet a tangible consequence the next day. Agreed; see step 0 below. Its concrete bugs were checked against the code: stale replies across conversations and new memories without an hour were real and are fixed (U5, M7); save transactions (E53), background interruption (E54), the unused action schema (E55) and mirror drift (E56) are logged.
 
 Status: M0 done; M1 (conversation) essentially done; M2 (living village) done for 2 NPCs; M3 (memory, items, tasks, trade) mostly done; M4 (gossip) works for 2 NPCs. Every system is covered by an automated test (`tools/sim_npc.py`, `tools/test_in_engine.py`, `tools/test_world.py`; spec in `docs/NPC_BEHAVIOR_SPEC.md`).

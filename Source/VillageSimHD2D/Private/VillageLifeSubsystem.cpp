@@ -614,17 +614,18 @@ void UVillageLifeSubsystem::PlayerEvent(const FString& NpcId, const FString& Sen
 	Event(TEXT("player"), NpcId, Des, Threat);
 }
 
-void UVillageLifeSubsystem::PlayerLine(const FString& NpcId, const FString& Sentiment, const FString& Act, const FString& About, const FString& Judgement)
+double UVillageLifeSubsystem::PlayerLine(const FString& NpcId, const FString& Sentiment, const FString& Act, const FString& About, const FString& Judgement)
 {
 	if (!Sim.IsValid() || !Sim->V.Contains(NpcId))
 	{
-		return;
+		return 0.0;
 	}
 	SyncFromActors();
 	const int32 From = Sim->Log.Num();
-	Sim->LineEvent(TEXT("player"), NpcId, Sentiment, Act, About, Judgement);
+	const double Moved = Sim->LineEvent(TEXT("player"), NpcId, Sentiment, Act, About, Judgement);
 	HandleNewLog(From);
 	StageSave(); // a feeling the player caused must survive a quit right after it (spec LG7)
+	return Moved;
 }
 
 void UVillageLifeSubsystem::ConversationEnded(const FString& NpcId)

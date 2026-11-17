@@ -316,7 +316,8 @@ bool UVillageQuestSubsystem::IsFarewell(const FString& Line) const
 {
 	const FString File = TEXT("data/tasks.json"); // read through VillageData: an edit takes effect at once (spec X1)
 	const TSharedPtr<FJsonObject> Spec = VillageData::Obj(VillageData::Obj(VillageData::Json(File), TEXT("intents"), File), TEXT("farewell"), File);
-	TArray<FString> Words, Whole, End, TrailingRaw;
+	TArray<FString> Words, Whole, End, TrailingRaw, Lead;
+	Spec->TryGetStringArrayField(TEXT("lead"), Lead);
 	Spec->TryGetStringArrayField(TEXT("words"), Words);
 	Spec->TryGetStringArrayField(TEXT("clause_phrases"), Whole);
 	Spec->TryGetStringArrayField(TEXT("clause_end_phrases"), End);
@@ -375,9 +376,25 @@ bool UVillageQuestSubsystem::IsFarewell(const FString& Line) const
 			{
 				for (const FString& P : End)
 				{
-					if (S == P || S.EndsWith(TEXT(" ") + P))
+					if (S == P)
 					{
 						return true;
+					}
+					if (S.EndsWith(TEXT(" ") + P))
+					{
+						// only lead-in words may stand before the phrase ("well I must be going"); anything else means it is
+						// part of a sentence about something else ("found some on my way")
+						TArray<FString> Before;
+						S.LeftChop(P.Len()).ParseIntoArrayWS(Before);
+						bool bLead = true;
+						for (const FString& B : Before)
+						{
+							bLead = bLead && Lead.Contains(B);
+						}
+						if (bLead)
+						{
+							return true;
+						}
 					}
 				}
 			}

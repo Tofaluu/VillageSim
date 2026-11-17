@@ -26,6 +26,9 @@ struct FVillageAppraisal
 	FString Act = TEXT("other");         // spec F1: what the line does, what it is about, whether it praises or blames
 	FString About = TEXT("nothing");
 	FString Judgement = TEXT("neither");
+	FString Fact;                        // the memory this line left (empty if none), its importance and trust change (spec M10)
+	int32 FactImportance = 0;
+	int32 FactValence = 0;
 	bool bEnds = false;                  // the box closes after this reply: the player said goodbye (spec C6) or the villager sets off with them (spec A5)
 };
 

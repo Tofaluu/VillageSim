@@ -42,7 +42,8 @@ def is_farewell(line):
             s = " ".join(toks)
             if s in spec["clause_phrases"]:
                 return True
-            if not question and any(s == p or s.endswith(" " + p) for p in spec["clause_end_phrases"]):
+            if not question and any(s == p or (s.endswith(" " + p) and all(t in spec["lead"] for t in s[:-len(p)].split()))
+                                    for p in spec["clause_end_phrases"]):
                 return True
             cut = next((len(t) for t in trailing if len(toks) > len(t) and tuple(toks[-len(t):]) == t), 0)
             if not cut:

@@ -123,10 +123,14 @@ def c6():
     # Written from the spec (C6) before the code: what a person would take as leave-taking, and lines that only look like it.
     goodbyes = ["Well, I'd best be going. Take care!", "Thanks for the help, goodbye.", "See you tomorrow, Garrick.",
                 "I have to go now, bye.", "Farewell, friend.", "gotta go, cya", "Good night!", "Alright, I'm off. Until next time.",
-                "I should be on my way.", "Later!"]
+                "I should be on my way.", "Later!", "Time I was on my way.", "I think I’ll be off then.", "You take care now."]
+    # the owner's playtest 2026-11-17: a leave-taking phrase used as part of a sentence about something else is not a goodbye
+    # ("found some on my way" ended the conversation). Only lead-in words (I, I'll, must, well...) may stand before the phrase.
     not_goodbyes = ["Nice to see you again!", "Maybe later.", "I need to go to the tavern, where is it?", "Can you take care of my sword?",
                     "Don't go yet, I have a question.", "Good morning! How are you?", "Where are you going?",
-                    "I'm on my way to the forge.", "Did you sleep well last night?", "Could you take me to the well?"]
+                    "I'm on my way to the forge.", "Did you sleep well last night?", "Could you take me to the well?",
+                    "found some on my way", "I picked these mushrooms on my way.", "A wolf crossed the road while I was on my way.",
+                    "The cart broke down, so the driver had to go.", "My dog ran off.", "Thanks, I found the herbs on my way."]
     missed = [l for l in goodbyes if not vq.is_farewell(l)]
     wrong = [l for l in not_goodbyes if vq.is_farewell(l)]
     check("C6", not missed and not wrong, "%d goodbyes, %d near-misses; missed %s; wrongly a goodbye %s" % (len(goodbyes), len(not_goodbyes), missed, wrong))

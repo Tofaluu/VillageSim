@@ -286,6 +286,39 @@ def f2_f3():
           "; ".join(bad) or "all five; affection from thanks %+.3f vs small talk %+.3f; small talk moved %.3f" % (gained, gained_chat, d_chat))
 
 
+def f8_m10():
+    """Spec F8: a deed the player tells of, done for something a villager cares about, makes it grateful (and fonder), in proportion
+    to how much it cares; a harmful 'deed' is not thanked. Spec M10 (E71): how memorable a line is follows how much it moved THIS
+    villager, never less than the judge said: so two villagers may keep the same line differently. Range over villagers and topics."""
+    topic = vl.LIFE["conversation"]["topic_min_importance"]
+    cases = {}
+    for who in ("elder", "blacksmith"):
+        for about in ("village", "craft", "family", "safety"):
+            vil, moved, gained = line_scene(who, "kind", "deed", about, "neither")
+            cases[(who, about)] = (vil.emo["gratitude"], moved, gained, vl.memory_importance(1, moved))
+    care = {k: vl.LIFE["villagers"][k[0]]["values"].get(k[1], 0.0) for k in cases}
+    order = sorted(cases, key=lambda k: care[k])
+    # gratitude rises with care (allowing exact ties of care), and fondness grows
+    rising = all(cases[a][0] <= cases[b][0] + 1e-9 for a, b in zip(order, order[1:]))
+    fonder = all(c[2] > 0 for c in cases.values())
+    harmful, d_harm, _ = line_scene("elder", "rude", "deed", "village", "blames")
+    _, d_chat, _ = line_scene("elder", "neutral", "small_talk", "nothing", "neither")
+    check("F8", rising and fonder and harmful.emo["gratitude"] < 0.01,
+          "; ".join("%s/%s care %.2f: gratitude %.2f" % (k[0], k[1], care[k], cases[k][0]) for k in order)
+          + "; harmful deed gratitude %.2f" % harmful.emo["gratitude"])
+    # M10: a deed for what a villager holds dear is worth bringing up the next day, one it hardly cares about is not; the judge's
+    # number is a floor; a threat stays memorable; small talk is not raised.
+    dear = [k for k in cases if care[k] >= 0.8]
+    slight = [k for k in cases if care[k] <= 0.4]
+    _, d_threat, _ = line_scene("elder", "threatening", "threat", "safety", "blames")
+    ok = (all(cases[k][3] >= topic for k in dear) and all(cases[k][3] < topic for k in slight)
+          and vl.memory_importance(8, d_chat) == 8 and vl.memory_importance(0, d_chat) == 0 and vl.memory_importance(2, d_threat) >= topic
+          and all(1 <= vl.memory_importance(i, m) <= 10 for i in (1, 5, 10) for m in (0.0, 0.5, 3.0)))
+    check("M10", ok, "topic >= %d; dear %s; slight %s; threat to the elder -> %d; small talk keeps the judge's 8 -> %d"
+          % (topic, ["%s/%s %d" % (k[0], k[1], cases[k][3]) for k in dear], ["%s/%s %d" % (k[0], k[1], cases[k][3]) for k in slight],
+             vl.memory_importance(2, d_threat), vl.memory_importance(8, d_chat)))
+
+
 MEMS = ["The player threatened to burn my house down", "The player asked about the forest", "The player gave me fresh bread"]
 
 
@@ -597,6 +630,7 @@ def main():
     l6(runs, args.days)
     l8(args.days)
     f2_f3()
+    f8_m10()
     th2()
     th3()
     th7()

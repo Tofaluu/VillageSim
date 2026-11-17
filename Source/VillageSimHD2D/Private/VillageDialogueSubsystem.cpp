@@ -141,7 +141,15 @@ void UVillageDialogueSubsystem::RequestDialogue(const AVillageCharacter* Npc, co
 		{
 			if (UVillageLifeSubsystem* Life = N->GetWorld() ? N->GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr)
 			{
-				Life->PlayerLine(Id, Appraisal.Sentiment, Appraisal.Act, Appraisal.About, Appraisal.Judgement);
+				const double Moved = Life->PlayerLine(Id, Appraisal.Sentiment, Appraisal.Act, Appraisal.About, Appraisal.Judgement);
+				// spec M10 (E71): how memorable the line is follows how much it moved this villager, never less than the judge said
+				const int32 Imp = FVillageLife::MemoryImportance(Appraisal.FactImportance, Moved);
+				UVillageMemorySubsystem* Mem = N->GetGameInstance() ? N->GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>() : nullptr;
+				if (Mem && !Appraisal.Fact.IsEmpty() && Imp > Appraisal.FactImportance)
+				{
+					UE_LOG(LogVillageLLM, Log, TEXT("[%s] the line moved %s (%.2f): remembered at %d, not %d"), *Id, *Id, Moved, Imp, Appraisal.FactImportance);
+					Mem->AddFact(Id, Appraisal.Fact, Imp, Appraisal.FactValence);
+				}
 			}
 		}
 		if (UVillageDialogueSubsystem* Self = WeakThis.Get())
@@ -606,6 +614,9 @@ FVillageAppraisal UVillageDialogueSubsystem::ApplyRules(const FString& NpcId, co
 		if (bJudged && !Fact.TrimStartAndEnd().IsEmpty() && (bTreatment || Words.Num() > 3) && !bQuestion && Gift.Items.Num() == 0)
 		{
 			Mem->AddFact(NpcId, Fact, FMath::Max(static_cast<int32>(Importance), 4), Delta); // the model under-rates names and origins
+			A.Fact = Fact;
+			A.FactImportance = FMath::Max(static_cast<int32>(Importance), 4);
+			A.FactValence = Delta;
 		}
 	}
 	// tasks and trade: the game detects the intent and decides the outcome (VillageQuestSubsystem)

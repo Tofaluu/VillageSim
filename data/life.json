@@ -702,7 +702,9 @@
   },
   "_values": "Spec F2: values = how much a villager cares about each thing a line can be about (prompts/appraisal.json 'about'); guards = what a question or news about unsettles it (what it protects or fears for). Read by appraisal_rules.",
   "appraisal_rules": {
-    "_comment": "Spec F2/F3: how a player's line, as the judge read it (act, about, judgement), becomes feelings in the villager it was said to. care = the villager's value for 'about' (0 if none). Each rule that matches adds base + per_care * care to its emotion, times the trait factor (trait: by that trait; trait_inverse: by 1 - trait), and affection_per_care * care + affection to its affection for the speaker. 'guarded' rules match only what the villager guards. No villager, line or topic is named here.",
+    "_comment": "Spec F2/F3: how a player's line, as the judge read it (act, about, judgement), becomes feelings in the villager it was said to. care = the villager's value for 'about' (0 if none). Each rule that matches adds base + per_care * care to its emotion, times the trait factor (trait: by that trait; trait_inverse: by 1 - trait), and affection_per_care * care + affection to its affection for the speaker. 'guarded' rules match only what the villager guards; 'sentiments' rules only lines the judge read that way (spec F8: a deed is thanked only if it did the villager good). A deed weighs more by care than words of thanks: it is what was done for what the villager holds dear. No villager, line or topic is named here.",
+    "importance_per_stir": 10,
+    "_importance": "spec M10 (E71): a memory's importance is never less than the judge said, and at least importance_per_stir times how much the line moved the villager (the sum of the feelings it raised, by the villager's own traits and values), capped at 10. So what is memorable is personal: the same line may be a topic for one villager and forgotten by another.",
     "rules": [
       {
         "acts": [
@@ -725,6 +727,19 @@
         "feel": "gratitude",
         "base": 0.25,
         "per_care": 0.3,
+        "affection": 0.08
+      },
+      {
+        "acts": [
+          "deed"
+        ],
+        "sentiments": [
+          "kind",
+          "generous"
+        ],
+        "feel": "gratitude",
+        "base": 0.1,
+        "per_care": 0.6,
         "affection": 0.08
       },
       {
@@ -761,6 +776,7 @@
       }
     ],
     "act_words": {
+      "deed": "did something for",
       "compliment": "praised",
       "thanks": "thanked you for",
       "offer": "offered help with",

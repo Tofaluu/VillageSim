@@ -832,7 +832,8 @@ def main():
         run.check("V13 the game's role check gives the mirror's verdicts (names in roles not theirs)", not bad6, "; ".join(bad6))
         bad7 = []
         for text in ["Well, I'd best be going. Take care!", "See you tomorrow, Garrick.", "gotta go, cya", "I should be on my way.",
-                     "Nice to see you again!", "I need to go to the tavern, where is it?", "Can you take care of my sword?", "Maybe later."]:
+                     "Nice to see you again!", "I need to go to the tavern, where is it?", "Can you take care of my sword?", "Maybe later.",
+                     "found some on my way", "Thanks, I found the herbs on my way.", "Time I was on my way.", "I think I’ll be off then."]:
             mk = len(run.new_log())
             console("village.Farewell " + text)
             time.sleep(0.8)

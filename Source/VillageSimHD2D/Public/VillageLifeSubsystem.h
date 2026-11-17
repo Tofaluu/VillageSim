@@ -45,7 +45,8 @@ public:
 	/** What the player said, as the judge labelled it, becomes an event for that villager (and witnesses). */
 	void PlayerEvent(const FString& NpcId, const FString& Sentiment);
 	/** Spec F2-F5: what the player said, as the judge read it, through the villager's values (FVillageLife::LineEvent). */
-	void PlayerLine(const FString& NpcId, const FString& Sentiment, const FString& Act, const FString& About, const FString& Judgement);
+	/** Returns how much the line moved the villager (spec M10). */
+	double PlayerLine(const FString& NpcId, const FString& Sentiment, const FString& Act, const FString& About, const FString& Judgement);
 	/** Spec A5: the player asks the villager to do something with them. The life rules decide (an agreement is a promise at
 	 *  once); returns the note for the reply prompt ('' if the line asks nothing), bOutSetsOff when it agreed. */
 	FString Request(const FString& NpcId, const FString& Line, bool& bOutSetsOff);

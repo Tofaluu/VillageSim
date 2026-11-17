@@ -242,7 +242,8 @@
       ]
     },
     "farewell": {
-      "_comment": "Spec C6: the player taking leave. words: a farewell anywhere in the line. clause_phrases: a whole clause (between punctuation) that is only this ('See you!', 'Later!'; not 'nice to see you', 'maybe later'). clause_end_phrases: a clause that ends with this and is not a question ('I have to go.', 'you take care'; not 'take care of my sword', 'I need to go to the tavern', 'where will you be going?'). trailing: words that may follow either kind ('I have to go now', 'farewell, friend').",
+      "_comment": "Spec C6: the player taking leave. words: a farewell anywhere in the line. clause_phrases: a whole clause (between punctuation) that is only this ('See you!', 'Later!'; not 'nice to see you', 'maybe later'). clause_end_phrases: a clause that ends with this and is not a question ('I have to go.', 'you take care'; not 'take care of my sword', 'I need to go to the tavern', 'where will you be going?'). trailing: words that may follow either kind ('I have to go now', 'farewell, friend'). lead: the only words that may stand before a clause_end_phrase in its clause ('well I must be going', 'time I was on my way'); anything else means the phrase is part of a sentence about something else ('found some on my way', owner's playtest 2026-11-17).",
+  "lead": ["i", "i'd", "i'll", "i'm", "id", "ill", "im", "d", "ll", "m", "we", "we'd", "we'll", "we're", "you", "well", "ok", "okay", "alright", "right", "oh", "so", "anyway", "then", "now", "really", "just", "think", "guess", "suppose", "time", "was", "am", "will", "shall", "must", "should", "had", "have", "got", "need", "better", "best", "be", "to", "all", "and", "but", "afraid", "yeah", "yes", "sadly"],
       "words": [
         "bye",
         "goodbye",

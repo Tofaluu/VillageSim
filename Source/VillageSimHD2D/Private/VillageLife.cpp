@@ -1109,12 +1109,27 @@ void FVillageLife::Feel(FVillager& Vil, int32 Emo, double Amount, const FString&
 	Vil.EmoCause[Emo] = Cause;
 }
 
-void FVillageLife::LineEvent(const FString& Source, const FString& Target, const FString& Sentiment, const FString& Act, const FString& About, const FString& Judgement)
+int32 FVillageLife::MemoryImportance(int32 Judged, double Moved)
+{
+	if (!DataLoaded())
+	{
+		return Judged;
+	}
+	const double Per = Data().Obj(TEXT("appraisal_rules"))->GetNumberField(TEXT("importance_per_stir"));
+	return FMath::Min(10, FMath::Max(Judged, static_cast<int32>(Per * Moved + 0.5)));
+}
+
+double FVillageLife::LineEvent(const FString& Source, const FString& Target, const FString& Sentiment, const FString& Act, const FString& About, const FString& Judgement)
 {
 	FVillager* VilP = V.Find(Target);
 	if (!VilP || !DataLoaded())
 	{
-		return;
+		return 0.0;
+	}
+	double Before[FVillager::NumEmo];
+	for (int32 k = 0; k < FVillager::NumEmo; ++k)
+	{
+		Before[k] = VilP->Emo[k];
 	}
 	const FLifeData& D = Data();
 	Emit(Target, TEXT("line"), {{TEXT("source"), Source}, {TEXT("act"), Act}, {TEXT("about"), About}, {TEXT("judgement"), Judgement}});
@@ -1144,6 +1159,11 @@ void FVillageLife::LineEvent(const FString& Source, const FString& Target, const
 		{
 			continue;
 		}
+		TArray<FString> Sentiments;
+		if (R->TryGetStringArrayField(TEXT("sentiments"), Sentiments) && !Sentiments.Contains(Sentiment))
+		{
+			continue; // spec F8: a deed is thanked only if it did the villager good
+		}
 		bool bGuarded = false;
 		if (R->TryGetBoolField(TEXT("guarded"), bGuarded) && bGuarded && !Vil.Guards.Contains(About))
 		{
@@ -1171,6 +1191,12 @@ void FVillageLife::LineEvent(const FString& Source, const FString& Target, const
 		}
 	}
 	Vil.bForceDecide = true;
+	double Moved = 0.0;
+	for (int32 k = 0; k < FVillager::NumEmo; ++k)
+	{
+		Moved += FMath::Max<double>(0.0, Vil.Emo[k] - Before[k]);
+	}
+	return Moved;
 }
 
 void FVillageLife::Affect(FVillager& Vil, const FString& Other, double Amount)

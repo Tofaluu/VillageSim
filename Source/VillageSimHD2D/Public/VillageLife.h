@@ -152,7 +152,10 @@ public:
 	void Event(const FString& Source, const FString& Target, double Desirability, double Threat, const FString& What);
 	/** Spec F2/F3: a line said to Target, as the judge read it (sentiment, act, about, judgement): the general event, then
 	 *  data/life.json appraisal_rules by how much the villager cares. Mirrors Sim.line_event. */
-	void LineEvent(const FString& Source, const FString& Target, const FString& Sentiment, const FString& Act, const FString& About, const FString& Judgement);
+	/** Returns how much the line moved the villager: the sum of the feelings it raised (spec M10). */
+	double LineEvent(const FString& Source, const FString& Target, const FString& Sentiment, const FString& Act, const FString& About, const FString& Judgement);
+	/** Spec M10 (E71): never less than the judge said, at least importance_per_stir x how much the line moved the villager, at most 10. */
+	static int32 MemoryImportance(int32 Judged, double Moved);
 	/** Spec TH2: what of a night's reflection counts. A belief needs a known word and a real memory number, and moves at most
 	 *  max_move of the way to the proposed strength; an intention needs a known verb that fits the beliefs and, to warn, another
 	 *  villager (Names: id -> display name, for targets given by name). At = the minute the villager fell asleep (-1: now).

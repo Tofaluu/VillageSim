@@ -103,6 +103,13 @@ def recognise_request(line):
     return "", "", ""
 
 
+def memory_importance(judged, moved):
+    """Spec M10 (E71): how memorable a line is for this villager: never less than the judge said, at least importance_per_stir
+    times how much it moved the villager, at most 10. Mirrors FVillageLife::MemoryImportance."""
+    per = LIFE["appraisal_rules"]["importance_per_stir"]
+    return int(min(10, max(judged, int(per * moved + 0.5))))
+
+
 def hash01(text):
     """FNV-1a 64 over the UTF-8 bytes, then the SplitMix64 finaliser; top 53 bits as [0, 1). Simple to port to C++ bit for bit.
     (CRC32 was used first: its outputs for keys that differ only in a day number were correlated, giving moods an 8-day cycle.)"""
@@ -563,7 +570,9 @@ class Sim:
     def line_event(self, source, target, sentiment, act, about, judgement):
         """Spec F2/F3: a line said to target, as the judge read it. The sentiment gives the general event (judge_to_event, with
         witnesses); then data/life.json appraisal_rules turn act x about x judgement x how much the villager cares into feelings.
-        Nothing here names a villager, a line or a topic."""
+        Nothing here names a villager, a line or a topic. Returns how much the line moved the villager: the sum of the feelings
+        it raised (spec M10)."""
+        before = list(self.v[target].emo.values())
         self.emit(target, "line", source=source, act=act, about=about, judgement=judgement)
         f = LIFE["judge_to_event"].get(sentiment, {"desirability": 0.0, "threat": 0.0})
         if f["desirability"] != 0.0 or f["threat"] != 0.0:
@@ -575,6 +584,8 @@ class Sim:
         cause = "%s %s %s" % (who, ar["act_words"].get(act, act), ar["about_words"].get(about, about))
         for r in ar["rules"]:
             if act not in r["acts"] or ("judgement" in r and judgement != r["judgement"]) or care < r.get("min_care", 0.0):
+                continue
+            if "sentiments" in r and sentiment not in r["sentiments"]:
                 continue
             if r.get("guarded") and about not in vil.d.get("guards", []):
                 continue
@@ -588,6 +599,7 @@ class Sim:
             if r.get("affection", 0.0) != 0.0:
                 self._affect(vil, source, r["affection"])
         vil.force_decide = True
+        return sum(max(0.0, a - b) for a, b in zip(vil.emo.values(), before))
 
     def _affect(self, vil, other, amount):
         r = vil.r(other)

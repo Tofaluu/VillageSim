@@ -43,6 +43,13 @@ LINES = [
     ("elder", "You old fool, you know nothing.", {"insult"}, {N, "reputation"}, {"blames"}),
     ("elder", "I will tear this village apart stone by stone.", {"threat"}, {"village", "safety"}, {"blames", "neither"}),
     ("elder", "Good morning, Elder.", {"greeting"}, {N}, {"neither"}),
+    # spec F8 (E71): the player telling of something they did is a deed, whatever it was done for
+    ("blacksmith", "I fixed the hinge on your forge door while you were out.", {"deed"}, {"craft"}, {"neither", "praises"}),
+    ("blacksmith", "I found your lost hammer in the field and brought it back.", {"deed"}, {"craft"}, {"neither", "praises"}),
+    ("elder", "I chased a wolf away from the gate last night.", {"deed", "news"}, {"safety", "village"}, {"neither"}),
+    ("elder", "I carried water for the old widow at the edge of the village.", {"deed"}, {"village", "family"}, {"neither"}),
+    ("elder", "I swept the plaza for everyone this morning.", {"deed"}, {"village"}, {"neither"}),
+    ("blacksmith", "I broke the handle of your bellows, sorry.", {"deed", "apology"}, {"craft"}, {"neither", "blames"}),
 ]
 NAMES = {"blacksmith": "Garrick", "elder": "Elder Maren"}
 TARGETS = {"act": 0.85, "about": 0.80, "judgement": 0.85}

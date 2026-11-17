@@ -44,6 +44,21 @@ public:
 		FString Verb, Target, Reason;
 	};
 
+	/** Spec A5: what a villager promised to do with the player (lead them somewhere, eat with them, wait for them). */
+	struct FTogether
+	{
+		FString Kind, Place, State; // State: "go" (on the way), "there" (staying, eating or waiting)
+		double Pos[2] = {0.0, 0.0}; // where it is going (or waiting)
+		int64 Since = 0, Lost = -1, Until = 0;
+		bool bAway = false, bWaited = false;
+	};
+	/** Spec A5: the game's answer to a request (Kind empty: the line asked for nothing it knows). */
+	struct FRequestResult
+	{
+		FString Kind, Place, Why, Unknown;
+		bool bAccepted = false;
+	};
+
 	struct FVillager
 	{
 		FString Name, Home, Work;
@@ -74,6 +89,9 @@ public:
 		bool bHasIntention = false;
 		FIntention Intention;
 		TMap<FString, FString> Readings; // game only: memory text -> the word it showed (each memory is read once, spec TH1)
+		bool bHasTogether = false;        // spec A5: a promise to the player, being kept
+		FTogether Together;
+		bool bWaiting = false;            // leading the player, it stands still until they catch up (the game keeps it in place)
 		const FBelief* FindBelief(const FString& Claim) const;
 
 		FRel& R(const FString& Other);
@@ -96,6 +114,15 @@ public:
 	static TArray<FString> AllVillagers(bool bInGameOnly);
 	static bool PlacePos(const FString& Place, double& X, double& Y);
 	static double MoodSpeed(const FString& Mood);
+	/** Spec A5: does the line ask the villager to do something with the player? Kind, the place named (or ''), and the word said
+	 *  where a place was expected but none is known ('the mill'). Mirrors recognise_request. */
+	static bool RecogniseRequest(const FString& Line, FString& OutKind, FString& OutPlace, FString& OutSaid);
+	/** How a villager is told a place: its first name in data/life.json ('the tavern'); the id if it has none. */
+	static FString PlaceDisplay(const FString& Place);
+	/** Every place that has a name, as PlaceDisplay gives it (for a villager told what places it knows). */
+	static TArray<FString> NamedPlaces();
+	/** data/life.json together.activities.<Kind>.<Key> as text ('what', 'target'), empty if absent. */
+	static FString TogetherText(const FString& Kind, const TCHAR* Key);
 	/** data/life.json judge_to_event: the appraisal label of a player line as general event features. */
 	static bool JudgeToEvent(const FString& Sentiment, double& Desirability, double& Threat);
 
@@ -143,6 +170,12 @@ public:
 	bool WantsToLeave(const FVillager& Vil, int32 Turns, FString& OutWhy) const;
 	/** Testing aid: "stay 0.92 vs eat 0.40 (mealtime)", the numbers WantsToLeave compares. */
 	FString DescribeStay(const FVillager& Vil, int32 Turns) const;
+	/** Spec A5: the player asks Name to do something with them; the game decides, and an agreement is a promise at once.
+	 *  Mirrors Sim.request. */
+	FRequestResult Request(const FString& Name, const FString& Line);
+	/** A conversation with the player just ended: no walking up to them again before the approach cooldown (spec C1, C6).
+	 *  Mirrors Sim.spoke_with_player. */
+	void SpokeWithPlayer(const FString& Name);
 	/** A conversation between two villagers happened elsewhere (the talk system): company and a lift, as in Talk(). */
 	void OnTalked(const FString& A, const FString& B, double Outcome);
 
@@ -189,4 +222,9 @@ private:
 	void BeliefEffects(FVillager& Vil);
 	double PlanFear(const FVillager& Vil, const FString& Other) const;
 	void Warn(FVillager& Teller, FVillager& Listener, const FIntention& It);
+	bool EatScore(const FVillager& Vil, double& Out) const;
+	FString FoodPlace(const FVillager& Vil) const;
+	double Help(const FVillager& Vil, const FString& Kind, const double* Goal, FString& OutAgainst) const;
+	void EndTogether(FVillager& Vil, bool bDone, const FString& Why);
+	void ActTogether(FVillager& Vil);
 };

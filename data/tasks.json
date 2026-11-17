@@ -240,6 +240,82 @@
         "would you buy",
         "will you buy"
       ]
+    },
+    "farewell": {
+      "_comment": "Spec C6: the player taking leave. words: a farewell anywhere in the line. clause_phrases: a whole clause (between punctuation) that is only this ('See you!', 'Later!'; not 'nice to see you', 'maybe later'). clause_end_phrases: a clause that ends with this and is not a question ('I have to go.', 'you take care'; not 'take care of my sword', 'I need to go to the tavern', 'where will you be going?'). trailing: words that may follow either kind ('I have to go now', 'farewell, friend').",
+      "words": [
+        "bye",
+        "goodbye",
+        "farewell",
+        "cya",
+        "goodnight",
+        "byebye",
+        "adieu"
+      ],
+      "clause_phrases": [
+        "good night",
+        "good bye",
+        "see you",
+        "see ya",
+        "later",
+        "laters",
+        "take care",
+        "so long",
+        "until next time",
+        "till next time",
+        "see you around",
+        "catch you later"
+      ],
+      "clause_end_phrases": [
+        "see you later",
+        "see you tomorrow",
+        "see you soon",
+        "see you around",
+        "see ya later",
+        "catch you later",
+        "talk to you later",
+        "talk later",
+        "speak later",
+        "take care",
+        "must go",
+        "have to go",
+        "need to go",
+        "got to go",
+        "gotta go",
+        "should go",
+        "better go",
+        "must be going",
+        "should be going",
+        "best be going",
+        "better be going",
+        "be going",
+        "be off",
+        "best be off",
+        "be on my way",
+        "on my way",
+        "i'm off",
+        "im off",
+        "leaving now",
+        "heading off",
+        "until next time",
+        "till next time",
+        "so long"
+      ],
+      "trailing": [
+        "now",
+        "then",
+        "friend",
+        "all",
+        "everyone",
+        "sir",
+        "madam",
+        "lad",
+        "lass",
+        "too",
+        "for now",
+        "again",
+        "soon"
+      ]
     }
   },
   "action_lines": {
@@ -267,7 +343,8 @@
     "price_out": "JUST NOW: the player is asking about {item}. Your answer: you sell them, but you have none left right now.\n",
     "price_buys": "JUST NOW: the player is asking what you pay for {item}. Your answer: you pay {price} coins each. Say that price in your own words.\n",
     "price_none": "JUST NOW: the player is asking about {item}. Your answer: you neither sell nor buy {item}; say so and name no price.\n",
-    "delivered": "JUST NOW: the player handed over {items} toward your job. Still to bring: {left}. Thank them and say plainly what is still needed; pay nothing yet.\n"
+    "delivered": "JUST NOW: the player handed over {items} toward your job. Still to bring: {left}. Thank them and say plainly what is still needed; pay nothing yet.\n",
+    "farewell": "JUST NOW: the player is saying goodbye and leaving. Answer with a short farewell in your own way; do not ask them to stay and do not call them back.\n"
   },
   "facts": {
     "accepted": "I gave the player a job: {title}",

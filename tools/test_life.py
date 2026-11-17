@@ -456,11 +456,139 @@ def th8():
                      "%s (no apology %s); a memory 5 nights old counts %.2f vs %.2f fresh" % (b1, a1, bel1, bel0, came1, came0, old, fresh))
 
 
+FOOD = [n for n, p in PLACES.items() if "food" in p["kinds"]]
+
+
+def together_scene(who, hour, line, follow=True, minutes=120, setup=None, during=None, player_away=None):
+    """Spec A5: on day 1 at `hour`, the player stands beside `who` and asks it something (`line`). Afterwards the player follows
+    it (keeps 150 cm behind) or stays where it was; `player_away` = (from minute, to minute): the player walks off 2500 cm and
+    comes back then. `setup(sim)` runs before the request, `during(sim, k)` each minute. Returns (decision, sim, log since the
+    request, the villager's positions per minute, the player's)."""
+    sim = Sim(seed=1, villagers=["elder", "blacksmith"])
+    sim.run_until(1, hour)
+    vil = sim.v[who]
+    home = [vil.pos[0] + 150.0, vil.pos[1]]
+    sim.set_source("player", list(home))
+    if setup:
+        setup(sim)
+    n0 = len(sim.log)
+    decision = sim.request(who, line)
+    m0 = sim.minute
+    vpos, ppos = [], []
+    for k in range(minutes):
+        pp = sim.pos_of("player")
+        if player_away and player_away[0] <= k < player_away[1]:
+            pp = [home[0] + 2500.0, home[1]]
+        elif player_away and k >= player_away[1]:
+            pp = list(home)
+        elif follow:
+            d = dist(vil.pos, pp)
+            if d > 150.0:  # walks after the villager, at a person's pace
+                step = min(d - 150.0, 90.0)
+                pp = [pp[0] + (vil.pos[0] - pp[0]) * step / d, pp[1] + (vil.pos[1] - pp[1]) * step / d]
+        sim.set_source("player", pp)
+        if during:
+            during(sim, k)
+        sim.step()
+        vpos.append(list(vil.pos))
+        ppos.append(list(sim.pos_of("player")))
+    log = [e for e in sim.log[n0:] if e[1] == who]
+    for e in log:
+        e[3]["_k"] = e[0] - m0 - 1  # index into the positions: where everyone was when it happened
+    return decision, sim, log, vpos, ppos
+
+
+def kinds(log):
+    return [e[2] for e in log]
+
+
+def a5():
+    """Spec A5: villagers do what they agree to with the player; whether they agree is their own life's choice."""
+    bad, info = [], []
+    # a willing villager (the elder, mid-morning, at the tavern bench) asked in different words to show the player somewhere:
+    # leads, at the player's pace, and stops there
+    for line, want in (("Could you take me to the forge?", "forge_anvil"), ("Will you show me the way to the village gate?", "gate"),
+                       ("lead me to the well please", "well"), ("Can you take me to the inn?", "tavern_hall")):
+        d, sim, log, vpos, ppos = together_scene("elder", 10.5, line)
+        done = [e for e in log if e[2] == "together_done"]
+        place = d.get("place")
+        at_place = bool(done) and place in PLACES and dist(vpos[done[0][3]["_k"]], sim.place_pos(place)) <= 200.0
+        with_player = all(dist(v, p) <= LIFE["together"]["follow_cm"] + 100.0 for v, p in zip(vpos, ppos))
+        if not (d.get("kind") == "lead" and d.get("accepted") and place == want and done and at_place and with_player
+                and "together_cancelled" not in kinds(log)):
+            bad.append("lead %r: %s, done %s, at the place %s, never left the player behind %s, log %s" % (line, d, bool(done), at_place, with_player, kinds(log)[:8]))
+    info.append("led the player to 4 places asked in different words")
+    # the player stops following: it waits for them rather than walking on, then gives up; nothing is reported done
+    d, sim, log, vpos, ppos = together_scene("elder", 10.5, "Could you take me to the fields?", follow=False, minutes=90)
+    far = max(dist(v, ppos[0]) for v in vpos)
+    gave_up = [e for e in log if e[2] == "together_cancelled"]
+    if not (d.get("accepted") and far <= LIFE["together"]["follow_cm"] + 150.0 and gave_up and "together_done" not in kinds(log)):
+        bad.append("not followed: went %.0f cm from the player, gave up %s, log %s" % (far, gave_up[:1], kinds(log)[:8]))
+    info.append("not followed: waited within %.0f cm, gave up (%s)" % (far, gave_up[0][3].get("why") if gave_up else None))
+    # an unwilling villager says no and carries on: the diligent smith at work...
+    d, sim, log, vpos, _ = together_scene("blacksmith", 10.5, "Can you show me the way to the well?", minutes=30)
+    if d.get("accepted") or d.get("kind") != "lead" or any(e[2] == "start" and e[3].get("activity") != "work" for e in log):
+        bad.append("smith at work: %s, then %s" % (d, [e[3] for e in log if e[2] == "start"][:3]))
+    info.append("smith at work: no (%s)" % d.get("why"))
+    # ... and the willing elder herself, frightened of the player: the same request, another mood, another answer
+    d_afraid, _, log, _, _ = together_scene("elder", 10.5, "Could you take me to the tavern?", minutes=10,
+                                            setup=lambda s: s.line_event("player", "elder", "threatening", "threat", "safety", "blames"))
+    if d_afraid.get("accepted") or "together_done" in kinds(log):
+        bad.append("frightened elder: %s" % d_afraid)
+    info.append("frightened elder: no (%s)" % d_afraid.get("why"))
+    # eating together at mealtime: both end up at a place with food, and it eats there with the player
+    d, sim, log, vpos, ppos = together_scene("elder", 12.1, "Would you like to eat with me?", minutes=120)
+    meals = [e for e in log if e[2] == "meal" and e[3].get("with") == "player"]
+    meal_ok = bool(meals) and meals[0][3].get("place") in FOOD
+    together_at_meal = bool(meals) and dist(vpos[meals[0][3]["_k"]], ppos[meals[0][3]["_k"]]) <= 400.0
+    if not (d.get("kind") == "eat_with" and d.get("accepted") and meal_ok and "together_done" in kinds(log) and together_at_meal):
+        bad.append("eat together: %s, meals %s, log %s" % (d, meals[:1], kinds(log)[:8]))
+    info.append("ate with the player at %s" % (meals[0][3].get("place") if meals else None))
+    # waiting: it stays put while the player is away, and is done when they come back
+    d, sim, log, vpos, ppos = together_scene("elder", 10.5, "Wait here for me, I'll be right back.", minutes=40, player_away=(2, 25))
+    moved = max(dist(v, vpos[0]) for v in vpos[:25])
+    done = [i for i, e in enumerate(log) if e[2] == "together_done"]
+    if not (d.get("kind") == "wait" and d.get("accepted") and moved <= 60.0 and done):
+        bad.append("wait: %s, moved %.0f cm while the player was away, log %s" % (d, moved, kinds(log)[:8]))
+    # and when the player never comes back, it stops waiting after a while (not reported done)
+    w = LIFE["together"]["activities"]["wait"]["minutes"]
+    d, sim, log, vpos, _ = together_scene("elder", 10.5, "Wait here for me, I'll be right back.", minutes=w + 30, player_away=(2, 10 ** 6))
+    if not (d.get("accepted") and "together_cancelled" in kinds(log) and "together_done" not in kinds(log)):
+        bad.append("wait, the player never returns: %s, log %s" % (d, kinds(log)[:8]))
+    info.append("waited, then gave up after %d min" % w)
+    # a fright on the way outweighs the promise: cancelled, with why, never done
+    def wolf(s, k):
+        if k == 5:
+            s.set_source("wolf", list(s.v["elder"].pos))
+            s.event("wolf", "elder", desirability=-0.6, threat=0.9, what="a wolf")
+    d, sim, log, _, _ = together_scene("elder", 10.5, "Could you take me to the tavern?", minutes=60, during=wolf)
+    cancel = [e for e in log if e[2] == "together_cancelled"]
+    if not (d.get("accepted") and cancel and "wolf" in cancel[0][3].get("why", "") and "together_done" not in kinds(log)):
+        bad.append("wolf on the way: %s, cancelled %s, log %s" % (d, cancel[:1], kinds(log)[:10]))
+    # places nobody knows make no commitment (the villager is told the places it knows)
+    for line, said in (("Can you take me to the mill?", "mill"), ("Take me to the hut at the edge of the square", "hut")):
+        d, sim, log, _, _ = together_scene("elder", 10.5, line, minutes=15)
+        if not (d.get("kind") == "lead" and not d.get("accepted") and d.get("place") == "" and d.get("unknown") == said
+                and not any(e[2].startswith("together_") for e in log)):
+            bad.append("unknown place %r: %s" % (line, d))
+    # what is not a request is not one
+    for line in ("The tavern serves good stew.", "I ate at the tavern yesterday.", "Do you wait for the bread to rise?"):
+        if Sim(seed=1, villagers=["elder"]).request("elder", line).get("kind"):
+            bad.append("not a request, but read as one: %r" % line)
+    check("A5", not bad, "; ".join(bad[:5]) or "; ".join(info))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", type=int, default=5)
     ap.add_argument("--days", type=int, default=30)
+    ap.add_argument("--only", default="", help="run just these checks, e.g. --only a5,th8 (development)")
     args = ap.parse_args()
+    if args.only:
+        for name in args.only.split(","):
+            globals()[name.strip().lower()]()
+        print("%d failed: %s" % (len(FAILS), ", ".join(FAILS)) if FAILS else "all passed")
+        sys.exit(1 if FAILS else 0)
     seeds = list(range(1, args.seeds + 1))
     runs = {s: full_run(s, args.days) for s in seeds}
     l1_l2_l3_l7(runs, args.days)
@@ -473,6 +601,7 @@ def main():
     th3()
     th7()
     th8()
+    a5()
     print("\n%d failed: %s" % (len(FAILS), ", ".join(FAILS)) if FAILS else "\nall passed")
     sys.exit(1 if FAILS else 0)
 

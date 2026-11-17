@@ -569,6 +569,11 @@ bool UVillageLifeSubsystem::GetGoal(const AVillageCharacter* Npc, FVector& OutGo
 	OutActivity = Vil->Activity;
 	OutPlace = Vil->Place;
 	const double Z = Npc->GetActorLocation().Z;
+	if (Vil->bWaiting) // leading the player, who has fallen behind: it waits for them (spec A5)
+	{
+		OutGoal = Npc->GetActorLocation();
+		return true;
+	}
 	if ((Vil->Activity == TEXT("visit") || Vil->Activity == TEXT("confront") || Vil->Activity == TEXT("approach")) && !Vil->TargetAgent.IsEmpty())
 	{
 		OutPlace = FString();
@@ -620,6 +625,73 @@ void UVillageLifeSubsystem::PlayerLine(const FString& NpcId, const FString& Sent
 	Sim->LineEvent(TEXT("player"), NpcId, Sentiment, Act, About, Judgement);
 	HandleNewLog(From);
 	StageSave(); // a feeling the player caused must survive a quit right after it (spec LG7)
+}
+
+void UVillageLifeSubsystem::ConversationEnded(const FString& NpcId)
+{
+	if (Sim.IsValid())
+	{
+		Sim->SpokeWithPlayer(NpcId);
+		StageSave();
+	}
+}
+
+FString UVillageLifeSubsystem::Request(const FString& NpcId, const FString& Line, bool& bOutSetsOff)
+{
+	bOutSetsOff = false;
+	if (!Sim.IsValid() || !Sim->V.Contains(NpcId))
+	{
+		return FString();
+	}
+	SyncFromActors();
+	const int32 From = Sim->Log.Num();
+	const FVillageLife::FRequestResult R = Sim->Request(NpcId, Line);
+	HandleNewLog(From);
+	if (R.Kind.IsEmpty())
+	{
+		return FString();
+	}
+	StageSave(); // a promise must survive a quit right after it
+	bOutSetsOff = R.bAccepted;
+	const TSharedPtr<FJsonObject> P = LifePrompts()->GetObjectField(TEXT("together"));
+	auto What = [](const FString& Kind, const FString& Place)
+	{
+		return FVillageLife::TogetherText(Kind, TEXT("what")).Replace(TEXT("{place}"), *FVillageLife::PlaceDisplay(Place));
+	};
+	const FString Places = FString::Join(FVillageLife::NamedPlaces(), TEXT(", "));
+	FString Note;
+	if (R.Why == TEXT("unknown place"))
+	{
+		Note = P->GetStringField(TEXT("unknown_place")).Replace(TEXT("{said}"), *R.Unknown).Replace(TEXT("{places}"), *Places);
+	}
+	else if (R.Why == TEXT("no place"))
+	{
+		Note = P->GetStringField(TEXT("no_place")).Replace(TEXT("{places}"), *Places);
+	}
+	else if (R.Why == TEXT("already promised"))
+	{
+		const FVillageLife::FVillager* Vil = Find(NpcId);
+		Note = P->GetStringField(TEXT("busy")).Replace(TEXT("{what}"), *What(R.Kind, R.Place))
+			.Replace(TEXT("{promised}"), Vil ? *What(Vil->Together.Kind, Vil->Together.Place) : TEXT(""));
+	}
+	else if (R.bAccepted)
+	{
+		Note = P->GetStringField(FVillageLife::TogetherText(R.Kind, TEXT("target")) == TEXT("here") ? TEXT("accepted_wait") : TEXT("accepted"))
+			.Replace(TEXT("{what}"), *What(R.Kind, R.Place));
+	}
+	else
+	{
+		// why, in words: its feelings for the player, or what else it has to do (the same words as its goodbyes, spec C3)
+		FString Why = R.Why;
+		const TSharedPtr<FJsonObject>* Words = nullptr;
+		if (!(P->TryGetObjectField(TEXT("why"), Words) && (*Words)->TryGetStringField(R.Why, Why)))
+		{
+			LifePrompts()->GetObjectField(TEXT("leave_reasons"))->TryGetStringField(R.Why, Why);
+		}
+		Note = P->GetStringField(TEXT("refused")).Replace(TEXT("{what}"), *What(R.Kind, R.Place)).Replace(TEXT("{why}"), *Why);
+	}
+	UE_LOG(LogVillageLifeGame, Log, TEXT("[life] %s was asked to %s: %s (%s)"), *NpcId, *What(R.Kind, R.Place), R.bAccepted ? TEXT("agreed") : TEXT("no"), *R.Why);
+	return Note;
 }
 
 void UVillageLifeSubsystem::Event(const FString& Source, const FString& Target, double Desirability, double Threat)

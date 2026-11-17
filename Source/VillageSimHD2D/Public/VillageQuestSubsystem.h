@@ -102,6 +102,12 @@ private:
 	FVillageQuestResult Resolve(const FString& Npc, int32 Trust, const FVillageGift& Gift, const FIntent& Intent);
 
 	bool Has(const FString& Line, const TCHAR* Intent) const;
+public:
+	/** Spec C6: is the player taking leave? Words in data/tasks.json intents.farewell. Mirrors village_quests.is_farewell. */
+	bool IsFarewell(const FString& Line) const;
+	/** data/tasks.json notes.farewell: the reply prompt's note when the player leaves. */
+	FString FarewellNote() const;
+private:
 	const FTaskDef* TaskFor(const FString& Npc) const;
 	const FTaskDef* ActiveTask(const FString& Npc) const;
 	FVillageQuestResult AskWork(const FString& Npc, int32 Trust);

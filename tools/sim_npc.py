@@ -105,7 +105,9 @@ def emotion_for(sent, trust, model_emotion):
 
 with open(os.path.join(ROOT, "tools", "personas.json"), encoding="utf-8") as _pf:
     _ALL = [v for v in json.load(_pf).values()]
-NEIGHBOURS = {v["entity"]: [o["name"] for o in _ALL if o["entity"] != v["entity"]] for v in _ALL}  # who else lives in the village (spec V8)
+NEIGHBOURS = {v["entity"]: [vp.person_label(n, r) for n, r, _ in vp.people_roles([o["entity"] for o in _ALL if o["entity"] != v["entity"]])]
+              for v in _ALL}  # who else lives in the village, and what they do (spec V8, V13)
+PEOPLE = vp.people_roles([v["entity"] for v in _ALL])  # every villager with its role, for the role check (spec V13)
 
 
 class Npc:
@@ -194,6 +196,9 @@ class Npc:
         # tasks and trade: the game detects the intent and decides the outcome (VillageQuestSubsystem)
         res = self.quests.handle(self.entity, line, self.trust, gift)
         gift_note += res["notes"]
+        if q.is_farewell(line):  # the player is leaving (spec C6): the reply is a farewell, and the game closes the box after it
+            gift_note += q.NOTES["farewell"]
+            turn["farewell"] = True
         for text, imp in res["facts"]:
             self.add_fact(text, imp)
         if res["trust_delta"] is not None:
@@ -214,7 +219,7 @@ class Npc:
 
         def made_up(text):  # everything the game's fact-check flags (V9 numbers/names, T11 prices, T12 jobs)
             return (vp.ungrounded(text, context) + q.price_mismatches(text, self.entity, self.trust, notes_now, asked)
-                    + self.quests.job_mismatches(text, self.entity, notes_now))
+                    + self.quests.job_mismatches(text, self.entity, notes_now) + vp.role_mismatches(text, PEOPLE, self.name))
         context = system + " " + " ".join(m["content"] for m in self.hist)  # everything the NPC was given (spec V9)
         asked = [it for it, _ in w.mentioned_items(line)]  # a price with no item named refers to these (spec T11)
         obj, d, sentences = None, "", []

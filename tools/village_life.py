@@ -18,6 +18,7 @@ import argparse
 import json
 import math
 import os
+import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 with open(os.path.join(ROOT, "data", "life.json"), encoding="utf-8") as _f:
@@ -48,6 +49,58 @@ def in_window(h, a, b):
     a %= 24.0
     b %= 24.0
     return a <= h < b if a <= b else (h >= a or h < b)
+
+
+TOGETHER = LIFE["together"]
+_TOKEN = re.compile(r"[a-z0-9']+")
+
+
+def _place_names():
+    """[(name tokens, place)], longest first, in file order otherwise (spec A5)."""
+    out = [(tuple(_TOKEN.findall(n.lower())), k) for k, p in PLACES.items() for n in p.get("names", [])]
+    return sorted(out, key=lambda t: -len(t[0]))
+
+
+PLACE_NAMES = _place_names()
+
+
+def place_display(place):
+    """How the villager is told a place: its first name ('the tavern')."""
+    names = PLACES.get(place, {}).get("names", [])
+    return names[0] if names else place
+
+
+def _place_at(toks, i):
+    for name, place in PLACE_NAMES:
+        if tuple(toks[i:i + len(name)]) == name:
+            return place
+    return ""
+
+
+def recognise_request(line):
+    """Spec A5: (kind, place, said) if the line asks the villager to do something with the player, else ('', '', '').
+    A place is the one named right after the request ('take me to the old well'); said = the word there when it names no known
+    place ('the mill'). Eating together takes a known place named anywhere in the line. Mirrors FVillageLife::RecogniseRequest."""
+    toks = _TOKEN.findall(line.lower())
+    for kind, spec in TOGETHER["activities"].items():
+        for phrase in spec["requests"]:
+            p = phrase.split()
+            for i in range(len(toks) - len(p) + 1):
+                if toks[i:i + len(p)] != p:
+                    continue
+                j = i + len(p)
+                if spec["target"] == "place":
+                    while j < len(toks) and toks[j] in TOGETHER["skip_words"] and not _place_at(toks, j):
+                        j += 1
+                    place = _place_at(toks, j) if j < len(toks) else ""
+                    return kind, place, ("" if place or j >= len(toks) else toks[j])
+                if spec["target"] == "food":
+                    for k in range(len(toks)):
+                        place = _place_at(toks, k)
+                        if place and "food" in PLACES[place]["kinds"]:
+                            return kind, place, ""
+                return kind, "", ""
+    return "", "", ""
 
 
 def hash01(text):
@@ -101,6 +154,8 @@ class Villager:
         self.approach_until = 0   # no approaching the player again before this minute
         self.beliefs = {}         # stage D1: claim about the player -> {"strength", "evidence", "day"} (spec TH2)
         self.intention = None     # {"verb", "target", "reason", "until"}: tomorrow's plan, for one day
+        self.together = None      # spec A5: what it promised to do with the player {"kind", "place", "pos", "state", ...}
+        self.waiting = False      # leading the player, it stands still until they catch up (the game keeps it in place)
 
     def r(self, other):
         if other not in self.rel:
@@ -255,10 +310,156 @@ class Sim:
                 listener.beliefs[c] = {"strength": s, "evidence": ev, "day": self.day}
                 self.emit(listener.name, "belief", claim=c, strength=s, evidence=ev)
 
+    def spoke_with_player(self, name):
+        """A conversation with the player just ended: no walking up to them again before the approach cooldown (spec C1, C6)."""
+        vil = self.v[name]
+        vil.approach_until = max(vil.approach_until, self.minute + LIFE["utility"]["approach"]["cooldown_minutes"])
+
     def set_topic(self, name, weight, text=""):
         """The game tells a villager it has something to say to the player (spec C1); 0 clears it."""
         vil = self.v[name]
         vil.topic, vil.topic_text = float(weight), text
+
+    # ---------- doing things with the player (spec A5) ----------
+    def _eat_score(self, vil):
+        """What a meal is worth to it now (the eat option's own score), or None when it is full."""
+        u = LIFE["utility"]
+        if vil.needs["satiety"] >= u["eat"]["full"]:
+            return None
+        hungry = (1.0 - vil.needs["satiety"] / 100.0) ** 1.5
+        mealtime = 1.0 if any(a <= self.hour < b for a, b in u["eat"]["meal_hours"]) else 0.0
+        return u["eat"]["hungry"] * hungry + u["eat"]["mealtime"] * mealtime
+
+    def _food_place(self, vil):
+        """Where it would eat with the player: a place with food (not its home), the nearest it does not mind."""
+        best = None
+        for name, p in PLACES.items():
+            if "food" not in p["kinds"]:
+                continue
+            score = -LIFE["utility"]["distance_cost_per_m"] * dist(vil.pos, (p["x"], p["y"])) / 100.0 - self._place_penalty(vil, name)
+            if best is None or score > best[0]:
+                best = (score, name)
+        return best[1] if best else ""
+
+    def _help(self, vil, kind, goal):
+        """How much doing `kind` with the player is worth to it now (data/life.json together), and the strongest reason against
+        it when that is its feelings for the player."""
+        tg = TOGETHER
+        r = vil.rel.get("player")
+        aff = r["affection"] if r else 0.0
+        lonely = 1.0 - vil.needs["social"] / 100.0
+        fear = max(r["fear"] if r else 0.0, vil.emo["fear"] if vil.emo_source["fear"] == "player" else 0.0, self._plan_fear(vil, "player"))
+        anger = vil.emo["anger"] if vil.emo_source["anger"] == "player" else 0.0
+        h = tg["base"] + tg["affection"] * aff + tg["sociability"] * (vil.traits["sociability"] - 0.5) + tg["lonely"] * lonely \
+            - tg["fear"] * fear - tg["anger"] * anger - LIFE["utility"]["distance_cost_per_m"] * dist(vil.pos, goal) / 100.0
+        if tg["activities"][kind].get("satisfies") == "eat":
+            e = self._eat_score(vil)
+            h += e if e is not None else 0.0
+        against, why = 0.0, "not worth it"  # the strongest of its feelings against the player, if any (the first on a tie)
+        for amount, reason in ((tg["fear"] * fear, "afraid of player"), (tg["anger"] * anger, "angry at player"), (-tg["affection"] * aff, "dislikes player")):
+            if amount > against:
+                against, why = amount, reason
+        return h, why
+
+    def request(self, name, line):
+        """Spec A5: the player asks the villager to do something with them. The game decides: {kind, place, accepted, why,
+        unknown} (kind '' when the line asks nothing). Agreeing makes the promise at once; the villager starts on it."""
+        vil = self.v[name]
+        kind, place, said = recognise_request(line)
+        if not kind:
+            return {"kind": ""}
+        spec = TOGETHER["activities"][kind]
+        out = {"kind": kind, "place": place, "accepted": False, "why": "", "unknown": ""}
+        if spec["target"] == "place" and not place:
+            out["why"], out["unknown"] = ("unknown place" if said else "no place"), said
+        elif vil.together is not None:
+            out["why"] = "already promised"
+        if out["why"]:
+            self.emit(name, "together", activity=kind, place=place, accepted="no", why=out["why"])
+            return out
+        if spec["target"] == "food" and not place:
+            place = self._food_place(vil)
+        goal = list(vil.pos) if spec["target"] == "here" else list(self.place_pos(place))
+        out["place"] = place
+        h, against = self._help(vil, kind, goal)
+        best = None
+        for o in self._options(vil):
+            if o[1] not in ("socialise", "idle", "visit", "approach") and (best is None or o[0] > best[0]):
+                best = o
+        if h > 0.0 and (best is None or h > best[0]):
+            out["accepted"], out["why"] = True, "agreed"
+            vil.together = {"kind": kind, "place": place, "pos": goal, "state": "go", "since": self.minute, "lost": -1,
+                            "until": 0, "away": False, "waited": False}
+            vil.force_decide = True
+        else:
+            out["why"] = against if h <= 0.0 or best is None else best[4]
+        self.emit(name, "together", activity=kind, place=place, accepted="yes" if out["accepted"] else "no", why=out["why"])
+        return out
+
+    def _end_together(self, vil, done, why):
+        t = vil.together
+        self.emit(vil.name, "together_done" if done else "together_cancelled", activity=t["kind"], place=t["place"], why=why)
+        vil.together = None
+        vil.waiting = False
+        vil.eating = False
+
+    def _act_together(self, vil):
+        """Carry out the promise: walk there (with the player, at their pace), then stay, eat or wait."""
+        t = vil.together
+        spec = TOGETHER["activities"][t["kind"]]
+        pp = self.pos_of("player")
+        if t["state"] == "go":
+            d = dist(vil.pos, t["pos"])
+            if d > ARRIVE_CM:
+                speed = WALK_CM_PER_MIN * LIFE["mood_effects"]["speed"].get(vil.mood_label, 1.0)
+                if spec["with_player"] and (pp is None or dist(vil.pos, pp) > TOGETHER["follow_cm"] - speed):
+                    vil.waiting = True  # the player has fallen behind: wait for them
+                    if t["lost"] < 0:
+                        t["lost"] = self.minute
+                        if not t["waited"]:  # once per promise: the log says it happened, not every pause
+                            t["waited"] = True
+                            self.emit(vil.name, "waits_for_player", activity=t["kind"])
+                    elif self.minute - t["lost"] >= TOGETHER["give_up_minutes"]:
+                        self._end_together(vil, False, "the player did not follow")
+                        vil.activity, vil.force_decide = "gave up", True
+                    return
+                vil.waiting = False
+                t["lost"] = -1
+                vil.indoors = False
+                k = min(1.0, speed / d)
+                vil.pos[0] += (t["pos"][0] - vil.pos[0]) * k
+                vil.pos[1] += (t["pos"][1] - vil.pos[1]) * k
+                return
+            vil.waiting = False
+            t["state"] = "there"
+            self.emit(vil.name, "arrives", activity=t["kind"], place=t["place"])
+            if spec["then"] == "eat":
+                vil.eating = True
+                vil.busy_until = self.minute + LIFE["activities"]["eat"]["minutes"]
+                self.emit(vil.name, "meal", place=t["place"], **{"with": "player"})
+            else:
+                t["until"] = self.minute + (spec["then_minutes"] if spec["then"] == "stay" else spec["minutes"])
+            return
+        if spec["then"] == "eat":
+            vil.needs["satiety"] += LIFE["activities"]["eat"]["satiety"] / LIFE["activities"]["eat"]["minutes"]
+            if self.minute >= vil.busy_until:
+                self._end_together(vil, True, "ate together")
+                vil.activity, vil.force_decide = "done eating", True
+            return
+        if spec["then"] == "wait":
+            near = pp is not None and dist(vil.pos, pp) <= spec["back_cm"]
+            if pp is None or dist(vil.pos, pp) > spec["away_cm"]:
+                t["away"] = True
+            if t["away"] and near:
+                self._end_together(vil, True, "the player came back")
+                vil.activity, vil.force_decide = "done waiting", True
+            elif self.minute >= t["until"]:
+                self._end_together(vil, False, "waited long enough")
+                vil.activity, vil.force_decide = "gave up", True
+            return
+        if self.minute >= t["until"]:
+            self._end_together(vil, True, "arrived")
+            vil.activity, vil.force_decide = "done", True
 
     def teleport(self, name, pos):
         vil = self.v[name]
@@ -578,6 +779,11 @@ class Sim:
         if it is not None and it["verb"] == "warn" and it["target"] in self.v and not self.v[it["target"]].asleep:
             add("visit", LIFE["thoughts"]["intentions"]["warn"]["visit_bonus"], "means to warn " + it["target"] + " about the player", it["target"])
         add("idle", u["idle"]["base"], "nothing to do")
+        # a promise to the player (spec A5): worth what helping is worth now, plus having given one's word
+        if vil.together is not None:
+            t = vil.together
+            h, _ = self._help(vil, t["kind"], t["pos"])
+            opts.append((h + TOGETHER["promise_bonus"], t["kind"], t["place"], "player", "promised the player"))
         return opts
 
     def wants_to_leave(self, vil, turns):
@@ -611,6 +817,8 @@ class Sim:
             if best is None or s > best[0]:
                 best = (s,) + o[1:]
         _, activity, place, target, reason = best
+        if vil.together is not None and activity != vil.together["kind"]:
+            self._end_together(vil, False, reason)  # something outweighed the promise: never reported as done
         if activity != vil.activity or place != vil.place or target != vil.target_agent:
             vil.activity, vil.place, vil.target_agent, vil.reason = activity, place, target, reason
             vil.eating = False
@@ -619,7 +827,7 @@ class Sim:
 
     # ---------- encounters ----------
     def _free(self, vil):
-        return not vil.asleep and not vil.eating and vil.activity not in ("flee", "confront", "talk", "sleep", "approach", "await")
+        return not vil.asleep and not vil.eating and vil.together is None and vil.activity not in ("flee", "confront", "talk", "sleep", "approach", "await")
 
     def _encounters(self):
         c = LIFE["encounters"]
@@ -735,6 +943,9 @@ class Sim:
         """Move toward the activity's place or person, and apply its effect once there."""
         a = vil.activity
         spec = LIFE["activities"].get(a, {})
+        if vil.together is not None and a == vil.together["kind"]:
+            self._act_together(vil)
+            return
         if a in ("talk", "await"):
             if self.minute >= vil.busy_until:
                 vil.force_decide = True
@@ -963,6 +1174,53 @@ def values_scenario(seed, days):
         elif t == 20 * 60:
             sim.set_source("player", None)
         sim.step()
+    return sim
+
+
+TOGETHER_SCRIPT = [  # (minute of the day, villager, what the player asks), spec A5 parity
+    (10 * 60 + 30, "elder", "Could you take me to the forge?"),
+    (11 * 60 + 40, "blacksmith", "Can you show me the way to the well?"),
+    (12 * 60 + 10, "elder", "Would you like to eat with me?"),
+    (15 * 60, "elder", "Wait here for me, I'll be right back."),
+    (16 * 60, "elder", "Can you take me to the mill?"),
+    (18 * 60 + 30, "blacksmith", "Take me to the tavern"),
+]
+
+
+def together_scenario(seed, days):
+    """Spec A5 parity (with FVillageLife, console village.LifeSim scenario=together): each day the player asks TOGETHER_SCRIPT,
+    standing 150 cm beside the villager; it follows whoever agreed to lead it or eat with it (keeping 150 cm behind, at most
+    90 cm a minute); after asking someone to wait it walks 2500 cm off from 2 to 20 minutes later, then comes back; gone at 20:00."""
+    sim = Sim(seed=seed)
+    follow, spot, asked_at = "", None, -1
+    for _ in range(days * 1440):
+        t = sim.minute % 1440
+        for at, who, line in TOGETHER_SCRIPT:
+            if t == at:
+                p = sim.v[who].pos
+                spot = [p[0] + 150.0, p[1]]
+                sim.set_source("player", spot)
+                d = sim.request(who, line)
+                follow = who if d.get("accepted") and d["kind"] != "wait" else ""
+                asked_at = t if d.get("accepted") and d["kind"] == "wait" else -1
+        pp = sim.pos_of("player")
+        if asked_at >= 0 and t == asked_at + 2:
+            sim.set_source("player", [spot[0] + 2500.0, spot[1]])
+        elif asked_at >= 0 and t == asked_at + 20:
+            sim.set_source("player", spot)
+            asked_at = -1
+        elif follow and pp is not None:
+            v = sim.v[follow].pos
+            d = dist(v, pp)
+            if d > 150.0:
+                step = min(d - 150.0, 90.0)
+                sim.set_source("player", [pp[0] + (v[0] - pp[0]) * step / d, pp[1] + (v[1] - pp[1]) * step / d])
+        if t == 20 * 60:
+            sim.set_source("player", None)
+            follow, asked_at = "", -1
+        sim.step()
+        if follow and sim.v[follow].together is None:
+            follow = ""
     return sim
 
 

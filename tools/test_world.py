@@ -105,6 +105,117 @@ def light_info(run):
     return hour, elev, sun, moon, sky, yaw  # yaw last, so the older indices (elevation, sun, moon, sky) stay as they were
 
 
+def together_checks(run):
+    """Spec C6 and A5 in the game, through the real dialogue box and the model: a goodbye ends the talk; a villager asked to lead
+    the player, or to eat with them, does it if its life says yes (and the box closes as it sets off); one that says no carries on."""
+    with open(os.path.join(te.ROOT, "data", "life.json"), encoding="utf-8") as f:
+        places = json.load(f)["places"]
+
+    def wait_log(pattern, since, timeout):
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            m = re.search(pattern, run.new_log()[since:])
+            if m:
+                return m
+            time.sleep(1.0)
+        return None
+
+    def where(entity):
+        return npc_positions(run, len(run.new_log())).get(entity)
+
+    def open_beside(entity):
+        p = where(entity) or (0, 0)
+        te.console("village.TeleportPlayer %d %d" % (p[0] - 120, p[1]))
+        time.sleep(1.0)
+        run.ui("open", entity)
+        return run.ui_wait("state=Input", 45)
+
+    def closed_within(seconds):
+        t0 = time.time()
+        while time.time() - t0 < seconds:
+            if "open=0" in run.ui("state"):
+                return True
+            time.sleep(1.0)
+        return False
+
+    def follow(entity, pattern, since, timeout=180):
+        """The player walks after the villager (150 cm behind it) until the pattern shows in the log; returns (match, every
+        position seen on the way). Positions are sampled while walking: the log line comes seconds late, and villagers walk in
+        real time, so one read after it may already find the villager on its way somewhere else (seen in the first full run)."""
+        t0, trace = time.time(), []
+        while time.time() - t0 < timeout:
+            m = re.search(pattern, run.new_log()[since:])
+            p = where(entity)
+            if p:
+                trace.append(p)
+            if m:
+                return m, trace
+            if p:
+                te.console("village.TeleportPlayer %d %d" % (p[0] - 150, p[1]))
+            time.sleep(1.5)
+        return None, trace
+
+    def near(trace, place, cm):
+        """The closest the villager came to the place on the way (it got there, stopped, and only then went on)."""
+        return any(math.hypot(p[0] - places[place]["x"], p[1] - places[place]["y"]) <= cm for p in trace)
+
+    def closest(trace, place):
+        return min((round(math.hypot(p[0] - places[place]["x"], p[1] - places[place]["y"])) for p in trace), default=None)
+
+    scenario(run, "doing things together", hour=10.5)
+    # A5: asked to show the player the forge, the elder (mid-morning, free) agrees, the box closes, and she leads the player there
+    open_beside("elder")
+    mk = len(run.new_log())
+    run.ui("say", "Could you take me to the forge?")
+    agreed = wait_log(r"\[life\] \d\d:\d\d elder together activity=lead place=(\w*) accepted=(\w+) why=(.*)", mk, 60)
+    reply = wait_log(r"\[elder\] (.*) \(\w+/\w*\) actions=", mk, 60)
+    closed = closed_within(40)
+    done, trace = follow("elder", r"\[life\] \d\d:\d\d elder together_(done|cancelled) activity=lead place=forge_anvil why=(.*)", mk)
+    run.check("A5 asked to be shown the forge, the elder agrees (a promise, before she says so), the box closes, and she leads the player there and stops",
+              bool(agreed) and agreed.group(1) == "forge_anvil" and agreed.group(2) == "yes" and bool(reply) and closed
+              and bool(done) and done.group(1) == "done" and near(trace, "forge_anvil", 400),
+              "decision %s; reply %r; box closed %s; outcome %s, closest to the forge %s cm" % (agreed.groups() if agreed else None, reply.group(1)[:90] if reply else None,
+                                                                                            closed, done.groups() if done else None, closest(trace, "forge_anvil")))
+    # A5: the blacksmith, busy at his anvil, is asked to show the way to the well: he says no and keeps working; the talk goes on
+    open_beside("blacksmith")
+    mk = len(run.new_log())
+    run.ui("say", "Can you show me the way to the well?")
+    refused = wait_log(r"\[life\] \d\d:\d\d blacksmith together activity=lead place=(\w*) accepted=(\w+) why=(.*)", mk, 60)
+    still = run.ui_wait("state=Input", 60)
+    time.sleep(10.0)
+    st = life_state(run).get("blacksmith", {})
+    run.check("A5 the blacksmith, at work, says no to showing the way, keeps working, and the conversation goes on",
+              bool(refused) and refused.group(2) == "no" and "open=1" in still and st.get("activity") == "work"
+              and "blacksmith together_done" not in run.new_log()[mk:],
+              "decision %s; box %r; now %s" % (refused.groups() if refused else None, still[:40], st.get("raw", "")[:60]))
+    # C6: the player says goodbye: a farewell, the box closes, and he does not call the player back (nor count it as being ignored)
+    mk = len(run.new_log())
+    run.ui("say", "Alright then, I'll be off. Bye!")
+    bye = wait_log(r"\[blacksmith\] the player says goodbye", mk, 30)
+    reply = wait_log(r"\[blacksmith\] (.*) \(\w+/\w*\) actions=", mk, 60)
+    closed = closed_within(40)
+    m2 = len(run.new_log())
+    time.sleep(40.0)   # the player stays beside him for about 45 game minutes
+    called = [l for l in life_log(run, m2) if "blacksmith start activity=approach" in l or "blacksmith speaks first" in l]
+    ignored = "the player walked on: blacksmith was ignored" in run.new_log()[mk:]
+    run.check("C6 the player says goodbye: the blacksmith answers with a farewell, the box closes after it, and he does not call the player back",
+              bool(bye) and bool(reply) and closed and not called and not ignored,
+              "goodbye seen %s; reply %r; closed %s; called back %s; counted as ignored %s" % (bool(bye), reply.group(1)[:80] if reply else None, closed, called[:1], ignored))
+    # A5: at midday the elder is asked to eat together: she agrees, walks with the player to a place with food, and eats there with them
+    set_hour(12.1)
+    time.sleep(3.0)
+    open_beside("elder")
+    mk = len(run.new_log())
+    run.ui("say", "Would you like to eat with me?")
+    agreed = wait_log(r"\[life\] \d\d:\d\d elder together activity=eat_with place=(\w*) accepted=(\w+) why=(.*)", mk, 60)
+    closed = closed_within(40)
+    meal, trace = follow("elder", r"\[life\] \d\d:\d\d elder meal place=(\w+) with=player", mk)
+    place = meal.group(1) if meal else ""
+    run.check("A5 asked to eat together at midday, the elder agrees, the box closes, and she eats with the player at a place with food",
+              bool(agreed) and agreed.group(2) == "yes" and closed and bool(meal) and "food" in places.get(place, {}).get("kinds", []) and near(trace, place, 400),
+              "decision %s; closed %s; meal at %r, closest %s cm" % (agreed.groups() if agreed else None, closed, place, closest(trace, place) if place else None))
+
+
 def main():
     if "Unreal" not in te.ue("print('Unreal')"):
         print("The editor is not reachable through tools/run_ue_python.py; open it first.")
@@ -119,6 +230,9 @@ def main():
             time.sleep(1)
         time.sleep(3)
         print("PIE started")
+        if "--only" in sys.argv and "together" in sys.argv:  # development: just the C6/A5 scenario
+            together_checks(run)
+            raise StopIteration
 
         # --- the day/night cycle ------------------------------------------------------------------------------
         scenario(run, "day and night")
@@ -602,6 +716,8 @@ def main():
 
         # --- TH6: thoughts. With the model off, a night makes no new belief and the day still runs ---------------------------
         threat = "I will burn your house down with you in it, old woman."
+        together_checks(run)
+
         scenario(run, "thoughts, the model off", hour=10.0)
         run.say("elder", threat)
         te.console("village.LLM 0")
@@ -672,6 +788,8 @@ def main():
         run.check("LG7 after quitting and starting again, the lives continue from the save: the elder still fears the player",
                   "lives restored from the save" in run2.new_log() and before > 0.1 and after > 0.5 * before,
                   "fear of player %.2f before quitting, %.2f after; %s" % (before, after, re.findall(r"lives (?:restored|started)[^\n]*", run2.new_log())[:1]))
+    except StopIteration:
+        pass
     finally:
         te.end_pie_and_restore()
 

@@ -28,6 +28,29 @@ def _has(line, intent):
     return any(t in toks for t in spec.get("words", [])) or any((" " + p + " ") in padded for p in spec.get("phrases", []))
 
 
+def is_farewell(line):
+    """Spec C6: is the player taking leave? A farewell word anywhere; a farewell phrase only as a whole clause or at the end of a
+    clause that is not a question, optionally followed by trailing words ('I have to go now'). Mirrors UVillageQuestSubsystem::IsFarewell."""
+    spec = INTENTS["farewell"]
+    if any(t in spec["words"] for t in w.tokens(line)):
+        return True
+    trailing = [tuple(t.split()) for t in spec["trailing"]]
+    for clause in re.findall(r"[^.!?,;:]+[.!?,;:]*", line):
+        toks = w.tokens(clause)
+        question = clause.rstrip().endswith("?")
+        while toks:
+            s = " ".join(toks)
+            if s in spec["clause_phrases"]:
+                return True
+            if not question and any(s == p or s.endswith(" " + p) for p in spec["clause_end_phrases"]):
+                return True
+            cut = next((len(t) for t in trailing if len(toks) > len(t) and tuple(toks[-len(t):]) == t), 0)
+            if not cut:
+                break
+            toks = toks[:-cut]
+    return False
+
+
 def _fill(template, **kv):
     for k, v in kv.items():
         template = template.replace("{%s}" % k, str(v))

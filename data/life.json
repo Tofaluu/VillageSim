@@ -7,6 +7,10 @@
       "kinds": [
         "social",
         "water"
+      ],
+      "names": [
+        "the well",
+        "well"
       ]
     },
     "plaza_south": {
@@ -15,6 +19,13 @@
       "kinds": [
         "social",
         "outdoors"
+      ],
+      "names": [
+        "the square",
+        "square",
+        "plaza",
+        "village square",
+        "market square"
       ]
     },
     "plaza_east": {
@@ -30,6 +41,12 @@
       "y": 150,
       "kinds": [
         "outdoors"
+      ],
+      "names": [
+        "the village gate",
+        "gate",
+        "village gate",
+        "gates"
       ]
     },
     "forge_anvil": {
@@ -38,7 +55,15 @@
       "kinds": [
         "work"
       ],
-      "note": "the forge yard"
+      "note": "the forge yard",
+      "names": [
+        "the forge",
+        "forge",
+        "smithy",
+        "blacksmith's",
+        "smith's",
+        "anvil"
+      ]
     },
     "forge_bed": {
       "x": 510,
@@ -71,7 +96,14 @@
         "social",
         "food"
       ],
-      "note": "inside the tavern, among the tables"
+      "note": "inside the tavern, among the tables",
+      "names": [
+        "the tavern",
+        "tavern",
+        "inn",
+        "pub",
+        "alehouse"
+      ]
     },
     "tavern_counter": {
       "x": 1490,
@@ -96,7 +128,14 @@
       "kinds": [
         "home"
       ],
-      "note": "the elder's cottage"
+      "note": "the elder's cottage",
+      "names": [
+        "the elder's cottage",
+        "elder's cottage",
+        "elder's house",
+        "maren's house",
+        "maren's cottage"
+      ]
     },
     "farmer_bed": {
       "x": 1340,
@@ -113,7 +152,13 @@
         "work",
         "outdoors"
       ],
-      "note": "the fields west of the village"
+      "note": "the fields west of the village",
+      "names": [
+        "the fields",
+        "fields",
+        "field",
+        "farm"
+      ]
     }
   },
   "villagers": {
@@ -160,6 +205,10 @@
         "keep the forest road safe",
         "keep the village's old secrets",
         "see newcomers settle in well"
+      ],
+      "role": "the village elder",
+      "role_words": [
+        "elder"
       ]
     },
     "blacksmith": {
@@ -203,6 +252,11 @@
         "find an apprentice worth teaching",
         "keep the forge supplied with ore and charcoal",
         "be known for honest work"
+      ],
+      "role": "the blacksmith",
+      "role_words": [
+        "blacksmith",
+        "smith"
       ]
     },
     "innkeeper": {
@@ -246,6 +300,14 @@
       "goals": [
         "keep the tavern full and friendly",
         "hear every piece of news first"
+      ],
+      "role": "the innkeeper",
+      "role_words": [
+        "innkeeper",
+        "barkeep",
+        "barkeeper",
+        "tavern keeper",
+        "innkeep"
       ]
     },
     "farmer": {
@@ -290,6 +352,10 @@
       "goals": [
         "bring the harvest in",
         "keep the family safe"
+      ],
+      "role": "the farmer",
+      "role_words": [
+        "farmer"
       ]
     }
   },
@@ -504,7 +570,10 @@
         "social"
       ]
     },
-    "approach": {}
+    "approach": {},
+    "lead": {},
+    "eat_with": {},
+    "wait": {}
   },
   "conversation": {
     "_comment": "Spec C3: while talking with the player a villager keeps weighing its life. It leaves when its best other activity (not socialising: talking already is that) outscores staying, or when the talk has run its course. Staying is worth stay_base + stay_affection * affection for the player + stay_lonely * loneliness - stay_per_turn per player line beyond free_turns. Never before min_turns, except to flee.",
@@ -787,5 +856,103 @@
       ]
     },
     "min_strength": 0.1
+  },
+  "together": {
+    "_comment": "Spec A5: what the player can ask a villager to do with them. requests: phrases that ask it (a whole-word match on the line); target: place (a place named right after the phrase, else unknown), food (a place with food the player names, else the villager's own choice), here (where it stands). Willingness (help) is weighed against whatever else the villager would do now, as leaving a conversation is (spec C3): base + affection * affection for the player + sociability * (sociability - 0.5) + lonely * loneliness - fear * fear of the player - anger * anger at the player - distance_cost_per_m (data utility) * metres to go, plus the meal itself for eating together (the eat option's own score). It agrees when help > 0 and help outweighs every other option except free time (socialise, idle, visit, approach). Once agreed, the promise adds promise_bonus to doing it, so only something stronger (a fright, the night) breaks it. With the player: it stops while the player is more than follow_cm behind and gives up after give_up_minutes; it arrives within arrive_cm of the place and stays then_minutes.",
+    "base": 0.35,
+    "affection": 0.8,
+    "sociability": 0.3,
+    "lonely": 0.3,
+    "fear": 2.0,
+    "anger": 1.5,
+    "promise_bonus": 0.6,
+    "follow_cm": 500,
+    "give_up_minutes": 15,
+    "skip_words": [
+      "the",
+      "a",
+      "an",
+      "your",
+      "my",
+      "our",
+      "this",
+      "that",
+      "old",
+      "village",
+      "nearest",
+      "local",
+      "big",
+      "little"
+    ],
+    "activities": {
+      "lead": {
+        "requests": [
+          "take me to",
+          "show me to",
+          "show me the way to",
+          "lead me to",
+          "walk me to",
+          "guide me to",
+          "bring me to",
+          "go with me to",
+          "come with me to",
+          "accompany me to",
+          "show me where the",
+          "point the way to"
+        ],
+        "target": "place",
+        "with_player": true,
+        "then": "stay",
+        "then_minutes": 5,
+        "what": "walk the player to {place}"
+      },
+      "eat_with": {
+        "requests": [
+          "eat with me",
+          "eat together",
+          "share a meal",
+          "have a meal with me",
+          "join me for a meal",
+          "join me for lunch",
+          "join me for dinner",
+          "join me for supper",
+          "join me for breakfast",
+          "grab a bite",
+          "have lunch with me",
+          "have dinner with me",
+          "have supper with me",
+          "have breakfast with me",
+          "get something to eat together",
+          "eat something with me",
+          "dine with me"
+        ],
+        "target": "food",
+        "with_player": true,
+        "then": "eat",
+        "satisfies": "eat",
+        "what": "eat together with the player at {place}"
+      },
+      "wait": {
+        "requests": [
+          "wait for me",
+          "wait here",
+          "wait right here",
+          "stay here",
+          "stay right here",
+          "wait until i get back",
+          "wait till i get back",
+          "wait until i come back",
+          "wait till i come back",
+          "wait for me here"
+        ],
+        "target": "here",
+        "with_player": false,
+        "then": "wait",
+        "minutes": 45,
+        "away_cm": 900,
+        "back_cm": 350,
+        "what": "wait here for the player"
+      }
+    }
   }
 }

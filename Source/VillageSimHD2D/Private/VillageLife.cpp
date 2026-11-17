@@ -36,6 +36,28 @@ namespace
 
 	const FString LifeFile = TEXT("data/life.json");
 
+	/** Lower-case words of letters, digits and apostrophes: tools/village_life.py _TOKEN (and the game's intent tokens). */
+	void LifeTokens(const FString& Line, TArray<FString>& Out)
+	{
+		FString Cur;
+		for (const TCHAR C : Line.ToLower())
+		{
+			if ((C >= TEXT('a') && C <= TEXT('z')) || (C >= TEXT('0') && C <= TEXT('9')) || C == TEXT('\''))
+			{
+				Cur.AppendChar(C);
+			}
+			else if (!Cur.IsEmpty())
+			{
+				Out.Add(Cur);
+				Cur.Reset();
+			}
+		}
+		if (!Cur.IsEmpty())
+		{
+			Out.Add(Cur);
+		}
+	}
+
 	struct FLifeData
 	{
 		TSharedPtr<FJsonObject> Root;
@@ -43,6 +65,8 @@ namespace
 		TMap<FString, TArray<double>> PlaceXY;
 		TMap<FString, TArray<FString>> PlaceKinds;
 		TArray<FString> VillagerOrder;
+		TArray<TPair<TArray<FString>, FString>> PlaceNames; // (name tokens, place), longest first, file order otherwise (spec A5)
+		TMap<FString, FString> PlaceShown;                  // place -> its first name
 
 		FLifeData()
 		{
@@ -61,7 +85,20 @@ namespace
 				TArray<FString> K;
 				O->TryGetStringArrayField(TEXT("kinds"), K);
 				PlaceKinds.Add(P.Key, K);
+				TArray<FString> Names;
+				O->TryGetStringArrayField(TEXT("names"), Names);
+				for (const FString& N : Names)
+				{
+					TArray<FString> Toks;
+					LifeTokens(N, Toks);
+					PlaceNames.Add(TPair<TArray<FString>, FString>(Toks, P.Key));
+				}
+				if (Names.Num() > 0)
+				{
+					PlaceShown.Add(P.Key, Names[0]);
+				}
 			}
+			PlaceNames.StableSort([](const TPair<TArray<FString>, FString>& A, const TPair<TArray<FString>, FString>& B) { return A.Key.Num() > B.Key.Num(); });
 			for (const TPair<FString, TSharedPtr<FJsonValue>>& P : Root->GetObjectField(TEXT("villagers"))->Values)
 			{
 				VillagerOrder.Add(P.Key);
@@ -262,6 +299,78 @@ namespace
 				const FString Path = FString::Join(PathParts, TEXT(" "));
 				FFileHelper::SaveStringToFile(S.CanonicalLog(), *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 				UE_LOG(LogVillageLife, Log, TEXT("[village.LifeSim] thoughts scenario, seed %s, %s days: %d entries -> %s"), *Args[0], *Args[1], S.Log.Num(), *Path);
+				return;
+			}
+			if (PathParts.Num() > 1 && PathParts[0] == TEXT("scenario=together"))
+			{
+				// tools/village_life.py together_scenario, step for step (spec A5 parity)
+				PathParts.RemoveAt(0);
+				FVillageLife S(FCString::Atoi(*Args[0]));
+				struct FAsk { int64 T; const TCHAR *Who, *Line; };
+				const FAsk Script[] = {
+					{10 * 60 + 30, TEXT("elder"), TEXT("Could you take me to the forge?")},
+					{11 * 60 + 40, TEXT("blacksmith"), TEXT("Can you show me the way to the well?")},
+					{12 * 60 + 10, TEXT("elder"), TEXT("Would you like to eat with me?")},
+					{15 * 60, TEXT("elder"), TEXT("Wait here for me, I'll be right back.")},
+					{16 * 60, TEXT("elder"), TEXT("Can you take me to the mill?")},
+					{18 * 60 + 30, TEXT("blacksmith"), TEXT("Take me to the tavern")}};
+				FString Follow;
+				double Spot[2] = {0.0, 0.0};
+				int64 AskedAt = -1;
+				const int64 Minutes = static_cast<int64>(FCString::Atoi(*Args[1])) * 1440;
+				for (int64 k = 0; k < Minutes; ++k)
+				{
+					const int64 T = S.Minute % 1440;
+					for (const FAsk& A : Script)
+					{
+						if (A.T == T)
+						{
+							const double* P = S.V[A.Who].Pos;
+							Spot[0] = P[0] + 150.0;
+							Spot[1] = P[1];
+							S.SetSource(TEXT("player"), Spot);
+							const FVillageLife::FRequestResult R = S.Request(A.Who, A.Line);
+							Follow = R.bAccepted && R.Kind != TEXT("wait") ? FString(A.Who) : FString();
+							AskedAt = R.bAccepted && R.Kind == TEXT("wait") ? T : -1;
+						}
+					}
+					const double* PP = S.PosOf(TEXT("player"));
+					if (AskedAt >= 0 && T == AskedAt + 2)
+					{
+						const double Away[2] = {Spot[0] + 2500.0, Spot[1]};
+						S.SetSource(TEXT("player"), Away);
+					}
+					else if (AskedAt >= 0 && T == AskedAt + 20)
+					{
+						S.SetSource(TEXT("player"), Spot);
+						AskedAt = -1;
+					}
+					else if (!Follow.IsEmpty() && PP)
+					{
+						const double* Vp = S.V[Follow].Pos;
+						const double Dd = Dist(Vp, PP);
+						if (Dd > 150.0)
+						{
+							const double Step = FMath::Min(Dd - 150.0, 90.0);
+							const double Np[2] = {PP[0] + (Vp[0] - PP[0]) * Step / Dd, PP[1] + (Vp[1] - PP[1]) * Step / Dd};
+							S.SetSource(TEXT("player"), Np);
+						}
+					}
+					if (T == 20 * 60)
+					{
+						S.SetSource(TEXT("player"), nullptr);
+						Follow.Reset();
+						AskedAt = -1;
+					}
+					S.Step();
+					if (!Follow.IsEmpty() && !S.V[Follow].bHasTogether)
+					{
+						Follow.Reset();
+					}
+				}
+				const FString Path = FString::Join(PathParts, TEXT(" "));
+				FFileHelper::SaveStringToFile(S.CanonicalLog(), *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+				UE_LOG(LogVillageLife, Log, TEXT("[village.LifeSim] together scenario, seed %s, %s days: %d entries -> %s"), *Args[0], *Args[1], S.Log.Num(), *Path);
 				return;
 			}
 			if (PathParts.Num() > 1 && PathParts[0] == TEXT("scenario=social"))
@@ -1415,6 +1524,13 @@ TArray<FVillageLife::FOption> FVillageLife::Options(const FVillager& Vil) const
 		}
 	}
 	Add(TEXT("idle"), U(TEXT("idle"), TEXT("base")), TEXT("nothing to do"), FString());
+	// a promise to the player (spec A5): worth what helping is worth now, plus having given one's word
+	if (Vil.bHasTogether)
+	{
+		FString Unused;
+		const double HelpNow = Help(Vil, Vil.Together.Kind, Vil.Together.Pos, Unused);
+		Opts.Add({HelpNow + D.Num(TEXT("together"), TEXT("promise_bonus")), Vil.Together.Kind, Vil.Together.Place, TEXT("player"), TEXT("promised the player")});
+	}
 	return Opts;
 }
 
@@ -1482,6 +1598,14 @@ FString FVillageLife::DescribeStay(const FVillager& Vil, int32 Turns) const
 	return Best ? FString::Printf(TEXT("stay %.2f vs %s %.2f (%s)"), Stay, *Best->Activity, Best->Score, *Best->Reason) : FString::Printf(TEXT("stay %.2f, nothing pulls it away"), Stay);
 }
 
+void FVillageLife::SpokeWithPlayer(const FString& Name)
+{
+	if (FVillager* Vil = V.Find(Name))
+	{
+		Vil->ApproachUntil = FMath::Max(Vil->ApproachUntil, Minute + static_cast<int64>(Data().Num(TEXT("utility"), TEXT("approach"), TEXT("cooldown_minutes"))));
+	}
+}
+
 void FVillageLife::SetTopic(const FString& Name, double Weight, const FString& Text)
 {
 	if (FVillager* Vil = V.Find(Name))
@@ -1510,6 +1634,10 @@ void FVillageLife::Decide(FVillager& Vil)
 	{
 		return;
 	}
+	if (Vil.bHasTogether && Best->Activity != Vil.Together.Kind)
+	{
+		EndTogether(Vil, false, Best->Reason); // something outweighed the promise: never reported as done
+	}
 	if (Best->Activity != Vil.Activity || Best->Place != Vil.Place || Best->Target != Vil.TargetAgent)
 	{
 		Vil.Activity = Best->Activity;
@@ -1525,7 +1653,7 @@ void FVillageLife::Decide(FVillager& Vil)
 // ---------- encounters ----------
 bool FVillageLife::Free(const FVillager& Vil) const
 {
-	return !Vil.bAsleep && !Vil.bEating && Vil.Activity != TEXT("flee") && Vil.Activity != TEXT("confront") && Vil.Activity != TEXT("talk") && Vil.Activity != TEXT("sleep")
+	return !Vil.bAsleep && !Vil.bEating && !Vil.bHasTogether && Vil.Activity != TEXT("flee") && Vil.Activity != TEXT("confront") && Vil.Activity != TEXT("talk") && Vil.Activity != TEXT("sleep")
 		&& Vil.Activity != TEXT("approach") && Vil.Activity != TEXT("await");
 }
 
@@ -1785,6 +1913,11 @@ void FVillageLife::Act(FVillager& Vil)
 	const FString A = Vil.Activity;
 	const TSharedPtr<FJsonObject>* SpecP = nullptr;
 	D.Obj(TEXT("activities"))->TryGetObjectField(A, SpecP);
+	if (Vil.bHasTogether && A == Vil.Together.Kind)
+	{
+		ActTogether(Vil);
+		return;
+	}
 	if (A == TEXT("talk") || A == TEXT("await"))
 	{
 		if (Minute >= Vil.BusyUntil)
@@ -1928,6 +2061,380 @@ void FVillageLife::Act(FVillager& Vil)
 	}
 }
 
+// ---------- doing things with the player (spec A5) ----------
+bool FVillageLife::RecogniseRequest(const FString& Line, FString& OutKind, FString& OutPlace, FString& OutSaid)
+{
+	OutKind.Reset();
+	OutPlace.Reset();
+	OutSaid.Reset();
+	if (!DataLoaded())
+	{
+		return false;
+	}
+	const FLifeData& D = Data();
+	TArray<FString> Toks;
+	LifeTokens(Line, Toks);
+	auto PlaceAt = [&D, &Toks](int32 i) -> FString
+	{
+		for (const TPair<TArray<FString>, FString>& N : D.PlaceNames)
+		{
+			bool bMatch = i + N.Key.Num() <= Toks.Num() && N.Key.Num() > 0;
+			for (int32 k = 0; bMatch && k < N.Key.Num(); ++k)
+			{
+				bMatch = Toks[i + k] == N.Key[k];
+			}
+			if (bMatch)
+			{
+				return N.Value;
+			}
+		}
+		return FString();
+	};
+	const TSharedPtr<FJsonObject> Tg = D.Obj(TEXT("together"));
+	TArray<FString> Skip;
+	Tg->TryGetStringArrayField(TEXT("skip_words"), Skip);
+	for (const TPair<FString, TSharedPtr<FJsonValue>>& K : Tg->GetObjectField(TEXT("activities"))->Values)
+	{
+		const TSharedPtr<FJsonObject> Spec = K.Value->AsObject();
+		const FString Target = Spec->GetStringField(TEXT("target"));
+		TArray<FString> Requests;
+		Spec->TryGetStringArrayField(TEXT("requests"), Requests);
+		for (const FString& Phrase : Requests)
+		{
+			TArray<FString> P;
+			Phrase.ParseIntoArrayWS(P);
+			for (int32 i = 0; i + P.Num() <= Toks.Num(); ++i)
+			{
+				bool bMatch = P.Num() > 0;
+				for (int32 k = 0; bMatch && k < P.Num(); ++k)
+				{
+					bMatch = Toks[i + k] == P[k];
+				}
+				if (!bMatch)
+				{
+					continue;
+				}
+				OutKind = K.Key;
+				int32 j = i + P.Num();
+				if (Target == TEXT("place"))
+				{
+					while (j < Toks.Num() && Skip.Contains(Toks[j]) && PlaceAt(j).IsEmpty())
+					{
+						++j;
+					}
+					OutPlace = j < Toks.Num() ? PlaceAt(j) : FString();
+					OutSaid = (!OutPlace.IsEmpty() || j >= Toks.Num()) ? FString() : Toks[j];
+					return true;
+				}
+				if (Target == TEXT("food"))
+				{
+					for (int32 n = 0; n < Toks.Num(); ++n)
+					{
+						const FString Place = PlaceAt(n);
+						if (!Place.IsEmpty() && D.PlaceKinds[Place].Contains(TEXT("food")))
+						{
+							OutPlace = Place;
+							return true;
+						}
+					}
+				}
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+FString FVillageLife::PlaceDisplay(const FString& Place)
+{
+	const FString* S = DataLoaded() ? Data().PlaceShown.Find(Place) : nullptr;
+	return S ? *S : Place;
+}
+
+TArray<FString> FVillageLife::NamedPlaces()
+{
+	TArray<FString> Out;
+	if (DataLoaded())
+	{
+		for (const FString& P : Data().PlaceOrder)
+		{
+			if (const FString* S = Data().PlaceShown.Find(P))
+			{
+				Out.Add(*S);
+			}
+		}
+	}
+	return Out;
+}
+
+FString FVillageLife::TogetherText(const FString& Kind, const TCHAR* Key)
+{
+	FString Out;
+	const TSharedPtr<FJsonObject>* Spec = nullptr;
+	if (DataLoaded() && Data().Obj(TEXT("together"))->GetObjectField(TEXT("activities"))->TryGetObjectField(Kind, Spec))
+	{
+		(*Spec)->TryGetStringField(Key, Out);
+	}
+	return Out;
+}
+
+bool FVillageLife::EatScore(const FVillager& Vil, double& Out) const
+{
+	const FLifeData& D = Data();
+	if (Vil.Needs[1] >= D.Num(TEXT("utility"), TEXT("eat"), TEXT("full")))
+	{
+		return false;
+	}
+	const double H = Hour();
+	const double Hungry = std::pow(1.0 - Vil.Needs[1] / 100.0, 1.5);
+	double Mealtime = 0.0;
+	for (const TSharedPtr<FJsonValue>& W : D.Obj(TEXT("utility"))->GetObjectField(TEXT("eat"))->GetArrayField(TEXT("meal_hours")))
+	{
+		const TArray<TSharedPtr<FJsonValue>>& AB = W->AsArray();
+		if (AB[0]->AsNumber() <= H && H < AB[1]->AsNumber())
+		{
+			Mealtime = 1.0;
+			break;
+		}
+	}
+	Out = D.Num(TEXT("utility"), TEXT("eat"), TEXT("hungry")) * Hungry + D.Num(TEXT("utility"), TEXT("eat"), TEXT("mealtime")) * Mealtime;
+	return true;
+}
+
+FString FVillageLife::FoodPlace(const FVillager& Vil) const
+{
+	const FLifeData& D = Data();
+	FString Best;
+	double BestS = 0.0;
+	for (const FString& Name : D.PlaceOrder)
+	{
+		if (!D.PlaceKinds[Name].Contains(TEXT("food")))
+		{
+			continue;
+		}
+		const double S = -D.Num(TEXT("utility"), TEXT("distance_cost_per_m")) * Dist(Vil.Pos, D.PlaceXY[Name].GetData()) / 100.0 - PlacePenalty(Vil, Name);
+		if (Best.IsEmpty() || S > BestS)
+		{
+			Best = Name;
+			BestS = S;
+		}
+	}
+	return Best;
+}
+
+double FVillageLife::Help(const FVillager& Vil, const FString& Kind, const double* Goal, FString& OutAgainst) const
+{
+	const FLifeData& D = Data();
+	auto Tg = [&D](const TCHAR* K) { return D.Num(TEXT("together"), K); };
+	const FRel* R = Vil.FindRel(TEXT("player"));
+	const double Aff = R ? R->Affection : 0.0;
+	const double Lonely = 1.0 - Vil.Needs[2] / 100.0;
+	const double FearP = FMath::Max(FMath::Max(R ? R->Fear : 0.0, Vil.EmoSource[3] == TEXT("player") ? Vil.Emo[3] : 0.0), PlanFear(Vil, TEXT("player")));
+	const double AngerP = Vil.EmoSource[2] == TEXT("player") ? Vil.Emo[2] : 0.0;
+	double H = Tg(TEXT("base")) + Tg(TEXT("affection")) * Aff + Tg(TEXT("sociability")) * (Vil.Trait(TEXT("sociability")) - 0.5) + Tg(TEXT("lonely")) * Lonely
+		- Tg(TEXT("fear")) * FearP - Tg(TEXT("anger")) * AngerP - D.Num(TEXT("utility"), TEXT("distance_cost_per_m")) * Dist(Vil.Pos, Goal) / 100.0;
+	if (TogetherText(Kind, TEXT("satisfies")) == TEXT("eat"))
+	{
+		double E = 0.0;
+		H += EatScore(Vil, E) ? E : 0.0;
+	}
+	// the strongest of its feelings against the player, if any (the first on a tie)
+	double Against = 0.0;
+	OutAgainst = TEXT("not worth it");
+	const TPair<double, const TCHAR*> Feelings[] = {{Tg(TEXT("fear")) * FearP, TEXT("afraid of player")}, {Tg(TEXT("anger")) * AngerP, TEXT("angry at player")},
+		{-Tg(TEXT("affection")) * Aff, TEXT("dislikes player")}};
+	for (const TPair<double, const TCHAR*>& F : Feelings)
+	{
+		if (F.Key > Against)
+		{
+			Against = F.Key;
+			OutAgainst = F.Value;
+		}
+	}
+	return H;
+}
+
+FVillageLife::FRequestResult FVillageLife::Request(const FString& Name, const FString& Line)
+{
+	FRequestResult Out;
+	FVillager* VilP = V.Find(Name);
+	FString Kind, Place, Said;
+	if (!VilP || !RecogniseRequest(Line, Kind, Place, Said))
+	{
+		return Out;
+	}
+	FVillager& Vil = *VilP;
+	const FLifeData& D = Data();
+	const FString Target = TogetherText(Kind, TEXT("target"));
+	Out.Kind = Kind;
+	Out.Place = Place;
+	if (Target == TEXT("place") && Place.IsEmpty())
+	{
+		Out.Why = Said.IsEmpty() ? TEXT("no place") : TEXT("unknown place");
+		Out.Unknown = Said;
+	}
+	else if (Vil.bHasTogether)
+	{
+		Out.Why = TEXT("already promised");
+	}
+	if (!Out.Why.IsEmpty())
+	{
+		Emit(Name, TEXT("together"), {{TEXT("activity"), Kind}, {TEXT("place"), Place}, {TEXT("accepted"), TEXT("no")}, {TEXT("why"), Out.Why}});
+		return Out;
+	}
+	if (Target == TEXT("food") && Place.IsEmpty())
+	{
+		Place = FoodPlace(Vil);
+	}
+	double Goal[2] = {Vil.Pos[0], Vil.Pos[1]};
+	if (Target != TEXT("here"))
+	{
+		PlacePos(Place, Goal[0], Goal[1]);
+	}
+	Out.Place = Place;
+	FString Against;
+	const double H = Help(Vil, Kind, Goal, Against);
+	const TArray<FOption> Opts = Options(Vil);
+	const FOption* Best = nullptr;
+	for (const FOption& O : Opts)
+	{
+		if (O.Activity != TEXT("socialise") && O.Activity != TEXT("idle") && O.Activity != TEXT("visit") && O.Activity != TEXT("approach") && (!Best || O.Score > Best->Score))
+		{
+			Best = &O;
+		}
+	}
+	if (H > 0.0 && (!Best || H > Best->Score))
+	{
+		Out.bAccepted = true;
+		Out.Why = TEXT("agreed");
+		FTogether& T = Vil.Together;
+		T = FTogether();
+		T.Kind = Kind;
+		T.Place = Place;
+		T.Pos[0] = Goal[0];
+		T.Pos[1] = Goal[1];
+		T.State = TEXT("go");
+		T.Since = Minute;
+		Vil.bHasTogether = true;
+		Vil.bForceDecide = true;
+	}
+	else
+	{
+		Out.Why = (H <= 0.0 || !Best) ? Against : Best->Reason;
+	}
+	Emit(Name, TEXT("together"), {{TEXT("activity"), Kind}, {TEXT("place"), Place}, {TEXT("accepted"), Out.bAccepted ? TEXT("yes") : TEXT("no")}, {TEXT("why"), Out.Why}});
+	return Out;
+}
+
+void FVillageLife::EndTogether(FVillager& Vil, bool bDone, const FString& Why)
+{
+	const FTogether T = Vil.Together;
+	Emit(Vil.Name, bDone ? TEXT("together_done") : TEXT("together_cancelled"), {{TEXT("activity"), T.Kind}, {TEXT("place"), T.Place}, {TEXT("why"), Why}});
+	Vil.bHasTogether = false;
+	Vil.bWaiting = false;
+	Vil.bEating = false;
+}
+
+void FVillageLife::ActTogether(FVillager& Vil)
+{
+	const FLifeData& D = Data();
+	FTogether& T = Vil.Together;
+	const TSharedPtr<FJsonObject> Spec = D.Obj(TEXT("together"))->GetObjectField(TEXT("activities"))->GetObjectField(T.Kind);
+	const TSharedPtr<FJsonObject> Eat = D.Obj(TEXT("activities"))->GetObjectField(TEXT("eat"));
+	const FString Then = Spec->GetStringField(TEXT("then"));
+	const double* PP = PosOf(TEXT("player"));
+	if (T.State == TEXT("go"))
+	{
+		const double Dd = Dist(Vil.Pos, T.Pos);
+		if (Dd > ArriveCm)
+		{
+			const double Speed = WalkCmPerMin * MoodSpeed(Vil.MoodLabel);
+			if (Spec->GetBoolField(TEXT("with_player")) && (!PP || Dist(Vil.Pos, PP) > D.Num(TEXT("together"), TEXT("follow_cm")) - Speed))
+			{
+				Vil.bWaiting = true; // the player has fallen behind: wait for them
+				if (T.Lost < 0)
+				{
+					T.Lost = Minute;
+					if (!T.bWaited) // once per promise: the log says it happened, not every pause
+					{
+						T.bWaited = true;
+						Emit(Vil.Name, TEXT("waits_for_player"), {{TEXT("activity"), T.Kind}});
+					}
+				}
+				else if (Minute - T.Lost >= static_cast<int64>(D.Num(TEXT("together"), TEXT("give_up_minutes"))))
+				{
+					EndTogether(Vil, false, TEXT("the player did not follow"));
+					Vil.Activity = TEXT("gave up");
+					Vil.bForceDecide = true;
+				}
+				return;
+			}
+			Vil.bWaiting = false;
+			T.Lost = -1;
+			Vil.bIndoors = false;
+			if (!bLive) // in the game the navmesh walks the actor; its position is read back each minute
+			{
+				const double K = FMath::Min(1.0, Speed / Dd);
+				Vil.Pos[0] += (T.Pos[0] - Vil.Pos[0]) * K;
+				Vil.Pos[1] += (T.Pos[1] - Vil.Pos[1]) * K;
+			}
+			return;
+		}
+		Vil.bWaiting = false;
+		T.State = TEXT("there");
+		Emit(Vil.Name, TEXT("arrives"), {{TEXT("activity"), T.Kind}, {TEXT("place"), T.Place}});
+		if (Then == TEXT("eat"))
+		{
+			Vil.bEating = true;
+			Vil.BusyUntil = Minute + static_cast<int64>(Eat->GetNumberField(TEXT("minutes")));
+			Emit(Vil.Name, TEXT("meal"), {{TEXT("place"), T.Place}, {TEXT("with"), TEXT("player")}});
+		}
+		else
+		{
+			T.Until = Minute + static_cast<int64>(Spec->GetNumberField(Then == TEXT("stay") ? TEXT("then_minutes") : TEXT("minutes")));
+		}
+		return;
+	}
+	if (Then == TEXT("eat"))
+	{
+		Vil.Needs[1] += Eat->GetNumberField(TEXT("satiety")) / Eat->GetNumberField(TEXT("minutes"));
+		if (Minute >= Vil.BusyUntil)
+		{
+			EndTogether(Vil, true, TEXT("ate together"));
+			Vil.Activity = TEXT("done eating");
+			Vil.bForceDecide = true;
+		}
+		return;
+	}
+	if (Then == TEXT("wait"))
+	{
+		const bool bNear = PP && Dist(Vil.Pos, PP) <= Spec->GetNumberField(TEXT("back_cm"));
+		if (!PP || Dist(Vil.Pos, PP) > Spec->GetNumberField(TEXT("away_cm")))
+		{
+			T.bAway = true;
+		}
+		if (T.bAway && bNear)
+		{
+			EndTogether(Vil, true, TEXT("the player came back"));
+			Vil.Activity = TEXT("done waiting");
+			Vil.bForceDecide = true;
+		}
+		else if (Minute >= T.Until)
+		{
+			EndTogether(Vil, false, TEXT("waited long enough"));
+			Vil.Activity = TEXT("gave up");
+			Vil.bForceDecide = true;
+		}
+		return;
+	}
+	if (Minute >= T.Until)
+	{
+		EndTogether(Vil, true, TEXT("arrived"));
+		Vil.Activity = TEXT("done");
+		Vil.bForceDecide = true;
+	}
+}
+
 void FVillageLife::Run(int64 Minutes)
 {
 	for (int64 i = 0; i < Minutes; ++i)
@@ -2033,6 +2540,23 @@ FString FVillageLife::SaveState() const
 			RdO->SetStringField(Rd.Key, Rd.Value);
 		}
 		O->SetObjectField(TEXT("readings"), RdO);
+		if (Vil.bHasTogether)
+		{
+			const FTogether& T = Vil.Together;
+			TSharedRef<FJsonObject> TO = MakeShared<FJsonObject>();
+			TO->SetStringField(TEXT("kind"), T.Kind);
+			TO->SetStringField(TEXT("place"), T.Place);
+			TO->SetStringField(TEXT("state"), T.State);
+			TO->SetStringField(TEXT("x"), Bits(T.Pos[0]));
+			TO->SetStringField(TEXT("y"), Bits(T.Pos[1]));
+			TO->SetStringField(TEXT("since"), I(T.Since));
+			TO->SetStringField(TEXT("lost"), I(T.Lost));
+			TO->SetStringField(TEXT("until"), I(T.Until));
+			TO->SetBoolField(TEXT("away"), T.bAway);
+			TO->SetBoolField(TEXT("waited"), T.bWaited);
+			O->SetObjectField(TEXT("together"), TO);
+		}
+		O->SetBoolField(TEXT("waiting"), Vil.bWaiting);
 		Vs->SetObjectField(N, O);
 	}
 	Root->SetObjectField(TEXT("state"), Vs);
@@ -2168,6 +2692,23 @@ bool FVillageLife::LoadState(const FString& Json)
 			(*IO)->TryGetStringField(TEXT("reason"), Vil.Intention.Reason);
 			Vil.Intention.Until = FCString::Atoi64(*(*IO)->GetStringField(TEXT("until")));
 		}
+		const TSharedPtr<FJsonObject>* TO = nullptr;
+		Vil.bHasTogether = O->TryGetObjectField(TEXT("together"), TO);
+		if (Vil.bHasTogether)
+		{
+			FTogether& T = Vil.Together;
+			(*TO)->TryGetStringField(TEXT("kind"), T.Kind);
+			(*TO)->TryGetStringField(TEXT("place"), T.Place);
+			(*TO)->TryGetStringField(TEXT("state"), T.State);
+			T.Pos[0] = FromBits((*TO)->GetStringField(TEXT("x")));
+			T.Pos[1] = FromBits((*TO)->GetStringField(TEXT("y")));
+			T.Since = FCString::Atoi64(*(*TO)->GetStringField(TEXT("since")));
+			T.Lost = FCString::Atoi64(*(*TO)->GetStringField(TEXT("lost")));
+			T.Until = FCString::Atoi64(*(*TO)->GetStringField(TEXT("until")));
+			(*TO)->TryGetBoolField(TEXT("away"), T.bAway);
+			(*TO)->TryGetBoolField(TEXT("waited"), T.bWaited);
+		}
+		O->TryGetBoolField(TEXT("waiting"), Vil.bWaiting);
 		const TSharedPtr<FJsonObject>* RdO = nullptr;
 		if (O->TryGetObjectField(TEXT("readings"), RdO))
 		{

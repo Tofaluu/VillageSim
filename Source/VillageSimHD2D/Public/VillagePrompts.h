@@ -72,4 +72,18 @@ namespace VillagePrompts
 	VILLAGESIMHD2D_API FString MetBefore(const FString& LastWhen, int32 Trust, const FString& Disposition);
 	VILLAGESIMHD2D_API FString RememberHeader();
 	VILLAGESIMHD2D_API FString FactLine(const FString& When, const FString& Fact);
+
+	/** Spec V13: a villager with its role (data/life.json villagers role, role_words). */
+	struct FPersonRole
+	{
+		FString Name, Role;
+		TArray<FString> RoleWords;
+	};
+	/** The role and role words of a villager from data/life.json (Name is filled by the caller, from the character). */
+	VILLAGESIMHD2D_API FPersonRole PersonRole(const FString& EntityId, const FString& DisplayName);
+	/** 'Garrick (the blacksmith)': how the prompt names a neighbour. Mirror of village_prompts.person_label. */
+	VILLAGESIMHD2D_API FString PersonLabel(const FString& Name, const FString& Role);
+	/** Spec V13: a known person set beside a role that is not theirs, or the speaker giving itself another's role, as the
+	 *  fact-check reports it ('Garrick as the innkeeper (Garrick is the blacksmith)'). Mirror of village_prompts.role_mismatches. */
+	VILLAGESIMHD2D_API TArray<FString> RoleMismatches(const FString& Text, const TArray<FPersonRole>& People, const FString& Speaker);
 }

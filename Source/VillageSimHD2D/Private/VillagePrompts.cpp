@@ -569,6 +569,141 @@ namespace VillagePrompts
 
 	FString Neighbours(const FString& Names) { return Names.IsEmpty() ? FString() : Fill(PromptData().NeighboursLine, {{TEXT("names"), Names}}); }
 
+	FPersonRole PersonRole(const FString& EntityId, const FString& DisplayName)
+	{
+		FPersonRole P;
+		P.Name = DisplayName;
+		const TSharedPtr<FJsonObject> Root = VillageData::Json(TEXT("data/life.json"));
+		const TSharedPtr<FJsonObject>* Vs = nullptr;
+		const TSharedPtr<FJsonObject>* V = nullptr;
+		if (Root.IsValid() && Root->TryGetObjectField(TEXT("villagers"), Vs) && (*Vs)->TryGetObjectField(EntityId, V))
+		{
+			(*V)->TryGetStringField(TEXT("role"), P.Role);
+			(*V)->TryGetStringArrayField(TEXT("role_words"), P.RoleWords);
+		}
+		return P;
+	}
+
+	FString PersonLabel(const FString& Name, const FString& Role) { return Role.IsEmpty() ? Name : FString::Printf(TEXT("%s (%s)"), *Name, *Role); }
+
+	namespace
+	{
+		/** tools/village_prompts.py _alt: an alternation, longest first; a space matches any run of white space. */
+		FString RoleAlt(TArray<FString> Words)
+		{
+			TArray<FString> Unique;
+			for (const FString& W : Words)
+			{
+				Unique.AddUnique(W);
+			}
+			Unique.StableSort([](const FString& A, const FString& B) { return A.Len() > B.Len(); });
+			TArray<FString> Out;
+			for (const FString& W : Unique)
+			{
+				FString E;
+				for (const TCHAR C : W)
+				{
+					if (C == TEXT(' '))
+					{
+						E += TEXT("\\s+");
+					}
+					else if (FCString::Strchr(TEXT(".^$*+?()[]{}|\\"), C))
+					{
+						E.AppendChar(TEXT('\\'));
+						E.AppendChar(C);
+					}
+					else
+					{
+						E.AppendChar(C);
+					}
+				}
+				Out.Add(E);
+			}
+			return FString::Join(Out, TEXT("|"));
+		}
+	}
+
+	TArray<FString> RoleMismatches(const FString& Text, const TArray<FPersonRole>& People, const FString& Speaker)
+	{
+		const FString File = TEXT("prompts/guard.json");
+		const TSharedPtr<FJsonObject> G = VillageData::Json(File);
+		TArray<FString> Roles, Articles, Mods;
+		G->TryGetStringArrayField(TEXT("role_words"), Roles);
+		G->TryGetStringArrayField(TEXT("role_articles"), Articles);
+		G->TryGetStringArrayField(TEXT("role_modifiers"), Mods);
+		TMap<FString, FString> Forms; // how a person may be named (lower case) -> display name
+		TMap<FString, TArray<FString>> Own;
+		TMap<FString, FString> RoleOf;
+		for (const FPersonRole& P : People)
+		{
+			Roles.Append(P.RoleWords);
+			Forms.Add(P.Name.ToLower(), P.Name);
+			TArray<FString> Parts;
+			P.Name.ParseIntoArrayWS(Parts);
+			for (const FString& Part : Parts)
+			{
+				if (!PromptData().NameExempt.Contains(Part))
+				{
+					Forms.Add(Part.ToLower(), P.Name);
+				}
+			}
+			Own.Add(P.Name, P.RoleWords);
+			RoleOf.Add(P.Name, P.Role);
+		}
+		TArray<FString> Out;
+		if (Forms.Num() == 0)
+		{
+			return Out;
+		}
+		TArray<FString> FormKeys;
+		Forms.GetKeys(FormKeys);
+		const FString T = Text.ToLower().Replace(TEXT("\u2019"), TEXT("'"));
+		const FString Name = TEXT("(") + RoleAlt(FormKeys) + TEXT(")"), Role = TEXT("(") + RoleAlt(Roles) + TEXT(")");
+		const FString Art = TEXT("(?:(?:") + RoleAlt(Articles) + TEXT(")\\s+)?");
+		const FString Mod = TEXT("(?:(?:") + RoleAlt(Mods) + TEXT(")\\s+){0,2}");
+		const FString End = TEXT("(?![\\w'])(?!\\s+(?:") + RoleAlt(FormKeys) + TEXT(")\\b)");
+		struct FPat { FString P; int32 GName, GRole; };
+		const TArray<FPat> Pats = {
+			{TEXT("\\b") + Name + TEXT("\\s*,\\s*") + Art + Mod + Role + End, 1, 2},
+			{TEXT("\\b") + Name + TEXT("(?:\\s+(?:is|was|remains)\\s+|'s\\s+(?=(?:") + RoleAlt(Articles) + TEXT(")\\s))") + Art + Mod + Role + End, 1, 2},
+			{TEXT("\\b") + Name + TEXT("\\s+the\\s+") + Mod + Role + End, 1, 2},
+			{TEXT("\\b(?:") + RoleAlt(Articles) + TEXT(")\\s+") + Mod + Role + TEXT("\\s*,?\\s+") + Name + TEXT("\\b"), 2, 1}};
+		TArray<TPair<FString, FString>> Found;
+		auto Norm = [](const FString& S) { TArray<FString> W; S.ParseIntoArrayWS(W); return FString::Join(W, TEXT(" ")); };
+		for (const FPat& P : Pats)
+		{
+			FRegexMatcher M(FRegexPattern(P.P), T);
+			while (M.FindNext())
+			{
+				const FString Who = Forms.FindRef(M.GetCaptureGroup(P.GName));
+				const FString R = Norm(M.GetCaptureGroup(P.GRole));
+				const TArray<FString>* Mine = Own.Find(Who);
+				if (!(Mine && Mine->Contains(R)) && !Found.Contains(TPair<FString, FString>(Who, R)))
+				{
+					Found.Add(TPair<FString, FString>(Who, R));
+				}
+			}
+		}
+		if (const TArray<FString>* Mine = Own.Find(Speaker))
+		{
+			FRegexMatcher M(FRegexPattern(TEXT("\\bi(?:'m|\\s+am|\\s+was)\\s+") + Art + Mod + Role + End), T);
+			while (M.FindNext())
+			{
+				const FString R = Norm(M.GetCaptureGroup(1));
+				if (!Mine->Contains(R) && !Found.Contains(TPair<FString, FString>(Speaker, R)))
+				{
+					Found.Add(TPair<FString, FString>(Speaker, R));
+				}
+			}
+		}
+		for (const TPair<FString, FString>& F : Found)
+		{
+			const FString* Real = RoleOf.Find(F.Key);
+			Out.Add(FString::Printf(TEXT("%s as the %s (%s is %s)"), *F.Key, *F.Value, *F.Key, Real ? **Real : TEXT("someone else")));
+		}
+		return Out;
+	}
+
 	FString When(int32 FactDay, int32 Day, bool bThisConversation)
 	{
 		const auto& D = PromptData();

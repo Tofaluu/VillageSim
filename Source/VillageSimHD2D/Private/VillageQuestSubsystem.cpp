@@ -312,6 +312,118 @@ void UVillageQuestSubsystem::LoadState()
 	}
 }
 
+bool UVillageQuestSubsystem::IsFarewell(const FString& Line) const
+{
+	const FString File = TEXT("data/tasks.json"); // read through VillageData: an edit takes effect at once (spec X1)
+	const TSharedPtr<FJsonObject> Spec = VillageData::Obj(VillageData::Obj(VillageData::Json(File), TEXT("intents"), File), TEXT("farewell"), File);
+	TArray<FString> Words, Whole, End, TrailingRaw;
+	Spec->TryGetStringArrayField(TEXT("words"), Words);
+	Spec->TryGetStringArrayField(TEXT("clause_phrases"), Whole);
+	Spec->TryGetStringArrayField(TEXT("clause_end_phrases"), End);
+	Spec->TryGetStringArrayField(TEXT("trailing"), TrailingRaw);
+	TArray<FString> Toks;
+	UVillageInventorySubsystem::Tokenize(Line, Toks);
+	for (const FString& T : Toks)
+	{
+		if (Words.Contains(T))
+		{
+			return true;
+		}
+	}
+	TArray<TArray<FString>> Trailing;
+	for (const FString& T : TrailingRaw)
+	{
+		TArray<FString> P;
+		T.ParseIntoArrayWS(P);
+		Trailing.Add(P);
+	}
+	// clauses: runs of text up to and including their punctuation (tools/village_quests.py: [^.!?,;:]+[.!?,;:]*)
+	auto IsMark = [](TCHAR C) { return C == TEXT('.') || C == TEXT('!') || C == TEXT('?') || C == TEXT(',') || C == TEXT(';') || C == TEXT(':'); };
+	int32 i = 0;
+	while (i < Line.Len())
+	{
+		while (i < Line.Len() && IsMark(Line[i]))
+		{
+			++i;
+		}
+		const int32 Start = i;
+		while (i < Line.Len() && !IsMark(Line[i]))
+		{
+			++i;
+		}
+		if (i == Start)
+		{
+			break;
+		}
+		const FString Clause = Line.Mid(Start, i - Start);
+		bool bQuestion = false;
+		while (i < Line.Len() && IsMark(Line[i]))
+		{
+			bQuestion = Line[i] == TEXT('?'); // the clause's last mark (rstrip().endswith('?'))
+			++i;
+		}
+		TArray<FString> CT;
+		UVillageInventorySubsystem::Tokenize(Clause, CT);
+		while (CT.Num() > 0)
+		{
+			const FString S = FString::Join(CT, TEXT(" "));
+			if (Whole.Contains(S))
+			{
+				return true;
+			}
+			if (!bQuestion)
+			{
+				for (const FString& P : End)
+				{
+					if (S == P || S.EndsWith(TEXT(" ") + P))
+					{
+						return true;
+					}
+				}
+			}
+			int32 Cut = 0;
+			for (const TArray<FString>& T : Trailing)
+			{
+				bool bMatch = CT.Num() > T.Num() && T.Num() > 0;
+				for (int32 k = 0; bMatch && k < T.Num(); ++k)
+				{
+					bMatch = CT[CT.Num() - T.Num() + k] == T[k];
+				}
+				if (bMatch)
+				{
+					Cut = T.Num();
+					break;
+				}
+			}
+			if (Cut == 0)
+			{
+				break;
+			}
+			CT.SetNum(CT.Num() - Cut);
+		}
+	}
+	return false;
+}
+
+static FAutoConsoleCommandWithWorldAndArgs GFarewellCmd(TEXT("village.Farewell"), TEXT("village.Farewell <text>: log whether the game takes the text as the player saying goodbye (tests, spec C6)"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		const UVillageQuestSubsystem* Q = World && World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UVillageQuestSubsystem>() : nullptr;
+		const FString Text = FString::Join(Args, TEXT(" "));
+		if (Q)
+		{
+			UE_LOG(LogVillageQuest, Log, TEXT("[village.Farewell] %s | %s"), Q->IsFarewell(Text) ? TEXT("yes") : TEXT("no"), *Text);
+		}
+	}));
+
+FString UVillageQuestSubsystem::FarewellNote() const
+{
+	const FString File = TEXT("data/tasks.json");
+	FString Note;
+	VillageData::Obj(VillageData::Json(File), TEXT("notes"), File)->TryGetStringField(TEXT("farewell"), Note);
+	return Note;
+}
+
 bool UVillageQuestSubsystem::Has(const FString& Line, const TCHAR* Intent) const
 {
 	TArray<FString> Toks;

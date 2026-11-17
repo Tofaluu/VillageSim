@@ -632,6 +632,10 @@ void AVillageCharacter::CloseDialogue()
 		{
 			Mem->EndConversation(Npc->EntityID);
 		}
+		if (UVillageLifeSubsystem* Life = GetWorld()->GetSubsystem<UVillageLifeSubsystem>())
+		{
+			Life->ConversationEnded(Npc->EntityID);
+		}
 	}
 	TalkingTo.Reset();
 	++ConversationSerial; // any reply still on its way belongs to the conversation that just ended
@@ -864,6 +868,21 @@ void AVillageCharacter::StartConversation(AVillageCharacter* Npc)
 		}
 		if (Self->DialogueWidget && Self->DialogueWidget->IsOpen())
 		{
+			if (R.bEndsConversation) // spec C6, A5: the player said goodbye, or the villager sets off with them
+			{
+				Self->bNpcEnding = true;
+				UE_LOG(LogTemp, Log, TEXT("[dialogue] last reply, then the box closes"));
+				TWeakObjectPtr<AVillageCharacter> WeakS(Self);
+				Self->DialogueWidget->ShowFarewell(R.Dialogue, [WeakS, Serial]()
+				{
+					AVillageCharacter* S = WeakS.Get();
+					if (S && S->ConversationSerial == Serial)
+					{
+						S->CloseDialogue();
+					}
+				});
+				return;
+			}
 			Self->DialogueWidget->ShowLine(R.Dialogue);
 		}
 	};

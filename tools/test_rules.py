@@ -4,6 +4,8 @@ docs/NPC_BEHAVIOR_SPEC.md). Run: python tools/test_rules.py   (about a second; e
 
   T14  a job's items may be brought in parts: they add up, and the job completes when all are in
   F7   what the game counts from the judge follows the judge's own reading (sarcasm, rudeness without anything rude)
+  C6   the player's goodbye is recognised from words in data, and lines that only look like one are not
+  V13  a known person set beside a role that is not theirs is caught; their real roles and plain mentions are not
 """
 import os
 import sys
@@ -117,10 +119,57 @@ def f7():
     check("F7", not bad, "%d cases; wrong: %s" % (len(cases), bad))
 
 
+def c6():
+    # Written from the spec (C6) before the code: what a person would take as leave-taking, and lines that only look like it.
+    goodbyes = ["Well, I'd best be going. Take care!", "Thanks for the help, goodbye.", "See you tomorrow, Garrick.",
+                "I have to go now, bye.", "Farewell, friend.", "gotta go, cya", "Good night!", "Alright, I'm off. Until next time.",
+                "I should be on my way.", "Later!"]
+    not_goodbyes = ["Nice to see you again!", "Maybe later.", "I need to go to the tavern, where is it?", "Can you take care of my sword?",
+                    "Don't go yet, I have a question.", "Good morning! How are you?", "Where are you going?",
+                    "I'm on my way to the forge.", "Did you sleep well last night?", "Could you take me to the well?"]
+    missed = [l for l in goodbyes if not vq.is_farewell(l)]
+    wrong = [l for l in not_goodbyes if vq.is_farewell(l)]
+    check("C6", not missed and not wrong, "%d goodbyes, %d near-misses; missed %s; wrongly a goodbye %s" % (len(goodbyes), len(not_goodbyes), missed, wrong))
+
+
+def v13():
+    # Written from the spec (V13) before the code. Garrick is the blacksmith, Elder Maren the elder; nobody here is an innkeeper.
+    people = vp.people_roles(["blacksmith", "elder"])  # [(name, role, role_words)] from data
+    names = {p[0] for p in people}
+    wrong = [  # (speaker entity, reply, the name paired with a role not theirs)
+        ("elder", "Garrick, our innkeeper, will know.", "Garrick"),
+        ("elder", "Ask Garrick the innkeeper about it.", "Garrick"),
+        ("elder", "Our innkeeper Garrick pours a fine ale.", "Garrick"),
+        ("blacksmith", "Maren is the village baker, you know.", "Elder Maren"),
+        ("elder", "Garrick's the farmer around here.", "Garrick"),
+        ("blacksmith", "I'm the innkeeper here, what'll it be?", "Garrick"),
+        ("elder", "I am the local healer, child.", "Elder Maren"),
+    ]
+    right = [
+        ("elder", "Garrick, our blacksmith, can mend that."),
+        ("elder", "Ask the smith, Garrick."),
+        ("blacksmith", "Elder Maren knows the old roads."),
+        ("elder", "Garrick's hammer rings all day."),
+        ("elder", "The innkeeper is not someone I know."),
+        ("blacksmith", "Garrick, Elder Maren and I go back years."),
+        ("blacksmith", "I'm the blacksmith, what do you need?"),
+        ("elder", "Maren, the elder, at your service."),
+        ("blacksmith", "Garrick sells nails to the farmer."),
+    ]
+    by_entity = {"elder": "Elder Maren", "blacksmith": "Garrick"}
+    missed = [t for e, t, who in wrong if who not in [n for n, _ in vp.wrong_roles(t, people, by_entity[e])]]
+    flagged = [(t, vp.wrong_roles(t, people, by_entity[e])) for e, t in right if vp.wrong_roles(t, people, by_entity[e])]
+    roles_said = all(("(" in line) for line in [vp.neighbours([vp.person_label(n, r) for n, r, _ in people])])
+    check("V13", names == {"Garrick", "Elder Maren"} and not missed and not flagged and roles_said,
+          "people %s; missed %s; wrongly flagged %s; prompt names roles: %s" % (sorted(names), missed, flagged, roles_said))
+
+
 def main():
     t14()
     t15()
     f7()
+    c6()
+    v13()
     print("\n%d failed: %s" % (len(FAILS), ", ".join(FAILS)) if FAILS else "\nall passed")
     return 1 if FAILS else 0
 

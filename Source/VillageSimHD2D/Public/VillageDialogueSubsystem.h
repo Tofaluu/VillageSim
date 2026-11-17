@@ -3,7 +3,10 @@
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "VillageLLMBackend.h"
+#include "VillagePrompts.h"
 #include "VillageDialogueSubsystem.generated.h"
+
+class UWorld;
 
 class AVillageCharacter;
 class FJsonObject;
@@ -23,6 +26,7 @@ struct FVillageAppraisal
 	FString Act = TEXT("other");         // spec F1: what the line does, what it is about, whether it praises or blames
 	FString About = TEXT("nothing");
 	FString Judgement = TEXT("neither");
+	bool bEnds = false;                  // the box closes after this reply: the player said goodbye (spec C6) or the villager sets off with them (spec A5)
 };
 
 /** A dialogue button instead of a typed line (give / ask_work / accept / decline / buy / sell). */
@@ -41,6 +45,7 @@ struct FVillageNPCResponse
 	FString AudioBark;
 	TArray<FVillageGameAction> Actions;
 	FString Error;
+	bool bEndsConversation = false; // spec C6, A5: show it as the last word, then close the box
 };
 
 /**
@@ -56,6 +61,8 @@ class VILLAGESIMHD2D_API UVillageDialogueSubsystem : public UGameInstanceSubsyst
 	GENERATED_BODY()
 
 public:
+	/** Every villager in the world with its role (spec V13), for the role check. */
+	static TArray<VillagePrompts::FPersonRole> PeopleOf(UWorld* World);
 	/** village.Reset: forget every conversation's working history (the last exchanges sent to the model). */
 	void ResetConversations() { History.Empty(); }
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
@@ -110,6 +117,8 @@ private:
 	/** First pass: judges the player's treatment (applies trust and a fact), then calls Then with the sentiment. */
 	void Appraise(const FString& NpcId, const FString& NpcName, const FString& PlayerLine, TFunction<void(const FVillageAppraisal&)> Then);
 	/** Second pass: the in-character reply, written knowing the sentiment and the updated trust. */
+	/** After the judge: a request to do something together (spec A5) or a goodbye (spec C6) adds its note and may end the talk. */
+	void AfterJudged(const AVillageCharacter* Npc, const FString& Id, const FString& PlayerLine, FVillageAppraisal& Read);
 	void SendDialogue(TWeakObjectPtr<const AVillageCharacter> WeakNpc, const FString& Id, const FString& PlayerLine,
 		const FVillageAppraisal& Appraisal, TFunction<void(const FVillageNPCResponse&)> OnDone);
 	FString BuildSystemPrompt(const AVillageCharacter* Npc, const FVillageAppraisal& Appraisal) const;

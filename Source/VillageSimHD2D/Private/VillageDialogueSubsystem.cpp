@@ -99,7 +99,7 @@ FString UVillageDialogueSubsystem::BuildSystemPrompt(const AVillageCharacter* Np
 	{
 		if (*It != Npc && !It->IsPlayerControlled() && !It->DisplayName.IsEmpty())
 		{
-			Others.AddUnique(It->DisplayName);
+			Others.AddUnique(VillagePrompts::PersonLabel(It->DisplayName, VillagePrompts::PersonRole(It->EntityID, It->DisplayName).Role)); // and what they do (spec V13)
 		}
 	}
 	Others.Sort();
@@ -146,15 +146,40 @@ void UVillageDialogueSubsystem::RequestDialogue(const AVillageCharacter* Npc, co
 		}
 		if (UVillageDialogueSubsystem* Self = WeakThis.Get())
 		{
-			Self->SendDialogue(WeakNpc, Id, PlayerLine, Appraisal, OnDone);
+			FVillageAppraisal Read = Appraisal;
+			Self->AfterJudged(WeakNpc.Get(), Id, PlayerLine, Read);
+			Self->SendDialogue(WeakNpc, Id, PlayerLine, Read, OnDone);
 		}
 	});
+}
+
+void UVillageDialogueSubsystem::AfterJudged(const AVillageCharacter* Npc, const FString& Id, const FString& PlayerLine, FVillageAppraisal& Read)
+{
+	// asked to do something with the player (spec A5): the villager's life decides, before anything is said; agreeing is a promise
+	if (UVillageLifeSubsystem* Life = Npc && Npc->GetWorld() ? Npc->GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr)
+	{
+		bool bSetsOff = false;
+		Read.Notes += Life->Request(Id, PlayerLine, bSetsOff);
+		if (bSetsOff)
+		{
+			Read.bEnds = true;
+			UE_LOG(LogVillageLLM, Log, TEXT("[%s] agreed to do something with the player: the conversation ends after this reply"), *Id);
+		}
+	}
+	// the player taking leave (spec C6): words in data, not the model; the reply is a farewell and the box closes after it
+	if (const UVillageQuestSubsystem* Q = GetGameInstance()->GetSubsystem<UVillageQuestSubsystem>(); Q && Q->IsFarewell(PlayerLine))
+	{
+		Read.Notes += Q->FarewellNote();
+		Read.bEnds = true;
+		UE_LOG(LogVillageLLM, Log, TEXT("[%s] the player says goodbye: the conversation ends after this reply"), *Id);
+	}
 }
 
 void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharacter> WeakNpc, const FString& Id, const FString& PlayerLine,
 	const FVillageAppraisal& Appraisal, TFunction<void(const FVillageNPCResponse&)> OnDone)
 {
 	const FString Sentiment = Appraisal.Sentiment;
+	const bool bEnds = Appraisal.bEnds;
 	const AVillageCharacter* Npc = WeakNpc.Get();
 	if (!Npc || !Backend)
 	{
@@ -186,9 +211,12 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 		}
 	}
 	TWeakObjectPtr<const UVillageQuestSubsystem> WeakQuests(Quests);
-	auto MadeUp = [WeakQuests, Id, TrustNow, Notes, Asked](const FString& Text, const FString& Ctx)
+	const TArray<VillagePrompts::FPersonRole> People = PeopleOf(Npc->GetWorld());
+	const FString Speaker = Npc->DisplayName;
+	auto MadeUp = [WeakQuests, Id, TrustNow, Notes, Asked, People, Speaker](const FString& Text, const FString& Ctx)
 	{
 		TArray<FString> Made = VillagePrompts::Ungrounded(Text, Ctx);
+		Made.Append(VillagePrompts::RoleMismatches(Text, People, Speaker)); // a known person in a role not theirs (spec V13)
 		if (const UVillageQuestSubsystem* Q = WeakQuests.Get())
 		{
 			Made.Append(Q->PriceMismatches(Text, Id, TrustNow, Notes, Asked));
@@ -203,12 +231,14 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 	}
 
 	TWeakObjectPtr<UVillageDialogueSubsystem> WeakThis(this);
-	const FVillageLLMCallback Finish = [WeakThis, WeakNpc, Id, Sentiment, OnDone, Context, MadeUp](bool bOk, const FString& Content, const FString& Error)
+	const FVillageLLMCallback Finish = [WeakThis, WeakNpc, Id, Sentiment, bEnds, OnDone, Context, MadeUp](bool bOk, const FString& Content, const FString& Error)
 	{
 		FVillageNPCResponse R;
+		R.bEndsConversation = bEnds;
 		if (bOk)
 		{
 			R = ParseResponse(Content);
+			R.bEndsConversation = bEnds;
 		}
 		else
 		{
@@ -325,6 +355,38 @@ namespace
 		return FString::Join(Words, TEXT(" "));
 	}
 }
+
+TArray<VillagePrompts::FPersonRole> UVillageDialogueSubsystem::PeopleOf(UWorld* World)
+{
+	TArray<VillagePrompts::FPersonRole> Out;
+	for (TActorIterator<AVillageCharacter> It(World); It; ++It)
+	{
+		if (!It->IsPlayerControlled() && !It->DisplayName.IsEmpty() && !Out.ContainsByPredicate([&It](const VillagePrompts::FPersonRole& P) { return P.Name == It->DisplayName; }))
+		{
+			Out.Add(VillagePrompts::PersonRole(It->EntityID, It->DisplayName));
+		}
+	}
+	return Out;
+}
+
+static FAutoConsoleCommandWithWorldAndArgs GRolesCmd(TEXT("village.Roles"), TEXT("village.Roles <speaker entity> <text>: log what the role check (spec V13) finds in a text"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (Args.Num() < 2)
+		{
+			return;
+		}
+		FString Speaker;
+		for (TActorIterator<AVillageCharacter> It(World); It; ++It)
+		{
+			Speaker = It->EntityID == Args[0] && !It->IsPlayerControlled() ? It->DisplayName : Speaker;
+		}
+		TArray<FString> Words(Args);
+		Words.RemoveAt(0);
+		const FString Text = FString::Join(Words, TEXT(" "));
+		UE_LOG(LogVillageLLM, Log, TEXT("[village.Roles] %s | %s => %s"), *Args[0], *Text,
+			*FString::Join(VillagePrompts::RoleMismatches(Text, UVillageDialogueSubsystem::PeopleOf(World), Speaker), TEXT("; ")));
+	}));
 
 static FAutoConsoleCommand GTrimCmd(TEXT("village.Trim"), TEXT("village.Trim <text>: log the game's 3-sentence trim of a text (tests, spec V11)"),
 	FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)

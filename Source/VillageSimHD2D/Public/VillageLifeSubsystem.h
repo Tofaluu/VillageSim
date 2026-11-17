@@ -46,6 +46,11 @@ public:
 	void PlayerEvent(const FString& NpcId, const FString& Sentiment);
 	/** Spec F2-F5: what the player said, as the judge read it, through the villager's values (FVillageLife::LineEvent). */
 	void PlayerLine(const FString& NpcId, const FString& Sentiment, const FString& Act, const FString& About, const FString& Judgement);
+	/** Spec A5: the player asks the villager to do something with them. The life rules decide (an agreement is a promise at
+	 *  once); returns the note for the reply prompt ('' if the line asks nothing), bOutSetsOff when it agreed. */
+	FString Request(const FString& NpcId, const FString& Line, bool& bOutSetsOff);
+	/** The player's conversation with it just ended (spec C6): it does not walk straight back up to them. */
+	void ConversationEnded(const FString& NpcId);
 	/** Two villagers talked (the talk system, spec N1-N4): their need for company and their regard. */
 	void Talked(const FString& A, const FString& B, double Outcome);
 	/** The mood line for the reply prompt, empty when content (prompts/life.json, spec LG4). */

@@ -124,6 +124,72 @@ def memory_section(day, hour, last_day, trust, disposition, facts, conversation_
     return out
 
 
+with open(os.path.join(ROOT, "data", "life.json"), encoding="utf-8") as _f:
+    _VILLAGERS = json.load(_f)["villagers"]
+with open(os.path.join(ROOT, "tools", "personas.json"), encoding="utf-8") as _f:
+    _NAMES = {v["entity"]: v["name"] for v in json.load(_f).values()}  # the game takes these from the characters themselves
+
+
+def people_roles(entities):
+    """[(display name, role, role words)] for these villagers (spec V13). The game builds the same from its characters."""
+    return [(_NAMES[e], _VILLAGERS[e]["role"], _VILLAGERS[e]["role_words"]) for e in entities if e in _NAMES and e in _VILLAGERS]
+
+
+def person_label(name, role):
+    """'Garrick (the blacksmith)': how the prompt names a neighbour (spec V13). Mirror of VillagePrompts::PersonLabel."""
+    return "%s (%s)" % (name, role) if role else name
+
+
+def _alt(words):
+    return "|".join(re.escape(x).replace(r"\ ", r"\s+") for x in sorted(set(words), key=lambda x: -len(x)))
+
+
+def wrong_roles(text, people, speaker=""):
+    """Spec V13: [(name, role word)] where the text sets a known person beside a role that is not theirs ('Garrick, our innkeeper',
+    'Garrick the innkeeper', 'our innkeeper Garrick', 'Garrick is the innkeeper') or the speaker gives itself another's role ("I'm
+    the innkeeper"). people = [(name, role, role words)]; speaker = the display name of who says it. Mirror of VillagePrompts::WrongRoles."""
+    roles = set(_GUARD["role_words"])
+    forms = {}  # how a person may be named -> display name
+    for name, _, words in people:
+        roles.update(words)
+        forms[name.lower()] = name
+        for part in name.split():
+            if part not in NAME_EXEMPT:
+                forms[part.lower()] = name
+    if not forms:
+        return []
+    own = {name: set(words) for name, _, words in people}
+    t = text.lower().replace("’", "'")
+    NAME, ROLE = "(%s)" % _alt(forms), "(%s)" % _alt(roles)
+    ART = "(?:(?:%s)\\s+)?" % _alt(_GUARD["role_articles"])
+    MOD = "(?:(?:%s)\\s+){0,2}" % _alt(_GUARD["role_modifiers"])
+    END = "(?![\\w'])(?!\\s+(?:%s)\\b)" % _alt(forms)  # 'Garrick, Elder Maren and I': the role word begins another's name
+    pats = [  # (pattern, group of the name, group of the role)
+        (r"\b%s\s*,\s*%s%s%s%s" % (NAME, ART, MOD, ROLE, END), 1, 2),
+        (r"\b%s(?:\s+(?:is|was|remains)\s+|'s\s+(?=(?:%s)\s))%s%s%s%s" % (NAME, _alt(_GUARD["role_articles"]), ART, MOD, ROLE, END), 1, 2),
+        (r"\b%s\s+the\s+%s%s%s" % (NAME, MOD, ROLE, END), 1, 2),
+        (r"\b(?:%s)\s+%s%s\s*,?\s+%s\b" % (_alt(_GUARD["role_articles"]), MOD, ROLE, NAME), 2, 1),
+    ]
+    out = []
+    for pat, gn, gr in pats:
+        for m in re.finditer(pat, t):
+            name, role = forms[m.group(gn)], " ".join(m.group(gr).split())
+            if role not in own.get(name, set()) and (name, role) not in out:
+                out.append((name, role))
+    if speaker in own:
+        for m in re.finditer(r"\bi(?:'m|\s+am|\s+was)\s+%s%s%s%s" % (ART, MOD, ROLE, END), t):
+            role = " ".join(m.group(1).split())
+            if role not in own[speaker] and (speaker, role) not in out:
+                out.append((speaker, role))
+    return out
+
+
+def role_mismatches(text, people, speaker=""):
+    """Spec V13, as the fact-check reports it: ['Garrick as the innkeeper (Garrick is the blacksmith)']. Mirror of VillagePrompts::RoleMismatches."""
+    role_of = {name: role for name, role, _ in people}
+    return ["%s as the %s (%s is %s)" % (n, r, n, role_of.get(n, "someone else")) for n, r in wrong_roles(text, people, speaker)]
+
+
 def neighbours(names):
     """Mirror of VillagePrompts::Neighbours: who else lives in the village (spec V8)."""
     return _MEMORY["neighbours"].replace("{names}", ", ".join(sorted(names))) if names else ""

@@ -792,6 +792,55 @@ def main():
         run.check("TH2 beliefs and plans: the game's rules are the mirror's, line for line, warnings and seeking the player included (3 seeds x 4 days)",
                   not bad4 and {"belief", "intention", "warns", "approaches"} <= kinds, "; ".join(bad4) or "identical; kinds %s" % sorted(kinds & {"belief", "intention", "warns", "approaches"}))
         run.check("LG7 lives saved and reloaded part-way write the same day log as one run straight through (3 seeds)", not bad and "NOT restored" not in run.new_log(), "; ".join(bad))
+        # --- A5: doing things with the player: the game's rules are the mirror's (requests, promises kept, refused and given up) ---
+        bad5, kinds5 = [], set()
+        for seed in (1, 2, 3):
+            out = os.path.join(ROOT, "Saved", "life_together_%d.txt" % seed)
+            if os.path.exists(out):
+                os.remove(out)
+            console("village.LifeSim %d 2 scenario=together %s" % (seed, out.replace("\\", "/")))
+            t0 = time.time()
+            while not os.path.exists(out) and time.time() - t0 < 20:
+                time.sleep(0.5)
+            cpp = open(out, encoding="utf-8").read().splitlines() if os.path.exists(out) else []
+            py = vl.canonical(vl.together_scenario(seed, 2).log).splitlines() if hasattr(vl, "together_scenario") else []
+            kinds5 |= {l.split(" ")[2] for l in cpp if len(l.split(" ")) > 2}
+            if not py or py != cpp:
+                diff = next((i for i, (a, b) in enumerate(zip(py, cpp)) if a != b), min(len(py), len(cpp)))
+                bad5.append("seed %d: first difference at line %d of %d/%d%s" % (seed, diff, len(py), len(cpp),
+                            (" (py %r | game %r)" % (py[diff][:90], cpp[diff][:90])) if diff < min(len(py), len(cpp)) else ""))
+        run.check("A5 doing things with the player: the game's rules are the mirror's, line for line (3 seeds x 2 days)",
+                  not bad5 and {"together", "together_done", "arrives"} <= kinds5, "; ".join(bad5) or "identical; kinds %s" % sorted(k for k in kinds5 if "together" in k))
+        # --- V13 and C6: the game's role check and goodbye words give the mirror's verdicts on the same lines ---
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        import village_prompts as vp6
+        import village_quests as vq6
+        people = vp6.people_roles(["blacksmith", "elder"])
+        names = {"elder": "Elder Maren", "blacksmith": "Garrick"}
+        bad6 = []
+        for ent, text in [("elder", "Garrick, our innkeeper, will know."), ("blacksmith", "I'm the innkeeper here, what'll it be?"),
+                          ("blacksmith", "Maren is the village baker, you know."), ("elder", "Garrick, our blacksmith, can mend that."),
+                          ("blacksmith", "Garrick, Elder Maren and I go back years."), ("elder", "Our innkeeper Garrick pours a fine ale.")]:
+            mk = len(run.new_log())
+            console("village.Roles %s %s" % (ent, text))
+            time.sleep(0.8)
+            m = re.search(r"\[village\.Roles\] \w+ \| .* => (.*)", run.new_log()[mk:])
+            game = m.group(1).strip() if m else None
+            mirror = "; ".join(vp6.role_mismatches(text, people, names[ent]))
+            if game != mirror:
+                bad6.append("%r: game %r, mirror %r" % (text[:40], game, mirror))
+        run.check("V13 the game's role check gives the mirror's verdicts (names in roles not theirs)", not bad6, "; ".join(bad6))
+        bad7 = []
+        for text in ["Well, I'd best be going. Take care!", "See you tomorrow, Garrick.", "gotta go, cya", "I should be on my way.",
+                     "Nice to see you again!", "I need to go to the tavern, where is it?", "Can you take care of my sword?", "Maybe later."]:
+            mk = len(run.new_log())
+            console("village.Farewell " + text)
+            time.sleep(0.8)
+            m = re.search(r"\[village\.Farewell\] (yes|no) \|", run.new_log()[mk:])
+            game = m.group(1) == "yes" if m else None
+            if game != vq6.is_farewell(text):
+                bad7.append("%r: game %s, mirror %s" % (text, game, vq6.is_farewell(text)))
+        run.check("C6 the game's goodbye words give the mirror's verdicts", not bad7, "; ".join(bad7))
 
         # --- X1: a prompt edited while the game runs is used at once (no editor restart); a missing data key is reported ---------
         lp = os.path.join(ROOT, "prompts", "life.json")

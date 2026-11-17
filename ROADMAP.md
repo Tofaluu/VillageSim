@@ -248,7 +248,8 @@ Status: M0 done; M1 (conversation) essentially done; M2 (living village) done fo
 
 **0a. Owner's playtest fixes (2026-11-16) — IN PROGRESS, do these first.** Owner (2026-11-16, second playtest): "doesn't
 feel fluid yet" means items 8, 10 and 11: villagers must do what they agree to (A5), a goodbye must end the talk (C6), and
-they must not get people's roles wrong (V13). Suggested order: 8, 10, 5, 11, 7. The owner played day 1-2 (log analysed: insulted the
+they must not get people's roles wrong (V13). 8, 10 and 11 are DONE (2026-11-17); left: 5 (V12/A6, the capability
+contract, building on the A5 slice) and 7 (T16). The owner played day 1-2 (log analysed: insulted the
 elder earlier, then tried to make up; took both jobs; tried to buy by typing). Order agreed with the owner: finish these, then
 the test overhaul (0b), then D4.
 **DONE: immediate visibility fix** (owner, 2026-11-16, spec B4): building shells between the active camera and the player
@@ -275,8 +276,8 @@ for player visibility (Saved/eval/b4_behind_*.png). Owner save restored byte-for
    me Thomas" was stored as "The player said they can call me Thomas" (the player's own 'me' became the villager's).
    M9 now also checks lines where the player speaks of themselves (eval_fairness SELF lines). Pronoun swapping by the 3B model failed on
    lines with both people (92%, then 86%); FINAL DESIGN: facts name both people in the third person ('The player told Elder
-   Maren to call them Rook'), no I/me/my/you/your (eval_fairness M9 98%, F1 still passes). The in-game suites have NOT been
-   rerun since this prompt change: run test_in_engine and test_world next (G2 reads a gossiped fact).
+   Maren to call them Rook'), no I/me/my/you/your (eval_fairness M9 98%, F1 still passes). In-game suites rerun
+   2026-11-17 after the change: test_in_engine 80/80; test_world 49/50 (C5 fails: deeds now rated unimportant, E71).
 4. **DONE (code, headless-tested; spec TH8):** making up works. (a) Kindness reassures at once: a good event from a source lowers
    the fear felt of it and the relationship fear (`data/life.json appraisal.relief_per_desirability`; `Sim._appraise` /
    `FVillageLife::Appraise`). (b) Each night readings on the other side weigh against a belief (`thoughts.sides`, `oppose`) and a
@@ -307,22 +308,32 @@ for player visibility (Saved/eval/b4_behind_*.png). Owner save restored byte-for
    Serial trade rerun (24 turns) passes all behavioural checks, still fails P1 median: 2.14 s, p95 2.49 s.
 7. **TODO (spec T16):** after accepting a job the reply said "I'll buy them at 2 coins each" (the job pays 20 coins total):
    the price guard (T11) must also check amounts against the accepted job's reward.
-10. **TODO, owner's direction (spec A5) — the most important item for "fluid":** villagers do things WITH the player, not
-   only talk about them. Owner's second playtest (2026-11-16): the elder said she would lead the player to the inn, share a
-   meal, introduce them to the innkeeper; nothing happened (she later ate alone because she was hungry). A small vocabulary
-   of shared activities the game recognises from what the player asks (like trade and job intents, `data/tasks.json
-   intents`, interpreted through the shared capability contract in docs/NPC_CAPABILITIES.md): walk the player somewhere
-   (lead / accompany to a place in `data/life.json places`), eat or sit together at the
-   tavern, wait for the player. The villager decides whether to do it by personality, mood, needs and what it thinks of the
-   player (owner's rule), carried out by the life rules as an activity (new activities in `data/life.json`, mirrored in
-   `tools/village_life.py`, parity-tested), and the model only phrases the decision. Anything outside the vocabulary is not
-   promised (V12). Write A5 tests first: asked to be led to the tavern, a willing villager walks there with the player and
-   stops; an unwilling one says no; asked to eat together at mealtime, both end up eating at the tavern.
-11. **TODO (spec V13):** names in the wrong role: "Garrick, our innkeeper" (Garrick is the blacksmith; the innkeeper has no
-   character yet) passed the fact check, which only checks that a name exists. The prompt should name each villager with
-   their role, and the guard should flag a known name paired with a role that is not theirs.
-8. **TODO (spec C6):** a player "goodbye" ends the conversation (the villager says farewell; no "Wait, come back!"), via the
-   intent words, not the model.
+10. **DONE (spec A5, 2026-11-17; built, headless, parity and in-game tested):** villagers do things WITH the player. Owner's
+   second playtest: the elder said she would lead the player to the inn and share a meal; nothing happened. Now a request is
+   recognised from data (`data/life.json together`: request phrases; `places.*.names`), the villager decides by the same
+   utility as the rest of its life (helping = base + affection + sociability + loneliness (+ the meal itself) - fear - anger
+   at the player - distance, against whatever else it would do now; `Sim.request` / `FVillageLife::Request`), an agreement is
+   a promise before anything is said, and the life rules carry it out: lead (walks at the player's pace, waits when they fall
+   behind, gives up after 15 min), eat together (walks there, eats with the player), wait (stays until the player comes back
+   or 45 min pass). A stronger pull (a fright, the night) cancels it with why; cancelled is never reported done. Unknown
+   places ("the mill", "the hut at the edge of the square") make no promise: the villager is told the places it knows. The
+   reply phrases the decision (`prompts/life.json together`); the box closes as the villager sets off. Tests: test_life A5
+   (4 phrasings and places, not followed, refusal at work and when frightened, eating, waiting, a wolf on the way, unknown
+   places, non-requests), parity `village.LifeSim scenario=together` (test_in_engine A5, 3 seeds identical), test_world
+   "doing things together" (the elder leads the player to the forge, the smith at work says no, the elder eats with the
+   player at midday: 4/4). Not yet: the generic capability registry of docs/NPC_CAPABILITIES.md (A6); trade and jobs still
+   use their own code. This slice is shaped for it (kinds, targets and willingness are data; one handler per "then").
+11. **DONE (spec V13, 2026-11-17):** names in the wrong role ("Garrick, our innkeeper"). The reply prompt names each
+   neighbour with their role (`data/life.json villagers role`); the fact-check flags a known name beside a role word not
+   theirs ("X, our R", "X the R", "our R X", "X is the R") and the speaker giving itself another's role, retries once, then
+   drops the sentence (`vp.role_mismatches` / `VillagePrompts::RoleMismatches`, words in `prompts/guard.json`). Tests:
+   test_rules V13 (7 wrong, 9 right pairings), test_in_engine V13 (the game's verdicts equal the mirror's).
+8. **DONE (spec C6, 2026-11-17):** a player "goodbye" ends the conversation. Recognised from `data/tasks.json
+   intents.farewell` (words anywhere; phrases only ending a clause, so "take care of my sword" and "I need to go to the
+   tavern" are not goodbyes), not the model. The reply is told the player is leaving and the box closes after it; any end of
+   a conversation now starts the approach cooldown, so the villager does not walk straight back up (`SpokeWithPlayer`).
+   Tests: test_rules C6 (10 goodbyes, 10 near-misses), test_in_engine C6 (same verdicts), test_world (the smith says
+   farewell, the box closes, no call-back in ~45 game minutes).
 9. Minor (log only): "yesterday" for today's line (time words, E4); "Maren's like a mother to me ... since we were kids"
    (invented backstory, E18); 'suspicious' emotion on kind replies.
 
@@ -449,6 +460,7 @@ unverified requirements in `docs/NPC_BEHAVIOR_SPEC.md` and stay visible in `tool
 | E68 | P1 latency fails 2026-11-16: full simulator 534 turns, median 2.14 s / p95 3.71 s (partly concurrent with the engine suite). Serial buy/broke rerun, 24 turns, median 2.14 s / p95 2.49 s; so concurrency alone does not explain the median failure. Earlier isolated price checks measured about 0.9 s median. Editor open in the later runs; cause not established. Transcripts: Saved/eval/sim_20261116_013724.txt and sim_20261116_013843.txt. | Misses the 1.5 s median response target. | Benchmark under controlled editor/GPU load and compare baseline before changing rules or thresholds. |
 | E69 | Controlled Llama baseline 2026-11-16/17: M9 attribution/form 205/216 (94.9%, below 95% despite rounded display saying 95); M6 short-line memory 0/2 in the eight-scenario sample. Qwen improves these particular checks but regresses other social behaviour, so is not promoted. See docs/LOCAL_MODEL_COMPARISON.md and its raw artifact paths. | Some memories lose attribution or omit brief meaningful interactions. | Retain failing checks; investigate the actual memory pipeline without tailoring prompts/expectations to these examples. Include meaning-level attribution in overhaul 0b. |
 | E70 | Reply-only benchmark baseline 2026-11-17: T6 quote/offer details 3/4 (75%, below 80%). Asked to buy a horseshoe, Garrick said "I have one of them for sale" without the quoted price; the next acceptance completed the trade. Transcript: Saved/eval/sim_20261117_003003.txt. Llama 8B and Qwen 9B replies passed 4/4 in the same one-seed comparison, a small sample rather than proof of reliability. | A player can accept a deal before dialogue has told them its price. | Keep the check failing. Investigate general quote completeness and semantic evaluation in 0b; do not add an example-specific phrase fix. |
+| E71 | test_world C5 failed 2026-11-17 (48/50; the other miss was a test timing fault, fixed): the elder never had the player's mended fence on her mind, so she came over out of fondness and her line could not say why. The judge rated the deed importance 1-3 (stored as 4; topics need topic_min_importance 6). Checked at temperature 0 and 0.4 against the judge prompt's history: 8 before the M7/M9 memory-wording changes (27f6d63~1), 1-3 since 9857e35. A regression from the third-person memory prompt, unseen because the in-game suites were not rerun after it. | Kind deeds the player does for a villager may never come up again, the social-consequence loop of 0 step 1. | Keep C5 failing. A general fix, not a phrase: e.g. the game rates memorability of treatment it already counts (a verified deed, a kindness about what the villager values) instead of trusting the model's number, or the judge prompt's importance guidance restored and checked by an eval on new deed lines. Owner decision if it changes what is memorable. |
 | E50 | Interiors are grey-box: doorways are open gaps (no door leaves), sleeping villagers stand beside their bed (no lying pose), the cutaway pops instead of fading, rooms are one storey, and rooms are lit by the sun over the north wall (the roof's shadow falls toward the camera, so a room is bright by day rather than shaded). A villager inside a building is hidden only by the walls, so it can be glimpsed through a doorway. | Looks unfinished up close. | M5: door leaves that open, a cutaway fade, lying sprites, art pass. |
 | E51 | **FIXED 2026-11-15 (spec X1):** data and prompt files are read through one registry (`VillageData`): re-read when they change on disk (edits take effect without restarting the editor), and a key the code asks for that a file lacks is reported once by file and key. Loaders that run at the start of each play session were already fresh. | - | - |
 | E49 | **Mostly closed 2026-11-14:** the game runs the life rules (FVillageLife, a line-for-line port checked against the mirror, LG1) for the elder and blacksmith: activities, sleep at home out of sight, mood in gait and prompt, flee and confront (LG2-LG6). **Still open:** the innkeeper, farmer and field exist only as data (no actors), and indoors/asleep is shown by hiding the villager rather than a bed pose. | Some of L1 is not visible yet. | Characters for the innkeeper and farmer when the user wants more villagers; a sleeping pose. |

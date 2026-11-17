@@ -842,6 +842,22 @@ def main():
             if game != vq6.is_farewell(text):
                 bad7.append("%r: game %s, mirror %s" % (text, game, vq6.is_farewell(text)))
         run.check("C6 the game's goodbye words give the mirror's verdicts", not bad7, "; ".join(bad7))
+        import village_life as vl6
+        bad8 = []
+        for place, text in [("tavern_bench", "We're still in the square, dear."), ("tavern_bench", "Ah, we are at the well now, aren't we?"),
+                            ("tavern_bench", "We're at the tavern, sit down and eat."), ("tavern_bench", "I'm at the forge most days."),
+                            ("plaza_south", "Here we are! We're at the forge now."), ("plaza_south", "We're on our way to the forge, keep up."),
+                            ("plaza_south", "We have arrived at the tavern terrace."), ("tavern_terrace", "I’m still at the gate, child.")]:
+            x, y = vl6.PLACES[place]["x"], vl6.PLACES[place]["y"]
+            mk = len(run.new_log())
+            console("village.Places %d %d %s" % (x, y, text))
+            time.sleep(0.8)
+            m = re.search(r"\[village\.Places\] \S+ \| .* => (.*)", run.new_log()[mk:])
+            game = m.group(1).strip() if m else None
+            mirror = ",".join(vp6.wrong_places(text, vl6.places_here([x, y])))
+            if game != mirror:
+                bad8.append("%s %r: game %r, mirror %r" % (place, text[:40], game, mirror))
+        run.check("V14 the game's place-claim check gives the mirror's verdicts", not bad8, "; ".join(bad8))
 
         # --- X1: a prompt edited while the game runs is used at once (no editor restart); a missing data key is reported ---------
         lp = os.path.join(ROOT, "prompts", "life.json")

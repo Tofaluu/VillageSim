@@ -190,6 +190,37 @@ def role_mismatches(text, people, speaker=""):
     return ["%s as the %s (%s is %s)" % (n, r, n, role_of.get(n, "someone else")) for n, r in wrong_roles(text, people, speaker)]
 
 
+def _place_forms():
+    with open(os.path.join(ROOT, "data", "life.json"), encoding="utf-8") as f:
+        places = json.load(f)["places"]
+    forms = {}  # every name of a place -> the place (file order wins for a name two places share)
+    for k, p in places.items():
+        for n in p.get("names", []):
+            forms.setdefault(n.lower().replace("’", "'"), k)
+    return forms
+
+
+def wrong_places(text, here):
+    """Spec V14: the places the text says the villager (or the villager and the player) is at right now that are not in `here`
+    (the places it may truly claim, village_life.places_here). Claims are prompts/guard.json place_claims followed by an optional
+    'the' and a place name. Mirror of FVillageLife::WrongPlaces."""
+    forms = _place_forms()
+    t = text.lower().replace("’", "'")
+    NAME = "(%s)(?![\\w'])" % _alt(forms)
+    out = []
+    for lead in _GUARD["place_claims"]:
+        for m in re.finditer(lead + "(?:the\\s+)?" + NAME, t):
+            place = forms[" ".join(m.group(1).split())]
+            if place not in here and place not in out:
+                out.append(place)
+    return out
+
+
+def place_mismatches(text, here, display):
+    """Spec V14, as the fact-check reports it: ['being at the square (you are not there)']. display: place -> its shown name."""
+    return ["being at %s (you are not there)" % display(p) for p in wrong_places(text, here)]
+
+
 def neighbours(names):
     """Mirror of VillagePrompts::Neighbours: who else lives in the village (spec V8)."""
     return _MEMORY["neighbours"].replace("{names}", ", ".join(sorted(names))) if names else ""

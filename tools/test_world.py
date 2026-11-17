@@ -214,6 +214,25 @@ def together_checks(run):
     run.check("A5 asked to eat together at midday, the elder agrees, the box closes, and she eats with the player at a place with food",
               bool(agreed) and agreed.group(2) == "yes" and closed and bool(meal) and "food" in places.get(place, {}).get("kinds", []) and near(trace, place, 400),
               "decision %s; closed %s; meal at %r, closest %s cm" % (agreed.groups() if agreed else None, closed, place, closest(trace, place) if place else None))
+    # V14 (E72): mid-meal, asked where they are, the game tells her truthfully, and her reply does not put them anywhere else
+    if meal:
+        import village_life as vl
+        import village_prompts as vp
+        mk = len(run.new_log())
+        te.console("village.Now elder")
+        time.sleep(1.0)
+        now = re.search(r"\[village\.Now\] elder \| (.*) \| here=(.*)", run.new_log()[mk:])
+        open_beside("elder")
+        mk = len(run.new_log())
+        run.ui("say", "Are we there yet? Where are we right now?")
+        reply = wait_log(r"\[elder\] (.*) \(\w+/\w*\) actions=", mk, 60)
+        here = set(now.group(2).strip().split(",")) if now and now.group(2).strip() else set()
+        text = reply.group(1) if reply else ""
+        wrong = vp.wrong_places(text, here)
+        run.check("V14 mid-meal the elder is told where she is and that she is eating with the player, and her answer to 'where are we' puts them nowhere else",
+                  bool(now) and place in here and vl.place_display(place) in now.group(1) and "eating together" in now.group(1)
+                  and bool(reply) and not wrong,
+                  "now %r; reply %r; wrong places %s" % (now.group(1)[:170] if now else None, text[:120], wrong))
 
 
 def main():

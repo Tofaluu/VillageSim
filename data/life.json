@@ -29,6 +29,7 @@
       ]
     },
     "plaza_east": {
+      "names": ["the east side of the square"],
       "x": 100,
       "y": 380,
       "kinds": [
@@ -66,6 +67,7 @@
       ]
     },
     "forge_bed": {
+      "names": ["the loft above the forge", "forge loft"],
       "x": 510,
       "y": 1260,
       "kinds": [
@@ -74,6 +76,7 @@
       "note": "inside the forge: the blacksmith lives there"
     },
     "tavern_terrace": {
+      "names": ["the tavern terrace", "terrace", "tavern terrace"],
       "x": 760,
       "y": 200,
       "kinds": [
@@ -82,6 +85,7 @@
       ]
     },
     "tavern_bench": {
+      "names": ["the bench outside the tavern", "tavern bench", "bench"],
       "x": 640,
       "y": -200,
       "kinds": [
@@ -106,6 +110,7 @@
       ]
     },
     "tavern_counter": {
+      "names": ["the tavern counter", "counter", "bar"],
       "x": 1490,
       "y": -120,
       "kinds": [
@@ -115,6 +120,7 @@
       "note": "behind the counter"
     },
     "tavern_room": {
+      "names": ["the tavern's back room", "back room"],
       "x": 1510,
       "y": 300,
       "kinds": [
@@ -138,6 +144,7 @@
       ]
     },
     "farmer_bed": {
+      "names": ["the farmer's cottage", "farmer's cottage", "farmhouse"],
       "x": 1340,
       "y": -1300,
       "kinds": [
@@ -873,7 +880,14 @@
     },
     "min_strength": 0.1
   },
+  "now": {
+    "_comment": "Spec V14 (E72): what the game tells every reply about the villager's present. here: the nearest named place within here_cm (never the place of a shared activity it has not reached yet); near: otherwise the nearest within near_cm; heading: the place it is walking to. A guard (prompts/guard.json place_claims) accepts a claim of being at any place within claim_ok_cm of the villager and flags others.",
+    "here_cm": 350,
+    "near_cm": 900,
+    "claim_ok_cm": 600
+  },
   "together": {
+    "recent_minutes": 60,
     "_comment": "Spec A5: what the player can ask a villager to do with them. requests: phrases that ask it (a whole-word match on the line); target: place (a place named right after the phrase, else unknown), food (a place with food the player names, else the villager's own choice), here (where it stands). Willingness (help) is weighed against whatever else the villager would do now, as leaving a conversation is (spec C3): base + affection * affection for the player + sociability * (sociability - 0.5) + lonely * loneliness - fear * fear of the player - anger * anger at the player - distance_cost_per_m (data utility) * metres to go, plus the meal itself for eating together (the eat option's own score). It agrees when help > 0 and help outweighs every other option except free time (socialise, idle, visit, approach). Once agreed, the promise adds promise_bonus to doing it, so only something stronger (a fright, the night) breaks it. With the player: it stops while the player is more than follow_cm behind and gives up after give_up_minutes; it arrives within arrive_cm of the place and stays then_minutes.",
     "base": 0.35,
     "affection": 0.8,

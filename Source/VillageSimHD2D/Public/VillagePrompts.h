@@ -86,4 +86,7 @@ namespace VillagePrompts
 	/** Spec V13: a known person set beside a role that is not theirs, or the speaker giving itself another's role, as the
 	 *  fact-check reports it ('Garrick as the innkeeper (Garrick is the blacksmith)'). Mirror of village_prompts.role_mismatches. */
 	VILLAGESIMHD2D_API TArray<FString> RoleMismatches(const FString& Text, const TArray<FPersonRole>& People, const FString& Speaker);
+	/** Spec V14: places the text says the villager (or it and the player) is at right now that are not in Here. Forms: every
+	 *  name of a place (lower case) -> the place, in file order (FVillageLife::PlaceForms). Mirror of village_prompts.wrong_places. */
+	VILLAGESIMHD2D_API TArray<FString> WrongPlaces(const FString& Text, const TSet<FString>& Here, const TArray<TPair<FString, FString>>& Forms);
 }

@@ -535,6 +535,52 @@ def kinds(log):
     return [e[2] for e in log]
 
 
+def v14():
+    """Spec V14 (E72): the game knows, and tells the reply, where the villager is, what it is doing and where a shared activity
+    with the player stands. Written from the intention: checked across leading, eating together, working and walking."""
+    unnamed = [k for k, p in PLACES.items() if not p.get("names")]
+    check("V14", not unnamed, "every place the villagers use has a name; unnamed: %s" % unnamed)
+    # leading the player to the forge: on the way it is not there yet; then there; afterwards it remembers having done it
+    seen = []
+    _, sim, log, vpos, _ = together_scene("elder", 10.5, "Could you take me to the forge?", minutes=150,
+                                          during=lambda s, k: seen.append(s.now("elder")))
+    going = [n for n in seen if n["together"] and n["together"]["state"] == "go"]
+    there = [n for n in seen if n["together"] and n["together"]["state"] == "there"]
+    after = [n for n in seen if not n["together"] and n["last"]]
+    ok_go = bool(going) and all(n["here"] != "forge_anvil" and n["together"]["place"] == "forge_anvil" for n in going)
+    ok_there = bool(there) and all(n["here"] == "forge_anvil" for n in there)
+    ok_after = bool(after) and after[0]["last"]["kind"] == "lead" and after[0]["last"]["done"] and after[0]["last"]["place"] == "forge_anvil"
+    recent = vl.LIFE["together"]["recent_minutes"]
+    forgotten = all(n["last"] is None for n in seen[-10:]) if len(seen) > recent + 30 else True
+    text_go = vl.now_text(sim, going[0], {"elder": "Elder Maren"}) if going else ""
+    text_there = vl.now_text(sim, there[0], {"elder": "Elder Maren"}) if there else ""
+    check("V14", ok_go and ok_there and ok_after and forgotten and vl.place_display("forge_anvil") in text_go
+          and vl.place_display("forge_anvil") in text_there and text_go != text_there,
+          "on the way %d min (never 'here' at the forge: %s), there %d min (%s), after: %s; forgotten after %d min: %s | %r | %r"
+          % (len(going), ok_go, len(there), ok_there, after[0]["last"] if after else None, recent, forgotten, text_go[:150], text_there[:150]))
+    # eating together at midday: at the meal, the villager is at the food place, eating with the player
+    seen = []
+    _, sim, log, _, _ = together_scene("elder", 12.1, "Would you like to eat with me?", minutes=90,
+                                       during=lambda s, k: seen.append(s.now("elder")))
+    meal = next((e for e in log if e[2] == "meal"), None)
+    at = seen[meal[3]["_k"] + 1] if meal and meal[3]["_k"] + 1 < len(seen) else None
+    check("V14", bool(at) and at["here"] == meal[3]["place"] and at["together"] and at["together"]["eating"],
+          "meal at %s; the game's now then: %s" % (meal[3]["place"] if meal else None, at))
+    # at work, and walking between places
+    sim = Sim(seed=1, villagers=["elder", "blacksmith"])
+    sim.run_until(1, 9.0)
+    work = sim.now("blacksmith")
+    walking = None
+    for _ in range(24 * 60):
+        sim.step()
+        n = sim.now("elder")
+        if not n["here"] and n["heading"]:
+            walking = n
+            break
+    check("V14", work["here"] == "forge_anvil" and work["doing"] == "work" and walking is not None and walking["heading"] in PLACES,
+          "smith at 09:00: %s; elder walking: %s" % (work, walking))
+
+
 def a5():
     """Spec A5: villagers do what they agree to with the player; whether they agree is their own life's choice."""
     bad, info = [], []
@@ -636,6 +682,7 @@ def main():
     th7()
     th8()
     a5()
+    v14()
     print("\n%d failed: %s" % (len(FAILS), ", ".join(FAILS)) if FAILS else "\nall passed")
     sys.exit(1 if FAILS else 0)
 

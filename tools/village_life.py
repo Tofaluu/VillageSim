@@ -27,6 +27,9 @@ with open(os.path.join(ROOT, "data", "life.json"), encoding="utf-8") as _f:
 PLACES = {k: v for k, v in LIFE["places"].items()}
 with open(os.path.join(ROOT, "prompts", "reflect.json"), encoding="utf-8") as _f:
     REFLECT = json.load(_f)  # stage D1: the nightly reflection call (spec TH1)
+with open(os.path.join(ROOT, "prompts", "life.json"), encoding="utf-8") as _f:
+    LIFE_PROMPTS = json.load(_f)
+NOW = LIFE["now"]
 NEEDS = ("energy", "satiety", "social")
 EMOTIONS = ("joy", "sadness", "anger", "fear", "pride", "gratitude", "worry", "hurt")
 WALK_CM_PER_MIN = 120.0
@@ -68,6 +71,60 @@ def place_display(place):
     """How the villager is told a place: its first name ('the tavern')."""
     names = PLACES.get(place, {}).get("names", [])
     return names[0] if names else place
+
+
+def _nearest_place(pos, within, skip=""):
+    """The named place nearest pos within `within` cm (file order breaks ties), or ''."""
+    best, bd = "", within
+    for k, p in PLACES.items():
+        if k == skip or not p.get("names"):
+            continue
+        d = math.hypot(pos[0] - p["x"], pos[1] - p["y"])
+        if d <= bd and (not best or d < bd):
+            best, bd = k, d
+    return best
+
+
+def places_here(pos):
+    """Spec V14: every named place a villager at pos may truly say it is at (within now.claim_ok_cm)."""
+    return {k for k, p in PLACES.items() if p.get("names") and math.hypot(pos[0] - p["x"], pos[1] - p["y"]) <= NOW["claim_ok_cm"]}
+
+
+def now_text(sim, now, names):
+    """Spec V14: the NOW block of the reply prompt, from the game's facts (Sim.now) and prompts/life.json now.
+    names: entity -> display name. Mirrors UVillageLifeSubsystem::NowLine."""
+    w = LIFE_PROMPTS["now"]
+    who = lambda e: "the player" if e == "player" else names.get(e, e)  # noqa: E731
+    if now["here"]:
+        where = w["where"]["here"].replace("{here}", place_display(now["here"]))
+    elif now["heading"] and now["near"]:
+        where = w["where"]["heading_near"].replace("{near}", place_display(now["near"])).replace("{heading}", place_display(now["heading"]))
+    elif now["heading"]:
+        where = w["where"]["heading"].replace("{heading}", place_display(now["heading"]))
+    elif now["near"]:
+        where = w["where"]["near"].replace("{near}", place_display(now["near"]))
+    else:
+        where = w["where"]["out"]
+    t = now["together"]
+    doing, together, last = "", "", ""
+    if t:
+        tw = w["together"]
+        if t["state"] == "go":
+            together = tw["go"].replace("{place}", place_display(t["place"])) + (tw["waiting"] if t["waiting"] else "")
+        elif t["eating"]:
+            together = tw["eating"].replace("{place}", place_display(t["place"]))
+        elif TOGETHER["activities"][t["kind"]]["target"] == "here":
+            together = tw["wait"]
+        else:
+            together = tw["there"].replace("{place}", place_display(t["place"]))
+    elif not now["heading"] or now["doing"] in ("visit", "confront", "flee", "approach", "talk"):
+        # on the way somewhere, 'where' already says so; what it will do there is not yet what it is doing
+        doing = w["doing"].get(now["doing"], "").replace("{other}", who(now["other"]))
+    if now["last"]:
+        lt = now["last"]
+        what = TOGETHER["activities"][lt["kind"]]["what"].replace("{place}", place_display(lt["place"]))
+        last = w["last"]["done" if lt["done"] else "cancelled"].replace("{what}", what).replace("{why}", lt["why"])
+    return w["line"].replace("{where}", where).replace("{doing}", doing).replace("{together}", together).replace("{last}", last)
 
 
 def _place_at(toks, i):
@@ -162,6 +219,7 @@ class Villager:
         self.beliefs = {}         # stage D1: claim about the player -> {"strength", "evidence", "day"} (spec TH2)
         self.intention = None     # {"verb", "target", "reason", "until"}: tomorrow's plan, for one day
         self.together = None      # spec A5: what it promised to do with the player {"kind", "place", "pos", "state", ...}
+        self.together_last = None # spec V14: the last one, ended {"kind", "place", "done", "why", "minute"}
         self.waiting = False      # leading the player, it stands still until they catch up (the game keeps it in place)
 
     def r(self, other):
@@ -406,9 +464,46 @@ class Sim:
     def _end_together(self, vil, done, why):
         t = vil.together
         self.emit(vil.name, "together_done" if done else "together_cancelled", activity=t["kind"], place=t["place"], why=why)
+        vil.together_last = {"kind": t["kind"], "place": t["place"], "done": done, "why": why, "minute": self.minute}
         vil.together = None
         vil.waiting = False
         vil.eating = False
+
+    def now(self, name):
+        """Spec V14 (E72): the game's truth about the villager's present, for the reply prompt: here (the named place within
+        now.here_cm; never a shared activity's place before it has arrived), near, heading (the place it is walking to), doing,
+        other (who the activity is with), together (its state) and last (a shared activity ended within recent_minutes).
+        Mirrors FVillageLife::Now."""
+        vil = self.v[name]
+        t = vil.together
+        skip = t["place"] if t and t["state"] == "go" else ""
+        here = _nearest_place(vil.pos, NOW["here_cm"], skip)
+        near = "" if here else _nearest_place(vil.pos, NOW["near_cm"], skip)
+        heading = ""
+        if t and t["state"] == "go" and t["place"]:
+            heading = t["place"]
+        elif vil.place in PLACES and vil.activity not in ("visit", "confront", "approach") and dist(vil.pos, self.place_pos(vil.place)) > ARRIVE_CM:
+            heading = vil.place
+        if heading == here:
+            heading = ""
+        together = None
+        if t:
+            together = {"kind": t["kind"], "place": t["place"], "state": t["state"], "waiting": vil.waiting, "eating": vil.eating}
+        last = None
+        lt = vil.together_last
+        if lt and not t and self.minute - lt["minute"] <= TOGETHER["recent_minutes"]:
+            last = dict(lt)
+        return {"here": here, "near": near, "heading": heading, "doing": vil.activity, "other": vil.target_agent,
+                "together": together, "last": last}
+
+    def emit_now(self, name):
+        """The facts of Sim.now as a log entry (parity with the game, scenario=together)."""
+        n = self.now(name)
+        t, lt = n["together"] or {}, n["last"] or {}
+        self.emit(name, "now", here=n["here"], near=n["near"], heading=n["heading"], doing=n["doing"], other=n["other"],
+                  with_player=t.get("kind", ""), state=t.get("state", ""), place=t.get("place", ""),
+                  waiting="yes" if t.get("waiting") else "no", eating="yes" if t.get("eating") else "no",
+                  last=lt.get("kind", ""), last_done=("yes" if lt.get("done") else "no") if lt else "")
 
     def _act_together(self, vil):
         """Carry out the promise: walk there (with the player, at their pace), then stay, eat or wait."""
@@ -1230,6 +1325,9 @@ def together_scenario(seed, days):
         if t == 20 * 60:
             sim.set_source("player", None)
             follow, asked_at = "", -1
+        for at, who, _ in TOGETHER_SCRIPT:  # spec V14: what the game would tell a reply, at points after each request
+            if t in (at + 15, at + 45, at + 75):
+                sim.emit_now(who)
         sim.step()
         if follow and sim.v[follow].together is None:
             follow = ""

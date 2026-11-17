@@ -56,6 +56,10 @@ public:
 	void Talked(const FString& A, const FString& B, double Outcome);
 	/** The mood line for the reply prompt, empty when content (prompts/life.json, spec LG4). */
 	FString MoodLine(const FString& EntityId) const;
+	/** Spec V14 (E72): where the villager is, what it is doing, where a shared activity with the player stands (the NOW block). */
+	FString NowLine(const FString& EntityId) const;
+	/** Spec V14: the places the villager may truly say it is at now (never a shared activity's place before arriving). */
+	TSet<FString> PlacesHereOf(const FString& EntityId) const;
 	/** Spec TH4: what it believes about the player and why, for the reply prompt; empty when it believes nothing yet. */
 	FString BeliefLine(const FString& EntityId) const;
 	/** Testing aid: beliefs and today's plan, in words. */

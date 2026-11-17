@@ -168,12 +168,43 @@ def v13():
           "people %s; missed %s; wrongly flagged %s; prompt names roles: %s" % (sorted(names), missed, flagged, roles_said))
 
 
+def v14():
+    # Written from the spec (V14) before the code. Where the villager really is decides which place claims are wrong.
+    import village_life as vl
+    bench = vl.PLACES["tavern_bench"]
+    at_tavern = vl.places_here([bench["x"], bench["y"]])          # eating with the player at the bench outside the tavern
+    sq = vl.PLACES["plaza_south"]
+    in_square = vl.places_here([sq["x"], sq["y"]])                # leading the player to the forge, still in the square
+    cases = [  # (where it is, reply, wrong?)
+        (at_tavern, "We're still in the square, dear.", True),
+        (at_tavern, "Ah, we are at the well now, aren't we?", True),
+        (at_tavern, "I'm still at the gate, child.", True),
+        (at_tavern, "We have arrived at the forge.", True),
+        (in_square, "Here we are! We're at the forge now.", True),
+        (in_square, "We've reached the tavern, sit with me.", True),
+        (at_tavern, "We're at the tavern, sit down and eat.", False),
+        (at_tavern, "Here we are, the tavern. Eat up.", False),
+        (at_tavern, "I'm at the forge most days.", False),
+        (at_tavern, "Shall we go to the well later?", False),
+        (at_tavern, "We are not in the square anymore.", False),
+        (at_tavern, "I was at the gate this morning.", False),
+        (at_tavern, "We're in Thornwick, the finest village there is.", False),
+        (in_square, "We're on our way to the forge, keep up.", False),
+        (in_square, "We are still in the square; the forge is close.", False),
+        (in_square, "We'll be at the forge soon.", False),
+    ]
+    bad = ["%r: flagged %s" % (t, vp.wrong_places(t, here)) for here, t, wrong in cases if bool(vp.wrong_places(t, here)) != wrong]
+    check("V14", bool(at_tavern) and bool(in_square) and "plaza_south" not in at_tavern and "forge_anvil" not in in_square and not bad,
+          "at the tavern bench: %s; in the square: %s; %d cases; wrong verdicts: %s" % (sorted(at_tavern), sorted(in_square), len(cases), bad))
+
+
 def main():
     t14()
     t15()
     f7()
     c6()
     v13()
+    v14()
     print("\n%d failed: %s" % (len(FAILS), ", ".join(FAILS)) if FAILS else "\nall passed")
     return 1 if FAILS else 0
 

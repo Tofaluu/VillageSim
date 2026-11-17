@@ -110,6 +110,7 @@ FString UVillageDialogueSubsystem::BuildSystemPrompt(const AVillageCharacter* Np
 	if (const UVillageLifeSubsystem* Life = Npc->GetWorld() ? Npc->GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr)
 	{
 		Mood = Life->MoodLine(Npc->EntityID) + Life->BeliefLine(Npc->EntityID); // and what it thinks of the player, and why (spec TH4)
+		Mood += Life->NowLine(Npc->EntityID); // where it is, what it is doing, where anything it does with the player stands (spec V14)
 	}
 	return Persona + TEXT("\n\n") + Neighbours + Memory + Goods + Mood + VillagePrompts::JustNow(Appraisal.Sentiment, Appraisal.bApologised) + Appraisal.Notes + TEXT("\n") + VillagePrompts::Rules(Npc->DisplayName);
 }
@@ -221,10 +222,24 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 	TWeakObjectPtr<const UVillageQuestSubsystem> WeakQuests(Quests);
 	const TArray<VillagePrompts::FPersonRole> People = PeopleOf(Npc->GetWorld());
 	const FString Speaker = Npc->DisplayName;
-	auto MadeUp = [WeakQuests, Id, TrustNow, Notes, Asked, People, Speaker](const FString& Text, const FString& Ctx)
+	TSet<FString> Here; // where it may truly say it is (spec V14)
+	const bool bKnowsWhere = Npc->GetWorld() && Npc->GetWorld()->GetSubsystem<UVillageLifeSubsystem>() && Npc->GetWorld()->GetSubsystem<UVillageLifeSubsystem>()->Find(Id);
+	if (bKnowsWhere)
+	{
+		Here = Npc->GetWorld()->GetSubsystem<UVillageLifeSubsystem>()->PlacesHereOf(Id);
+	}
+	const TArray<TPair<FString, FString>> PlaceForms = FVillageLife::PlaceForms();
+	auto MadeUp = [WeakQuests, Id, TrustNow, Notes, Asked, People, Speaker, Here, bKnowsWhere, PlaceForms](const FString& Text, const FString& Ctx)
 	{
 		TArray<FString> Made = VillagePrompts::Ungrounded(Text, Ctx);
 		Made.Append(VillagePrompts::RoleMismatches(Text, People, Speaker)); // a known person in a role not theirs (spec V13)
+		if (bKnowsWhere)
+		{
+			for (const FString& P : VillagePrompts::WrongPlaces(Text, Here, PlaceForms)) // somewhere it is not (spec V14)
+			{
+				Made.Add(FString::Printf(TEXT("being at %s (you are not there)"), *FVillageLife::PlaceDisplay(P)));
+			}
+		}
 		if (const UVillageQuestSubsystem* Q = WeakQuests.Get())
 		{
 			Made.Append(Q->PriceMismatches(Text, Id, TrustNow, Notes, Asked));
@@ -394,6 +409,21 @@ static FAutoConsoleCommandWithWorldAndArgs GRolesCmd(TEXT("village.Roles"), TEXT
 		const FString Text = FString::Join(Words, TEXT(" "));
 		UE_LOG(LogVillageLLM, Log, TEXT("[village.Roles] %s | %s => %s"), *Args[0], *Text,
 			*FString::Join(VillagePrompts::RoleMismatches(Text, UVillageDialogueSubsystem::PeopleOf(World), Speaker), TEXT("; ")));
+	}));
+
+static FAutoConsoleCommand GPlacesCmd(TEXT("village.Places"), TEXT("village.Places <x> <y> <text>: log the place claims (spec V14) a villager standing at x,y would be caught making"),
+	FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
+	{
+		if (Args.Num() < 3)
+		{
+			return;
+		}
+		const double Pos[2] = {FCString::Atod(*Args[0]), FCString::Atod(*Args[1])};
+		TArray<FString> Words(Args);
+		Words.RemoveAt(0, 2);
+		const FString Text = FString::Join(Words, TEXT(" "));
+		UE_LOG(LogVillageLLM, Log, TEXT("[village.Places] %s | %s => %s"), *Args[0], *Text,
+			*FString::Join(VillagePrompts::WrongPlaces(Text, FVillageLife::PlacesHere(Pos), FVillageLife::PlaceForms()), TEXT(",")));
 	}));
 
 static FAutoConsoleCommand GTrimCmd(TEXT("village.Trim"), TEXT("village.Trim <text>: log the game's 3-sentence trim of a text (tests, spec V11)"),

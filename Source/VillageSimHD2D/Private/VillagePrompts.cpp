@@ -623,6 +623,44 @@ namespace VillagePrompts
 		}
 	}
 
+	TArray<FString> WrongPlaces(const FString& Text, const TSet<FString>& Here, const TArray<TPair<FString, FString>>& Forms)
+	{
+		TArray<FString> Out;
+		TArray<FString> Leads;
+		VillageData::Json(TEXT("prompts/guard.json"))->TryGetStringArrayField(TEXT("place_claims"), Leads);
+		TMap<FString, FString> PlaceOf; // the first place to use a name wins (file order)
+		TArray<FString> Keys;
+		for (const TPair<FString, FString>& F : Forms)
+		{
+			if (!PlaceOf.Contains(F.Key))
+			{
+				PlaceOf.Add(F.Key, F.Value);
+				Keys.Add(F.Key);
+			}
+		}
+		if (Keys.Num() == 0)
+		{
+			return Out;
+		}
+		const FString T = Text.ToLower().Replace(TEXT("\u2019"), TEXT("'"));
+		const FString Name = TEXT("(") + RoleAlt(Keys) + TEXT(")(?![\\w'])");
+		for (const FString& Lead : Leads)
+		{
+			FRegexMatcher M(FRegexPattern(Lead + TEXT("(?:the\\s+)?") + Name), T);
+			while (M.FindNext())
+			{
+				TArray<FString> W;
+				M.GetCaptureGroup(1).ParseIntoArrayWS(W);
+				const FString* Place = PlaceOf.Find(FString::Join(W, TEXT(" ")));
+				if (Place && !Here.Contains(*Place) && !Out.Contains(*Place))
+				{
+					Out.Add(*Place);
+				}
+			}
+		}
+		return Out;
+	}
+
 	TArray<FString> RoleMismatches(const FString& Text, const TArray<FPersonRole>& People, const FString& Speaker)
 	{
 		const FString File = TEXT("prompts/guard.json");

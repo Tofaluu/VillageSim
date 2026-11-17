@@ -52,6 +52,22 @@ public:
 		int64 Since = 0, Lost = -1, Until = 0;
 		bool bAway = false, bWaited = false;
 	};
+	/** Spec V14: the last shared activity with the player, once ended. */
+	struct FTogetherLast
+	{
+		FString Kind, Place, Why;
+		bool bDone = false, bHas = false;
+		int64 Minute = 0;
+	};
+	/** Spec V14 (E72): the game's truth about a villager's present, for the reply prompt (tools/village_life.py Sim.now). */
+	struct FNow
+	{
+		FString Here, Near, Heading, Doing, Other;
+		bool bTogether = false, bWaiting = false, bEating = false;
+		FString TKind, TPlace, TState;
+		bool bLast = false, bLastDone = false;
+		FString LastKind, LastPlace, LastWhy;
+	};
 	/** Spec A5: the game's answer to a request (Kind empty: the line asked for nothing it knows). */
 	struct FRequestResult
 	{
@@ -91,6 +107,7 @@ public:
 		TMap<FString, FString> Readings; // game only: memory text -> the word it showed (each memory is read once, spec TH1)
 		bool bHasTogether = false;        // spec A5: a promise to the player, being kept
 		FTogether Together;
+		FTogetherLast TogetherLast;       // spec V14
 		bool bWaiting = false;            // leading the player, it stands still until they catch up (the game keeps it in place)
 		const FBelief* FindBelief(const FString& Claim) const;
 
@@ -119,6 +136,14 @@ public:
 	static bool RecogniseRequest(const FString& Line, FString& OutKind, FString& OutPlace, FString& OutSaid);
 	/** How a villager is told a place: its first name in data/life.json ('the tavern'); the id if it has none. */
 	static FString PlaceDisplay(const FString& Place);
+	/** Spec V14: where the villager is, what it is doing, and where a shared activity with the player stands. */
+	FNow Now(const FString& Name) const;
+	/** The facts of Now as a log entry (parity, scenario=together). */
+	void EmitNow(const FString& Name);
+	/** Spec V14: every named place a villager at Pos may truly say it is at (within now.claim_ok_cm). */
+	static TSet<FString> PlacesHere(const double Pos[2]);
+	/** Every name of every place (lower case) -> the place, in file order (for the place-claim guard). */
+	static TArray<TPair<FString, FString>> PlaceForms();
 	/** Every place that has a name, as PlaceDisplay gives it (for a villager told what places it knows). */
 	static TArray<FString> NamedPlaces();
 	/** data/life.json together.activities.<Kind>.<Key> as text ('what', 'target'), empty if absent. */

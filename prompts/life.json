@@ -36,6 +36,40 @@
   "leave_reason_angry": "the player has angered you",
   "ignored_fact": "The player ignored me when I came over to speak to them",
   "leave_reason_afraid": "the player has frightened you and you are getting away from them, quickly",
+  "now": {
+    "_comment": "Spec V14 (E72): the NOW block of every reply prompt, filled by the game from the life state (UVillageLifeSubsystem::NowLine, village_life.now_text). {here}, {near}, {heading}, {place}: place names; {other}: a person; {what}: together.*.what of data/life.json.",
+    "line": "WHERE YOU ARE AND WHAT YOU ARE DOING (this is true: never say otherwise, and do not make up other errands): {where}{doing}{together}{last}\n",
+    "where": {
+      "here": "You are at {here}.",
+      "heading": "You are on your way to {heading}.",
+      "heading_near": "You are near {near}, on your way to {heading}.",
+      "near": "You are near {near}.",
+      "out": "You are out in the village."
+    },
+    "doing": {
+      "work": " You are at work.",
+      "eat": " You are having a meal.",
+      "socialise": " You are spending time with others here.",
+      "talk": " You are talking with {other}.",
+      "visit": " You are on your way to see {other}.",
+      "idle": " You are taking it easy.",
+      "approach": " You came over to talk to the player.",
+      "flee": " You are getting away from {other}.",
+      "confront": " You are confronting {other}.",
+      "sleep": " You were asleep."
+    },
+    "together": {
+      "go": " You are taking the player to {place}; you have not arrived yet.",
+      "waiting": " You have stopped to let them catch up.",
+      "there": " You have brought the player to {place}; you are both there now.",
+      "eating": " You and the player are at {place}, eating together.",
+      "wait": " You are waiting here for the player, as you promised."
+    },
+    "last": {
+      "done": " A little while ago you agreed to {what}, and you did.",
+      "cancelled": " A little while ago you agreed to {what}, but it did not happen ({why})."
+    }
+  },
   "together": {
     "_comment": "Spec A5: what the villager is told about a request to do something with the player. The game has already decided.",
     "accepted": "JUST NOW: the player asked you to {what}. You agreed, and you set off with them now. Say so briefly in your own way (you are on your way together); do not promise anything else.\n",

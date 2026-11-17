@@ -133,6 +133,17 @@ namespace
 			}
 		}));
 
+	FAutoConsoleCommandWithWorldAndArgs GNowCmd(TEXT("village.Now"), TEXT("village.Now <npc>: log the NOW block its reply prompt gets (tests, spec V14)"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			if (UVillageLifeSubsystem* L = LifeOf(World); L && Args.Num() > 0)
+			{
+				TArray<FString> Here = L->PlacesHereOf(Args[0]).Array();
+				Here.Sort();
+				UE_LOG(LogVillageLifeGame, Log, TEXT("[village.Now] %s | %s | here=%s"), *Args[0], *L->NowLine(Args[0]).TrimEnd(), *FString::Join(Here, TEXT(",")));
+			}
+		}));
+
 	FAutoConsoleCommandWithWorldAndArgs GMoodCmd(TEXT("village.Mood"), TEXT("village.Mood <npc>: log the mood line its reply prompt gets (tests, spec LG4)"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
@@ -814,6 +825,90 @@ FString UVillageLifeSubsystem::MoodLine(const FString& EntityId) const
 	}
 	LifePrompts()->TryGetStringField(TEXT("mood_line"), Line);
 	return Line.Replace(TEXT("{mood}"), *Word).Replace(TEXT("{cause}"), *Vil->MoodCause);
+}
+
+FString UVillageLifeSubsystem::NowLine(const FString& EntityId) const
+{
+	// tools/village_life.py now_text: the game's facts (FVillageLife::Now) in the words of prompts/life.json now
+	if (!Sim.IsValid() || !Sim->V.Contains(EntityId))
+	{
+		return FString();
+	}
+	const FVillageLife::FNow N = Sim->Now(EntityId);
+	const TSharedPtr<FJsonObject> W = LifePrompts()->GetObjectField(TEXT("now"));
+	const TSharedPtr<FJsonObject> Where = W->GetObjectField(TEXT("where"));
+	const TMap<FString, FString> Names = VillagerNames();
+	auto Who = [&Names](const FString& E) { return E == TEXT("player") ? FString(TEXT("the player")) : (Names.Contains(E) ? Names[E] : E); };
+	auto P = [](const FString& Place) { return FVillageLife::PlaceDisplay(Place); };
+	FString WhereText;
+	if (!N.Here.IsEmpty())
+	{
+		WhereText = Where->GetStringField(TEXT("here")).Replace(TEXT("{here}"), *P(N.Here));
+	}
+	else if (!N.Heading.IsEmpty() && !N.Near.IsEmpty())
+	{
+		WhereText = Where->GetStringField(TEXT("heading_near")).Replace(TEXT("{near}"), *P(N.Near)).Replace(TEXT("{heading}"), *P(N.Heading));
+	}
+	else if (!N.Heading.IsEmpty())
+	{
+		WhereText = Where->GetStringField(TEXT("heading")).Replace(TEXT("{heading}"), *P(N.Heading));
+	}
+	else if (!N.Near.IsEmpty())
+	{
+		WhereText = Where->GetStringField(TEXT("near")).Replace(TEXT("{near}"), *P(N.Near));
+	}
+	else
+	{
+		WhereText = Where->GetStringField(TEXT("out"));
+	}
+	FString Doing, Together, Last;
+	if (N.bTogether)
+	{
+		const TSharedPtr<FJsonObject> TW = W->GetObjectField(TEXT("together"));
+		if (N.TState == TEXT("go"))
+		{
+			Together = TW->GetStringField(TEXT("go")).Replace(TEXT("{place}"), *P(N.TPlace)) + (N.bWaiting ? TW->GetStringField(TEXT("waiting")) : FString());
+		}
+		else if (N.bEating)
+		{
+			Together = TW->GetStringField(TEXT("eating")).Replace(TEXT("{place}"), *P(N.TPlace));
+		}
+		else if (FVillageLife::TogetherText(N.TKind, TEXT("target")) == TEXT("here"))
+		{
+			Together = TW->GetStringField(TEXT("wait"));
+		}
+		else
+		{
+			Together = TW->GetStringField(TEXT("there")).Replace(TEXT("{place}"), *P(N.TPlace));
+		}
+	}
+	else if (N.Heading.IsEmpty() || N.Doing == TEXT("visit") || N.Doing == TEXT("confront") || N.Doing == TEXT("flee") || N.Doing == TEXT("approach") || N.Doing == TEXT("talk"))
+	{
+		// on the way somewhere, 'where' already says so; what it will do there is not yet what it is doing
+		W->GetObjectField(TEXT("doing"))->TryGetStringField(N.Doing, Doing);
+		Doing = Doing.Replace(TEXT("{other}"), *Who(N.Other));
+	}
+	if (N.bLast)
+	{
+		const FString What = FVillageLife::TogetherText(N.LastKind, TEXT("what")).Replace(TEXT("{place}"), *P(N.LastPlace));
+		Last = W->GetObjectField(TEXT("last"))->GetStringField(N.bLastDone ? TEXT("done") : TEXT("cancelled")).Replace(TEXT("{what}"), *What).Replace(TEXT("{why}"), *N.LastWhy);
+	}
+	return W->GetStringField(TEXT("line")).Replace(TEXT("{where}"), *WhereText).Replace(TEXT("{doing}"), *Doing).Replace(TEXT("{together}"), *Together).Replace(TEXT("{last}"), *Last);
+}
+
+TSet<FString> UVillageLifeSubsystem::PlacesHereOf(const FString& EntityId) const
+{
+	const FVillageLife::FVillager* Vil = Find(EntityId);
+	if (!Vil)
+	{
+		return TSet<FString>();
+	}
+	TSet<FString> Here = FVillageLife::PlacesHere(Vil->Pos);
+	if (Vil->bHasTogether && Vil->Together.State == TEXT("go"))
+	{
+		Here.Remove(Vil->Together.Place); // not there until it arrives
+	}
+	return Here;
 }
 
 // ---------- thoughts (stage D1, spec TH1-TH4) ----------

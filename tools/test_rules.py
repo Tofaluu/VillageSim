@@ -198,6 +198,21 @@ def v14():
           "at the tavern bench: %s; in the square: %s; %d cases; wrong verdicts: %s" % (sorted(at_tavern), sorted(in_square), len(cases), bad))
 
 
+def g7():
+    # Written from the spec (G7) before the code: Garrick heard about the fence from Maren; the player told him their name himself.
+    facts = [{"fact": "I heard from Elder Maren: The player mended the broken fence by Elder Maren's well.", "day": 1, "imp": 4},
+             {"fact": "The player said their name is Thomas.", "day": 1, "imp": 6}]
+    wrong = ["You told me you mended Maren's fence, lad.", "You said you fixed the fence by her well.",
+             "As you told me yourself, you mended that broken fence."]
+    right = ["Maren told me you mended her fence.", "You told me your name is Thomas.", "I heard you fixed the fence by Maren's well.",
+             "You said hello, that's all.", "Did you mend the fence? Maren says so.", "The elder mentioned you mended her fence."]
+    missed = [t for t in wrong if not vp.told_by_mismatches(t, facts)]
+    flagged = [(t, vp.told_by_mismatches(t, facts)) for t in right if vp.told_by_mismatches(t, facts)]
+    section = vp.memory_section(2, 10.0, 1, 5, "neutral", facts)
+    shown = "Elder Maren told you" in section and "I heard from" not in section
+    check("G7", not missed and not flagged and shown, "missed %s; wrongly flagged %s; the prompt says who told it: %s" % (missed, flagged, shown))
+
+
 def main():
     t14()
     t15()
@@ -205,6 +220,7 @@ def main():
     c6()
     v13()
     v14()
+    g7()
     print("\n%d failed: %s" % (len(FAILS), ", ".join(FAILS)) if FAILS else "\nall passed")
     return 1 if FAILS else 0
 

@@ -768,8 +768,118 @@ namespace VillagePrompts
 
 	FString RememberHeader() { return PromptData().RememberHeader; }
 
+	TPair<FString, FString> HeardParts(const FString& Fact)
+	{
+		FString Template;
+		VillageData::Json(TEXT("data/gossip.json"))->TryGetStringField(TEXT("heard_template"), Template);
+		FString Pre, Rest, Mid, Ignore;
+		if (Template.Split(TEXT("{speaker}"), &Pre, &Rest) && Rest.Split(TEXT("{fact}"), &Mid, &Ignore) && Fact.StartsWith(Pre, ESearchCase::CaseSensitive))
+		{
+			FString Teller, Body;
+			if (Fact.Mid(Pre.Len()).Split(Mid, &Teller, &Body, ESearchCase::CaseSensitive))
+			{
+				return TPair<FString, FString>(Teller, Body);
+			}
+		}
+		return TPair<FString, FString>(FString(), Fact);
+	}
+
+	namespace
+	{
+		TSet<FString> KeyWords(const FString& Text, const TArray<FString>& Stop)
+		{
+			// tools/village_prompts.py _key_words: [a-z']+ of 4 letters or more, not in told_stop
+			TSet<FString> Out;
+			const FString T = Text.ToLower().Replace(TEXT("\u2019"), TEXT("'"));
+			FString W;
+			auto Flush = [&]() { if (W.Len() >= 4 && !Stop.Contains(W)) { Out.Add(W); } W.Reset(); };
+			for (const TCHAR C : T)
+			{
+				if ((C >= TEXT('a') && C <= TEXT('z')) || C == TEXT('\''))
+				{
+					W.AppendChar(C);
+				}
+				else
+				{
+					Flush();
+				}
+			}
+			Flush();
+			return Out;
+		}
+	}
+
+	TArray<FString> ToldByMismatches(const FString& Text, const TArray<FString>& Facts)
+	{
+		TArray<FString> Out;
+		const TSharedPtr<FJsonObject> G = VillageData::Json(TEXT("prompts/guard.json"));
+		TArray<FString> Claims, Stop;
+		G->TryGetStringArrayField(TEXT("told_claims"), Claims);
+		G->TryGetStringArrayField(TEXT("told_stop"), Stop);
+		const int32 MinShared = static_cast<int32>(G->GetNumberField(TEXT("told_min_shared")));
+		// sentences: split after . ! ? followed by whitespace (re.split(r"(?<=[.!?])\s+", text))
+		TArray<FString> Sentences;
+		FString Cur;
+		for (int32 i = 0; i < Text.Len(); ++i)
+		{
+			Cur.AppendChar(Text[i]);
+			if ((Text[i] == TEXT('.') || Text[i] == TEXT('!') || Text[i] == TEXT('?')) && i + 1 < Text.Len() && FChar::IsWhitespace(Text[i + 1]))
+			{
+				Sentences.Add(Cur);
+				Cur.Reset();
+				while (i + 1 < Text.Len() && FChar::IsWhitespace(Text[i + 1]))
+				{
+					++i;
+				}
+			}
+		}
+		Sentences.Add(Cur);
+		for (const FString& Sentence : Sentences)
+		{
+			const FString S = Sentence.ToLower().Replace(TEXT("\u2019"), TEXT("'"));
+			bool bClaim = false;
+			for (const FString& C : Claims)
+			{
+				FRegexMatcher M(FRegexPattern(C), S);
+				bClaim = bClaim || M.FindNext();
+			}
+			if (!bClaim)
+			{
+				continue;
+			}
+			const TSet<FString> Words = KeyWords(S, Stop);
+			FString BestTeller;
+			int32 BestN = 0;
+			bool bAny = false;
+			for (const FString& F : Facts)
+			{
+				const TPair<FString, FString> P = HeardParts(F);
+				const int32 N = Words.Intersect(KeyWords(P.Value, Stop)).Num();
+				if (N > BestN)
+				{
+					BestN = N;
+					BestTeller = P.Key;
+					bAny = true;
+				}
+			}
+			if (bAny && !BestTeller.IsEmpty() && BestN >= MinShared)
+			{
+				const FString Note = FString::Printf(TEXT("the player telling you that (%s told you)"), *BestTeller);
+				Out.AddUnique(Note);
+			}
+		}
+		return Out;
+	}
+
 	FString FactLine(const FString& When, const FString& Fact)
 	{
+		const TPair<FString, FString> Heard = HeardParts(Fact);
+		if (!Heard.Key.IsEmpty())
+		{
+			FString Line;
+			VillageData::Json(TEXT("prompts/memory_section.json"))->TryGetStringField(TEXT("heard_line"), Line);
+			return Fill(Line, {{TEXT("when"), When}, {TEXT("teller"), Heard.Key}, {TEXT("fact"), Heard.Value}});
+		}
 		return Fill(PromptData().FactLine, {{TEXT("when"), When}, {TEXT("fact"), Fact}});
 	}
 

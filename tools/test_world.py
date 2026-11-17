@@ -235,6 +235,72 @@ def together_checks(run):
                   "now %r; reply %r; wrong places %s" % (now.group(1)[:170] if now else None, text[:120], wrong))
 
 
+def loop_checks(run):
+    """Spec G9 (owner and Codex, 2026-11-17), through the real dialogue box and model: the player tells the elder something; when
+    she meets the blacksmith she chooses whether to pass it on (G6; if she keeps it, they meet again on later days); he remembers
+    who told him (G7); and it changes his next conversation with the player: his trust has moved, and he never says the player
+    told him (if he mentions it, he credits her)."""
+    import village_prompts as vp
+    scenario(run, "news travels", hour=10.0)
+    line = "I cleared the fallen tree that was blocking the village road this morning, it took me hours."
+    a, r = run.say("elder", line)
+    mk = len(run.new_log())
+    te.console("village.Facts elder")
+    time.sleep(1.2)
+    FACT = r"(?:(?! ## )[^\n])*"  # one fact of village.Facts (facts are separated by ' ## ')
+    fact = re.search(r"The player" + FACT + "fallen tree" + FACT, run.new_log()[mk:])  # the judge's own wording ('The player told Elder Maren that they cleared...')
+    seed = len(run.new_log())
+    te.console("village.Facts blacksmith")
+    time.sleep(1.2)
+    before = re.search(r"\[village\.Facts\] blacksmith \| trust (-?\d+)", run.new_log())
+    told, kept, days = None, [], 0
+    for day in range(3):
+        days = day + 1
+        mk = len(run.new_log())
+        te.console("village.Talk elder blacksmith")
+        t0 = time.time()
+        while time.time() - t0 < 25:
+            seg = run.new_log()[mk:]
+            # since the seed: the news may also move at a meeting the life rules made in skipped time (spec G8), e.g. the NextDay jump
+            told = re.search(r"\[gossip\] elder -> blacksmith: ([^\n]*tree[^\n]*)", run.new_log()[seed:])
+            k = re.search(r"\[gossip\] elder keeps to itself, with blacksmith: ([^\n]*)", seg)
+            if told or k:
+                break
+            time.sleep(1.0)
+        if told:
+            break
+        if k:
+            kept.append(k.group(1)[-150:])
+        te.console("village.NextDay")
+        time.sleep(4.0)
+        set_hour(10.0)
+        time.sleep(2.0)
+    mk = len(run.new_log())
+    te.console("village.Facts blacksmith")
+    time.sleep(1.2)
+    facts = run.new_log()[mk:]
+    heard = re.search(r"\(imp \d+, val ([+-]\d+), hops \d+\) (I heard from Elder Maren: " + FACT + ")", facts)
+    heard = heard if heard and "tree" in heard.group(2) else None
+    after = re.search(r"\[village\.Facts\] blacksmith \| trust (-?\d+)", facts)
+    # his trust moves as G1 says: a third of what it meant to her, capped (a small kindness may round to nothing)
+    with open(os.path.join(te.ROOT, "data", "gossip.json"), encoding="utf-8") as f:
+        gossip = json.load(f)
+    want = max(-gossip["trust_shift_cap"], min(gossip["trust_shift_cap"], int(int(heard.group(1)) / gossip["trust_shift_divisor"]))) if heard else None
+    moved = bool(before and after and heard) and int(after.group(1)) - int(before.group(1)) == want
+    a2, r2 = run.say("blacksmith", "Heard anything about me lately?")
+    reply = (r2 or "").split(" | ")[-1]  # village.Say logs 'entity | line | emotion | reply'
+    wrong = vp.told_by_mismatches(reply, [{"fact": heard.group(2)}]) if heard else ["no heard fact"]
+    mentions = bool(re.search(r"\b(tree|road)\b", reply.lower()))
+    # if he mentions it, he says it was told to him: by her name, or as something heard (first run: "Nah, just heard you cleared the
+    # tree on the road" - truthful hearsay, which the first version of this check, demanding her name, wrongly failed)
+    credits = bool(re.search(r"\b(maren|elder|heard|hear|word is|they say|people say|so i'm told|i'm told)\b", reply.lower()))
+    run.check("G9 news the player gave the elder reaches the blacksmith by her choice, he knows she told him, his trust moved as G1 says, and he never says the player told him",
+              bool(fact) and bool(told) and bool(heard) and moved and not wrong and (not mentions or credits),
+              "her memory %r; told on day %d (%s); kept before: %s; his memory %r; trust %s -> %s; his reply %r; wrong %s"
+              % (fact.group(0)[:70] if fact else None, days, told.group(1)[:60] if told else None, kept, heard.group(2)[:80] if heard else None,
+                 before.group(1) if before else None, after.group(1) if after else None, reply[:140], wrong))
+
+
 def main():
     if "Unreal" not in te.ue("print('Unreal')"):
         print("The editor is not reachable through tools/run_ue_python.py; open it first.")
@@ -251,6 +317,9 @@ def main():
         print("PIE started")
         if "--only" in sys.argv and "together" in sys.argv:  # development: just the C6/A5 scenario
             together_checks(run)
+            raise StopIteration
+        if "--only" in sys.argv and "loop" in sys.argv:  # development: just the G9 loop
+            loop_checks(run)
             raise StopIteration
 
         # --- the day/night cycle ------------------------------------------------------------------------------
@@ -736,6 +805,7 @@ def main():
         # --- TH6: thoughts. With the model off, a night makes no new belief and the day still runs ---------------------------
         threat = "I will burn your house down with you in it, old woman."
         together_checks(run)
+        loop_checks(run)
 
         scenario(run, "thoughts, the model off", hour=10.0)
         run.say("elder", threat)

@@ -368,6 +368,18 @@ namespace
 						{
 							S.EmitNow(A.Who);
 						}
+						if (T == A.T + 30) // spec G6 parity: whether it would pass these on to the other villager, as it feels now
+						{
+							struct FFact { int32 Imp, Val; const TCHAR* About; int32 Hops; };
+							const FFact Facts[] = {{7, 0, TEXT("secrets"), 0}, {7, -12, TEXT("nothing"), 0}, {6, 4, TEXT("village"), 1}, {9, 8, TEXT("craft"), 0}};
+							const FString Other = FString(A.Who) == TEXT("elder") ? TEXT("blacksmith") : TEXT("elder");
+							for (int32 q = 0; q < 4; ++q)
+							{
+								const FVillageLife::FShare C = S.ShareChoice(A.Who, Other, Facts[q].Imp, Facts[q].Val, Facts[q].About, Facts[q].Hops);
+								S.Emit(A.Who, TEXT("share"), {{TEXT("listener"), Other}, {TEXT("fact"), FString::Printf(TEXT("f%d"), q)}, {TEXT("score"), F(C.Score)},
+									{TEXT("share"), C.bShare ? TEXT("yes") : TEXT("no")}, {TEXT("why"), C.Why}});
+							}
+						}
 					}
 					S.Step();
 					if (!Follow.IsEmpty() && !S.V[Follow].bHasTogether)
@@ -2300,6 +2312,49 @@ FVillageLife::FNow FVillageLife::Now(const FString& Name) const
 		N.LastWhy = L.Why;
 	}
 	return N;
+}
+
+FVillageLife::FShare FVillageLife::ShareChoice(const FString& Teller, const FString& Listener, int32 Importance, int32 Valence, const FString& About, int32 Hops) const
+{
+	FShare Out;
+	const FVillager* T = V.Find(Teller);
+	if (!T)
+	{
+		return Out;
+	}
+	const FString File = TEXT("data/gossip.json");
+	const TSharedPtr<FJsonObject> Sh = VillageData::Obj(VillageData::Json(File), TEXT("share"), File);
+	auto W = [&](const TCHAR* K) { return VillageData::Num(Sh, K, File); };
+	const double Bad = FMath::Clamp(-static_cast<double>(Valence) / W(TEXT("valence_scale")), 0.0, 1.0);
+	const FRel* RL = T->FindRel(Listener);
+	const FRel* RP = T->FindRel(TEXT("player"));
+	const double AffL = RL ? RL->Affection : 0.0, AffP = RP ? RP->Affection : 0.0;
+	const FString A = About.IsEmpty() ? FString(TEXT("nothing")) : About;
+	const FVillager* L = V.Find(Listener);
+	const double* CareP = L ? L->Values.Find(A) : nullptr;
+	const double Care = CareP ? *CareP : 0.0;
+	const TArray<TPair<FString, double>> Terms = {
+		{TEXT("newsworthy"), W(TEXT("news")) * Importance / 10.0},
+		{TEXT("chatty"), W(TEXT("chatty")) * (T->Trait(TEXT("sociability")) - 0.5)},
+		{TEXT("close to ") + Listener, W(TEXT("friend")) * AffL},
+		{TEXT("it matters to ") + Listener, W(TEXT("relevant")) * Care},
+		{TEXT("keeps ") + A + TEXT(" to itself"), T->Guards.Contains(A) ? -W(TEXT("guard")) : 0.0},
+		{TEXT("fond of the player"), -W(TEXT("protect")) * Bad * FMath::Max(0.0, AffP)},
+		{TEXT("dislikes the player"), W(TEXT("spite")) * Bad * FMath::Max(0.0, -AffP)},
+		{TEXT("second-hand"), -W(TEXT("hops")) * Hops}};
+	const double Noise = (Rnd({TEXT("share"), Teller, Listener, I(Minute / 1440)}) - 0.5) * W(TEXT("noise"));
+	double Sum = W(TEXT("base")) + Noise;
+	int32 Hi = 0, Lo = 0;
+	for (int32 k = 0; k < Terms.Num(); ++k)
+	{
+		Sum += Terms[k].Value;
+		Hi = Terms[k].Value > Terms[Hi].Value ? k : Hi; // first max wins (Python max)
+		Lo = Terms[k].Value < Terms[Lo].Value ? k : Lo;
+	}
+	Out.Score = Sum;
+	Out.bShare = Sum > 0.0;
+	Out.Why = Out.bShare ? Terms[Hi].Key : (Terms[Lo].Value < 0.0 ? Terms[Lo].Key : FString(TEXT("not worth telling")));
+	return Out;
 }
 
 void FVillageLife::EmitNow(const FString& Name)

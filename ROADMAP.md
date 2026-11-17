@@ -352,7 +352,7 @@ for player visibility (Saved/eval/b4_behind_*.png). Owner save restored byte-for
       (real life-rule states, typo'd questions, with and without the block): the raw reply names the true place 81% (33%
       without), never contradicts (5% without). In the game, asked mid-meal: "We are at the bench outside the tavern, as
       we agreed." Model-side misses that remain are E76.
-   **Order from here (owner and Codex, 2026-11-17):** semantic evaluation goes with each grounding fix, so improvements are
+   **Order from here (owner and Codex, 2026-11-17; the loop is DONE, see d):** semantic evaluation goes with each grounding fix, so improvements are
    told apart from convincing-sounding errors. Then one demonstrable loop: a villager learns something, chooses whether
    to share it (personality, its relationship with the listener, how sensitive the news is, its goals; not just the most
    important fact), the listener remembers who told it (E74), and that knowledge changes a later interaction. That work
@@ -363,8 +363,18 @@ for player visibility (Saved/eval/b4_behind_*.png). Owner save restored byte-for
    lists as the fallback) (c, E73). Then e (E75), T16, 0b, D4.
    c. Promises need an executable action (the capability contract, item 5, V12/A6): after "sure!" the elder promised
       bread and herbs and nothing moved; "I'll tell Garrick your name" created no tracked request (E73).
-   d. Knowledge keeps its source: Garrick knew "Thomas" from Maren's gossip (npc_memory.json Source set) but said the
-      player told him directly. The prompt must say how each memory was learnt and the guard must catch the wrong claim (E74).
+   d. DONE with the loop (spec G1 revised, G6-G9, Z2 revised; 2026-11-17): knowledge keeps its source and news moves by
+      choice. A villager chooses whether to pass news on (data/gossip.json share: how newsworthy, how chatty, fondness for the
+      listener, the listener's interest, topics it guards, fondness or dislike for the player, second-hand; a daily draw per
+      pair), and logs why it keeps something to itself. Facts remember what they are about. Heard facts are shown as "Elder
+      Maren told you this (you did not see it, and the player did not tell you)", and a guard catches "you told me" for them.
+      News moves at every meeting, awake (talks) or in skipped time (the life rules' meetings): the evening-at-the-tavern
+      catch-up (SimulateEvening) and the disabled tavern trigger are gone, so there is no hardcoded social event left in
+      gossip. In the game (G9): the player told Maren of a cleared road; she kept it on day 1 ("not worth telling" that day),
+      told Garrick at a meeting in the skipped hours; asked "Heard anything about me lately?" he said "No, just that you
+      cleared the tree from the road. Elder Maren said you might be of use around here." Still to do from Codex's list:
+      'competing goals' in the share rule (goals are free text today), and the 'I don't know' path (a question it has no
+      answer to: say so, guess as a guess, or point to who might know).
    e. Memory extraction keeps the point: "My name's Thomas, tell the blacksmith that as well" was stored as a fact about
       telling the blacksmith, without the name; overnight readings took "I gave the player a job" as evidence the player
       is helpful (an offer is not a deed done) (E75).
@@ -500,7 +510,7 @@ unverified requirements in `docs/NPC_BEHAVIOR_SPEC.md` and stay visible in `tool
 | E76 | eval_grounding (2026-11-17) with the NOW block: the model still invents names for real places ("the Red Griffin Tavern"), mixes roles in passing ("Garrick's ale"; the V13 check only catches 'X, our R' forms), confuses whose location is asked ("Are you at the tavern?" -> "You're at the forge"), and answers a where-question evasively about 19% of the time. These are model competence, not missing context (Codex's distinction): the information was in the prompt. | Small but believable errors about the world. | Measure in the 0b semantic evals; candidates: a guard for invented proper names of places, a stronger reply model if one earns selection on these measures (docs/REPLY_MODEL_BENCHMARKS.md), shorter prompts so the NOW block weighs more. |
 | E77 | test_world R1 '06:00 the blacksmith starts work at the forge' failed once in two runs (2026-11-17): 7 s after the clock jump his life still showed 'eat @forge_bed (hungry)' with food 100 (breakfast at home just finished); the rerun passed 51/51. The life rules give work at 06:00 on seeds 1-3, days 1-2, before and after the V14 change, so it depends on the state the suite starts from. | A flaky check hides real regressions. | Look at what state R1 inherits (the jump from the previous scenario's hour) and whether a just-finished meal re-decides at once; keep the check as written. |
 | E73 | Same playtest: after "sure!" the elder promised bread and healing herbs; nothing moved. "I'll tell Garrick your name" created no tracked request. | Promises the game cannot keep break trust in the dialogue. | 0a item 5 / 12c: the capability contract (V12/A6, docs/NPC_CAPABILITIES.md): a promise is an action the game can carry out, or the villager is not allowed to make it. |
-| E74 | Same playtest: Garrick knew the player's name from Maren's gossip (npc_memory.json, Source set) but said the player told him directly. | Villagers misreport how they know things; gossip loses its point. | 0a item 12d: the prompt marks each memory first-hand or heard from whom; the guard catches "you told me" for a heard fact. |
+| E74 | **FIXED 2026-11-17 (spec G7, G9):** Garrick knew the player's name from Maren's gossip but said the player told him. Heard facts are now shown with who told them, not as an ambiguous first-person 'I heard from...'; a guard catches 'you told me/you said' for a fact only heard from another villager (VillagePrompts::ToldByMismatches, parity-checked). test_rules G7, test_in_engine G7, test_world G9. | - | - |
 | E75 | Same playtest: "My name's Thomas, tell the blacksmith that as well" was stored without the name (a fact about telling the blacksmith); overnight readings counted "I gave the player a job" as evidence the player is helpful. | Long-term memory and beliefs drift from what happened. | 0a item 12e: an eval of extraction on multi-part lines (each fact kept); reflection evidence must be something the player did, not something the villager offered. |
 | E50 | Interiors are grey-box: doorways are open gaps (no door leaves), sleeping villagers stand beside their bed (no lying pose), the cutaway pops instead of fading, rooms are one storey, and rooms are lit by the sun over the north wall (the roof's shadow falls toward the camera, so a room is bright by day rather than shaded). A villager inside a building is hidden only by the walls, so it can be glimpsed through a doorway. | Looks unfinished up close. | M5: door leaves that open, a cutaway fade, lying sprites, art pass. |
 | E51 | **FIXED 2026-11-15 (spec X1):** data and prompt files are read through one registry (`VillageData`): re-read when they change on disk (edits take effect without restarting the editor), and a key the code asks for that a file lacks is reported once by file and key. Loaders that run at the start of each play session were already fresh. | - | - |

@@ -535,6 +535,75 @@ def kinds(log):
     return [e[2] for e in log]
 
 
+def g6():
+    """Spec G6: whether a villager passes news on is its own choice, by a general rule (data/gossip.json share): personality,
+    feelings for the listener and the player, what it guards, how newsworthy. Checked as a range over villagers, facts and days."""
+    def fact(imp, val, about, hops=0, origin="o"):
+        return {"importance": imp, "valence": val, "about": about, "hops": hops, "origin": origin}
+
+    def fresh():
+        sim = Sim(seed=1, villagers=["elder", "blacksmith"])
+        sim.run_until(1, 10.0)
+        return sim
+    sim = fresh()
+    secret = fact(7, 0, "secrets", origin="The player asked where the old vault is hidden")
+    elder_secret = sim.share_choice("elder", "blacksmith", secret)
+    smith_secret = sim.share_choice("blacksmith", "elder", secret)
+    ok1 = "secrets" in vl.LIFE["villagers"]["elder"]["guards"] and not elder_secret["share"] and elder_secret["score"] < smith_secret["score"]
+    # bad news about the player: kept quiet by a teller fond of the player, spread by one who dislikes them (over 20 days of noise)
+    bad = fact(7, -12, "nothing", origin="The player threatened Garrick")
+    kept, spread = 0, 0
+    for day in range(20):
+        a = fresh()
+        a.minute += day * 1440
+        a.v["elder"].r("player")["affection"] = 0.6
+        kept += not a.share_choice("elder", "blacksmith", bad)["share"]
+        b = fresh()
+        b.minute += day * 1440
+        b.v["elder"].r("player")["affection"] = -0.5
+        spread += b.share_choice("elder", "blacksmith", bad)["share"]
+    ok2 = kept > 20 - spread  # fond: kept more often than the one who dislikes the player keeps it
+    # a friend hears more than a stranger; newsworthy beats trivial; second-hand counts for less
+    s = fresh()
+    plain = fact(6, 4, "village", origin="The player mended the fence")
+    stranger = s.share_choice("blacksmith", "elder", plain)["score"]
+    s.v["blacksmith"].r("elder")["affection"] = 0.6
+    friend = s.share_choice("blacksmith", "elder", plain)["score"]
+    big = s.share_choice("blacksmith", "elder", fact(9, 4, "village", origin="b"))["score"]
+    small = s.share_choice("blacksmith", "elder", fact(4, 4, "village", origin="b"))["score"]
+    second = s.share_choice("blacksmith", "elder", fact(6, 4, "village", hops=1, origin="The player mended the fence"))["score"]
+    ok3 = friend > stranger and big > small and second < friend
+    # variety: across days, pairs and facts some news is told and some kept, and the same fact is not always treated alike
+    facts = [secret, bad, plain, fact(8, 8, "craft", origin="c1"), fact(5, -6, "honesty", origin="c2"), fact(6, 3, "food", origin="c3")]
+    told, total, mixed = 0, 0, 0
+    for f in facts:
+        for teller, listener in (("elder", "blacksmith"), ("blacksmith", "elder")):
+            seen = set()
+            for day in range(30):
+                x = fresh()
+                x.minute += day * 1440
+                c = x.share_choice(teller, listener, f)
+                told += c["share"]
+                total += 1
+                seen.add(c["share"])
+            mixed += len(seen) == 2
+    rate = told / float(total)
+    ok4 = 0.2 <= rate <= 0.9 and mixed >= 2
+    # picking: the one it most wants to tell; nothing (and why) when it wants to tell none of them
+    p = fresh()
+    # ranking is what this measures: a teller fond of the listener (first run: a stranger who tells nothing at all, a legitimate
+    # answer to another question)
+    p.v["blacksmith"].r("elder")["affection"] = 0.6
+    pick, why = p.pick_news("blacksmith", "elder", [fact(4, 1, "food", origin="small"), fact(9, 6, "craft", origin="big")])
+    none, why_none = p.pick_news("elder", "blacksmith", [secret])
+    ok5 = pick is not None and pick["origin"] == "big" and none is None and bool(why_none)
+    check("G6", ok1 and ok2 and ok3 and ok4 and ok5,
+          "secret: elder %.2f (%s, %s) vs smith %.2f; bad news kept by the fond %d/20, spread by the hostile %d/20; friend %.2f vs stranger %.2f, "
+          "big %.2f vs small %.2f, second-hand %.2f; told %.0f%% of %d, %d fact/pair mixes; pick %s, none because %r"
+          % (elder_secret["score"], elder_secret["share"], elder_secret["why"], smith_secret["score"], kept, spread, friend, stranger,
+             big, small, second, 100 * rate, total, mixed, pick and pick["origin"], why_none))
+
+
 def v14():
     """Spec V14 (E72): the game knows, and tells the reply, where the villager is, what it is doing and where a shared activity
     with the player stands. Written from the intention: checked across leading, eating together, working and walking."""
@@ -683,6 +752,7 @@ def main():
     th8()
     a5()
     v14()
+    g6()
     print("\n%d failed: %s" % (len(FAILS), ", ".join(FAILS)) if FAILS else "\nall passed")
     sys.exit(1 if FAILS else 0)
 

@@ -7,8 +7,9 @@
 class AVillageCharacter;
 
 /**
- * Evening gossip (ROADMAP M4, data/gossip.json). When two villagers stand at gossip places in the evening, each tells the
- * other one fact about the player that the listener does not know yet. The GAME moves the fact (with its importance
+ * News about the player moving between villagers (data/gossip.json, spec G1, G2, G6-G9). Whenever two villagers meet (a talk,
+ * VillageTalkSubsystem; or a meeting the life rules make in time skipped through sleep, MeetInSkippedTime) each may tell the
+ * other one fact about the player that the listener does not know yet, if it chooses to (FVillageLife::ShareChoice). The GAME moves the fact (with its importance
  * decayed and its hop count raised) and shifts the listener's trust toward the player by a fraction of the event's valence,
  * so bullying one villager costs you with the others. The model only phrases the overheard line (background priority) for
  * the speech bubble above the speaker.
@@ -32,9 +33,9 @@ public:
 	/** village.Reset: the day numbers start over, so forget which pairs already gossiped on which day. */
 	void ResetAll() { Done.Empty(); }
 
-	/** Run the evening of Day from FromHour on, unwatched (the player sleeps): every pair the schedules put at the gossip places
-	 *  meets under the same rules as in Tick, without speech bubbles (spec Z2). Returns how many pieces of news moved. */
-	int32 SimulateEvening(int32 Day, float FromHour);
+	/** Spec G8, Z2: the meetings the life rules made in skipped time ((minute, villager, villager) in order), unwatched: news
+	 *  moves under the same rules, without speech bubbles. Returns how many pieces of news moved. */
+	int32 MeetInSkippedTime(const TArray<TTuple<int64, FString, FString>>& Meetings);
 
 	/** Two villagers meet: each tells the other one thing the other does not know (once per pair per day). Returns news moved
 	 *  (0-2); OutTold gets (teller, the told fact in third person). bPhrase: let this subsystem phrase a bubble line itself
@@ -45,12 +46,9 @@ private:
 	/** Speaker tells Listener one thing they do not know. Returns true if something was shared. */
 	bool Exchange(AVillageCharacter* Speaker, AVillageCharacter* Listener, bool bPhrase = true, FString* OutCore = nullptr);
 
-	float Accum = 0.0f;
-	bool bTavernOnly = false; // the old evening-at-the-tavern trigger, superseded by VillageTalkSubsystem
 	TSet<FString> Done; // "speaker|listener|day"
 
-	float FromHour = 18.5f, ToHour = 22.5f, MaxDistance = 450.0f, BubbleSeconds = 9.0f;
+	float BubbleSeconds = 9.0f;
 	int32 MinImportance = 4, MaxHops = 2, ImportanceDecay = 2, ShiftDivisor = 3, ShiftCap = 4;
-	TArray<FString> Places;
 	FString HeardTemplate, FallbackLine;
 };

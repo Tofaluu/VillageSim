@@ -30,6 +30,8 @@ with open(os.path.join(ROOT, "prompts", "reflect.json"), encoding="utf-8") as _f
 with open(os.path.join(ROOT, "prompts", "life.json"), encoding="utf-8") as _f:
     LIFE_PROMPTS = json.load(_f)
 NOW = LIFE["now"]
+with open(os.path.join(ROOT, "data", "gossip.json"), encoding="utf-8") as _f:
+    GOSSIP = json.load(_f)  # spec G6: whether a villager passes news on
 NEEDS = ("energy", "satiety", "social")
 EMOTIONS = ("joy", "sadness", "anger", "fear", "pride", "gratitude", "worry", "hurt")
 WALK_CM_PER_MIN = 120.0
@@ -495,6 +497,49 @@ class Sim:
             last = dict(lt)
         return {"here": here, "near": near, "heading": heading, "doing": vil.activity, "other": vil.target_agent,
                 "together": together, "last": last}
+
+    def share_choice(self, teller, listener, fact):
+        """Spec G6: does `teller` want to tell `listener` this fact about the player? fact: {importance, valence, about, hops,
+        origin}. Returns {score, share, why}. Its own personality and feelings decide (data/gossip.json share); a fixed draw
+        from teller, listener and day (how much it feels like talking to them today) adds variety. Mirrors FVillageLife::ShareChoice."""
+        sh = GOSSIP["share"]
+        t = self.v[teller]
+        bad = clamp(-fact["valence"] / float(sh["valence_scale"]), 0.0, 1.0)
+        aff_l = t.rel.get(listener, {}).get("affection", 0.0)
+        aff_p = t.rel.get("player", {}).get("affection", 0.0)
+        about = fact.get("about") or "nothing"
+        care = LIFE["villagers"].get(listener, {}).get("values", {}).get(about, 0.0) if listener in LIFE["villagers"] else 0.0
+        terms = [
+            ("newsworthy", sh["news"] * fact["importance"] / 10.0),
+            ("chatty", sh["chatty"] * (t.traits["sociability"] - 0.5)),
+            ("close to " + listener, sh["friend"] * aff_l),
+            ("it matters to " + listener, sh["relevant"] * care),
+            ("keeps " + about + " to itself", -sh["guard"] if about in t.d.get("guards", []) else 0.0),
+            ("fond of the player", -sh["protect"] * bad * max(0.0, aff_p)),
+            ("dislikes the player", sh["spite"] * bad * max(0.0, -aff_p)),
+            ("second-hand", -sh["hops"] * fact.get("hops", 0)),
+        ]
+        noise = (self.rnd("share", teller, listener, self.minute // 1440) - 0.5) * sh["noise"]
+        score = sh["base"] + sum(v for _, v in terms) + noise
+        share = score > 0.0
+        if share:
+            why = max(terms, key=lambda kv: kv[1])[0]
+        else:
+            low = min(terms, key=lambda kv: kv[1])
+            why = low[0] if low[1] < 0.0 else "not worth telling"
+        return {"score": score, "share": share, "why": why}
+
+    def pick_news(self, teller, listener, facts):
+        """Spec G6: of the facts the listener does not know, the one the teller most wants to tell (first wins a tie), if it wants
+        to tell it; else (None, why it keeps the best one to itself). Mirrors FVillageLife::PickNews."""
+        best, bc = None, None
+        for f in facts:
+            c = self.share_choice(teller, listener, f)
+            if bc is None or c["score"] > bc["score"]:
+                best, bc = f, c
+        if best is None:
+            return None, "nothing new"
+        return (best, bc["why"]) if bc["share"] else (None, bc["why"])
 
     def emit_now(self, name):
         """The facts of Sim.now as a log entry (parity with the game, scenario=together)."""
@@ -1294,6 +1339,9 @@ TOGETHER_SCRIPT = [  # (minute of the day, villager, what the player asks), spec
 ]
 
 
+SHARE_FACTS = [(7, 0, "secrets", 0), (7, -12, "nothing", 0), (6, 4, "village", 1), (9, 8, "craft", 0)]
+
+
 def together_scenario(seed, days):
     """Spec A5 parity (with FVillageLife, console village.LifeSim scenario=together): each day the player asks TOGETHER_SCRIPT,
     standing 150 cm beside the villager; it follows whoever agreed to lead it or eat with it (keeping 150 cm behind, at most
@@ -1328,6 +1376,11 @@ def together_scenario(seed, days):
         for at, who, _ in TOGETHER_SCRIPT:  # spec V14: what the game would tell a reply, at points after each request
             if t in (at + 15, at + 45, at + 75):
                 sim.emit_now(who)
+            if t == at + 30:  # spec G6 parity: whether it would pass these on to the other villager, as it feels now
+                other = "blacksmith" if who == "elder" else "elder"
+                for k, (imp, val, about, hops) in enumerate(SHARE_FACTS):
+                    c = sim.share_choice(who, other, {"importance": imp, "valence": val, "about": about, "hops": hops})
+                    sim.emit(who, "share", listener=other, fact="f%d" % k, score=c["score"], share="yes" if c["share"] else "no", why=c["why"])
         sim.step()
         if follow and sim.v[follow].together is None:
             follow = ""

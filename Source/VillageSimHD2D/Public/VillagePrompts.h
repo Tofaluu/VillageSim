@@ -88,5 +88,10 @@ namespace VillagePrompts
 	VILLAGESIMHD2D_API TArray<FString> RoleMismatches(const FString& Text, const TArray<FPersonRole>& People, const FString& Speaker);
 	/** Spec V14: places the text says the villager (or it and the player) is at right now that are not in Here. Forms: every
 	 *  name of a place (lower case) -> the place, in file order (FVillageLife::PlaceForms). Mirror of village_prompts.wrong_places. */
+	/** Spec G7: (teller, what was told) if Fact was stored as told by another villager (data/gossip.json heard_template), else ("", Fact). */
+	VILLAGESIMHD2D_API TPair<FString, FString> HeardParts(const FString& Fact);
+	/** Spec G7 (E74): a sentence saying the player told it something it only heard from another villager. Mirror of
+	 *  village_prompts.told_by_mismatches. */
+	VILLAGESIMHD2D_API TArray<FString> ToldByMismatches(const FString& Text, const TArray<FString>& Facts);
 	VILLAGESIMHD2D_API TArray<FString> WrongPlaces(const FString& Text, const TSet<FString>& Here, const TArray<TPair<FString, FString>>& Forms);
 }

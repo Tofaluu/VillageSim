@@ -15,6 +15,7 @@ struct FVillageMemoryFact
 	int32 Hops = 0;       // 0 = seen first-hand, n = heard through n gossips
 	FString Source;       // who told the NPC (empty = first-hand)
 	FString Origin;       // the original first-hand wording, used to avoid telling someone what they already know
+	FString About;        // what it is about (the judge's 'about'; empty = nothing in particular), for choosing what to tell (spec G6)
 };
 
 /** How one entity feels about another (schemas/npc_memory_schema.json: relationships). */
@@ -66,7 +67,7 @@ public:
 	bool NewsForPlayer(const FString& NpcId, int32 MinImportance, FString& OutFact, int32& OutImportance) const;
 
 	/** Adds a fact, merging duplicates and evicting the least important/oldest beyond MaxFacts. */
-	void AddFact(const FString& NpcId, const FString& Fact, int32 Importance, int32 Valence = 0, int32 Hops = 0, const FString& Source = FString(), const FString& Origin = FString());
+	void AddFact(const FString& NpcId, const FString& Fact, int32 Importance, int32 Valence = 0, int32 Hops = 0, const FString& Source = FString(), const FString& Origin = FString(), const FString& About = FString());
 
 	/** Changes Subject's trust in Target by Delta (clamped) and stamps the interaction day. */
 	void AddTrust(const FString& NpcId, const FString& TargetId, int32 Delta);

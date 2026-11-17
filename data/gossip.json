@@ -1,9 +1,5 @@
 {
-  "_comment": "Evening gossip (ROADMAP M4). When two villagers stand at gossip places in the evening, each tells the other ONE firsthand-or-recent fact about the player that the listener does not know. The GAME moves the fact and shifts the listener's trust toward the player (reputation); the model only phrases the overheard line, at background priority. Read by VillageGossipSubsystem.cpp.",
-  "from_hour": 18.5,
-  "to_hour": 22.5,
-  "places": ["tavern_terrace", "tavern_bench"],
-  "max_distance": 450,
+  "_comment": "News about the player moving between villagers (spec G1, G2, G6-G8). Whenever two villagers meet (a talk while the player is awake, VillageTalkSubsystem; a meeting the life rules make in time skipped through sleep, their talk events) each may tell the other ONE thing about the player the listener does not know, if it chooses to (share). The GAME moves the fact (who told it kept) and shifts the listener's trust toward the player; the model only phrases an overheard line. Read by VillageGossipSubsystem.cpp, FVillageLife::ShareChoice and tools/village_life.py.",
   "min_importance_to_share": 4,
   "max_hops": 2,
   "importance_decay": 2,
@@ -11,5 +7,19 @@
   "trust_shift_cap": 4,
   "bubble_seconds": 9,
   "heard_template": "I heard from {speaker}: {fact}",
-  "fallback_line": "Between us: {fact}"
+  "fallback_line": "Between us: {fact}",
+  "share": {
+    "_comment": "Spec G6: whether the teller wants to tell a fact. score = base + news x importance/10 + chatty x (sociability - 0.5) + friend x its affection for the listener + relevant x how much the listener cares about what the fact is about - guard (if the teller guards that topic) - protect x badness x its fondness for the player + spite x badness x its dislike of the player - hops x times retold + noise x (a fixed draw from teller, listener and day - 0.5: how much it feels like talking to this listener today; the same for every fact, so the ranking of facts stays its own). badness = -valence / valence_scale, 0..1. It tells the fact it most wants to, if that score is above 0; otherwise it keeps quiet, and the most negative part says why. No villager, fact or topic is named here.",
+    "base": -0.5,
+    "news": 0.5,
+    "chatty": 0.4,
+    "friend": 0.6,
+    "relevant": 0.3,
+    "guard": 0.8,
+    "protect": 0.8,
+    "spite": 0.5,
+    "hops": 0.25,
+    "noise": 0.5,
+    "valence_scale": 12
+  }
 }

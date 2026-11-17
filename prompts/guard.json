@@ -122,6 +122,13 @@
   ],
   "negation_pattern": "\\b(no|nothing|not|never|none|nay|naught|without)\\b|n't\\b",
   "clause_break_pattern": ",|;|:|\\bbut\\b|\\bthough\\b|\\bhowever\\b",
+  "_told_claims": "Spec G7 (E74): a reply saying the player told it something ('you told me', 'you said', 'as you told me'). Its sentence's key words (at least told_min_shared shared with a memory, ignoring told_stop) find the memory it means; if that memory was only heard from another villager, the claim is wrong.",
+  "told_claims": [
+    "\\byou(?:\\s+yourself)?\\s+(?:told|said|mentioned)\\b",
+    "\\bas\\s+you\\s+(?:told|said)\\b"
+  ],
+  "told_min_shared": 2,
+  "told_stop": ["told", "said", "tell", "mentioned", "yourself", "player", "that", "this", "with", "from", "have", "your", "what", "when", "they", "them", "their", "there", "about", "heard", "were", "would", "could", "just", "lad", "lass", "child"],
   "_place_claims": "Spec V14 (E72): a reply claiming the villager (or the villager and the player) is at a named place right now. Each pattern is followed by an optional 'the' and a place name from data/life.json places.*.names; a claim of a place more than now.claim_ok_cm away from the villager is wrong. 'we' claims need no time word; 'I' claims need one (still, now, already...), so 'I'm at the forge most days' is not a claim. Negated, past and future forms do not match.",
   "place_claims": [
     "\\bwe(?:'re| are|'ve| have)?(?:\\s+(?:still|now|already|right|finally|here|just|both))*\\s+(?:(?:arrived|reached|made it|got|come)\\s+(?:at|to)?\\s*|(?:at|in|by|inside|on)\\s+)",

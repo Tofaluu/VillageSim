@@ -19,6 +19,7 @@
 #include "VillageCharacter.h"
 #include "VillageClockSubsystem.h"
 #include "VillageDialogueSubsystem.h"
+#include "VillageGossipSubsystem.h"
 #include "VillageDialogueWidget.h"
 #include "VillageMemorySubsystem.h"
 #include "VillageSave.h"
@@ -484,7 +485,27 @@ void UVillageLifeSubsystem::CatchUp()
 	Sim->ArriveCm = 25.0;
 	const int32 From = Sim->Log.Num();
 	Sim->Run(Target - Sim->Minute);
+	// spec G8, Z2: every meeting the life rules made in the skipped time is a chance for news, under the same rules as a talk
+	TArray<TTuple<int64, FString, FString>> Meetings;
+	for (int32 i = From; i < Sim->Log.Num(); ++i)
+	{
+		const FVillageLife::FLogEntry& E = Sim->Log[i];
+		if (E.Kind == TEXT("talk"))
+		{
+			for (const TPair<FString, FString>& F : E.Fields)
+			{
+				if (F.Key == TEXT("other"))
+				{
+					Meetings.Add(MakeTuple(E.Minute, E.Who, F.Value));
+				}
+			}
+		}
+	}
 	HandleNewLog(From);
+	if (UVillageGossipSubsystem* G = GetWorld()->GetSubsystem<UVillageGossipSubsystem>())
+	{
+		G->MeetInSkippedTime(Meetings);
+	}
 	Sim->bLive = true;
 	Sim->ArriveCm = LiveArriveCm;
 	ApplyToActors(true);
@@ -894,6 +915,11 @@ FString UVillageLifeSubsystem::NowLine(const FString& EntityId) const
 		Last = W->GetObjectField(TEXT("last"))->GetStringField(N.bLastDone ? TEXT("done") : TEXT("cancelled")).Replace(TEXT("{what}"), *What).Replace(TEXT("{why}"), *N.LastWhy);
 	}
 	return W->GetStringField(TEXT("line")).Replace(TEXT("{where}"), *WhereText).Replace(TEXT("{doing}"), *Doing).Replace(TEXT("{together}"), *Together).Replace(TEXT("{last}"), *Last);
+}
+
+FVillageLife::FShare UVillageLifeSubsystem::ShareChoice(const FString& Teller, const FString& Listener, int32 Importance, int32 Valence, const FString& About, int32 Hops) const
+{
+	return Sim.IsValid() ? Sim->ShareChoice(Teller, Listener, Importance, Valence, About, Hops) : FVillageLife::FShare();
 }
 
 TSet<FString> UVillageLifeSubsystem::PlacesHereOf(const FString& EntityId) const

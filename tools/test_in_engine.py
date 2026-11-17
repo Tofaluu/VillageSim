@@ -663,9 +663,16 @@ def main():
         run.check("Z1 after 18:00 the player sleeps, wakes at 06:00 the next day, villagers at their morning places",
                   "[sleep] woke on day" in seg and d1 == (d0 or 0) + 1 and h is not None and 6.0 <= h < 6.5 and all(v == "ok" for v in where.values()),
                   "day %s -> %s, hour %s, villagers %s" % (d0, d1, h, where))
-        run.check("Z2 the skipped evening still happened: the news reached the elder overnight, without speech bubbles",
-                  "passed unwatched" in seg and "I heard from Garrick" in facts and "tag=background" not in seg,
-                  re.findall(r"\[gossip\][^\n]*", seg)[:2])
+        # Z2 revised 2026-11-17 (owner: no hardcoded events; spec G6, G8): the skipped hours are lived by the life rules, every meeting
+        # they make is a chance for news, and whether the news is passed on is the teller's choice. Was: the evening at the tavern
+        # ran from the schedules and the news always reached the elder.
+        met = re.search(r"\[gossip\] skipped time: (\d+) meeting\(s\) the villagers' lives made, (\d+) piece", seg)
+        talks = len(re.findall(r"\[life\] \d\d:\d\d \w+ talk other=", seg))
+        told = "I heard from Garrick" in facts
+        kept = re.search(r"\[gossip\] blacksmith keeps to itself, with elder: [^\n]*", seg)
+        run.check("Z2 the skipped hours were lived: the villagers' meetings in them were chances for news, decided by the teller, without speech bubbles",
+                  bool(met) and int(met.group(1)) == talks and talks >= 1 and (told or bool(kept)) and "tag=background" not in seg,
+                  "%s; talks in the life log %d; told the elder: %s; %s" % (met.group(0) if met else None, talks, told, re.findall(r"\[gossip\][^\n]*", seg)[:3]))
 
         # --- S10 / T8 / V9: questions never hand anything over; numbers only from what the NPC was given ---------------
         mk = len(run.new_log())
@@ -858,6 +865,19 @@ def main():
             if game != mirror:
                 bad8.append("%s %r: game %r, mirror %r" % (place, text[:40], game, mirror))
         run.check("V14 the game's place-claim check gives the mirror's verdicts", not bad8, "; ".join(bad8))
+        facts9 = ["I heard from Elder Maren: The player mended the broken fence by Elder Maren's well.", "The player said their name is Thomas."]
+        bad9 = []
+        for text in ["You told me you mended Maren's fence, lad.", "Maren told me you mended her fence.", "You told me your name is Thomas.",
+                     "As you told me yourself, you mended that broken fence.", "You said hello, that's all."]:
+            mk = len(run.new_log())
+            console("village.Told %s||%s" % ("|".join(facts9), text))
+            time.sleep(0.8)
+            m = re.search(r"\[village\.Told\] .* => (.*)", run.new_log()[mk:])
+            game = m.group(1).strip() if m else None
+            mirror = "; ".join(vp6.told_by_mismatches(text, [{"fact": f} for f in facts9]))
+            if game != mirror:
+                bad9.append("%r: game %r, mirror %r" % (text[:40], game, mirror))
+        run.check("G7 the game's 'you told me' check gives the mirror's verdicts", not bad9, "; ".join(bad9))
 
         # --- X1: a prompt edited while the game runs is used at once (no editor restart); a missing data key is reported ---------
         lp = os.path.join(ROOT, "prompts", "life.json")

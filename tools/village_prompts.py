@@ -109,6 +109,53 @@ def when(fact_day, day, this_conversation=False):
     return _fill(w["days_ago"], n=ago)
 
 
+def _heard_template():
+    with open(os.path.join(ROOT, "data", "gossip.json"), encoding="utf-8") as f:
+        return json.load(f)["heard_template"]
+
+
+_HEARD = _heard_template()
+
+
+def heard_parts(fact):
+    """Spec G7: (teller, what was told) if the fact was stored as told by another villager (data/gossip.json heard_template),
+    else ('', fact). Mirrors VillagePrompts::HeardParts."""
+    pre, rest = _HEARD.split("{speaker}", 1)
+    mid = rest.split("{fact}", 1)[0]
+    if fact.startswith(pre) and mid in fact[len(pre):]:
+        teller, body = fact[len(pre):].split(mid, 1)
+        return teller, body
+    return "", fact
+
+
+def _key_words(text):
+    stop = set(_GUARD["told_stop"])
+    return {w for w in re.findall(r"[a-z']+", text.lower().replace("’", "'")) if len(w) >= 4 and w not in stop}
+
+
+def told_by_mismatches(text, facts):
+    """Spec G7 (E74): ['the player telling you that (Elder Maren told you)'] for each sentence of the reply that says the player
+    told it something it only heard from another villager. facts: the villager's memories [{fact}]. Mirrors
+    VillagePrompts::ToldByMismatches."""
+    out = []
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        s = sentence.lower().replace("’", "'")
+        if not any(re.search(p, s) for p in _GUARD["told_claims"]):
+            continue
+        words = _key_words(s)
+        best, best_n = None, 0
+        for f in facts:
+            teller, body = heard_parts(f["fact"])
+            n = len(words & _key_words(body))
+            if n > best_n:
+                best, best_n = (teller, body), n
+        if best and best[0] and best_n >= _GUARD["told_min_shared"]:
+            note = "the player telling you that (%s told you)" % best[0]
+            if note not in out:
+                out.append(note)
+    return out
+
+
 def memory_section(day, hour, last_day, trust, disposition, facts, conversation_start=None):
     """last_day == 0 means never met. facts: [{day, hour, fact, imp}]; conversation_start = (day, hour) the open conversation began."""
     out = _fill(_MEMORY["today"], day=day, period=period(hour))
@@ -120,7 +167,11 @@ def memory_section(day, hour, last_day, trust, disposition, facts, conversation_
         out += _MEMORY["remember_header"]
         for f in sorted(facts, key=lambda f: (-f["imp"], -f["day"])):
             now = conversation_start is not None and f.get("hour") is not None and f["day"] * 24 + f["hour"] >= conversation_start[0] * 24 + conversation_start[1]
-            out += _fill(_MEMORY["fact_line"], when=when(f["day"], day, now), fact=f["fact"])
+            teller, body = heard_parts(f["fact"])
+            if teller:  # spec G7: told by another villager, and it knows by whom
+                out += _fill(_MEMORY["heard_line"], when=when(f["day"], day, now), teller=teller, fact=body)
+            else:
+                out += _fill(_MEMORY["fact_line"], when=when(f["day"], day, now), fact=f["fact"])
     return out
 
 

@@ -11,8 +11,8 @@
 #include "Serialization/JsonSerializer.h"
 #include "VillageCharacter.h"
 #include "VillageDialogueSubsystem.h"
+#include "VillageLifeSubsystem.h"
 #include "VillageMemorySubsystem.h"
-#include "VillageScheduleComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogVillageGossip, Log, All);
 
@@ -46,9 +46,6 @@ void UVillageGossipSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		UE_LOG(LogVillageGossip, Error, TEXT("data/gossip.json is missing or unreadable: no gossip"));
 		return;
 	}
-	FromHour = static_cast<float>(Root->GetNumberField(TEXT("from_hour")));
-	ToHour = static_cast<float>(Root->GetNumberField(TEXT("to_hour")));
-	MaxDistance = static_cast<float>(Root->GetNumberField(TEXT("max_distance")));
 	BubbleSeconds = static_cast<float>(Root->GetNumberField(TEXT("bubble_seconds")));
 	MinImportance = static_cast<int32>(Root->GetNumberField(TEXT("min_importance_to_share")));
 	MaxHops = static_cast<int32>(Root->GetNumberField(TEXT("max_hops")));
@@ -57,14 +54,6 @@ void UVillageGossipSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	ShiftCap = static_cast<int32>(Root->GetNumberField(TEXT("trust_shift_cap")));
 	Root->TryGetStringField(TEXT("heard_template"), HeardTemplate);
 	Root->TryGetStringField(TEXT("fallback_line"), FallbackLine);
-	const TArray<TSharedPtr<FJsonValue>>* Ps = nullptr;
-	if (Root->TryGetArrayField(TEXT("places"), Ps))
-	{
-		for (const TSharedPtr<FJsonValue>& V : *Ps)
-		{
-			Places.Add(V->AsString());
-		}
-	}
 }
 
 FString UVillageGossipSubsystem::ToThirdPerson(const FString& Fact, const FString& Name)
@@ -90,46 +79,8 @@ FString UVillageGossipSubsystem::ToThirdPerson(const FString& Fact, const FStrin
 void UVillageGossipSubsystem::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
-	// Meetings now happen anywhere, as conversations (VillageTalkSubsystem, spec N1-N3), which call MeetPair for the news.
-	// This subsystem keeps the rules for moving news, and SimulateEvening for nights the player sleeps through.
-	if (bTavernOnly == false)
-	{
-		return;
-	}
-	Accum += DeltaTime;
-	if (Accum < 2.0f || Places.Num() == 0)
-	{
-		return;
-	}
-	Accum = 0.0f;
-	UWorld* World = GetWorld();
-	const UVillageMemorySubsystem* Mem = World && World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>() : nullptr;
-	if (!Mem || Mem->GetHour() < FromHour || Mem->GetHour() > ToHour)
-	{
-		return;
-	}
-
-	TArray<AVillageCharacter*> Ready;
-	for (TActorIterator<AVillageCharacter> It(World); It; ++It)
-	{
-		const UVillageScheduleComponent* S = It->FindComponentByClass<UVillageScheduleComponent>();
-		if (!It->IsPlayerControlled() && !It->EntityID.IsEmpty() && !It->bInConversation && S && S->IsAtDestination() && Places.Contains(S->GetCurrentPlace()))
-		{
-			Ready.Add(*It);
-		}
-	}
-	for (int32 i = 0; i < Ready.Num(); ++i)
-	{
-		for (int32 j = i + 1; j < Ready.Num(); ++j)
-		{
-			AVillageCharacter* A = Ready[i];
-			AVillageCharacter* B = Ready[j];
-			if (FVector::Dist2D(A->GetActorLocation(), B->GetActorLocation()) <= MaxDistance)
-			{
-				MeetPair(A, B, Mem->GetDay(), true);
-			}
-		}
-	}
+	// Meetings happen anywhere, as conversations (VillageTalkSubsystem, spec N1-N3) or, in time skipped through sleep, as the
+	// life rules' meetings (MeetInSkippedTime, spec G8); both call MeetPair. There is no evening window and no fixed place.
 }
 
 int32 UVillageGossipSubsystem::MeetPair(AVillageCharacter* A, AVillageCharacter* B, int32 Day, bool bPhrase, TArray<TPair<AVillageCharacter*, FString>>* OutTold)
@@ -151,39 +102,28 @@ int32 UVillageGossipSubsystem::MeetPair(AVillageCharacter* A, AVillageCharacter*
 	return (bAB ? 1 : 0) + (bBA ? 1 : 0);
 }
 
-int32 UVillageGossipSubsystem::SimulateEvening(int32 Day, float From)
+int32 UVillageGossipSubsystem::MeetInSkippedTime(const TArray<TTuple<int64, FString, FString>>& Meetings)
 {
-	TArray<AVillageCharacter*> Npcs;
+	TMap<FString, AVillageCharacter*> ById;
 	for (TActorIterator<AVillageCharacter> It(GetWorld()); It; ++It)
 	{
 		if (!It->IsPlayerControlled() && !It->EntityID.IsEmpty())
 		{
-			Npcs.Add(*It);
+			ById.Add(It->EntityID, *It);
 		}
 	}
-	int32 Moved = 0;
-	// step through the evening a quarter of an hour at a time; a pair meets when the schedules put both at gossip places
-	for (float H = FMath::Max(From, FromHour); H <= ToHour; H += 0.25f)
+	int32 Moved = 0, Met = 0;
+	for (const TTuple<int64, FString, FString>& M : Meetings)
 	{
-		TArray<AVillageCharacter*> There;
-		for (AVillageCharacter* N : Npcs)
+		AVillageCharacter** A = ById.Find(M.Get<1>());
+		AVillageCharacter** B = ById.Find(M.Get<2>());
+		if (A && B)
 		{
-			FString Place;
-			FVector Pos;
-			if (UVillageScheduleComponent::PlaceAtHour(N->EntityID, H, Place, Pos) && Places.Contains(Place))
-			{
-				There.Add(N);
-			}
-		}
-		for (int32 i = 0; i < There.Num(); ++i)
-		{
-			for (int32 j = i + 1; j < There.Num(); ++j)
-			{
-				Moved += MeetPair(There[i], There[j], Day, false);
-			}
+			++Met;
+			Moved += MeetPair(*A, *B, static_cast<int32>(M.Get<0>() / 1440) + 1, false);
 		}
 	}
-	UE_LOG(LogVillageGossip, Log, TEXT("[gossip] the evening of day %d passed unwatched from %05.2f h: %d piece(s) of news moved"), Day, From, Moved);
+	UE_LOG(LogVillageGossip, Log, TEXT("[gossip] skipped time: %d meeting(s) the villagers' lives made, %d piece(s) of news moved"), Met, Moved);
 	return Moved;
 }
 
@@ -197,35 +137,56 @@ bool UVillageGossipSubsystem::Exchange(AVillageCharacter* Speaker, AVillageChara
 		return false;
 	}
 
-	// the most important thing the listener does not know yet (ties: the more emotionally charged)
+	// of what the listener does not know yet, the thing the teller most wants to tell, if it wants to tell it (spec G6: its
+	// personality and feelings decide, FVillageLife::ShareChoice; tools/village_life.py pick_news)
+	const UVillageLifeSubsystem* Life = GetWorld()->GetSubsystem<UVillageLifeSubsystem>();
+	const bool bLives = Life && Life->Find(Speaker->EntityID);
 	const FVillageMemoryFact* Pick = nullptr;
+	FVillageLife::FShare Best;
 	for (const FVillageMemoryFact& F : *Facts)
 	{
 		if (F.Importance < MinImportance || F.Hops >= MaxHops || Mem->KnowsEvent(Listener->EntityID, F.Origin))
 		{
 			continue;
 		}
-		if (!Pick || F.Importance > Pick->Importance || (F.Importance == Pick->Importance && FMath::Abs(F.Valence) > FMath::Abs(Pick->Valence)))
+		FVillageLife::FShare C;
+		if (bLives)
+		{
+			C = Life->ShareChoice(Speaker->EntityID, Listener->EntityID, F.Importance, F.Valence, F.About, F.Hops);
+		}
+		else
+		{
+			C.Score = F.Importance; // a villager without a life: the old rule, the most important thing
+			C.bShare = true;
+			C.Why = TEXT("most important");
+		}
+		if (!Pick || C.Score > Best.Score)
 		{
 			Pick = &F;
+			Best = C;
 		}
 	}
 	if (!Pick)
 	{
 		return false;
 	}
+	if (!Best.bShare)
+	{
+		UE_LOG(LogVillageGossip, Log, TEXT("[gossip] %s keeps to itself, with %s: %s (%s)"), *Speaker->EntityID, *Listener->EntityID, *Pick->Fact, *Best.Why);
+		return false;
+	}
 
 	const FVillageMemoryFact Shared = *Pick; // copy: AddFact below may reallocate the listener's array, never the speaker's, but be safe
 	const FString Core = ToThirdPerson(Shared.Origin, Speaker->DisplayName);
 	const FString Heard = HeardTemplate.Replace(TEXT("{speaker}"), *Speaker->DisplayName).Replace(TEXT("{fact}"), *Core);
-	Mem->AddFact(Listener->EntityID, Heard, FMath::Max(1, Shared.Importance - ImportanceDecay), Shared.Valence, Shared.Hops + 1, Speaker->EntityID, Shared.Origin);
+	Mem->AddFact(Listener->EntityID, Heard, FMath::Max(1, Shared.Importance - ImportanceDecay), Shared.Valence, Shared.Hops + 1, Speaker->EntityID, Shared.Origin, Shared.About);
 
 	const int32 Shift = FMath::Clamp(Shared.Valence / ShiftDivisor, -ShiftCap, ShiftCap);
 	if (Shift != 0)
 	{
 		Mem->AddTrust(Listener->EntityID, TEXT("player"), Shift);
 	}
-	UE_LOG(LogVillageGossip, Log, TEXT("[gossip] %s -> %s: %s (listener trust %+d)"), *Speaker->EntityID, *Listener->EntityID, *Core, Shift);
+	UE_LOG(LogVillageGossip, Log, TEXT("[gossip] %s -> %s: %s (listener trust %+d; told because %s)"), *Speaker->EntityID, *Listener->EntityID, *Core, Shift, *Best.Why);
 	if (OutCore)
 	{
 		// in the teller's own words, for an overheard conversation: first-hand news as they remember it ("The player spat in

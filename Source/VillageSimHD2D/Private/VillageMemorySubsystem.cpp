@@ -47,7 +47,7 @@ FString UVillageMemorySubsystem::DispositionFor(int32 Trust)
 	return TEXT("allied");
 }
 
-void UVillageMemorySubsystem::AddFact(const FString& NpcId, const FString& Fact, int32 Importance, int32 Valence, int32 Hops, const FString& Source, const FString& Origin)
+void UVillageMemorySubsystem::AddFact(const FString& NpcId, const FString& Fact, int32 Importance, int32 Valence, int32 Hops, const FString& Source, const FString& Origin, const FString& About)
 {
 	const FString Clean = Fact.TrimStartAndEnd().Left(200);
 	if (NpcId.IsEmpty() || Clean.IsEmpty())
@@ -68,6 +68,10 @@ void UVillageMemorySubsystem::AddFact(const FString& NpcId, const FString& Fact,
 				F.Valence = Valence;
 			}
 			F.Hops = FMath::Min(F.Hops, Hops);
+			if (F.About.IsEmpty())
+			{
+				F.About = About;
+			}
 			F.Day = CurrentDay;
 			F.Hour = Hour;
 			bMerged = true;
@@ -85,6 +89,7 @@ void UVillageMemorySubsystem::AddFact(const FString& NpcId, const FString& Fact,
 		NewFact.Hops = Hops;
 		NewFact.Source = Source;
 		NewFact.Origin = Origin.IsEmpty() ? Clean : Origin;
+		NewFact.About = About;
 		Facts.Add(NewFact);
 	}
 
@@ -206,7 +211,7 @@ FString UVillageMemorySubsystem::BuildPromptSection(const FString& NpcId, const 
 			{
 				const double* Since = ConversationStart.Find(NpcId);
 				const bool bNow = Since && F.Hour >= 0.0f && TimeKey(F.Day, F.Hour) >= *Since - 1e-3;
-				Out += VillagePrompts::FactLine(VillagePrompts::When(F.Day, CurrentDay, bNow), F.Fact);
+				Out += VillagePrompts::FactLine(VillagePrompts::When(F.Day, CurrentDay, bNow), F.Fact); // told by another villager: says by whom (spec G7)
 			}
 		}
 	}
@@ -240,6 +245,7 @@ void UVillageMemorySubsystem::Save() const
 			O->SetNumberField(TEXT("hops"), F.Hops);
 			O->SetStringField(TEXT("source"), F.Source);
 			O->SetStringField(TEXT("origin"), F.Origin);
+			O->SetStringField(TEXT("about"), F.About);
 			Facts.Add(MakeShared<FJsonValueObject>(O));
 		}
 		N->SetArrayField(TEXT("episodic_memory"), Facts);
@@ -352,6 +358,7 @@ void UVillageMemorySubsystem::Load()
 					if (O->TryGetNumberField(TEXT("hops"), Num)) F.Hops = static_cast<int32>(Num);
 					O->TryGetStringField(TEXT("source"), F.Source);
 					O->TryGetStringField(TEXT("origin"), F.Origin);
+					O->TryGetStringField(TEXT("about"), F.About);
 					if (F.Origin.IsEmpty()) F.Origin = F.Fact;
 					Rec.Facts.Add(F);
 				}

@@ -229,10 +229,22 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 		Here = Npc->GetWorld()->GetSubsystem<UVillageLifeSubsystem>()->PlacesHereOf(Id);
 	}
 	const TArray<TPair<FString, FString>> PlaceForms = FVillageLife::PlaceForms();
-	auto MadeUp = [WeakQuests, Id, TrustNow, Notes, Asked, People, Speaker, Here, bKnowsWhere, PlaceForms](const FString& Text, const FString& Ctx)
+	TArray<FString> Facts; // what it remembers, for the 'you told me' check (spec G7)
+	if (MemNow)
+	{
+		if (const TArray<FVillageMemoryFact>* Fs = MemNow->GetFacts(Id))
+		{
+			for (const FVillageMemoryFact& F : *Fs)
+			{
+				Facts.Add(F.Fact);
+			}
+		}
+	}
+	auto MadeUp = [WeakQuests, Id, TrustNow, Notes, Asked, People, Speaker, Here, bKnowsWhere, PlaceForms, Facts](const FString& Text, const FString& Ctx)
 	{
 		TArray<FString> Made = VillagePrompts::Ungrounded(Text, Ctx);
 		Made.Append(VillagePrompts::RoleMismatches(Text, People, Speaker)); // a known person in a role not theirs (spec V13)
+		Made.Append(VillagePrompts::ToldByMismatches(Text, Facts)); // the player 'told' it what another villager did (spec G7)
 		if (bKnowsWhere)
 		{
 			for (const FString& P : VillagePrompts::WrongPlaces(Text, Here, PlaceForms)) // somewhere it is not (spec V14)
@@ -411,6 +423,31 @@ static FAutoConsoleCommandWithWorldAndArgs GRolesCmd(TEXT("village.Roles"), TEXT
 			*FString::Join(VillagePrompts::RoleMismatches(Text, UVillageDialogueSubsystem::PeopleOf(World), Speaker), TEXT("; ")));
 	}));
 
+static FAutoConsoleCommandWithWorldAndArgs GShareCmd(TEXT("village.Share"), TEXT("village.Share <teller> <listener> <importance> <valence> <about> <hops>: log whether the teller wants to tell it (spec G6)"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		const UVillageLifeSubsystem* L = World ? World->GetSubsystem<UVillageLifeSubsystem>() : nullptr;
+		if (!L || Args.Num() < 6)
+		{
+			return;
+		}
+		const FVillageLife::FShare S = L->ShareChoice(Args[0], Args[1], FCString::Atoi(*Args[2]), FCString::Atoi(*Args[3]), Args[4], FCString::Atoi(*Args[5]));
+		UE_LOG(LogVillageLLM, Log, TEXT("[village.Share] %s %s %.4f %s | %s"), *Args[0], *Args[1], S.Score, S.bShare ? TEXT("yes") : TEXT("no"), *S.Why);
+	}));
+
+static FAutoConsoleCommand GToldCmd(TEXT("village.Told"), TEXT("village.Told <fact>|<fact>|...||<text>: log what the 'you told me' check (spec G7) finds"),
+	FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
+	{
+		FString All = FString::Join(Args, TEXT(" ")), FactsPart, Text;
+		if (!All.Split(TEXT("||"), &FactsPart, &Text))
+		{
+			return;
+		}
+		TArray<FString> Facts;
+		FactsPart.ParseIntoArray(Facts, TEXT("|"));
+		UE_LOG(LogVillageLLM, Log, TEXT("[village.Told] %s => %s"), *Text.TrimStartAndEnd(), *FString::Join(VillagePrompts::ToldByMismatches(Text.TrimStartAndEnd(), Facts), TEXT("; ")));
+	}));
+
 static FAutoConsoleCommand GPlacesCmd(TEXT("village.Places"), TEXT("village.Places <x> <y> <text>: log the place claims (spec V14) a villager standing at x,y would be caught making"),
 	FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
 	{
@@ -586,6 +623,10 @@ void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& Np
 		{
 			Read.Act = Act;
 			Read.About = About;
+			if (!Read.Fact.IsEmpty())
+			{
+				Mem->AddFact(NpcId, Read.Fact, Read.FactImportance, Read.FactValence, 0, FString(), FString(), About); // what it is about (spec G6)
+			}
 			Read.Judgement = Judgement;
 			UE_LOG(LogVillageLLM, Log, TEXT("[%s] read: act=%s about=%s judgement=%s"), *NpcId, *Read.Act, *Read.About, *Read.Judgement);
 		}

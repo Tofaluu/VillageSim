@@ -789,14 +789,8 @@ void AVillageCharacter::FinishNight()
 		const int32 Day = Clock->GetDay();
 		const float Hour = Clock->GetHour();
 		const bool bEvening = Hour >= D.SleepFrom;
-		// what the villagers would have done this evening still happens, under the same rules (spec Z2)
-		if (bEvening)
-		{
-			if (UVillageGossipSubsystem* G = GetWorld()->GetSubsystem<UVillageGossipSubsystem>())
-			{
-				G->SimulateEvening(Day, Hour);
-			}
-		}
+		// what the villagers would have done in the skipped hours still happens: the life rules run through them when the clock
+		// jumps, and their meetings move news (UVillageLifeSubsystem, spec Z2, G8)
 		Clock->SetTime(bEvening ? Day + 1 : Day, D.WakeHour);
 		for (TActorIterator<AVillageCharacter> It(GetWorld()); It; ++It)
 		{

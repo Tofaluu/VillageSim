@@ -68,6 +68,13 @@ public:
 		bool bLast = false, bLastDone = false;
 		FString LastKind, LastPlace, LastWhy;
 	};
+	/** Spec G6: does a teller want to pass a fact about the player on, and why. */
+	struct FShare
+	{
+		double Score = 0.0;
+		bool bShare = false;
+		FString Why;
+	};
 	/** Spec A5: the game's answer to a request (Kind empty: the line asked for nothing it knows). */
 	struct FRequestResult
 	{
@@ -138,6 +145,8 @@ public:
 	static FString PlaceDisplay(const FString& Place);
 	/** Spec V14: where the villager is, what it is doing, and where a shared activity with the player stands. */
 	FNow Now(const FString& Name) const;
+	/** Spec G6: whether Teller wants to tell Listener a fact about the player (data/gossip.json share; tools/village_life.py share_choice). */
+	FShare ShareChoice(const FString& Teller, const FString& Listener, int32 Importance, int32 Valence, const FString& About, int32 Hops) const;
 	/** The facts of Now as a log entry (parity, scenario=together). */
 	void EmitNow(const FString& Name);
 	/** Spec V14: every named place a villager at Pos may truly say it is at (within now.claim_ok_cm). */

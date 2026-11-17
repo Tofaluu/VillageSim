@@ -72,6 +72,7 @@ void FOllamaBackend::Request(const FVillageLLMRequest& Req, FVillageLLMCallback 
 	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
 	Root->SetStringField(TEXT("model"), Model);
 	Root->SetBoolField(TEXT("stream"), false);
+	Root->SetBoolField(TEXT("think"), false); // X2: spend the interactive token budget on the answer, not hidden reasoning
 	Root->SetStringField(TEXT("keep_alive"), TEXT("30m"));
 
 	TArray<TSharedPtr<FJsonValue>> Msgs;

@@ -79,17 +79,22 @@ LEAK = vp.LEAK
 SENTENCE = re.compile(r"(?<![.\u2026])(?:[!?]+[.!?]*|\.(?![.\u2026])[!?]*)(?=\s|$)")
 
 
-def post(model, system, messages, schema, temperature=0.7, num_predict=220, seed=42):
+def post(model, system, messages, schema, temperature=0.7, num_predict=220, seed=42, metrics=None, options=None):
     body = {
-        "model": model, "stream": False, "keep_alive": "30m", "format": schema,
+        "model": model, "stream": False, "think": False, "keep_alive": "30m", "format": schema,
         "messages": [{"role": "system", "content": system}] + messages,
-        "options": {"temperature": temperature, "num_predict": num_predict, "num_ctx": NUM_CTX, "seed": seed},
+        "options": {**(options or {}), "temperature": temperature, "num_predict": num_predict, "num_ctx": NUM_CTX, "seed": seed},
     }
     req = urllib.request.Request(URL, json.dumps(body).encode(), {"Content-Type": "application/json"})
     t0 = time.time()
     with urllib.request.urlopen(req, timeout=180) as r:
         data = json.loads(r.read())
     dt = time.time() - t0
+    if metrics is not None:
+        metrics.update({k: data.get(k, 0) for k in ('eval_count', 'eval_duration', 'prompt_eval_count',
+                                                   'prompt_eval_duration', 'load_duration', 'total_duration')})
+        metrics.update(seconds=dt, done_reason=data.get('done_reason'),
+                       thinking_returned=bool(data.get('message', {}).get('thinking')))
     tps = data.get("eval_count", 0) / (data["eval_duration"] / 1e9) if data.get("eval_duration") else 0.0
     return data["message"]["content"], dt, tps
 

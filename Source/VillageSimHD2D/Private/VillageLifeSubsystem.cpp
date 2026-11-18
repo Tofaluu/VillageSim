@@ -674,14 +674,21 @@ void UVillageLifeSubsystem::ConversationEnded(const FString& NpcId)
 
 FString UVillageLifeSubsystem::Request(const FString& NpcId, const FString& Line, bool& bOutSetsOff)
 {
+	FString Kind, Place, Said;
+	FVillageLife::RecogniseRequest(Line, Kind, Place, Said);
+	return RequestKnown(NpcId, Kind, Place, Said, bOutSetsOff);
+}
+
+FString UVillageLifeSubsystem::RequestKnown(const FString& NpcId, const FString& Kind, const FString& Place, const FString& Said, bool& bOutSetsOff)
+{
 	bOutSetsOff = false;
-	if (!Sim.IsValid() || !Sim->V.Contains(NpcId))
+	if (!Sim.IsValid() || !Sim->V.Contains(NpcId) || Kind.IsEmpty())
 	{
 		return FString();
 	}
 	SyncFromActors();
 	const int32 From = Sim->Log.Num();
-	const FVillageLife::FRequestResult R = Sim->Request(NpcId, Line);
+	const FVillageLife::FRequestResult R = Sim->RequestKnown(NpcId, Kind, Place, Said);
 	HandleNewLog(From);
 	if (R.Kind.IsEmpty())
 	{

@@ -527,6 +527,21 @@ const UVillageQuestSubsystem::FTaskDef* UVillageQuestSubsystem::ActiveTask(const
 	return nullptr;
 }
 
+bool UVillageQuestSubsystem::ReadsIntent(const FString& Line) const
+{
+	if (Has(Line, TEXT("ask_work")))
+	{
+		return true;
+	}
+	const UVillageInventorySubsystem* I = Inv();
+	if (!I || I->MentionedItems(Line).Num() == 0)
+	{
+		return false;
+	}
+	// with an item named: selling, buying, or a price question (whichever way it is meant, it is the trade rules' line)
+	return (Has(Line, TEXT("sell")) && !I->IsGiftLine(Line)) || Has(Line, TEXT("buy")) || Has(Line, TEXT("ask_price"));
+}
+
 FVillageQuestResult UVillageQuestSubsystem::Handle(const FString& Npc, const FString& Line, int32 Trust, const FVillageGift& Gift)
 {
 	// A typed line: work out what the player wants from keywords, then resolve it.

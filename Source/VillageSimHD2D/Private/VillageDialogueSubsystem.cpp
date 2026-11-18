@@ -168,7 +168,10 @@ void UVillageDialogueSubsystem::AfterJudged(const AVillageCharacter* Npc, const 
 	if (UVillageLifeSubsystem* Life = Npc && Npc->GetWorld() ? Npc->GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr)
 	{
 		bool bSetsOff = false;
-		Read.Notes += Life->Request(Id, PlayerLine, bSetsOff);
+		if (Read.Asked.IsLife())
+		{
+			Read.Notes += Life->RequestKnown(Id, Read.Asked.Kind, Read.Asked.Place, Read.Asked.Said, bSetsOff);
+		}
 		if (bSetsOff)
 		{
 			Read.bEnds = true;
@@ -576,7 +579,7 @@ void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& Np
 	Req.Messages.Add({TEXT("user"), FString::Printf(TEXT("Player said: \"%s\""), *PlayerLine)});
 	Req.SchemaJson = VillagePrompts::AppraisalSchema();
 	Req.Temperature = 0.0f;
-	Req.MaxTokens = 120;
+	Req.MaxTokens = 160; // the reading includes request and target (spec A7)
 	Req.Tag = NpcId;
 	// NumCtx must stay equal to the dialogue call's: a different num_ctx makes Ollama reload the model (~6 s per switch).
 
@@ -591,7 +594,7 @@ void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& Np
 			return;
 		}
 
-		FString Sentiment = TEXT("neutral"), Fact;
+		FString Sentiment = TEXT("neutral"), Fact, Request = TEXT("none"), Target;
 		double Importance = 0.0;
 		TSharedPtr<FJsonObject> Obj;
 		const bool bJudged = bOk && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Content), Obj) && Obj.IsValid()
@@ -604,6 +607,8 @@ void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& Np
 			Obj->TryGetStringField(TEXT("act"), Act);
 			Obj->TryGetStringField(TEXT("about"), About);
 			Obj->TryGetStringField(TEXT("judgement"), Judgement);
+			Obj->TryGetStringField(TEXT("request"), Request);
+			Obj->TryGetStringField(TEXT("target"), Target);
 			const FString Said = Sentiment;
 			VillagePrompts::JudgeCounts(Act, Sentiment, Judgement); // what the game counts follows the judge's own reading (spec F7)
 			if (Said != Sentiment)
@@ -618,7 +623,24 @@ void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& Np
 			Mem->AddFact(NpcId, FString::Printf(TEXT("The player said to me: \"%s\""), *PlayerLine.Left(120)), 2);
 		}
 
-		FVillageAppraisal Read = Self->ApplyRules(NpcId, PlayerLine, Sentiment, Fact, Importance, bJudged, nullptr);
+		// what the player asks it to do (spec A7): the judge's reading resolved against real places and items; the phrase lists
+		// when the judge reads none or failed; a waiting trade offer keeps its follow-ups (T15)
+		const UVillageQuestSubsystem* QuestsNow = Self->GetGameInstance()->GetSubsystem<UVillageQuestSubsystem>();
+		const VillageCapabilities::FResolved Asked = VillageCapabilities::Resolve(Request, Target, PlayerLine,
+			QuestsNow && !QuestsNow->PendingKind(NpcId).IsEmpty(), Self->GetGameInstance()->GetSubsystem<UVillageInventorySubsystem>(), QuestsNow);
+		if (!Asked.Source.IsEmpty() || Request != TEXT("none"))
+		{
+			TArray<FString> ItemsSaid;
+			for (const TPair<FString, int32>& It : Asked.Items)
+			{
+				ItemsSaid.Add(FString::Printf(TEXT("%s x%d"), *It.Key, It.Value));
+			}
+			UE_LOG(LogVillageLLM, Log, TEXT("[%s] asked: judge %s/'%s' -> %s (%s) place=%s items=%s said=%s trade_line=%s"), *NpcId, *Request, *Target,
+				Asked.Cap.IsEmpty() ? TEXT("nothing") : *Asked.Cap, *Asked.Source, *Asked.Place, *FString::Join(ItemsSaid, TEXT(",")), *Asked.Said,
+				Asked.TradeLine.IsEmpty() ? TEXT("(as said)") : *Asked.TradeLine);
+		}
+		FVillageAppraisal Read = Self->ApplyRules(NpcId, PlayerLine, Sentiment, Fact, Importance, bJudged, nullptr, &Asked);
+		Read.Asked = Asked;
 		if (bJudged)
 		{
 			Read.Act = Act;
@@ -634,7 +656,8 @@ void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& Np
 	});
 }
 
-FVillageAppraisal UVillageDialogueSubsystem::ApplyRules(const FString& NpcId, const FString& PlayerLine, const FString& Sentiment, const FString& Fact, double Importance, bool bJudged, const FVillagePlayerAction* Action)
+FVillageAppraisal UVillageDialogueSubsystem::ApplyRules(const FString& NpcId, const FString& PlayerLine, const FString& Sentiment, const FString& Fact, double Importance, bool bJudged, const FVillagePlayerAction* Action,
+	const VillageCapabilities::FResolved* Asked)
 {
 	UVillageMemorySubsystem* Mem = GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>();
 	if (!Mem)
@@ -694,8 +717,16 @@ FVillageAppraisal UVillageDialogueSubsystem::ApplyRules(const FString& NpcId, co
 	FString QuestEvent;
 	if (UVillageQuestSubsystem* Quests = GetGameInstance()->GetSubsystem<UVillageQuestSubsystem>())
 	{
-		const FVillageQuestResult Q = Action ? Quests->HandleAction(NpcId, Action->Kind, TrustBefore, Gift, Action->Items) : Quests->Handle(NpcId, PlayerLine, TrustBefore, Gift);
+		// a job or trade the judge read (spec A7) goes to the same rules as the buttons; otherwise the phrase rules read the line
+		const bool bAskedQuest = !Action && Asked && Asked->IsQuests();
+		const FVillageQuestResult Q = Action ? Quests->HandleAction(NpcId, Action->Kind, TrustBefore, Gift, Action->Items)
+			: (bAskedQuest ? Quests->HandleAction(NpcId, Asked->Kind, TrustBefore, Gift, Asked->Items)
+				: Quests->Handle(NpcId, Asked && !Asked->TradeLine.IsEmpty() ? Asked->TradeLine : PlayerLine, TrustBefore, Gift));
 		A.Notes += Q.Notes;
+		if (bAskedQuest && Asked->Items.Num() == 0 && !Asked->Said.IsEmpty()) // asked to trade something that does not exist (spec A8)
+		{
+			A.Notes += VillageCapabilities::Note(TEXT("no_item")).Replace(TEXT("{said}"), *Asked->Said);
+		}
 		for (const TPair<FString, int32>& F : Q.Facts)
 		{
 			Mem->AddFact(NpcId, F.Key, F.Value, Q.bTrustOverride ? Q.TrustDelta : 0);

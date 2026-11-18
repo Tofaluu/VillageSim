@@ -431,8 +431,13 @@ class Sim:
     def request(self, name, line):
         """Spec A5: the player asks the villager to do something with them. The game decides: {kind, place, accepted, why,
         unknown} (kind '' when the line asks nothing). Agreeing makes the promise at once; the villager starts on it."""
-        vil = self.v[name]
         kind, place, said = recognise_request(line)
+        return self.request_known(name, kind, place, said)
+
+    def request_known(self, name, kind, place, said=""):
+        """Spec A5/A7: as request, when the game already knows what is asked (the judge's reading, resolved by
+        village_capabilities.resolve). kind '' asks nothing. Mirrors FVillageLife::RequestKnown."""
+        vil = self.v[name]
         if not kind:
             return {"kind": ""}
         spec = TOGETHER["activities"][kind]

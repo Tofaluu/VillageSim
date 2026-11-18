@@ -4,6 +4,7 @@
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "VillageLLMBackend.h"
 #include "VillagePrompts.h"
+#include "VillageCapabilities.h"
 #include "VillageDialogueSubsystem.generated.h"
 
 class UWorld;
@@ -30,6 +31,7 @@ struct FVillageAppraisal
 	int32 FactImportance = 0;
 	int32 FactValence = 0;
 	bool bEnds = false;                  // the box closes after this reply: the player said goodbye (spec C6) or the villager sets off with them (spec A5)
+	VillageCapabilities::FResolved Asked; // what the player asked it to do, read by the judge (or the phrase lists) and resolved (spec A7)
 };
 
 /** A dialogue button instead of a typed line (give / ask_work / accept / decline / buy / sell). */
@@ -116,7 +118,8 @@ private:
 	/** Executes the model's game_actions against game state. Unimplemented ones are logged. */
 	void ApplyActions(const AVillageCharacter* Npc, const FString& NpcId, const FVillageNPCResponse& R);
 	/** The game's own rules for one player turn (gifts, word-trust cap, apology, tasks, trade). Action is null for a typed line. */
-	FVillageAppraisal ApplyRules(const FString& NpcId, const FString& PlayerLine, const FString& Sentiment, const FString& Fact, double Importance, bool bJudged, const FVillagePlayerAction* Action);
+	FVillageAppraisal ApplyRules(const FString& NpcId, const FString& PlayerLine, const FString& Sentiment, const FString& Fact, double Importance, bool bJudged, const FVillagePlayerAction* Action,
+		const VillageCapabilities::FResolved* Asked = nullptr);
 	/** First pass: judges the player's treatment (applies trust and a fact), then calls Then with the sentiment. */
 	void Appraise(const FString& NpcId, const FString& NpcName, const FString& PlayerLine, TFunction<void(const FVillageAppraisal&)> Then);
 	/** Second pass: the in-character reply, written knowing the sentiment and the updated trust. */

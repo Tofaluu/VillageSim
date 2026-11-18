@@ -46,6 +46,19 @@ public:
 
 	/** A handover line: a gift verb, and not a request or a promise. */
 	bool IsGiftLine(const FString& Line) const;
+	/** Every word of every item alias (the typo vocabulary of spec A7). */
+	TArray<FString> AliasWords() const
+	{
+		TArray<FString> Out;
+		for (const TPair<TArray<FString>, FString>& A : Aliases)
+		{
+			for (const FString& W : A.Key)
+			{
+				Out.AddUnique(W);
+			}
+		}
+		return Out;
+	}
 	/** Every item named in the line with its quantity (default 1). */
 	TArray<TPair<FString, int32>> MentionedItems(const FString& Line) const;
 	/** Lower-case word tokens ([a-z0-9']+), the unit all the game's keyword rules work on. */

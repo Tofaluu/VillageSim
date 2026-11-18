@@ -1,7 +1,18 @@
 # Extensible NPC capabilities — implementation plan
 
-Status: planned, not implemented. Owner intent is recorded in OWNER_DIRECTION.md (2026-11-16, extensible NPC agency).
-The interface below is an agent implementation proposal for A5/A6/V12, subject to revision as it is implemented and tested.
+Status: **phase 1 implemented 2026-11-17 (spec A7, A8): requests understood by meaning.** `data/capabilities.json` is the
+registry (menu text, target type, handler, the data words that name it, enabled). The judge reads `request` and `target` from
+the menu along with the rest of the line (`prompts/appraisal.json`); `VillageCapabilities::Resolve` (mirror
+`tools/village_capabilities.py`) resolves it against real places and items (typos too) and hands it to the handler: the life
+rules (`RequestKnown`) or the trade and job rules (`HandleAction`), which decide willingness and outcome. Where the words
+already say it they decide (the life requests, then the trade rules on the line or its typo-corrected form, unchanged);
+the judge covers what they miss. Measured: `tools/eval_requests.py` 40/40 requests
+(phrase lists alone 50%; before typo correction 10%), 0/24 false requests; judge fields unchanged within noise.
+**Phase 2, next:** grounding replies in it (V12): the reply prompt says what the villager can do and what it has agreed to, with
+the commitment's state, and a guard checks promises against the commitments (E73: "I'll bring you bread", "I'll tell Garrick
+your name"); a capability with a real handler for passing a message to another villager (A6's extensibility test).
+Owner intent is recorded in OWNER_DIRECTION.md (2026-11-16, extensible NPC agency).
+The interface below is the plan for A5/A6/V12, revised as it is implemented and tested.
 
 ## Intention
 

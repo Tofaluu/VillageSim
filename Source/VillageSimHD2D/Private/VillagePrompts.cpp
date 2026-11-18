@@ -1,5 +1,6 @@
 #include "VillagePrompts.h"
 #include "VillageData.h"
+#include "VillageCapabilities.h"
 
 #include "Dom/JsonObject.h"
 #include "Misc/FileHelper.h"
@@ -18,6 +19,7 @@ namespace
 		FString Rules;
 		FString AppraisalPrompt;
 		FString AppraisalSchema;
+		TSharedPtr<FJsonObject> AppraisalSchemaObj;
 		TMap<FString, int32> TrustDelta;
 		TMap<FString, FString> JustNow;
 		FString Today, NeverMet, MetBefore, RememberHeader, FactLine, NeighboursLine;
@@ -54,6 +56,7 @@ namespace
 				const TSharedPtr<FJsonObject>* Schema = nullptr;
 				if (A->TryGetObjectField(TEXT("schema"), Schema))
 				{
+					AppraisalSchemaObj = *Schema;
 					const TSharedRef<TJsonWriter<>> W = TJsonWriterFactory<>::Create(&AppraisalSchema);
 					FJsonSerializer::Serialize((*Schema).ToSharedRef(), W);
 				}
@@ -515,8 +518,37 @@ namespace VillagePrompts
 	}
 
 	FString Rules(const FString& NpcName) { return Fill(PromptData().Rules, {{TEXT("name"), NpcName}}); }
-	FString AppraisalPrompt(const FString& NpcName) { return Fill(PromptData().AppraisalPrompt, {{TEXT("name"), NpcName}}); }
-	const FString& AppraisalSchema() { return PromptData().AppraisalSchema; }
+	// the menu of what the player may ask (spec A7), with the villager's name already in it
+	FString AppraisalPrompt(const FString& NpcName)
+	{
+		return Fill(PromptData().AppraisalPrompt, {{TEXT("requests"), VillageCapabilities::Menu(NpcName)}, {TEXT("name"), NpcName}});
+	}
+	FString AppraisalSchema()
+	{
+		const TSharedPtr<FJsonObject> Src = PromptData().AppraisalSchemaObj;
+		const TSharedPtr<FJsonObject>* Props = nullptr;
+		if (!Src.IsValid() || !Src->TryGetObjectField(TEXT("properties"), Props) || !(*Props)->HasField(TEXT("request")))
+		{
+			return PromptData().AppraisalSchema;
+		}
+		// a copy with the request field limited to none + the enabled capabilities (read now: data/capabilities.json may change)
+		FString Text;
+		FJsonSerializer::Serialize(Src.ToSharedRef(), TJsonWriterFactory<>::Create(&Text));
+		TSharedPtr<FJsonObject> S;
+		FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), S);
+		TArray<TSharedPtr<FJsonValue>> Enum = {MakeShared<FJsonValueString>(TEXT("none"))};
+		for (const FString& Id : VillageCapabilities::Enabled())
+		{
+			Enum.Add(MakeShared<FJsonValueString>(Id));
+		}
+		const TSharedPtr<FJsonObject> Req = MakeShared<FJsonObject>();
+		Req->SetStringField(TEXT("type"), TEXT("string"));
+		Req->SetArrayField(TEXT("enum"), Enum);
+		S->GetObjectField(TEXT("properties"))->SetObjectField(TEXT("request"), Req);
+		FString Out;
+		FJsonSerializer::Serialize(S.ToSharedRef(), TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out));
+		return Out;
+	}
 
 	int32 SentimentDelta(const FString& Sentiment)
 	{

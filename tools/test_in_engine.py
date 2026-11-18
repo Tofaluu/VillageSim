@@ -904,6 +904,31 @@ def main():
             if not g10 or abs(float(g10[0]) - want["score"]) > 1e-3 or (g10[1] == "yes") != want["sit"] or g10[2].strip() != want["why"]:
                 bad10.append("%s %s %d %s: game %s, mirror %.4f %s %s" % (w, a, e, m, g10, want["score"], want["sit"], want["why"]))
         run.check("PO2 the game's sit rule gives the mirror's numbers (%d states)" % len(cases), not bad10, "; ".join(bad10[:4]))
+        # spec A7/A8: the game resolves a judged request (typos, unknown targets, phrase fallback, a waiting offer) as the mirror does
+        import village_capabilities as vc11
+        asks = [("lead", "teh forge", "cud u take me 2 teh forge pls", 0), ("lead", "the tavren", "show me the way to the tavren", 0),
+                ("lead", "the old mill", "can you walk me to the old mill", 0), ("eat_with", "the inn", "join me for supper at the inn", 0),
+                ("eat_with", "", "fancy a bite together", 0), ("wait", "", "hang on here, back in a sec", 0),
+                ("give_work", "", "got anything i can do for a coin", 0), ("player_buys", "bred", "lemme buy 2 bred", 0),
+                ("player_buys", "a horshoe", "can i get a horshoe off you", 0), ("player_buys", "a dragon", "sell me a dragon", 0),
+                ("player_sells", "iron ore", "would u buy my iron ore", 0), ("fly", "the moon", "take me to the well", 0),
+                ("player_sells", "horse", "lemme buy a horshoe off ya", 0), ("player_buys", "some bred", "gimme some bred, what do i owe ya", 0),
+                ("player_buys", "healing herb", "How much would you give for a healing herb?", 0),
+                ("none", "", "lead me to the well", 0), ("none", "", "I walked to the forge this morning", 0),
+                ("player_buys", "4", "ill take 4", 1), ("lead", "the well", "take me to the well", 1)]
+        mk = len(run.new_log())
+        for req, tgt, line, pend in asks:
+            console("village.ResolveRequest %s|%s|%s|%d" % (req, tgt, line, pend))
+        time.sleep(2.0)
+        got11 = {m.group(1).strip(): m.group(2).strip() for m in re.finditer(r"\[village\.ResolveRequest\] (.*?) => ([^\r\n]*)", run.new_log()[mk:])}
+        bad11 = []
+        for req, tgt, line, pend in asks:
+            w11 = vc11.resolve(req, tgt, line, bool(pend))
+            want = "%s|%s|%s|%s|%s|%s" % (w11["cap"], w11["place"], ",".join("%s:%d" % it for it in w11["items"]), w11["said"], w11["source"], w11["trade_line"])
+            g11 = got11.get("%s|%s|%s|%d" % (req, tgt, line, pend))
+            if g11 != want:
+                bad11.append("%r: game %r, mirror %r" % (line[:30], g11, want))
+        run.check("A7/A8 the game resolves judged requests as the mirror does (%d cases)" % len(asks), not bad11, "; ".join(bad11[:4]))
         # spec PO6: data/furniture.json matches the level (the editor's level, read here), and every home has its bed
         with open(os.path.join(ROOT, "data", "furniture.json"), encoding="utf-8") as f:
             furn = json.load(f)

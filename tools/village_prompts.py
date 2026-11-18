@@ -37,6 +37,18 @@ def fallback_line(seed):
 
 
 APPRAISAL_SCHEMA = _APPRAISAL["schema"]
+
+
+def _with_requests(schema):
+    """Spec A7: the judge's request field may only name an enabled capability (data/capabilities.json) or none."""
+    import village_capabilities as vc
+    s = json.loads(json.dumps(schema))
+    if "request" in s.get("properties", {}):
+        s["properties"]["request"] = {"type": "string", "enum": ["none"] + vc.enabled()}
+    return s
+
+
+APPRAISAL_SCHEMA = _with_requests(APPRAISAL_SCHEMA)
 TRUST_DELTA = _APPRAISAL["trust_delta"]
 WORD_TRUST_DAILY_CAP = _APPRAISAL["word_trust_daily_cap"]
 
@@ -52,7 +64,8 @@ def rules(name):
 
 
 def appraisal_prompt(name):
-    return _fill(_APPRAISAL["prompt"], name=name)
+    import village_capabilities as vc
+    return _fill(_APPRAISAL["prompt"], requests=vc.menu().replace("{name}", name), name=name)  # the menu of what the player may ask (spec A7)
 
 
 def judge_counts(r):

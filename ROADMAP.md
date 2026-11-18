@@ -365,7 +365,10 @@ for player visibility (Saved/eval/b4_behind_*.png). Owner save restored byte-for
    the upright sprite. Also fixed a crash when resuming a nighttime save: reflection with cached readings can append
    to the life log during dispatch, so the sleeper ID is copied before reflecting.
    Then the capability contract with intents read by the judge from a game-supplied menu (typos and paraphrase; phrase
-   lists as the fallback) (c, E73). Then e (E75), T16, 0b, D4.
+   lists as the fallback) (c, E73). **Phase 1 DONE 2026-11-17 (spec A7, A8):** requests are understood by meaning
+   (data/capabilities.json; eval_requests 40/40, 0 false); the data words decide where they name a capability outright (the
+   judge mixed up buying and selling in the game), the judge covers what they miss. Phase 2 next: replies grounded in what
+   the villager can do and has agreed to, and a promise guard (V12, E73), plus a pass-a-message capability (A6). Then e (E75), T16, 0b, D4.
    c. Promises need an executable action (the capability contract, item 5, V12/A6): after "sure!" the elder promised
       bread and herbs and nothing moved; "I'll tell Garrick your name" created no tracked request (E73).
    d. DONE with the loop (spec G1 revised, G6-G9, Z2 revised; 2026-11-17): knowledge keeps its source and news moves by

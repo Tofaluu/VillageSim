@@ -31,6 +31,7 @@ import eval_npc  # noqa: E402  (post(), SENTENCE, LEAK: same request shape as th
 import village_prompts as vp  # noqa: E402
 import village_world as w  # noqa: E402
 import village_quests as q  # noqa: E402
+import village_capabilities as vc  # noqa: E402
 
 ROOT = eval_npc.ROOT
 MAX_HISTORY = 12
@@ -163,7 +164,7 @@ class Npc:
 
         # 1. appraise first, exactly like UVillageDialogueSubsystem::Appraise()
         rc, rdt, _ = eval_npc.post(self.model, vp.appraisal_prompt(self.name),
-                                   [{"role": "user", "content": 'Player said: "%s"' % line}], vp.APPRAISAL_SCHEMA, temperature=0.0, num_predict=120)
+                                   [{"role": "user", "content": 'Player said: "%s"' % line}], vp.APPRAISAL_SCHEMA, temperature=0.0, num_predict=160)
         try:
             r = json.loads(rc)
             sent, fact, imp = r["sentiment"], r["memorable_fact"], int(r["importance"])
@@ -172,6 +173,9 @@ class Npc:
         except (ValueError, KeyError):
             sent, fact, imp, judged_ok = "neutral", 'The player said to me: "%s"' % line[:120], 2, False
             self.add_fact(fact, 2)
+            r = {}
+        # what the player asks it to do (spec A7), as UVillageDialogueSubsystem::Appraise: the judge's reading, resolved
+        asked = vc.resolve(r.get("request", "none"), r.get("target", ""), line, pending=bool(self.quests.pending_kind(self.entity)))
 
         # the game, not the model, decides what actually happened: verified handovers, caps, apologies
         gift = w.parse_gift(line, self.inv)
@@ -194,7 +198,12 @@ class Npc:
                               and "?" not in fact and not gift["items"]):
                 self.add_fact(fact, max(imp, 4))
         # tasks and trade: the game detects the intent and decides the outcome (VillageQuestSubsystem)
-        res = self.quests.handle(self.entity, line, self.trust, gift)
+        if asked["handler"].startswith("quests."):  # a job or trade the judge read goes to the same rules as the buttons
+            res = self.quests.handle_action(self.entity, asked["kind"], self.trust, gift, asked["items"])
+            if not asked["items"] and asked["said"]:
+                res["notes"] += vc.CAPS["notes"]["no_item"].replace("{said}", asked["said"])
+        else:  # the trade rules read the line (or its typo-corrected form) themselves, as before
+            res = self.quests.handle(self.entity, asked["trade_line"] or line, self.trust, gift)
         gift_note += res["notes"]
         if q.is_farewell(line):  # the player is leaving (spec C6): the reply is a farewell, and the game closes the box after it
             gift_note += q.NOTES["farewell"]

@@ -213,7 +213,65 @@ def g7():
     check("G7", not missed and not flagged and shown, "missed %s; wrongly flagged %s; the prompt says who told it: %s" % (missed, flagged, shown))
 
 
+def a7_a8():
+    """Spec A7, A8, written before the code (source values revised 2026-11-17 when the words-first order was adopted after the
+    in-game run: the judge read 'lemme buy a horshoe off ya' as selling): the judge's reading of a request is resolved by the game against real places and items
+    (typos one edit away), unknown or disabled capabilities are ignored, a pending trade keeps its follow-ups, and the phrase lists
+    answer when the judge reads none."""
+    import village_capabilities as vc
+    R = vc.resolve
+    cases = [  # (request, target, line, pending) -> (what it ends up as, place, items, said, source)
+        (("lead", "teh forge", "cud u take me 2 teh forge pls", False), ("lead", "forge_anvil", [], "", "judge")),
+        (("lead", "the tavren", "show me the way to the tavren", False), ("lead", "tavern_hall", [], "", "phrases")),
+        (("lead", "the old mill", "can you walk me to the old mill?", False), ("lead", "", [], "mill", "phrases")),
+        (("eat_with", "", "fancy a bite together?", False), ("eat_with", "", [], "", "judge")),
+        (("eat_with", "the inn", "join me for supper at the inn", False), ("eat_with", "tavern_hall", [], "", "phrases")),
+        (("wait", "", "hang on here, back in a sec", False), ("wait", "", [], "", "judge")),
+        # what the trade and job rules read (as written, or with typos corrected) stays theirs, exactly as before: they know
+        # 'how much would you give' from 'how much is it' (revised after the simulator run: a word check sent price questions
+        # to buying)
+        (("give_work", "", "got anything i can do for a coin?", False), ("give_work", "", [], "", "trade")),
+        (("player_buys", "bred", "lemme buy 2 bred", False), ("player_buys", "", [("bread", 2)], "", "trade")),
+        (("player_buys", "a horshoe", "can i get a horshoe off you", False), ("player_buys", "", [("horseshoe", 1)], "", "trade")),
+        (("player_sells", "horse", "lemme buy a horshoe off ya", False), ("player_buys", "", [("horseshoe", 1)], "", "trade")),
+        (("player_buys", "healing herb", "How much would you give for a healing herb?", False), ("price", "", [("healing_herb", 1)], "", "trade")),
+        (("player_sells", "iron ore", "would u buy my iron ore?", False), ("player_sells", "", [("iron_ore", 1)], "", "trade")),
+        # the judge covers what the words miss
+        (("player_buys", "some bred", "gimme some bred, what do i owe ya", False), ("player_buys", "", [("bread", 1)], "", "judge")),
+        (("player_buys", "a dragon", "sell me a dragon", False), ("player_buys", "", [], "dragon", "judge")),
+        # the model naming something the game does not offer is ignored; the phrase lists still answer
+        (("fly", "the moon", "take me to the well", False), ("lead", "well", [], "", "phrases")),
+        (("none", "", "lead me to the well", False), ("lead", "well", [], "", "phrases")),
+        (("none", "", "I walked to the forge this morning.", False), ("", "", [], "", "")),
+        # a trade offer waits for an answer: its follow-ups stay with the trade rules (spec T15)
+        (("player_buys", "4", "ill take 4", True), ("", "", [], "", "")),
+        (("lead", "the well", "take me to the well", True), ("lead", "well", [], "", "phrases")),
+    ]
+    wrong = []
+    for (req, tgt, line, pend), want in cases:
+        got = R(req, tgt, line, pend)
+        cap, items = vc.effective(got, line)
+        g = (cap, got["place"], sorted(i for i, _ in items) if cap != "give_work" else [], got["said"], got["source"])  # a job asks for no item
+        # quantities are the handler's business (the trade rules read them from the line): compare items by name here
+        if g != (want[0], want[1], sorted(i for i, _ in want[2]), want[3], want[4]):
+            wrong.append("%s %r %r: got %s, want %s" % (req, tgt, line, g, want))
+    # A8: a disabled capability is not in the menu and is never dispatched, even if the judge names it
+    saved = vc.CAPS["capabilities"]["lead"]["enabled"]
+    vc.CAPS["capabilities"]["lead"]["enabled"] = False
+    try:
+        off = R("lead", "the forge", "cud u take me 2 teh forge", False)
+        off_menu = "lead" not in vc.menu()
+    finally:
+        vc.CAPS["capabilities"]["lead"]["enabled"] = saved
+    on_menu = all(k in vc.menu() for k in ("lead", "eat_with", "wait", "give_work", "player_buys", "player_sells"))
+    typo = (vc.near("tavren", "tavern"), vc.near("forg", "forge"), vc.near("horshoe", "horseshoe"), not vc.near("forge", "forge"),
+            not vc.near("bell", "well") is False, not vc.near("wolf", "well"))
+    check("A7/A8", not wrong and off["cap"] == "" and off_menu and on_menu and all(typo),
+          "%d cases; wrong: %s; disabled lead -> %s, out of the menu %s; menu complete %s" % (len(cases), wrong, off["cap"] or "nothing", off_menu, on_menu))
+
+
 def main():
+    a7_a8()
     t14()
     t15()
     f7()

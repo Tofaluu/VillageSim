@@ -2212,6 +2212,63 @@ bool FVillageLife::RecogniseRequest(const FString& Line, FString& OutKind, FStri
 	return false;
 }
 
+FString FVillageLife::PlaceIn(const FString& Text, bool bFood)
+{
+	if (!DataLoaded())
+	{
+		return FString();
+	}
+	const FLifeData& D = Data();
+	TArray<FString> Toks;
+	LifeTokens(Text, Toks);
+	for (int32 i = 0; i < Toks.Num(); ++i)
+	{
+		for (const TPair<TArray<FString>, FString>& N : D.PlaceNames)
+		{
+			bool bMatch = i + N.Key.Num() <= Toks.Num() && N.Key.Num() > 0;
+			for (int32 k = 0; bMatch && k < N.Key.Num(); ++k)
+			{
+				bMatch = Toks[i + k] == N.Key[k];
+			}
+			if (bMatch) // the longest name at this word is the one meant (as _place_at), food or not
+			{
+				if (!bFood || D.PlaceKinds[N.Value].Contains(TEXT("food")))
+				{
+					return N.Value;
+				}
+				break;
+			}
+		}
+	}
+	return FString();
+}
+
+TArray<FString> FVillageLife::PlaceWords()
+{
+	TArray<FString> Out;
+	if (DataLoaded())
+	{
+		for (const TPair<TArray<FString>, FString>& N : Data().PlaceNames)
+		{
+			for (const FString& W : N.Key)
+			{
+				Out.AddUnique(W);
+			}
+		}
+	}
+	return Out;
+}
+
+TArray<FString> FVillageLife::SkipWords()
+{
+	TArray<FString> Skip;
+	if (DataLoaded())
+	{
+		Data().Obj(TEXT("together"))->TryGetStringArrayField(TEXT("skip_words"), Skip);
+	}
+	return Skip;
+}
+
 FString FVillageLife::PlaceDisplay(const FString& Place)
 {
 	const FString* S = DataLoaded() ? Data().PlaceShown.Find(Place) : nullptr;
@@ -2528,10 +2585,17 @@ double FVillageLife::Help(const FVillager& Vil, const FString& Kind, const doubl
 
 FVillageLife::FRequestResult FVillageLife::Request(const FString& Name, const FString& Line)
 {
+	FString Kind, Place, Said;
+	RecogniseRequest(Line, Kind, Place, Said);
+	return RequestKnown(Name, Kind, Place, Said);
+}
+
+FVillageLife::FRequestResult FVillageLife::RequestKnown(const FString& Name, const FString& Kind, const FString& InPlace, const FString& Said)
+{
 	FRequestResult Out;
 	FVillager* VilP = V.Find(Name);
-	FString Kind, Place, Said;
-	if (!VilP || !RecogniseRequest(Line, Kind, Place, Said))
+	FString Place = InPlace;
+	if (!VilP || Kind.IsEmpty() || !Data().Obj(TEXT("together"))->GetObjectField(TEXT("activities"))->HasField(Kind))
 	{
 		return Out;
 	}

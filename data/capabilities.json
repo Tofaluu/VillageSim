@@ -1,0 +1,14 @@
+{
+  "_comment": "Spec A7, A8 (the capability contract, phase 1; docs/NPC_CAPABILITIES.md): what a player can ask a villager to do. The judge (prompts/appraisal.json) is shown the menu lines of the enabled capabilities and reads which one the player asks for, and the target in the player's words; the game resolves the target (target: place, food_place, item, none) and hands it to the handler, which decides willingness and outcome. handler: life.<together activity in data/life.json> or quests.<intent in VillageQuestSubsystem::HandleAction>. Read by VillageCapabilities.cpp and tools/village_capabilities.py. Order (VillageCapabilities::Resolve): the life together requests in the line's words (data/life.json) first; then, if the trade and job rules (data/tasks.json intents) read the line, as written or with typos of known words corrected, it goes to them exactly as before; only then the judge's reading. typo: a word of at least min_len letters that is not known is read as the nearest known place or item word within one edit (insert, delete, change, swap of two neighbours), or two for known words of two_from letters or more.",
+  "capabilities": {
+    "lead": {"menu": "take the player to a place in the village", "target": "place", "handler": "life.lead", "enabled": true},
+    "eat_with": {"menu": "eat a meal together with the player", "target": "food_place", "handler": "life.eat_with", "enabled": true},
+    "wait": {"menu": "wait here for the player to come back", "target": "none", "handler": "life.wait", "enabled": true},
+    "give_work": {"menu": "give the player a job or chore to do", "target": "none", "handler": "quests.ask_work", "enabled": true},
+    "player_sells": {"menu": "the player wants to sell something to {name}", "target": "item", "handler": "quests.sell", "enabled": true},
+    "player_buys": {"menu": "the player wants to buy something from {name}", "target": "item", "handler": "quests.buy", "enabled": true}
+  },
+  "menu_line": "{id} ({menu})",
+  "notes": {"no_item": "\nJUST NOW: the player asked to trade for '{said}', which you do not have and do not deal in."},
+  "typo": {"min_len": 4, "two_from": 7}
+}

@@ -28,6 +28,24 @@ def _has(line, intent):
     return any(t in toks for t in spec.get("words", [])) or any((" " + p + " ") in padded for p in spec.get("phrases", []))
 
 
+def read_intent(line):
+    """Spec A7: what the trade and job rules read from a line's words, before any offer is considered: ask_work, or an item named
+    with selling, buying or a price question (what Quests.handle reads, without the pending-offer part). Mirrors
+    UVillageQuestSubsystem::ReadIntent."""
+    items = w.mentioned_items(line)
+    sell = bool(items) and _has(line, "sell") and not w.is_gift_line(line)
+    pays = any((" " + p + " ") in " " + " ".join(w.tokens(line)) + " " for p in DATA["intents"]["ask_price"]["pays_phrases"])
+    buy = bool(items) and _has(line, "buy") and not (pays and _has(line, "ask_price") and not sell)
+    ask_price = bool(items) and _has(line, "ask_price") and not buy and not sell
+    return {"ask_work": _has(line, "ask_work"), "sell": sell, "buy": buy, "ask_price": ask_price, "items": items}
+
+
+def reads(line):
+    """The trade and job rules read something from the line (spec A7)."""
+    r = read_intent(line)
+    return r["ask_work"] or r["sell"] or r["buy"] or r["ask_price"]
+
+
 def is_farewell(line):
     """Spec C6: is the player taking leave? A farewell word anywhere; a farewell phrase only as a whole clause or at the end of a
     clause that is not a question, optionally followed by trailing words ('I have to go now'). Mirrors UVillageQuestSubsystem::IsFarewell."""

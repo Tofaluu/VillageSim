@@ -290,6 +290,13 @@ def together_checks(run):
     run.check("A5 asked to eat together at midday, the elder agrees, the box closes, and she eats with the player at a place with food",
               bool(agreed) and agreed.group(2) == "yes" and closed and bool(meal) and "food" in places.get(place, {}).get("kinds", []) and near(trace, place, 400),
               "decision %s; closed %s; meal at %r, closest %s cm" % (agreed.groups() if agreed else None, closed, place, closest(trace, place) if place else None))
+    # V14: what the game tells her mid-meal, read the moment the meal starts (the meal lasts ~25 real seconds; first runs read it after
+    # the pose checks, and once the meal had just ended: the game truthfully no longer said 'eating together')
+    if meal:
+        mk = len(run.new_log())
+        te.console("village.Now elder")
+        time.sleep(1.0)
+        now = re.search(r"\[village\.Now\] elder \| (.*) \| here=(.*)", run.new_log()[mk:])
     # PO4: the meal is eaten seated, on a seat within reach of the place (or standing where there is none)
     if meal:
         reach = json.load(open(os.path.join(te.ROOT, "data", "life.json"), encoding="utf-8"))["poses"]["reach_cm"]
@@ -308,10 +315,6 @@ def together_checks(run):
     if meal:
         import village_life as vl
         import village_prompts as vp
-        mk = len(run.new_log())
-        te.console("village.Now elder")
-        time.sleep(1.0)
-        now = re.search(r"\[village\.Now\] elder \| (.*) \| here=(.*)", run.new_log()[mk:])
         open_beside("elder")
         mk = len(run.new_log())
         run.ui("say", "Are we there yet? Where are we right now?")
@@ -327,6 +330,52 @@ def together_checks(run):
         if seen_pose[0]:
             run.check("PO3 talking to the player mid-meal, she stays on her seat", talking[1] == seen_pose[1] and talking[0] in ("sit", "eat"),
                       "before %s, while talking %s" % (seen_pose, talking))
+
+
+def a7_checks(run):
+    """Spec A7 in the game, through the real dialogue box and judge: a request in typos and slang reaches the rules that decide it
+    (the life rules for being led somewhere, the trade rules for buying); whether the villager agrees is its own business."""
+    def wait_log(pattern, since, timeout):
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            m = re.search(pattern, run.new_log()[since:])
+            if m:
+                return m
+            time.sleep(1.0)
+        return None
+
+    def open_beside(entity):
+        p = npc_positions(run, len(run.new_log())).get(entity) or (0, 0)
+        te.console("village.TeleportPlayer %d %d" % (p[0] - 120, p[1]))
+        time.sleep(1.0)
+        run.ui("open", entity)
+        return run.ui_wait("state=Input", 45)
+
+    set_hour(10.0)
+    time.sleep(3.0)
+    open_beside("elder")
+    mk = len(run.new_log())
+    run.ui("say", "cud u take me 2 teh forge pls")
+    asked = wait_log(r"\[elder\] asked: judge (\w+)/'([^']*)' -> (\w+) \((\w*)\) place=(\w*)", mk, 60)
+    decided = wait_log(r"\[life\] elder was asked to ([^:]*): (agreed|no) \(([^)]*)\)", mk, 30)
+    run.check("A7 'cud u take me 2 teh forge pls' reaches the elder's life rules as being led to the forge (she then decides herself)",
+              bool(asked) and asked.group(3) == "lead" and asked.group(5) == "forge_anvil" and bool(decided) and "forge" in decided.group(1),
+              "asked %s; decided %s" % (asked.groups() if asked else None, decided.groups() if decided else None))
+    run.ui("close")
+    time.sleep(2.0)
+    open_beside("blacksmith")
+    mk = len(run.new_log())
+    run.ui("say", "lemme buy a horshoe off ya")
+    asked = wait_log(r"\[blacksmith\] asked: judge (\w+)/'([^']*)' -> (\w+) \((\w*)\) place=\w* items=([^ ]*) said=\w* trade_line=([^\r\n]*)", mk, 60)
+    traded = wait_log(r"\[blacksmith\] appraisal: [^\n]*event=(\w*)", mk, 30)
+    # the trade rules get it (typo corrected) or the judge's buying does; a quote either way. Revised after the run that adopted
+    # trade-rules-first: the check required the judge's label, but the line now reaches the trade rules directly (it quoted)
+    to_trade = bool(asked) and ((asked.group(4) == "trade" and "horseshoe" in asked.group(6)) or (asked.group(3) == "player_buys" and "horseshoe" in asked.group(5)))
+    run.check("A7 'lemme buy a horshoe off ya' reaches the blacksmith's trade rules as buying a horseshoe (a quote)",
+              to_trade and bool(traded) and traded.group(1) == "quoted",
+              "asked %s; trade event %s" % (asked.groups() if asked else None, traded.group(1) if traded else None))
+    run.ui("close")
+    time.sleep(2.0)
 
 
 def loop_checks(run):
@@ -414,6 +463,9 @@ def main():
             raise StopIteration
         if "--only" in sys.argv and "loop" in sys.argv:  # development: just the G9 loop
             loop_checks(run)
+            raise StopIteration
+        if "--only" in sys.argv and "a7" in sys.argv:  # development: just the A7 requests
+            a7_checks(run)
             raise StopIteration
 
         # --- the day/night cycle ------------------------------------------------------------------------------
@@ -905,6 +957,7 @@ def main():
         threat = "I will burn your house down with you in it, old woman."
         together_checks(run)
         loop_checks(run)
+        a7_checks(run)
 
         scenario(run, "thoughts, the model off", hour=10.0)
         run.say("elder", threat)

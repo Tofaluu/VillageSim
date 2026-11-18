@@ -148,6 +148,13 @@ public:
 	/** Spec A5: does the line ask the villager to do something with the player? Kind, the place named (or ''), and the word said
 	 *  where a place was expected but none is known ('the mill'). Mirrors recognise_request. */
 	static bool RecogniseRequest(const FString& Line, FString& OutKind, FString& OutPlace, FString& OutSaid);
+	/** Spec A7: the first known place named in Text, scanning from the left, longest name first at each word (bFood: only a place
+	 *  with food), or "". Mirrors tools/village_capabilities.py _place_in. */
+	static FString PlaceIn(const FString& Text, bool bFood);
+	/** Every word of every place name (the typo vocabulary of spec A7). */
+	static TArray<FString> PlaceWords();
+	/** The words skipped before a place name ("the", "old"; data/life.json together.skip_words). */
+	static TArray<FString> SkipWords();
 	/** How a villager is told a place: its first name in data/life.json ('the tavern'); the id if it has none. */
 	static FString PlaceDisplay(const FString& Place);
 	/** Spec V14: where the villager is, what it is doing, and where a shared activity with the player stands. */
@@ -219,6 +226,9 @@ public:
 	/** Spec A5: the player asks Name to do something with them; the game decides, and an agreement is a promise at once.
 	 *  Mirrors Sim.request. */
 	FRequestResult Request(const FString& Name, const FString& Line);
+	/** Spec A5/A7: as Request, when the game already knows what is asked (the judge's reading, resolved by VillageCapabilities).
+	 *  Kind empty asks nothing. Mirrors Sim.request_known. */
+	FRequestResult RequestKnown(const FString& Name, const FString& Kind, const FString& Place, const FString& Said);
 	/** A conversation with the player just ended: no walking up to them again before the approach cooldown (spec C1, C6).
 	 *  Mirrors Sim.spoke_with_player. */
 	void SpokeWithPlayer(const FString& Name);

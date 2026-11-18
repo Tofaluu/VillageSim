@@ -370,12 +370,30 @@ void UVillageLifeSubsystem::HandleNewLog(int32 From)
 			Reflect(Sleeper, E.Minute);
 			continue;
 		}
+		// spec RS1: going to the player to speak first or to have it out, it gets its line ready as it sets off
+		if (E.Kind == TEXT("start") && Sim->bLive)
+		{
+			FString Activity, Target;
+			for (const TPair<FString, FString>& F : E.Fields)
+			{
+				Activity = F.Key == TEXT("activity") ? F.Value : Activity;
+				Target = F.Key == TEXT("target") ? F.Value : Target;
+			}
+			const FVillageLife::FVillager* Vil = Find(E.Who);
+			if (Target == TEXT("player") && (Activity == TEXT("approach") || Activity == TEXT("confront")) && Vil && Vil->Activity == Activity)
+			{
+				PrepareArrival(E.Who, Activity, ArrivalSituation(Activity, Sim->ApproachTopic(*Vil), Vil->Reason));
+			}
+			else
+			{
+				Arrival.Remove(E.Who); // it gave up going: the prepared line is not used
+			}
+		}
 		// speaking first (spec C1, C2): one line about what is on its mind; the player may answer it with E, or walk on
 		if (E.Kind == TEXT("approaches") && Sim->bLive)
 		{
 			TestTopicFor = E.Who == TestTopicFor ? FString() : TestTopicFor;
 			AVillageCharacter* A = Actor(E.Who);
-			UVillageDialogueSubsystem* D = GetWorld()->GetGameInstance() ? GetWorld()->GetGameInstance()->GetSubsystem<UVillageDialogueSubsystem>() : nullptr;
 			const APlayerController* PC = GetWorld()->GetFirstPlayerController();
 			AVillageCharacter* Player = PC ? Cast<AVillageCharacter>(PC->GetPawn()) : nullptr;
 			FString Topic;
@@ -383,58 +401,138 @@ void UVillageLifeSubsystem::HandleNewLog(int32 From)
 			{
 				Topic = F.Key == TEXT("topic") ? F.Value : Topic;
 			}
-			if (A && D && Player && !A->bInConversation && !Player->GetTalkingTo())
+			if (A && Player && !A->bInConversation && !Player->GetTalkingTo())
 			{
-				FString Situation;
-				LifePrompts()->GetObjectField(TEXT("situations"))->TryGetStringField(Topic.IsEmpty() ? TEXT("approach_fond") : TEXT("approach_topic"), Situation);
-				Situation = Situation.Replace(TEXT("{topic}"), *Topic);
 				if (UVillageMemorySubsystem* Mem = GetWorld()->GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>())
 				{
 					Mem->MarkSpokeWithPlayer(E.Who); // raised now, answered or not
 				}
 				A->FaceToward(Player->GetActorLocation());
-				TWeakObjectPtr<AVillageCharacter> WeakA(A);
-				TWeakObjectPtr<AVillageCharacter> WeakP(Player);
-				const float Seconds = static_cast<float>(LifeTuning().Num(TEXT("conversation"), TEXT("answer_seconds")));
-				D->RequestRemark(A, Situation, [WeakA, WeakP, Seconds](const FString& Line)
-				{
-					AVillageCharacter* Who = WeakA.Get();
-					AVillageCharacter* P = WeakP.Get();
-					if (Who && P && !Line.IsEmpty() && !P->GetTalkingTo())
-					{
-						UE_LOG(LogVillageLifeGame, Log, TEXT("[life] %s speaks first: %s"), *Who->EntityID, *Line);
-						Who->ShowBubble(Line, Seconds);
-						P->OfferConversation(Who, Line, Seconds);
-					}
-				});
+				Arrive(E.Who, TEXT("approach"), ArrivalSituation(TEXT("approach"), Topic, FString()));
+			}
+			else
+			{
+				Arrival.Remove(E.Who);
 			}
 		}
 		// a confrontation is seen and heard: the villager says one line to the player's face (background call)
 		if (E.Kind == TEXT("confronts") && Sim->bLive)
 		{
 			AVillageCharacter* A = Actor(E.Who);
-			UVillageDialogueSubsystem* D = GetWorld()->GetGameInstance() ? GetWorld()->GetGameInstance()->GetSubsystem<UVillageDialogueSubsystem>() : nullptr;
 			const FVillageLife::FVillager* Vil = Find(E.Who);
-			if (A && D && Vil && !A->bInConversation)
+			if (A && Vil && !A->bInConversation)
 			{
-				FString Situation;
-				LifePrompts()->GetObjectField(TEXT("situations"))->TryGetStringField(TEXT("confront"), Situation);
-				Situation = Situation.Replace(TEXT("{cause}"), *Vil->Reason);
-				TWeakObjectPtr<AVillageCharacter> Weak(A);
-				D->RequestRemark(A, Situation, [Weak](const FString& Line)
-				{
-					if (AVillageCharacter* Who = Weak.Get(); Who && !Line.IsEmpty())
-					{
-						Who->ShowBubble(Line, 5.0f);
-					}
-				});
+				// the cause it set off with (prepared, spec RS1); one it confronts without having set off for the player is asked now
+				const FArrivalLine* L = Arrival.Find(E.Who);
+				Arrive(E.Who, TEXT("confront"), L && L->Kind == TEXT("confront") ? L->Situation : ArrivalSituation(TEXT("confront"), FString(), Vil->Reason));
+			}
+			else
+			{
+				Arrival.Remove(E.Who);
 			}
 		}
 	}
 }
 
+FString UVillageLifeSubsystem::ArrivalSituation(const FString& Kind, const FString& Topic, const FString& Cause) const
+{
+	FString Situation;
+	const FString Key = Kind == TEXT("confront") ? TEXT("confront") : (Topic.IsEmpty() ? TEXT("approach_fond") : TEXT("approach_topic"));
+	LifePrompts()->GetObjectField(TEXT("situations"))->TryGetStringField(Key, Situation);
+	return Situation.Replace(TEXT("{topic}"), *Topic).Replace(TEXT("{cause}"), *Cause);
+}
+
+void UVillageLifeSubsystem::PrepareArrival(const FString& Who, const FString& Kind, const FString& Situation)
+{
+	UVillageDialogueSubsystem* D = GetWorld()->GetGameInstance() ? GetWorld()->GetGameInstance()->GetSubsystem<UVillageDialogueSubsystem>() : nullptr;
+	AVillageCharacter* A = Actor(Who);
+	if (!D || !A)
+	{
+		return;
+	}
+	FArrivalLine& L = Arrival.Add(Who);
+	L.Kind = Kind;
+	L.Situation = Situation;
+	L.DecidedAt = FPlatformTime::Seconds();
+	L.Id = ++NextArrivalId;
+	UE_LOG(LogVillageLifeGame, Log, TEXT("[life] %s gets its line ready (%s)"), *Who, *Kind);
+	TWeakObjectPtr<UVillageLifeSubsystem> WeakThis(this);
+	const uint32 Id = L.Id;
+	D->RequestRemark(A, Situation, [WeakThis, Who, Id](const FString& Line)
+	{
+		UVillageLifeSubsystem* Self = WeakThis.Get();
+		FArrivalLine* Got = Self ? Self->Arrival.Find(Who) : nullptr;
+		if (!Got || Got->Id != Id)
+		{
+			return; // it gave up going, or set off again with something else on its mind
+		}
+		Got->Line = Line;
+		Got->bReady = true;
+		if (Got->bArrived)
+		{
+			const FArrivalLine Done = *Got;
+			Self->Arrival.Remove(Who);
+			Self->ShowArrivalLine(Who, Done);
+		}
+	});
+}
+
+void UVillageLifeSubsystem::Arrive(const FString& Who, const FString& Kind, const FString& Situation)
+{
+	FArrivalLine* L = Arrival.Find(Who);
+	if (!L || L->Kind != Kind || L->Situation != Situation)
+	{
+		PrepareArrival(Who, Kind, Situation); // nothing ready, or ready about something no longer on its mind: asked now
+		L = Arrival.Find(Who);
+		if (!L)
+		{
+			return;
+		}
+	}
+	L->bArrived = true;
+	L->ArrivedAt = FPlatformTime::Seconds();
+	if (L->bReady)
+	{
+		const FArrivalLine Done = *L;
+		Arrival.Remove(Who);
+		ShowArrivalLine(Who, Done);
+	}
+}
+
+void UVillageLifeSubsystem::ShowArrivalLine(const FString& Who, const FArrivalLine& L)
+{
+	AVillageCharacter* A = Actor(Who);
+	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	AVillageCharacter* Player = PC ? Cast<AVillageCharacter>(PC->GetPawn()) : nullptr;
+	const double Now = FPlatformTime::Seconds();
+	if (!A || L.Line.IsEmpty())
+	{
+		return;
+	}
+	if (L.Kind == TEXT("approach"))
+	{
+		if (!Player || Player->GetTalkingTo() || A->bInConversation)
+		{
+			return;
+		}
+		const float Seconds = static_cast<float>(LifeTuning().Num(TEXT("conversation"), TEXT("answer_seconds")));
+		UE_LOG(LogVillageLifeGame, Log, TEXT("[life] %s speaks first: %s"), *Who, *L.Line);
+		A->ShowBubble(L.Line, Seconds);
+		Player->OfferConversation(A, L.Line, Seconds);
+	}
+	else
+	{
+		UE_LOG(LogVillageLifeGame, Log, TEXT("[life] %s says as it confronts: %s"), *Who, *L.Line);
+		A->ShowBubble(L.Line, 5.0f);
+	}
+	// spec RS2: event -> shown, and how long before arriving the line was asked for
+	UE_LOG(LogVillageLifeGame, Log, TEXT("[rs] %s %s line shown %.0f ms after arriving (asked %.0f ms before arriving)"), *Who, *L.Kind,
+		(Now - L.ArrivedAt) * 1000.0, (L.ArrivedAt - L.DecidedAt) * 1000.0);
+}
+
 void UVillageLifeSubsystem::CatchUp()
 {
+	Arrival.Reset(); // spec RS1: a line got ready before skipped time is not said after it
 	const int64 Target = ClockMinute();
 	bool bFresh = false, bRestored = false;
 	if (!Sim.IsValid() || Target < Sim->Minute - 2)
@@ -1118,7 +1216,7 @@ void UVillageLifeSubsystem::Reflect(const FString& EntityId, int64 AsleepAt)
 		Req.Temperature = 0.0f;
 		Req.MaxTokens = 30;
 		Req.NumCtx = 2048;
-		Req.Priority = 1;
+		Req.Priority = 2; // background (spec RS1: after lines the player is about to see)
 		Req.Tag = TEXT("think:") + Id;
 		D->Submit(Req, [WeakThis, Id, M, Memories, At, Gen, Left](bool bOk, const FString& Content, const FString& Error)
 		{
@@ -1214,7 +1312,7 @@ void UVillageLifeSubsystem::FinishReflection(const FString& Id, int64 AsleepAt, 
 	Req.Temperature = 0.0f;
 	Req.MaxTokens = 120;
 	Req.NumCtx = 2048;
-	Req.Priority = 1;
+	Req.Priority = 2; // background (spec RS1)
 	Req.Tag = TEXT("think:") + Id;
 	TWeakObjectPtr<UVillageLifeSubsystem> WeakThis(this);
 	D->Submit(Req, [WeakThis, Id, Memories, AsleepAt, Gen, Names](bool bOk, const FString& Content, const FString& Error)

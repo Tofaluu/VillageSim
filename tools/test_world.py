@@ -620,6 +620,52 @@ def loop_checks(run):
                  before.group(1) if before else None, after.group(1) if after else None, reply[:140], wrong))
 
 
+LOG_STAMP = re.compile(r"^\[(\d{4})\.(\d\d)\.(\d\d)-(\d\d)\.(\d\d)\.(\d\d):(\d{3})\]", re.M)
+
+
+def stamp_of(text, pattern):
+    """Real time (seconds) the engine logged the first line matching pattern (UE's own [date-time:ms] prefix), or None."""
+    for line in text.splitlines():
+        if re.search(pattern, line):
+            m = LOG_STAMP.match(line)
+            if m:
+                y, mo, d, h, mi, s, ms = (int(g) for g in m.groups())
+                return (((d * 24 + h) * 60 + mi) * 60 + s) + ms / 1000.0
+    return None
+
+
+def rs1_checks(run):
+    """Spec RS1: what a villager says on arriving is ready when it arrives. Measured from the engine's log timestamps: the elder,
+    with something on her mind, walks 650 cm up to the player; arrival ('approaches') -> 'speaks first' <= 0.5 s. Again with 4
+    background requests queued just before she is given her topic: <= 2.0 s."""
+    def one(load):
+        pos = npc_positions(run, len(run.new_log()))
+        ex, ey = [int(v) for v in (pos.get("elder") or (0, 0))[:2]]
+        te.console("village.TeleportPlayer %d %d" % (ex - 650, ey))
+        time.sleep(1.0)
+        mk = len(run.new_log())
+        if load:
+            te.console("village.BgLoad %d" % load)
+        te.console("village.Topic elder 0.9 The player brought me fresh bread this morning")
+        t0 = time.time()
+        while time.time() - t0 < 90 and not re.search(r"\[life\] elder speaks first: ", run.new_log()[mk:]):
+            time.sleep(0.5)
+        time.sleep(1.0)
+        txt = run.new_log()[mk:]
+        arrived = stamp_of(txt, r"\[life\] \d\d:\d\d elder approaches")
+        shown = stamp_of(txt, r"\[life\] elder speaks first: ")
+        rs = re.findall(r"\[rs\] elder approach .*", txt)
+        return (shown - arrived) if arrived is not None and shown is not None else None, rs[:1]
+
+    scenario(run, "responsiveness", hour=10.0)
+    quiet, rs_q = one(0)
+    scenario(run, "responsiveness under load", hour=10.0)
+    busy, rs_b = one(4)
+    run.check("RS1 the elder's line is ready when she arrives: arrival -> line <= 0.5 s; with 4 background requests queued, <= 2.0 s",
+              quiet is not None and quiet <= 0.5 and busy is not None and busy <= 2.0,
+              "quiet %s s %s; under load %s s %s" % (None if quiet is None else round(quiet, 2), rs_q, None if busy is None else round(busy, 2), rs_b))
+
+
 def main():
     if "Unreal" not in te.ue("print('Unreal')"):
         print("The editor is not reachable through tools/run_ue_python.py; open it first.")
@@ -648,6 +694,9 @@ def main():
             raise StopIteration
         if "--only" in sys.argv and "k1" in sys.argv:  # development: just the K1 knowledge and the J1 jobs
             k1_j1_checks(run)
+            raise StopIteration
+        if "--only" in sys.argv and "rs1" in sys.argv:  # development: just the RS1 arrival lines
+            rs1_checks(run)
             raise StopIteration
 
         # --- the day/night cycle ------------------------------------------------------------------------------
@@ -764,7 +813,7 @@ def main():
         after = lg[lg.find("[gossip] blacksmith -> elder"):] if "[gossip] blacksmith -> elder" in lg else ""
         m = re.search(r"\[bubble\] (?:blacksmith|elder): (.+)", after)
         bubble = m.group(1) if m else ""
-        run.check("G4 the player, close by, overhears the news as speech bubbles", bool(bubble) and "tag=talk priority=1" in lg, bubble[:120])
+        run.check("G4 the player, close by, overhears the news as speech bubbles", bool(bubble) and re.search(r"tag=talk priority=[1-9]", lg) is not None, bubble[:120])
         insult = "[gossip] blacksmith -> elder: The player called Garrick a worthless old fool"  # the SAME news (other news may follow)
         gossips = run.new_log().count(insult)
         set_hour(7.0); time.sleep(8); set_hour(18.7); time.sleep(30)
@@ -804,7 +853,7 @@ def main():
         seg = run.new_log()[mk:]
         speakers = {w for w, _ in got}
         run.check("N3 within earshot a conversation is heard: alternating bubbles from both villagers, one background call",
-                  "(watched, forced)" in seg and "tag=talk priority=1" in seg and len(got) >= 2 and speakers == {"blacksmith", "elder"},
+                  "(watched, forced)" in seg and re.search(r"tag=talk priority=[1-9]", seg) is not None and len(got) >= 2 and speakers == {"blacksmith", "elder"},
                   "; ".join("%s: %s" % (w, t[:50]) for w, t in got[:4]))
         # fresh news for the elder to pass on: the conversation about it should carry it (spec N4)
         a, r = run.say("elder", "I spat in your well this morning, you old goat.")
@@ -1144,6 +1193,7 @@ def main():
         a7_checks(run)
         v12_a6_checks(run)
         k1_j1_checks(run)
+        rs1_checks(run)
 
         scenario(run, "thoughts, the model off", hour=10.0)
         run.say("elder", threat)

@@ -54,8 +54,9 @@ void UVillageDialogueSubsystem::Submit(const FVillageLLMRequest& Req, FVillageLL
 	}
 	const int32 NewPriority = Q.Req.Priority;
 	Queue.Add(MoveTemp(Q));
-	// A player is waiting and the GPU is busy with background work: interrupt it; it goes back in the queue (spec Q2)
-	if (bBusy && Active.IsValid() && NewPriority < Active->Req.Priority && !bInterrupting && Backend)
+	// A player is waiting and the GPU is busy with background work: interrupt it; it goes back in the queue (spec Q2). Only the
+	// player's own turn interrupts: a line the player is about to see (priority 1) goes first in the queue instead (spec RS1)
+	if (bBusy && Active.IsValid() && NewPriority == 0 && NewPriority < Active->Req.Priority && !bInterrupting && Backend)
 	{
 		bInterrupting = true;
 		UE_LOG(LogVillageLLM, Log, TEXT("llm: interrupting background request tag=%s for a player request"), *Active->Req.Tag);
@@ -149,7 +150,7 @@ void UVillageDialogueSubsystem::QueueBackgroundLoad(int32 Count)
 		FVillageLLMRequest Req;
 		Req.SystemPrompt = TEXT("You are a villager. Answer in one sentence.");
 		Req.Messages.Add({TEXT("user"), FString::Printf(TEXT("Tell me a long, rambling story about the village, version %d."), i)});
-		Req.Priority = 1;
+		Req.Priority = 2;
 		Req.Tag = TEXT("background");
 		Req.MaxTokens = 200; // ~2 s each, so the queue is visibly busy
 		Submit(Req, [](bool, const FString&, const FString&) {});

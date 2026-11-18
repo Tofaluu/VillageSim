@@ -220,6 +220,11 @@ public:
 	static TArray<FProposedBelief> ProposeFromReadings(const TArray<FString>& Readings, int32 NumMemories, const TArray<int32>& MemDays = TArray<int32>(), int32 Night = -1);
 	/** The intention for today, if any (null once it has run out). */
 	const FIntention* CurIntention(const FVillager& Vil) const;
+	/** Spec C8: is Agent (a villager or "player") in a conversation with someone other than Me? Mirrors Sim.talking_with_other. */
+	bool TalkingWithOther(const FString& Agent, const FString& Me) const;
+	/** What a villager walking up to the player will bring up (spec C1, C5; its line is prepared from it, spec RS1).
+	 *  Mirrors Sim.approach_topic. */
+	FString ApproachTopic(const FVillager& Vil) const;
 	/** The game tells a villager it has something to say to the player (spec C1); 0 clears it. */
 	void SetTopic(const FString& Name, double Weight, const FString& Text);
 	/** Spec C3: would this villager, talking with the player after Turns player lines, leave now, and why. */

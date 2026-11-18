@@ -276,6 +276,17 @@ class Sim:
         """Spec C7: the game says who a villager is in a conversation with ("" when it ends)."""
         self.v[name].talking_with = other or ""
 
+    def talking_with_other(self, agent, me):
+        """Spec C8: is `agent` (a villager or "player") in a conversation with someone other than `me`?"""
+        if agent in self.v:
+            return self.v[agent].talking_with not in ("", me)
+        return any(o.talking_with == agent for n, o in self.v.items() if n != me)
+
+    def approach_topic(self, vil):
+        """What a villager walking up to the player will bring up (spec C1, C5; the game prepares its line from it, spec RS1)."""
+        it = self._intention(vil)
+        return vil.topic_text or (it["reason"] if it is not None and it["verb"] == "seek_player" else "")
+
     # ---------- thoughts (stage D1, spec TH1-TH3) ----------
     def apply_reflection(self, name, raw, memories, names=None, at=None):
         """What a night's reflection (the model's proposal) changes, decided by the game: a belief only with a real memory
@@ -1190,9 +1201,11 @@ class Sim:
                 vil.force_decide = True
             return
         if a == "approach":
+            if self.talking_with_other(vil.target_agent, vil.name):
+                return  # spec C8: it does not interrupt: it waits, topic kept, no cooldown; its life may take it elsewhere meanwhile
             it = self._intention(vil)
             seek = it is not None and it["verb"] == "seek_player"
-            self.emit(vil.name, "approaches", target=vil.target_agent, topic=vil.topic_text or (it["reason"] if seek else ""))
+            self.emit(vil.name, "approaches", target=vil.target_agent, topic=self.approach_topic(vil))
             if seek:
                 vil.intention = None
             vil.topic, vil.topic_text = 0.0, ""

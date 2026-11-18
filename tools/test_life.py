@@ -828,6 +828,39 @@ def c7():
     check("C7", not bad and ctl, "; ".join(bad) or "held in every case; control confronts %s" % ctl)
 
 
+def c8():
+    """Spec C8 (E79 leftover): a villager does not interrupt. The elder, with news for the player, walks up while the player is
+    talking with the blacksmith: no 'approaches', her topic kept, no cooldown. When the talk ends she speaks, with that topic.
+    Control: the same with no conversation, and she speaks as before."""
+    TOPIC = "The player brought me fresh bread"
+
+    def scene(talking):
+        sim = Sim(seed=1, villagers=["elder", "blacksmith"])
+        sim.run_until(1, 10.0)
+        el = sim.v["elder"]
+        sim.set_source("player", [el.pos[0] + 600, el.pos[1]])
+        if talking:
+            sim.set_talking("blacksmith", "player")
+        el.topic, el.topic_text = 0.9, TOPIC
+        n = len(sim.log)
+        sim.run(20)
+        early = [e for e in sim.log[n:] if e[1] == "elder" and e[2] == "approaches"]
+        state = (el.topic_text, el.approach_until, el.activity)
+        sim.set_talking("blacksmith", "")
+        n2 = len(sim.log)
+        sim.run(20)
+        late = [e for e in sim.log[n2:] if e[1] == "elder" and e[2] == "approaches"]
+        return early, state, late, sim.minute
+
+    early, (topic, until, act), late, minute = scene(True)
+    held = not early and topic == TOPIC and until < minute - 20 and act == "approach"
+    spoke = bool(late) and TOPIC in str(late[0][3])
+    c_early, _, _, _ = scene(False)
+    check("C8", held and spoke and bool(c_early) and TOPIC in str(c_early[0][3]),
+          "during the talk: approaches %s, topic %r, cooldown until %d (now %d), doing %s; after: %s; control: %s"
+          % (early[:1], topic, until, minute - 20, act, late[:1], c_early[:1]))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", type=int, default=5)
@@ -858,6 +891,7 @@ def main():
     po2()
     a6()
     c7()
+    c8()
     print("\n%d failed: %s" % (len(FAILS), ", ".join(FAILS)) if FAILS else "\nall passed")
     sys.exit(1 if FAILS else 0)
 

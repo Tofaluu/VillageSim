@@ -1673,6 +1673,28 @@ void FVillageLife::SpokeWithPlayer(const FString& Name)
 	}
 }
 
+bool FVillageLife::TalkingWithOther(const FString& Agent, const FString& Me) const
+{
+	if (const FVillager* T = V.Find(Agent))
+	{
+		return !T->TalkingWith.IsEmpty() && T->TalkingWith != Me;
+	}
+	for (const TPair<FString, FVillager>& P : V)
+	{
+		if (P.Key != Me && P.Value.TalkingWith == Agent)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+FString FVillageLife::ApproachTopic(const FVillager& Vil) const
+{
+	const FIntention* It = CurIntention(Vil);
+	return !Vil.TopicText.IsEmpty() ? Vil.TopicText : ((It && It->Verb == TEXT("seek_player")) ? It->Reason : FString());
+}
+
 void FVillageLife::SetTopic(const FString& Name, double Weight, const FString& Text)
 {
 	if (FVillager* Vil = V.Find(Name))
@@ -2105,9 +2127,13 @@ void FVillageLife::Act(FVillager& Vil)
 	}
 	if (A == TEXT("approach"))
 	{
+		if (TalkingWithOther(Vil.TargetAgent, Vil.Name))
+		{
+			return; // spec C8: it does not interrupt: it waits, topic kept, no cooldown; its life may take it elsewhere meanwhile
+		}
 		const FIntention* It = CurIntention(Vil);
 		const bool bSeek = It && It->Verb == TEXT("seek_player");
-		Emit(Vil.Name, TEXT("approaches"), {{TEXT("target"), Vil.TargetAgent}, {TEXT("topic"), !Vil.TopicText.IsEmpty() ? Vil.TopicText : (bSeek ? It->Reason : FString())}});
+		Emit(Vil.Name, TEXT("approaches"), {{TEXT("target"), Vil.TargetAgent}, {TEXT("topic"), ApproachTopic(Vil)}});
 		if (bSeek)
 		{
 			Vil.bHasIntention = false;

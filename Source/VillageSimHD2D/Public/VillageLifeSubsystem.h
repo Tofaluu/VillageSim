@@ -112,6 +112,26 @@ private:
 	TSet<FString> Reflecting;   // one reflection at a time per villager
 	TMap<FString, TArray<int32>> MemoryDays; // the day each memory being reflected on was formed (spec TH8)
 
+	/** Spec RS1: the line a villager going to the player will say on arriving, asked for when it decides to go. */
+	struct FArrivalLine
+	{
+		FString Kind;            // "approach" or "confront"
+		FString Situation;       // what the line was asked about (approach: used only if it still is on arrival)
+		FString Line;
+		bool bReady = false;
+		bool bArrived = false;
+		double DecidedAt = 0.0;  // real seconds
+		double ArrivedAt = 0.0;
+		uint32 Id = 0;
+	};
+	TMap<FString, FArrivalLine> Arrival;
+	uint32 NextArrivalId = 0;
+	FString ArrivalSituation(const FString& Kind, const FString& Topic, const FString& Cause) const;
+	void PrepareArrival(const FString& Who, const FString& Kind, const FString& Situation);
+	/** It has arrived: show its prepared line now, or when it is ready (a fresh one if it was asked about something else). */
+	void Arrive(const FString& Who, const FString& Kind, const FString& Situation);
+	void ShowArrivalLine(const FString& Who, const FArrivalLine& L);
+
 	TUniquePtr<FVillageLife> Sim;
 	bool bDebug = false;
 	double DebugAccum = 0.0;

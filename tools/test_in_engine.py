@@ -531,13 +531,13 @@ def main():
         t_say = time.time()
         a, r = run.say("blacksmith", "Good day to you, smith.", timeout=60)
         said_in = time.time() - t_say
-        bg_done = run.new_log().count("tag=background priority=1")
+        bg_done = run.new_log().count("tag=background priority=")
         run.check("Q1 player reply overtakes queued background work", r is not None and bg_done <= 2,
                   "%.1f s, %d of 6 background requests had finished" % (said_in, bg_done))
         t0 = time.time()
-        while run.new_log().count("tag=background priority=1") < 6 and time.time() - t0 < 60:
+        while run.new_log().count("tag=background priority=") < 6 and time.time() - t0 < 60:
             time.sleep(1)
-        run.check("Q1 background work still completes afterwards", run.new_log().count("tag=background priority=1") == 6)
+        run.check("Q1 background work still completes afterwards", run.new_log().count("tag=background priority=") == 6)
         lg = run.new_log()
         run.check("Q2 the player's turn interrupted the running background request, which was put back and completed",
                   "interrupting background request" in lg and "put back in the queue" in lg and said_in < 6.0,
@@ -683,7 +683,9 @@ def main():
         # they make is a chance for news, and whether the news is passed on is the teller's choice. Was: the evening at the tavern
         # ran from the schedules and the news always reached the elder.
         met = re.search(r"\[gossip\] skipped time: (\d+) meeting\(s\) the villagers' lives made, (\d+) piece", seg)
-        talks = len(re.findall(r"\[life\] \d\d:\d\d \w+ talk other=", seg))
+        # only the skipped hours: a live talk before the player lies down (seen at full frame rate, 2026-11-18) is not one of them
+        slept = seg.find("[sleep] the player goes to bed")
+        talks = len(re.findall(r"\[life\] \d\d:\d\d \w+ talk other=", seg[slept:] if slept >= 0 else seg))
         told = "I heard from Garrick" in facts
         kept = re.search(r"\[gossip\] blacksmith keeps to itself, with elder: [^\n]*", seg)
         run.check("Z2 the skipped hours were lived: the villagers' meetings in them were chances for news, decided by the teller, without speech bubbles",

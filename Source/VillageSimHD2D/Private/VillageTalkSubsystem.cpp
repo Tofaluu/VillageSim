@@ -339,7 +339,7 @@ void UVillageTalkSubsystem::Speak(AVillageCharacter* A, AVillageCharacter* B, co
 		{TEXT("topic"), Topic}, {TEXT("news"), News}, {TEXT("lines"), FString::FromInt(NumLines)}});
 	Req.Messages.Add({TEXT("user"), TEXT("(write the conversation)")});
 	Req.SchemaJson = SchemaJson;
-	Req.Priority = 1; // background: never ahead of the player (spec Q1, Q2)
+	Req.Priority = 2; // background: never ahead of the player (spec Q1, Q2) nor of a line the player is about to see (RS1)
 	Req.Tag = TEXT("talk");
 	Req.MaxTokens = 260;
 	TWeakObjectPtr<UVillageTalkSubsystem> WeakThis(this);

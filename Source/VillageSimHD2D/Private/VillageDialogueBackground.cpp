@@ -33,7 +33,7 @@ void UVillageDialogueSubsystem::RequestGossipLine(const AVillageCharacter* Speak
 		+ VillagePrompts::Rules(Speaker->DisplayName);
 	Req.Messages.Add({TEXT("user"), TEXT("(go ahead and tell them)")});
 	Req.SchemaJson = SchemaJson;
-	Req.Priority = 1; // background: a player waiting for an answer always goes first
+	Req.Priority = 2; // background: a player waiting for an answer always goes first, then lines the player is about to see (RS1)
 	Req.Tag = TEXT("gossip");
 	Req.MaxTokens = 120;
 	Submit(Req, [OnLine](bool bOk, const FString& Content, const FString& Error)
@@ -72,7 +72,7 @@ void UVillageDialogueSubsystem::RequestRemark(const AVillageCharacter* Speaker, 
 		.Replace(TEXT("{rules}"), *VillagePrompts::Rules(Speaker->DisplayName));
 	Req.Messages.Add({TEXT("user"), TEXT("(say it)")});
 	Req.SchemaJson = SchemaJson;
-	Req.Priority = 1;
+	Req.Priority = 1; // a line the player is about to see (speaking first, confronting): ahead of other background work (spec RS1)
 	Req.Tag = TEXT("remark");
 	Req.MaxTokens = 120;
 	const FString Context = Req.SystemPrompt;

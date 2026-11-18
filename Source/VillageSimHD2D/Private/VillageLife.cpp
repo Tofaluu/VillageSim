@@ -1993,6 +1993,10 @@ void FVillageLife::Act(FVillager& Vil)
 		}
 		return;
 	}
+	if ((A == TEXT("visit") || A == TEXT("confront") || A == TEXT("approach")) && !Vil.TargetAgent.IsEmpty() && Vil.TargetAgent == Vil.TalkingWith)
+	{
+		return; // spec C7: already with them in a conversation: held, no arrival effects; C3 decides whether it leaves
+	}
 	double Goal[2] = {0.0, 0.0};
 	bool bGoal = false;
 	if ((A == TEXT("visit") || A == TEXT("confront") || A == TEXT("flee") || A == TEXT("approach")) && !Vil.TargetAgent.IsEmpty())

@@ -222,6 +222,7 @@ class Villager:
         self.intention = None     # {"verb", "target", "reason", "until"}: tomorrow's plan, for one day
         self.together = None      # spec A5: what it promised to do with the player {"kind", "place", "pos", "state", ...}
         self.together_last = None # spec V14: the last one, ended {"kind", "place", "done", "why", "minute"}
+        self.talking_with = ""    # spec C7: who it is in a conversation with (set by the game; "" = nobody)
         self.waiting = False      # leading the player, it stands still until they catch up (the game keeps it in place)
 
     def r(self, other):
@@ -270,6 +271,10 @@ class Sim:
             self.sources.pop(name, None)
         else:
             self.sources[name] = [float(pos[0]), float(pos[1])]
+
+    def set_talking(self, name, other):
+        """Spec C7: the game says who a villager is in a conversation with ("" when it ends)."""
+        self.v[name].talking_with = other or ""
 
     # ---------- thoughts (stage D1, spec TH1-TH3) ----------
     def apply_reflection(self, name, raw, memories, names=None, at=None):
@@ -1127,6 +1132,8 @@ class Sim:
             if self.minute >= vil.busy_until:
                 vil.force_decide = True
             return
+        if a in ("visit", "confront", "approach") and vil.target_agent and vil.target_agent == vil.talking_with:
+            return  # spec C7: already with them in a conversation: held, no arrival effects; C3 decides whether it leaves
         if a in ("visit", "confront", "flee", "approach") and vil.target_agent:
             tp = self.pos_of(vil.target_agent)
             if a == "flee":

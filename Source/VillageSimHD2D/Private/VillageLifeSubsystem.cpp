@@ -293,6 +293,7 @@ void UVillageLifeSubsystem::SyncFromActors()
 		{
 			P.Value.Pos[0] = A->GetActorLocation().X;
 			P.Value.Pos[1] = A->GetActorLocation().Y;
+			P.Value.TalkingWith = A->bInConversation ? TEXT("player") : TEXT(""); // spec C7 (= Sim.set_talking)
 		}
 	}
 	const APlayerController* PC = GetWorld()->GetFirstPlayerController();

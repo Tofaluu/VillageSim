@@ -123,6 +123,7 @@ public:
 		FTogether Together;
 		FTogetherLast TogetherLast;       // spec V14
 		bool bWaiting = false;            // leading the player, it stands still until they catch up (the game keeps it in place)
+		FString TalkingWith;              // spec C7: who it is in a conversation with (set by the game; empty = nobody)
 		const FBelief* FindBelief(const FString& Claim) const;
 
 		FRel& R(const FString& Other);
@@ -198,6 +199,8 @@ public:
 	void Emit(const FString& Who, const FString& Kind, const TArray<TPair<FString, FString>>& Fields);
 	const double* PosOf(const FString& Name) const;
 	void SetSource(const FString& Name, const double* XY);
+	/** Spec C7: the game says who a villager is in a conversation with (empty when it ends). = Sim.set_talking */
+	void SetTalking(const FString& Name, const FString& Other) { if (FVillager* P = V.Find(Name)) { P->TalkingWith = Other; } }
 
 	void Event(const FString& Source, const FString& Target, double Desirability, double Threat, const FString& What);
 	/** Spec F2/F3: a line said to Target, as the judge read it (sentiment, act, about, judgement): the general event, then

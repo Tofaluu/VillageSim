@@ -789,6 +789,45 @@ def a6():
           "not asked %.2f, asked %.2f (%s); fond %.2f, cold %.2f; a guarded topic, asked %.2f" % (plain, asked["score"], why, fond, cold, guarded))
 
 
+def c7():
+    """Spec C7 (E78): a villager already in a conversation does not go to the one it is talking with. Insulted three times by the
+    player it is talking to, the hot-tempered smith never 'confronts' (no venting), so his anger stays and the leave rule (C3)
+    has him end the talk, angry at the player, however many minutes the replies take. Control: the same insults with no
+    conversation, and he goes to the player and confronts as before. An elder with news, already talking with the player,
+    does not 'approach' and keeps her topic."""
+    def insulted(talking, minutes):
+        sim = Sim(seed=1, villagers=["elder", "blacksmith"])
+        sim.run_until(1, 18.5)  # after work, as in test_world C3
+        vil = sim.v["blacksmith"]
+        sim.set_source("player", [vil.pos[0] + 100, vil.pos[1]])
+        if talking:
+            sim.set_talking("blacksmith", "player")
+        n = len(sim.log)
+        for about in ("craft", "honesty", "family"):
+            sim.line_event("player", "blacksmith", "rude", "insult", about, "blames")
+            sim.run(minutes)  # how long the reply takes, in game minutes
+        confronted = any(e[1] == "blacksmith" and e[2] == "confronts" for e in sim.log[n:])
+        return confronted, sim.wants_to_leave(vil, 3), vil.emo["anger"]
+    bad = []
+    for minutes in (0, 1, 3, 8):
+        confronted, (leave, why), anger = insulted(True, minutes)
+        if confronted or not leave or "angry at player" not in why:
+            bad.append("%d min per reply: confronted %s, leaves %s (%s), anger %.2f" % (minutes, confronted, leave, why, anger))
+    ctl, _, _ = insulted(False, 3)
+    sim = Sim(seed=1, villagers=["elder", "blacksmith"])
+    sim.run_until(1, 10.0)
+    el = sim.v["elder"]
+    sim.set_source("player", [el.pos[0] + 300, el.pos[1]])
+    sim.set_talking("elder", "player")
+    el.topic, el.topic_text = 0.9, "The player brought me fresh bread"
+    n = len(sim.log)
+    sim.run(20)
+    approached = any(e[1] == "elder" and e[2] == "approaches" for e in sim.log[n:])
+    if approached or el.topic_text != "The player brought me fresh bread":
+        bad.append("elder in a talk: approached %s, topic now %r" % (approached, el.topic_text))
+    check("C7", not bad and ctl, "; ".join(bad) or "held in every case; control confronts %s" % ctl)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", type=int, default=5)
@@ -818,6 +857,7 @@ def main():
     g6()
     po2()
     a6()
+    c7()
     print("\n%d failed: %s" % (len(FAILS), ", ".join(FAILS)) if FAILS else "\nall passed")
     sys.exit(1 if FAILS else 0)
 

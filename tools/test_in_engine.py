@@ -22,12 +22,19 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUN = [sys.executable, os.path.join(ROOT, "tools", "run_ue_python.py")]
 LOG = os.path.join(ROOT, "Saved", "Logs", "VillageSimHD2D.log")
 SAVE_DIR = os.path.join(ROOT, "Saved", "Village")
+REPLY = r"\[%s\] (?!player|appraisal).+? \(\w+/\w+\) actions="  # a villager's reply line in the log (% entity)
 BACKUP = os.path.join(ROOT, "Saved", "Village_backup_test")
 
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from run_ue_python import UESession  # noqa: E402
+
+_SESSION = UESession()
+
+
 def ue(code, timeout=60):
-    r = subprocess.run(RUN + ["-c", code], capture_output=True, text=True, timeout=timeout, cwd=ROOT)
-    return r.stdout + r.stderr
+    """Runs Python in the editor over one kept-open connection; returns what tools/run_ue_python.py would print."""
+    return _SESSION.run(code, timeout)
 
 
 def console(cmd):
@@ -47,6 +54,26 @@ class Run:
 
     def new_log(self):
         return log_text()[self.start:]
+
+    def wait_log(self, mark, pattern, timeout=10, count=1, settle=0.2):
+        """Readiness check instead of a fixed sleep: polls the log after `mark` until `pattern` occurs `count` times (console
+        commands run synchronously in the editor; only the log file lags), then a short settle so lines logged in the same
+        frame are all in. Returns the log since mark (whatever is there at the timeout)."""
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            if len(re.findall(pattern, self.new_log()[mark:])) >= count:
+                time.sleep(settle)
+                break
+            time.sleep(0.1)
+        return self.new_log()[mark:]
+
+    def cmd(self, commands, pattern, timeout=10, count=None):
+        """Sends one or more console commands and waits for their own log lines (by default one match per command)."""
+        commands = [commands] if isinstance(commands, str) else list(commands)
+        mark = len(self.new_log())
+        for c in commands:
+            console(c)
+        return self.wait_log(mark, pattern, timeout, len(commands) if count is None else count)
 
     def say(self, entity, line, timeout=40):
         """Sends one line and waits for the reply; returns (appraisal_log_line, reply_line)."""
@@ -86,31 +113,30 @@ class Run:
         """village.UI <...>: drives the real dialogue box; returns the 'state ...' text it logs."""
         mark = len(self.new_log())
         console("village.UI " + " ".join(args))
-        t0 = time.time()
-        while time.time() - t0 < 10:
-            time.sleep(0.5)
-            lines = [l for l in self.new_log()[mark:].splitlines() if "[village.UI] state" in l]
-            if lines:
-                return lines[-1].split("[village.UI] state ", 1)[-1].strip()
-        return ""
+        chunk = self.wait_log(mark, r"\[village\.UI\] state", 10, settle=0)
+        lines = [l for l in chunk.splitlines() if "[village.UI] state" in l]
+        return lines[-1].split("[village.UI] state ", 1)[-1].strip() if lines else ""
 
-    def ui_wait(self, want, timeout=45):
-        """Polls the box until its state text contains want (e.g. 'state=Input')."""
+    def ui_wait(self, want, timeout=45, mark=None, log_has=None):
+        """Polls the box until its state text contains want (e.g. 'state=Input'). With mark and log_has: first waits until the
+        log since mark shows log_has (the turn's own result), since a pressed button can show Input again before its reply
+        arrives and starts typing."""
         t0 = time.time()
+        if log_has is not None:
+            self.wait_log(mark, log_has, timeout, settle=0)
         st = ""
         while time.time() - t0 < timeout:
             st = self.ui("state")
             if want in st:
                 return st
-            time.sleep(1)
+            time.sleep(0.3)
         return st
 
     def listing(self, entity, mode):
         """village.List: returns (rows_text, pending_kind)."""
         mark = len(self.new_log())
         console("village.List %s %s" % (entity, mode))
-        time.sleep(1.5)
-        chunk = self.new_log()[mark:]
+        chunk = self.wait_log(mark, r"\[village\.List\] pending %s \|" % entity)
         rows = [l.split("| ", 1)[-1] for l in chunk.splitlines() if "[village.List] %s %s |" % (entity, mode) in l]
         pend = [l.split("| ", 1)[-1] for l in chunk.splitlines() if "[village.List] pending %s |" % entity in l]
         return (rows[-1].strip() if rows else None), (pend[-1].strip() if pend else None)
@@ -237,26 +263,19 @@ def main():
                 q = json.load(f)
         except ValueError:
             q = {"unreadable": True}
-        mk = len(run.new_log())
-        console("village.Quests")
-        console("village.Inv")
-        time.sleep(1.5)
-        seen = run.new_log()[mk:]
+        seen = run.cmd(["village.Quests", "village.Inv"], r"tasks: |player holds: ")
         run.check("W2 a save a crash interrupted half-way is finished at the next start: both files new, nothing left over",
                   "quests.json.tmp" in mid and "commit.journal" in mid and not after and q.get("status", {}).get("smith_ore") == "done"
                   and "smith_ore" in seen and "7 loaves of bread" in seen and "recovered an interrupted save" in log_text(),
                   "before start %s; after %s; quests %s" % (mid, after, q))
-        console("village.Reset")   # the checks below start from a fresh village
-        time.sleep(2.0)
+        run.cmd("village.Reset", r"\[village\.Reset\]")   # the checks below start from a fresh village
 
         # --- S8: verified gift ------------------------------------------------------------------------------------
         a, r = run.say("blacksmith", "I give you 2 iron ore.")
         run.check("S8 real gift is verified and worth trust", a and "verified gift" in a and (trust_of(a) or 0) >= 6, a.split("] ", 1)[-1][:110] if a else "no reply")
         a, r = run.say("blacksmith", "I give you 5 iron ore.")
         run.check("S8 claiming more than held verifies nothing", a and "verified gift" not in a and (trust_of(a) or 0) <= 2, a.split("] ", 1)[-1][:110] if a else "no reply")
-        console("village.Inv blacksmith")
-        console("village.Inv")
-        time.sleep(1.5)
+        run.cmd(["village.Inv blacksmith", "village.Inv"], r" holds: ")
         txt = run.new_log()
         run.check("S8 items moved: player 1 iron ore, smith 2", "player -> blacksmith: 2 iron ore" in txt and "player holds: " in txt and "1 iron ore" in txt)
         saves = [l for l in txt.splitlines() if "[save] wrote" in l]
@@ -300,16 +319,13 @@ def main():
         run.check("V4 no meta talk in the shown reply", r is not None and not re.search(r"\b(chat ?bot|language model|prompt|ai)\b", r.split(" | ", 3)[-1], re.I), (r or "")[-110:])
 
         # --- T1: ask for work, accept, hand over -------------------------------------------------------------
-        console("village.Give iron_ore 3")
-        time.sleep(1)
+        console("village.Give iron_ore 3")  # console commands run synchronously: the items are there when it returns
         coins_before = None
         events = []
         for line in ["Is there any work I can do?", "Sure, I'll do it.", "Here, take these 3 iron ore."]:
             a, r = run.say("blacksmith", line)
             events.append(event_of(a))
-        console("village.Quests")
-        console("village.Inv")
-        time.sleep(1.5)
+        run.cmd(["village.Quests", "village.Inv"], r"tasks: |player holds: ")
         txt = run.new_log()
         run.check("T1 offered -> accepted -> completed", events == ["offered", "accepted", "completed"], str(events))
         run.check("T1 the task is saved as done", "smith_ore=done" in txt)
@@ -323,21 +339,18 @@ def main():
 
         # --- T14: a job brought in parts (the owner's playtest: 1 ore, then 2, never completed) ------------------------
         console("village.Give healing_herb 2")
-        time.sleep(1)
         events = []
         for line in ["Do you have any work for me?", "Yes, I'll do it.", "Here, take this healing herb.", "Here, take this healing herb."]:
             a, r = run.say("elder", line)
             events.append(event_of(a))
-        console("village.Quests")
-        time.sleep(1.5)
+        run.cmd("village.Quests", r"tasks: ")
         txt = run.new_log()
         run.check("T14 a job brought in parts: the first herb counts toward it, the second completes it and pays",
                   events == ["offered", "accepted", "delivered", "completed"] and "elder_herbs=done" in txt
                   and ("elder -> player: 20 coin" in txt), str(events))
 
         # --- U1: the HUD reflects game state ----------------------------------------------------------------------
-        console("village.Hud")
-        time.sleep(1.5)
+        run.cmd("village.Hud", r"\[village\.Hud\]")
         hud = [l for l in run.new_log().splitlines() if "[village.Hud]" in l]
         run.check("U1 HUD shows day/time, items and chore state", bool(hud) and "Day " in hud[-1] and "You carry" in hud[-1] and "Chore" in hud[-1] or "No open chores" in (hud[-1] if hud else ""),
                   hud[-1].split("] ", 2)[-1][:130] if hud else "no HUD line")
@@ -378,20 +391,14 @@ def main():
         run.check("T12 with no work to give, the reply offers no job (the game's fact-check, read by the mirror's detector)",
                   event_of(a) == "no_work" and r is not None and not any(vq.job_offers(s) for s in re.findall(r"[^.!?]+[.!?]*", said)),
                   "%s: %s" % (event_of(a), said[:120]))
-        mk = len(run.new_log())
-        console("village.Work elder")
-        time.sleep(0.8)
-        work = re.findall(r"\[village\.Work\] elder \| (.*)", run.new_log()[mk:])
+        work = re.findall(r"\[village\.Work\] elder \| (.*)", run.cmd("village.Work elder", r"\[village\.Work\] elder"))
         run.check("T12/J1 the elder is told she has no work for the player, and what her work uses (her stock)",
                   bool(work) and work[0].startswith(vq.GOODS["work_none"].strip()) and "WHAT YOUR WORK USES: healing herb:" in work[0], str(work[:1]))
         bad = []
         for text in ["I've got a new job for ye.", "I need someone to fetch some charcoal from the forest.", "Could you bring me some bread?",
                      "There's work for you if you want it.", "I've no job for ye right now.", "Nothing for ye today, lad.",
                      "I can't think of any work for you.", "The forge needs charcoal, but that's my worry.", "Good day to ye."]:
-            mk = len(run.new_log())
-            console("village.JobOffer " + text)
-            time.sleep(0.6)
-            m = re.search(r"\[village\.JobOffer\] .* => (\d)", run.new_log()[mk:])
+            m = re.search(r"\[village\.JobOffer\] .* => (\d)", run.cmd("village.JobOffer " + text, r"\[village\.JobOffer\]"))
             game = m and m.group(1) == "1"
             if m is None or game != vq.job_offers(text):
                 bad.append("%r: game %s, mirror %s" % (text, m and m.group(1), vq.job_offers(text)))
@@ -413,7 +420,6 @@ def main():
         run.check("U2 Decline button ends the quote and nothing moves", event_of(a) == "declined" and pend == "" and "player -> elder" not in chunk and "elder -> player" not in chunk,"%s, pending=%r" % (event_of(a), pend))
 
         console("village.Give iron_ore 2")
-        time.sleep(1)
         a, r, chunk = run.act("blacksmith", "give", "iron_ore", 2)
         run.check("U2 Give button: items move and the gift is verified", "verified gift" in (a or "") and "player -> blacksmith: 2 iron ore" in chunk and (trust_of(a) or 0) >= 2, (a or "").split("] ", 1)[-1][:110])
         a, r, chunk = run.act("blacksmith", "give", "iron_ore", 50)
@@ -484,8 +490,12 @@ def main():
         # --- U2: the real dialogue box: open it, click its buttons --------------------------------------------------
         st = run.ui("open", "blacksmith")
         run.check("U2 the box opens with the action buttons and a mouse cursor", "open=1" in st and "state=Input" in st and "actions=1" in st and "accept=0" in st and "cursor=1" in st, st)
-        time.sleep(2.0)
+        t0 = time.time()
         st = run.ui("state")
+        # the old driver read the state ~2.8 s after the box opened (2 s sleep + a fresh 0.84 s editor call): same window, read early
+        while "input_focus=1" not in st and time.time() - t0 < 3.0:
+            time.sleep(0.2)
+            st = run.ui("state")
         run.check("U2 the text box already has keyboard focus when the box opens (no click needed to type)", "input_focus=1" in st, st)
         m = re.search(r"mood=<([^>]*)>", st)
         run.check("LG8 (testing aid) the box shows the villager's mood, trust and what pulls it away, under its name",
@@ -500,12 +510,12 @@ def main():
         mark = len(run.new_log())
         st = run.ui("press", "go:horseshoe")
         run.check("U2 picking an item hands the turn to the NPC", "state=Waiting" in st and "panel=closed" in st, st)
-        st = run.ui_wait("state=Input")
+        st = run.ui_wait("state=Input", mark=mark, log_has=REPLY % "blacksmith")
         chunk = run.new_log()[mark:]
         run.check("U2 the quote comes back and Accept / Decline appear", "event=quoted" in chunk and "accept=1" in st and "decline=1" in st, st)
         mark = len(run.new_log())
         st = run.ui("press", "accept")
-        st = run.ui_wait("state=Input")
+        st = run.ui_wait("state=Input", mark=mark, log_has=REPLY % "blacksmith")
         chunk = run.new_log()[mark:]
         run.check("U2 clicking Accept completes the trade", "event=traded" in chunk and "blacksmith -> player: 2 horseshoes" in chunk and "accept=0" in st, st)
         st = run.ui("press", "give")
@@ -539,31 +549,23 @@ def main():
 
         # --- R2 / M7 in the running game: the clock keeps going while we talk; "just now" means this conversation ------
         def hour_now():
-            mk = len(run.new_log())
-            console("village.LightInfo")
-            time.sleep(1.0)
-            m = re.search(r"\[village\.LightInfo\] hour=([\d.]+)", run.new_log()[mk:])
+            m = re.search(r"\[village\.LightInfo\] hour=([\d.]+)", run.cmd("village.LightInfo", r"\[village\.LightInfo\] hour="))
             return float(m.group(1)) if m else None
 
         def npc_where():
             # every villager within 150 cm of where its schedule puts it at the current hour
             with open(os.path.join(ROOT, "data", "schedules.json"), encoding="utf-8") as f:
                 sch = json.load(f)
-            mk = len(run.new_log())
-            console("village.Where")
-            time.sleep(1.0)
+            where_log = run.cmd("village.Where", r"\[village\.Where\]")
             out = {}
-            for ent, x, y, desc in re.findall(r"\[village\.Where\] (\w+) \| (-?\d+) \| (-?\d+) \| (\w+)", run.new_log()[mk:]):
+            for ent, x, y, desc in re.findall(r"\[village\.Where\] (\w+) \| (-?\d+) \| (-?\d+) \| (\w+)", where_log):
                 if ent in sch["schedules"]:
                     pl = sch["places"].get(desc)
                     out[ent] = "ok" if pl and math.hypot(pl["x"] - int(x), pl["y"] - int(y)) < 150 else "%s at (%s,%s)" % (desc, x, y)
             return out
 
         def memory_of(npc):
-            mk = len(run.new_log())
-            console("village.Memory " + npc)
-            time.sleep(1.0)
-            m = re.search(r"\[village\.Memory\] \w+ \| (.*)", run.new_log()[mk:])
+            m = re.search(r"\[village\.Memory\] \w+ \| (.*)", run.cmd("village.Memory " + npc, r"\[village\.Memory\] \w+ \|"))
             return m.group(1) if m else ""
 
         console("village.SetHour 10")
@@ -600,20 +602,14 @@ def main():
 
         # --- I1-I3: gathering ---------------------------------------------------------------------------------------
         def spots():
-            mk = len(run.new_log())
-            console("village.Spots")
-            time.sleep(1.0)
-            m = re.search(r"\[village\.Spots\] (.*)", run.new_log()[mk:])
+            m = re.search(r"\[village\.Spots\] (.*)", run.cmd("village.Spots", r"\[village\.Spots\]"))
             out = {}
             for sid, st, mx, vis in re.findall(r"(\w+)=(\d+)/(\d+) visible=(\d+)", m.group(1) if m else ""):
                 out[sid] = (int(st), int(mx), int(vis))
             return out
 
         def held(item):
-            mk = len(run.new_log())
-            console("village.Inv")
-            time.sleep(1.0)
-            m = re.search(r"player holds: (.*)", run.new_log()[mk:])
+            m = re.search(r"player holds: (.*)", run.cmd("village.Inv", r"player holds: "))
             mm = re.search(r"(\d+) " + item, m.group(1)) if m else None
             return int(mm.group(1)) if mm else 0
 
@@ -628,8 +624,7 @@ def main():
         stock0 = before.get("herbs_west", (0, 0, 0))[0]
         mk = len(run.new_log())
         for _ in range(stock0 + 1):
-            console("village.Gather")
-            time.sleep(0.6)
+            run.cmd("village.Gather", r"Got |Nothing left")
         gl = run.new_log()[mk:]
         n1 = held("healing herb")
         after = spots()
@@ -679,10 +674,7 @@ def main():
         seg = run.new_log()[mk:]
         h = hour_now()
         d1 = today()
-        mk2 = len(run.new_log())
-        console("village.Facts elder")
-        time.sleep(1.0)
-        facts = run.new_log()[mk2:]
+        facts = run.cmd("village.Facts elder", r"\[village\.Facts\] elder")
         where = npc_where()
         run.check("Z1 after 18:00 the player sleeps, wakes at 06:00 the next day, villagers at their morning places",
                   "[sleep] woke on day" in seg and d1 == (d0 or 0) + 1 and h is not None and 6.0 <= h < 6.5 and all(v == "ok" for v in where.values()),
@@ -699,18 +691,12 @@ def main():
                   "%s; talks in the life log %d; told the elder: %s; %s" % (met.group(0) if met else None, talks, told, re.findall(r"\[gossip\][^\n]*", seg)[:3]))
 
         # --- S10 / T8 / V9: questions never hand anything over; numbers only from what the NPC was given ---------------
-        mk = len(run.new_log())
-        console("village.Inv")
-        time.sleep(1.0)
-        inv_before = re.findall(r"player holds: (.*)", run.new_log()[mk:])
+        inv_before = re.findall(r"player holds: (.*)", run.cmd("village.Inv", r"player holds: "))
         sold = {}
         replies = []
         for npc, line in (("blacksmith", "How much do you take for charcoal"), ("blacksmith", "What would an iron dagger cost me?"),
                           ("elder", "What's a loaf of bread go for these days?"), ("elder", "Do you deal in horseshoes, and for how much?")):
-            mk = len(run.new_log())
-            console("village.Goods " + npc)
-            time.sleep(1.0)
-            goods = re.findall(r"\[village\.Goods\] \w+ \| (.*)", run.new_log()[mk:])
+            goods = re.findall(r"\[village\.Goods\] \w+ \| (.*)", run.cmd("village.Goods " + npc, r"\[village\.Goods\]"))
             a, r = run.say(npc, line)
             reply = r.split("] ", 1)[-1] if r else ""
             # what the NPC was given (spec V9): its description, its goods list and the player's line (memories are empty here
@@ -721,10 +707,7 @@ def main():
             given = vp.numbers_in(persona + " " + (goods[0] if goods else "") + " " + line)
             said = vp.numbers_in(reply.split(" | ")[-1])
             replies.append((npc, line, reply[:90], sorted(said - given), a and "verified gift" in a))
-        mk = len(run.new_log())
-        console("village.Inv")
-        time.sleep(1.0)
-        inv_after = re.findall(r"player holds: (.*)", run.new_log()[mk:])
+        inv_after = re.findall(r"player holds: (.*)", run.cmd("village.Inv", r"player holds: "))
         run.check("S10 questions about prices hand nothing over (no gift, inventory unchanged)", inv_before == inv_after and not any(x[4] for x in replies),
                   "%s -> %s" % (inv_before[:1], inv_after[:1]))
         run.check("V9 every number in the replies was given by the game (goods list or the player's line)", all(not x[3] for x in replies),
@@ -852,10 +835,7 @@ def main():
         for ent, text in [("elder", "Garrick, our innkeeper, will know."), ("blacksmith", "I'm the innkeeper here, what'll it be?"),
                           ("blacksmith", "Maren is the village baker, you know."), ("elder", "Garrick, our blacksmith, can mend that."),
                           ("blacksmith", "Garrick, Elder Maren and I go back years."), ("elder", "Our innkeeper Garrick pours a fine ale.")]:
-            mk = len(run.new_log())
-            console("village.Roles %s %s" % (ent, text))
-            time.sleep(0.8)
-            m = re.search(r"\[village\.Roles\] \w+ \| .* => (.*)", run.new_log()[mk:])
+            m = re.search(r"\[village\.Roles\] \w+ \| .* => (.*)", run.cmd("village.Roles %s %s" % (ent, text), r"\[village\.Roles\]"))
             game = m.group(1).strip() if m else None
             mirror = "; ".join(vp6.role_mismatches(text, people, names[ent]))
             if game != mirror:
@@ -865,10 +845,7 @@ def main():
         for text in ["Well, I'd best be going. Take care!", "See you tomorrow, Garrick.", "gotta go, cya", "I should be on my way.",
                      "Nice to see you again!", "I need to go to the tavern, where is it?", "Can you take care of my sword?", "Maybe later.",
                      "found some on my way", "Thanks, I found the herbs on my way.", "Time I was on my way.", "I think I’ll be off then."]:
-            mk = len(run.new_log())
-            console("village.Farewell " + text)
-            time.sleep(0.8)
-            m = re.search(r"\[village\.Farewell\] (yes|no) \|", run.new_log()[mk:])
+            m = re.search(r"\[village\.Farewell\] (yes|no) \|", run.cmd("village.Farewell " + text, r"\[village\.Farewell\]"))
             game = m.group(1) == "yes" if m else None
             if game != vq6.is_farewell(text):
                 bad7.append("%r: game %s, mirror %s" % (text, game, vq6.is_farewell(text)))
@@ -880,10 +857,7 @@ def main():
                             ("plaza_south", "Here we are! We're at the forge now."), ("plaza_south", "We're on our way to the forge, keep up."),
                             ("plaza_south", "We have arrived at the tavern terrace."), ("tavern_terrace", "I’m still at the gate, child.")]:
             x, y = vl6.PLACES[place]["x"], vl6.PLACES[place]["y"]
-            mk = len(run.new_log())
-            console("village.Places %d %d %s" % (x, y, text))
-            time.sleep(0.8)
-            m = re.search(r"\[village\.Places\] \S+ \| .* => (.*)", run.new_log()[mk:])
+            m = re.search(r"\[village\.Places\] \S+ \| .* => (.*)", run.cmd("village.Places %d %d %s" % (x, y, text), r"\[village\.Places\]"))
             game = m.group(1).strip() if m else None
             mirror = ",".join(vp6.wrong_places(text, vl6.places_here([x, y])))
             if game != mirror:
@@ -893,10 +867,7 @@ def main():
         bad9 = []
         for text in ["You told me you mended Maren's fence, lad.", "Maren told me you mended her fence.", "You told me your name is Thomas.",
                      "As you told me yourself, you mended that broken fence.", "You said hello, that's all."]:
-            mk = len(run.new_log())
-            console("village.Told %s||%s" % ("|".join(facts9), text))
-            time.sleep(0.8)
-            m = re.search(r"\[village\.Told\] .* => (.*)", run.new_log()[mk:])
+            m = re.search(r"\[village\.Told\] .* => (.*)", run.cmd("village.Told %s||%s" % ("|".join(facts9), text), r"\[village\.Told\]"))
             game = m.group(1).strip() if m else None
             mirror = "; ".join(vp6.told_by_mismatches(text, [{"fact": f} for f in facts9]))
             if game != mirror:
@@ -909,7 +880,7 @@ def main():
         mk = len(run.new_log())
         for w, a, e, m in cases:
             console("village.SitScore %s %s %d %s" % (w, a, e, m))
-        time.sleep(2.0)
+        run.wait_log(mk, r"\[village\.SitScore\] .*? => ", count=len(cases))
         got = {tuple(x[:4]): x[4:] for x in re.findall(r"\[village\.SitScore\] (\w+) (\w+) (\d+) (\w+) => ([-\d.]+)\|(\w+)\|([^\r\n]*)", run.new_log()[mk:])}
         bad10 = []
         for w, a, e, m in cases:
@@ -936,7 +907,7 @@ def main():
         mk = len(run.new_log())
         for req, tgt, line, pend in asks:
             console("village.ResolveRequest %s|%s|%s|%d" % (req, tgt, line, pend))
-        time.sleep(2.0)
+        run.wait_log(mk, r"\[village\.ResolveRequest\] .*? => ", count=len(asks))
         got11 = {m.group(1).strip(): m.group(2).strip() for m in re.finditer(r"\[village\.ResolveRequest\] (.*?) => ([^\r\n]*)", run.new_log()[mk:])}
         bad11 = []
         for req, tgt, line, pend in asks:
@@ -956,7 +927,7 @@ def main():
         mk = len(run.new_log())
         for b12, text in promises:
             console("village.Promises %s||%s" % (b12, text))
-        time.sleep(2.0)
+        run.wait_log(mk, r"\[village\.Promises\] .*? => ", count=len(promises))
         got12 = {m.group(1).strip(): m.group(2).strip() for m in re.finditer(r"\[village\.Promises\] (.*?) => ([^\r\n]*)", run.new_log()[mk:])}
         bad12 = []
         for b12, text in promises:
@@ -973,7 +944,7 @@ def main():
         mk = len(run.new_log())
         for a14 in asks14:
             console("village.Knowledge %s|%s|%s|%s|%s|%s" % a14)
-        time.sleep(2.0)
+        run.wait_log(mk, r"\[village\.Knowledge\] .*? => ", count=len(asks14))
         got14 = {m.group(1).strip(): m.group(2).strip() for m in re.finditer(r"\[village\.Knowledge\] (.*?) => ([^\r\n]*)", run.new_log()[mk:])}
         bad14 = []
         for npc, item, place, said, x, y in asks14:
@@ -991,7 +962,7 @@ def main():
         mk = len(run.new_log())
         for req, tgt, line in msgs:
             console("village.ResolveRequest %s|%s|%s|0|elder" % (req, tgt, line))
-        time.sleep(2.0)
+        run.wait_log(mk, r"\[village\.ResolveRequest\] .*? => ", count=len(msgs))
         got13 = {m.group(1).strip(): m.group(2).strip() for m in re.finditer(r"\[village\.ResolveRequest\] (.*?) => ([^\r\n]*)", run.new_log()[mk:])}
         bad13 = []
         for req, tgt, line in msgs:
@@ -1036,10 +1007,7 @@ def main():
             time.sleep(2.5)
             console("village.LifeEvent player elder 0 0.9")   # a fright, so the elder's mood line is not empty
             time.sleep(1.5)
-            mk = len(run.new_log())
-            console("village.Mood elder")
-            time.sleep(1.0)
-            line = re.findall(r"\[village\.Mood\] elder \| (.*)", run.new_log()[mk:])
+            line = re.findall(r"\[village\.Mood\] elder \| (.*)", run.cmd("village.Mood elder", r"\[village\.Mood\] elder"))
         finally:
             with open(lp, "w", encoding="utf-8") as f:
                 f.write(original)
@@ -1060,10 +1028,7 @@ def main():
                            ("One. Two! Three?! Four.", "One. Two! Three?!"),
                            ("Well... I suppose... fine.", "Well... I suppose... fine."),
                            ("It costs 2.5 coins. That is all. Truly. Bye.", "It costs 2.5 coins. That is all. Truly.")]:
-            mk = len(run.new_log())
-            console("village.Trim " + text)
-            time.sleep(0.8)
-            m = re.search(r"\[village\.Trim\] .* => (.*)", run.new_log()[mk:])
+            m = re.search(r"\[village\.Trim\] .* => (.*)", run.cmd("village.Trim " + text, r"\[village\.Trim\]"))
             got = m.group(1).strip() if m else None
             if got != want or sn.trim3(text) != want:
                 bad.append("%r -> game %r, mirror %r" % (text[:30], got, sn.trim3(text)))
@@ -1074,9 +1039,8 @@ def main():
         console("village.SetHour 15")
         console("village.Reset")
         time.sleep(1.0)
-        for cmd in ("village.Facts blacksmith", "village.Facts elder", "village.Inv", "village.Quests", "village.LightInfo"):
-            console(cmd)
-        time.sleep(1.5)
+        run.cmd(("village.Facts blacksmith", "village.Facts elder", "village.Inv", "village.Quests", "village.LightInfo"),
+                r"\[village\.LightInfo\] hour=", count=1)
         seg = run.new_log()[mark:]
         with open(os.path.join(ROOT, "data", "items.json"), encoding="utf-8") as f:
             start = json.load(f)["start_inventory"]["player"]

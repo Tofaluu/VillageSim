@@ -27,8 +27,7 @@ def set_hour(h):
 
 
 def npc_positions(run, since):
-    te.console("village.Where")
-    time.sleep(1.2)
+    run.cmd("village.Where", r"\[village\.Where\]")  # its own lines are in; parsing from since as before
     pos = {}
     for m in re.finditer(r"\[village\.Where\] (\w+) \| (-?\d+) \| (-?\d+) \| (.*?) \| (\w+) \| (.*)", run.new_log()[since:]):
         pos[m.group(1)] = (int(m.group(2)), int(m.group(3)), m.group(4), m.group(5), m.group(6).strip())
@@ -137,7 +136,7 @@ def life_state(run):
     """village.Life -> {name: dict(mood, activity, place, asleep, speed, company, raw)} (spec LG2-LG6)."""
     mark = len(run.new_log())
     te.console("village.Life")
-    time.sleep(1.0)
+    run.wait_log(mark, r"\[village\.Life\] \w+ \|")
     out = {}
     for m in re.finditer(r"\[village\.Life\] (\w+) \| (.*)", run.new_log()[mark:]):
         raw = m.group(2)
@@ -173,7 +172,7 @@ def scenario(run, name, hour=None, player=None):
 def light_info(run):
     mark = len(run.new_log())
     te.console("village.LightInfo")
-    time.sleep(1.0)
+    run.wait_log(mark, r"\[village\.LightInfo\] hour=")
     m = re.search(r"\[village\.LightInfo\] hour=([\d.]+) elevation=(-?[\d.]+) yaw=(-?[\d.]+) sun=([\d.]+) moon=([\d.]+) sky=([\d.]+)", run.new_log()[mark:])
     if not m:
         return None
@@ -328,8 +327,7 @@ def together_checks(run):
     # the pose checks, and once the meal had just ended: the game truthfully no longer said 'eating together')
     if meal:
         mk = len(run.new_log())
-        te.console("village.Now elder")
-        time.sleep(1.0)
+        run.cmd("village.Now elder", r"\[village\.Now\] elder \|")
         now = re.search(r"\[village\.Now\] elder \| (.*) \| here=(.*)", run.new_log()[mk:])
     # PO4: the meal is eaten seated, on a seat within reach of the place (or standing where there is none)
     if meal:
@@ -466,9 +464,7 @@ def v12_a6_checks(run):
     passed = wait_log(r"\[gossip\] elder passes on the player's message to blacksmith: ([^\r\n]*)", mk, 30)
     time.sleep(2.0)
     mk = len(run.new_log())
-    te.console("village.Facts blacksmith")
-    te.console("village.Facts elder")
-    time.sleep(1.5)
+    run.cmd(["village.Facts blacksmith", "village.Facts elder"], r"\[village\.Facts\] \w+ \|")
     seg = run.new_log()[mk:]
     smith = re.search(r"\[village\.Facts\] blacksmith \| [^\r\n]*", seg)
     elder = re.search(r"\[village\.Facts\] elder \| [^\r\n]*", seg)
@@ -534,7 +530,6 @@ def k1_j1_checks(run):
               "note %r; reply %r; invented %s" % (note.group(1)[:120] if note else None, text[:120], bad))
     # J1: finish his fixed job, then ask again
     te.console("village.Give iron_ore 3")
-    time.sleep(1.0)
     j1_start = len(run.new_log())  # the job may be made while a reply's prompt is built (it asks whether there is work): look from here
     events = []
     for line in ("Is there any work I can do?", "Sure, I'll do it.", "Here, take these 3 iron ore."):
@@ -550,7 +545,6 @@ def k1_j1_checks(run):
         qty = min(vq.NEEDS["max_qty"], keep - stock)
         say("blacksmith", "Yes, I'll do it.")
         te.console("village.Give %s %d" % (item, qty))
-        time.sleep(1.0)
         mk, _ = say("blacksmith", "Here, take these %d %s." % (qty, item.replace("_", " ")))
         seg = run.new_log()[mk:]
         ev = re.search(r"\[blacksmith\] appraisal: [^\n]*event=(\w*)", seg)
@@ -573,13 +567,11 @@ def loop_checks(run):
     line = "I cleared the fallen tree that was blocking the village road this morning, it took me hours."
     a, r = run.say("elder", line)
     mk = len(run.new_log())
-    te.console("village.Facts elder")
-    time.sleep(1.2)
+    run.cmd("village.Facts elder", r"\[village\.Facts\] elder \|")
     FACT = r"(?:(?! ## )[^\n])*"  # one fact of village.Facts (facts are separated by ' ## ')
     fact = re.search(r"The player" + FACT + "fallen tree" + FACT, run.new_log()[mk:])  # the judge's own wording ('The player told Elder Maren that they cleared...')
     seed = len(run.new_log())
-    te.console("village.Facts blacksmith")
-    time.sleep(1.2)
+    run.cmd("village.Facts blacksmith", r"\[village\.Facts\] blacksmith \|")
     before = re.search(r"\[village\.Facts\] blacksmith \| trust (-?\d+)", run.new_log())
     told, kept, days = None, [], 0
     for day in range(3):
@@ -604,8 +596,7 @@ def loop_checks(run):
         set_hour(10.0)
         time.sleep(2.0)
     mk = len(run.new_log())
-    te.console("village.Facts blacksmith")
-    time.sleep(1.2)
+    run.cmd("village.Facts blacksmith", r"\[village\.Facts\] blacksmith \|")
     facts = run.new_log()[mk:]
     heard = re.search(r"\(imp \d+, val ([+-]\d+), hops \d+\) (I heard from Elder Maren: " + FACT + ")", facts)
     heard = heard if heard and "tree" in heard.group(2) else None
@@ -758,8 +749,7 @@ def main():
                     BUBBLES.append(ent + ": " + v[4])
             time.sleep(0.5)
         mark = len(run.new_log())
-        te.console("village.Facts elder")
-        time.sleep(1.2)
+        run.cmd("village.Facts elder", r"\[village\.Facts\] elder \|")
         facts = run.new_log()[mark:]
         run.check("G2 the elder now holds the news, in third person", "I heard from Garrick: The player called Garrick a worthless old fool" in facts, facts.split("[village.Facts] ", 1)[-1][:170])
         run.check("G3 and his trust in the player dropped by a third of the insult", "trust -2" in facts, facts.split("| ", 1)[-1][:20])
@@ -1030,8 +1020,7 @@ def main():
         ignored = wait_log(r"\[life\] the player walked on: elder was ignored", mk, 30)
         time.sleep(1.5)
         lm = len(run.new_log())
-        te.console("village.Facts elder")
-        time.sleep(1.2)
+        run.cmd("village.Facts elder", r"\[village\.Facts\] elder \|")
         facts = run.new_log()[lm:]
         run.check("C2 walking on after she speaks first counts: she remembers being ignored, and it is an event in her life",
                   bool(spoke) and bool(ignored) and "ignored me" in facts and re.search(r"elder event source=player .*desirability=-0\.2", run.new_log()[mk:]) is not None,

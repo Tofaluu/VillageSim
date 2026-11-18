@@ -98,8 +98,9 @@ void UVillageMemorySubsystem::AddFact(const FString& NpcId, const FString& Fact,
 		int32 Worst = 0;
 		for (int32 i = 1; i < Facts.Num(); ++i)
 		{
-			if (Facts[i].Importance < Facts[Worst].Importance
-				|| (Facts[i].Importance == Facts[Worst].Importance && Facts[i].Day < Facts[Worst].Day))
+			// a promise not yet kept is never forgotten (spec A6); among the rest the least important, then the oldest goes
+			if (!Facts[Worst].To.IsEmpty() || (Facts[i].To.IsEmpty() && (Facts[i].Importance < Facts[Worst].Importance
+				|| (Facts[i].Importance == Facts[Worst].Importance && Facts[i].Day < Facts[Worst].Day))))
 			{
 				Worst = i;
 			}
@@ -107,6 +108,55 @@ void UVillageMemorySubsystem::AddFact(const FString& NpcId, const FString& Fact,
 		Facts.RemoveAt(Worst);
 	}
 	UE_LOG(LogVillageMemory, Log, TEXT("[%s] remembers (%d): %s"), *NpcId, Importance, *Clean);
+	Save();
+}
+
+void UVillageMemorySubsystem::AddPromise(const FString& NpcId, const FString& Fact, const FString& To, const FString& Message, const FString& About)
+{
+	AddFact(NpcId, Fact, 9, 0, 0, FString(), FString(), About);
+	if (FVillageNPCRecord* R = Records.Find(NpcId))
+	{
+		for (FVillageMemoryFact& F : R->Facts)
+		{
+			if (F.Fact.Equals(Fact.TrimStartAndEnd().Left(200), ESearchCase::IgnoreCase))
+			{
+				F.To = To;
+				F.Message = Message;
+			}
+		}
+	}
+	Save();
+}
+
+TArray<TPair<int32, FString>> UVillageMemorySubsystem::PendingMessages(const FString& NpcId, const FString& To) const
+{
+	TArray<TPair<int32, FString>> Out;
+	if (const FVillageNPCRecord* R = Records.Find(NpcId))
+	{
+		for (int32 i = 0; i < R->Facts.Num(); ++i)
+		{
+			if (!R->Facts[i].To.IsEmpty() && (To.IsEmpty() || R->Facts[i].To == To))
+			{
+				Out.Add({i, R->Facts[i].Message});
+			}
+		}
+	}
+	return Out;
+}
+
+void UVillageMemorySubsystem::MarkPassedOn(const FString& NpcId, int32 Index, const FString& Done)
+{
+	FVillageNPCRecord* R = Records.Find(NpcId);
+	if (!R || !R->Facts.IsValidIndex(Index))
+	{
+		return;
+	}
+	FVillageMemoryFact& F = R->Facts[Index];
+	F.To.Reset();
+	F.Fact = Done.TrimStartAndEnd().Left(200);
+	F.Importance = FMath::Min(F.Importance, 6);
+	F.Day = CurrentDay;
+	F.Hour = Hour;
 	Save();
 }
 
@@ -246,6 +296,11 @@ void UVillageMemorySubsystem::Save() const
 			O->SetStringField(TEXT("source"), F.Source);
 			O->SetStringField(TEXT("origin"), F.Origin);
 			O->SetStringField(TEXT("about"), F.About);
+			if (!F.To.IsEmpty())
+			{
+				O->SetStringField(TEXT("to"), F.To); // a promised message not yet passed on (spec A6)
+				O->SetStringField(TEXT("message"), F.Message);
+			}
 			Facts.Add(MakeShared<FJsonValueObject>(O));
 		}
 		N->SetArrayField(TEXT("episodic_memory"), Facts);
@@ -359,6 +414,8 @@ void UVillageMemorySubsystem::Load()
 					O->TryGetStringField(TEXT("source"), F.Source);
 					O->TryGetStringField(TEXT("origin"), F.Origin);
 					O->TryGetStringField(TEXT("about"), F.About);
+					O->TryGetStringField(TEXT("to"), F.To);
+					O->TryGetStringField(TEXT("message"), F.Message);
 					if (F.Origin.IsEmpty()) F.Origin = F.Fact;
 					Rec.Facts.Add(F);
 				}

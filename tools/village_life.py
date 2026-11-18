@@ -503,7 +503,7 @@ class Sim:
         return {"here": here, "near": near, "heading": heading, "doing": vil.activity, "other": vil.target_agent,
                 "together": together, "last": last}
 
-    def share_choice(self, teller, listener, fact):
+    def share_choice(self, teller, listener, fact, asked=False):
         """Spec G6: does `teller` want to tell `listener` this fact about the player? fact: {importance, valence, about, hops,
         origin}. Returns {score, share, why}. Its own personality and feelings decide (data/gossip.json share); a fixed draw
         from teller, listener and day (how much it feels like talking to them today) adds variety. Mirrors FVillageLife::ShareChoice."""
@@ -523,6 +523,7 @@ class Sim:
             ("fond of the player", -sh["protect"] * bad * max(0.0, aff_p)),
             ("dislikes the player", sh["spite"] * bad * max(0.0, -aff_p)),
             ("second-hand", -sh["hops"] * fact.get("hops", 0)),
+            ("the player asked", (sh["asked"] + sh["asked_affection"] * aff_p) if asked else 0.0),  # spec A6: pass_message
         ]
         noise = (self.rnd("share", teller, listener, self.minute // 1440) - 0.5) * sh["noise"]
         score = sh["base"] + sum(v for _, v in terms) + noise

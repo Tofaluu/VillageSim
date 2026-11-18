@@ -169,6 +169,35 @@ def told_by_mismatches(text, facts):
     return out
 
 
+def promise_mismatches(text, backed):
+    """Spec V12: ['promising to bring (you cannot do that)', ...] for each promise in the reply the game does not back. backed: the
+    capabilities committed now (agreed this turn or still running). A verb of a capability is backed only while that capability is
+    enabled and committed; a verb in unbackable_verbs that no capability has is never backed; other verbs are not checked; a
+    speech verb aimed at the player is talk. Mirrors VillagePrompts::PromiseMismatches."""
+    import village_capabilities as vc
+    caps = vc.CAPS["capabilities"]
+    out = []
+    t = text.lower().replace("’", "'")
+    for lead in _GUARD["promise_leads"]:
+        for m in re.finditer(lead, t):
+            verb, obj = m.group(1), m.group(2) or ""
+            if verb in _GUARD["speech_verbs"] and obj in _GUARD["speech_objects"]:
+                continue
+            of = [k for k, c in caps.items() if verb in c.get("promise_verbs", [])]
+            if of:
+                if any(caps[k].get("enabled", True) and k in backed for k in of):
+                    continue
+                key = "promise_note_uncommitted" if any(caps[k].get("enabled", True) for k in of) else "promise_note_cannot"
+            elif verb in _GUARD["unbackable_verbs"]:
+                key = "promise_note_cannot"
+            else:
+                continue
+            note = _GUARD[key].replace("{verb}", verb)
+            if note not in out:
+                out.append(note)
+    return out
+
+
 def memory_section(day, hour, last_day, trust, disposition, facts, conversation_start=None):
     """last_day == 0 means never met. facts: [{day, hour, fact, imp}]; conversation_start = (day, hour) the open conversation began."""
     out = _fill(_MEMORY["today"], day=day, period=period(hour))
@@ -291,8 +320,10 @@ def neighbours(names):
 
 
 def system_prompt(persona, name, memory, sentiment="", apologised=False, extra="", goods="", others=()):
-    """Mirror of UVillageDialogueSubsystem::BuildSystemPrompt."""
-    return persona + "\n\n" + neighbours(others) + memory + goods + just_now(sentiment, apologised) + extra + "\n" + rules(name)
+    """Mirror of UVillageDialogueSubsystem::BuildSystemPrompt (with what it can do for the player, spec V12)."""
+    import village_capabilities as vc
+    return (persona + "\n\n" + neighbours(others) + memory + goods + vc.abilities_line() + just_now(sentiment, apologised) + extra + "\n"
+            + rules(name))
 
 
 NUMBER_WORDS = _GUARD["number_words"]

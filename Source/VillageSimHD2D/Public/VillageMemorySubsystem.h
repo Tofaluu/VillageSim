@@ -16,6 +16,8 @@ struct FVillageMemoryFact
 	FString Source;       // who told the NPC (empty = first-hand)
 	FString Origin;       // the original first-hand wording, used to avoid telling someone what they already know
 	FString About;        // what it is about (the judge's 'about'; empty = nothing in particular), for choosing what to tell (spec G6)
+	FString To;           // spec A6: a message it promised the player to pass on to this villager, not yet passed on (empty = none)
+	FString Message;      // spec A6: the player's words to pass on
 };
 
 /** How one entity feels about another (schemas/npc_memory_schema.json: relationships). */
@@ -68,6 +70,13 @@ public:
 
 	/** Adds a fact, merging duplicates and evicting the least important/oldest beyond MaxFacts. */
 	void AddFact(const FString& NpcId, const FString& Fact, int32 Importance, int32 Valence = 0, int32 Hops = 0, const FString& Source = FString(), const FString& Origin = FString(), const FString& About = FString());
+
+	/** Spec A6: the villager promised the player to pass Message on to To: kept as a memory (Fact says so) until it is passed on. */
+	void AddPromise(const FString& NpcId, const FString& Fact, const FString& To, const FString& Message, const FString& About);
+	/** Spec A6: the messages NpcId still has to pass on to To (all recipients when To is empty): (index into its facts, message). */
+	TArray<TPair<int32, FString>> PendingMessages(const FString& NpcId, const FString& To = FString()) const;
+	/** Spec A6: the promise at Index was kept: its memory now says so (Done) and it is no longer pending. */
+	void MarkPassedOn(const FString& NpcId, int32 Index, const FString& Done);
 
 	/** Changes Subject's trust in Target by Delta (clamped) and stamps the interaction day. */
 	void AddTrust(const FString& NpcId, const FString& TargetId, int32 Delta);

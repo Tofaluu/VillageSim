@@ -160,7 +160,7 @@ public:
 	/** Spec V14: where the villager is, what it is doing, and where a shared activity with the player stands. */
 	FNow Now(const FString& Name) const;
 	/** Spec G6: whether Teller wants to tell Listener a fact about the player (data/gossip.json share; tools/village_life.py share_choice). */
-	FShare ShareChoice(const FString& Teller, const FString& Listener, int32 Importance, int32 Valence, const FString& About, int32 Hops) const;
+	FShare ShareChoice(const FString& Teller, const FString& Listener, int32 Importance, int32 Valence, const FString& About, int32 Hops, bool bAsked = false) const;
 	/** Spec PO2: whether Name, arrived for Activity, wants to sit (data/life.json poses; tools/village_life.py sit_score). */
 	FSit SitScore(const FString& Name, const FString& Activity) const;
 	/** The facts of Now as a log entry (parity, scenario=together). */

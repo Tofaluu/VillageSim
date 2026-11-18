@@ -672,6 +672,24 @@ void UVillageLifeSubsystem::ConversationEnded(const FString& NpcId)
 	}
 }
 
+// spec A6: the life rules' capabilities (lead, eat_with, wait) are dispatched through the same registry as any other
+static struct FRegisterLifeHandler
+{
+	FRegisterLifeHandler()
+	{
+		VillageCapabilities::RegisterHandler(TEXT("life"), [](const VillageCapabilities::FHandlerArgs& A)
+		{
+			VillageCapabilities::FHandlerResult R;
+			if (UVillageLifeSubsystem* L = A.World ? A.World->GetSubsystem<UVillageLifeSubsystem>() : nullptr)
+			{
+				R.Note = L->RequestKnown(A.NpcId, A.Asked.Kind, A.Asked.Place, A.Asked.Said, R.bSetsOff);
+				R.bAccepted = R.bSetsOff; // it agreed (and sets off, or waits)
+			}
+			return R;
+		});
+	}
+} GRegisterLifeHandler;
+
 FString UVillageLifeSubsystem::Request(const FString& NpcId, const FString& Line, bool& bOutSetsOff)
 {
 	FString Kind, Place, Said;
@@ -937,9 +955,9 @@ double UVillageLifeSubsystem::PoseReach() const
 	return LifeTuning().Num(TEXT("poses"), TEXT("reach_cm"));
 }
 
-FVillageLife::FShare UVillageLifeSubsystem::ShareChoice(const FString& Teller, const FString& Listener, int32 Importance, int32 Valence, const FString& About, int32 Hops) const
+FVillageLife::FShare UVillageLifeSubsystem::ShareChoice(const FString& Teller, const FString& Listener, int32 Importance, int32 Valence, const FString& About, int32 Hops, bool bAsked) const
 {
-	return Sim.IsValid() ? Sim->ShareChoice(Teller, Listener, Importance, Valence, About, Hops) : FVillageLife::FShare();
+	return Sim.IsValid() ? Sim->ShareChoice(Teller, Listener, Importance, Valence, About, Hops, bAsked) : FVillageLife::FShare();
 }
 
 TSet<FString> UVillageLifeSubsystem::PlacesHereOf(const FString& EntityId) const

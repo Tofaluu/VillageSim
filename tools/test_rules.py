@@ -270,7 +270,60 @@ def a7_a8():
           "%d cases; wrong: %s; disabled lead -> %s, out of the menu %s; menu complete %s" % (len(cases), wrong, off["cap"] or "nothing", off_menu, on_menu))
 
 
+def v12_a6():
+    """Spec V12, A6, written before the code: promises in a reply are checked against what the game has committed to; talking to the
+    player is not a promise; a disabled capability cannot be promised; pass_message's target is a villager of the game."""
+    import village_capabilities as vc
+    P = vp.promise_mismatches
+    cases = [  # (text, backed capabilities) -> flagged?
+        ("I'll bring you some bread tomorrow.", set(), True),
+        ("I'll heal your wounds with my herbs.", set(), True),
+        ("Follow me, I'll show you the hut at the edge of the square.", set(), True),
+        ("I'll tell Garrick your name.", set(), True),
+        ("I can sell you two horseshoes.", set(), True),
+        ("Let me tell you about the old days.", set(), False),
+        ("I'll explain how the forge works.", set(), False),
+        ("I'll think about it.", set(), False),
+        ("I won't tell anyone, lad.", set(), False),
+        ("Hello there, traveller.", set(), False),
+        ("Come, I'll take you to the forge.", {"lead"}, False),
+        ("I'll tell Garrick when I see him.", {"pass_message"}, False),
+        ("I'll sell you one for 8 coins.", {"player_buys"}, False),
+        ("I'll give you the horseshoe once you pay.", {"player_buys"}, False),
+        ("I'll pay you 20 coins when it's done.", {"give_work"}, False),
+        ("Come along, and I'll bring you a loaf of bread too.", {"lead"}, True),
+    ]
+    wrong = [(t, b, P(t, b)) for t, b, want in cases if bool(P(t, b)) != want]
+    # a disabled capability cannot be promised, even if the game somehow holds it
+    saved = vc.CAPS["capabilities"]["pass_message"]["enabled"]
+    vc.CAPS["capabilities"]["pass_message"]["enabled"] = False
+    try:
+        off = P("I'll tell Garrick when I see him.", {"pass_message"})
+        off_lines = "pass_message" not in vc.menu() and "pass the player's words" not in vc.abilities_line()
+    finally:
+        vc.CAPS["capabilities"]["pass_message"]["enabled"] = saved
+    people = [("blacksmith", "Garrick", ["blacksmith", "smith"]), ("elder", "Elder Maren", ["elder"])]
+    to = [(vc.resolve("pass_message", t, line, people=people), want) for t, line, want in (
+        ("Garrick", "tell Garrick my name is Thomas", ("blacksmith", "")),
+        ("the smith", "let the smith know I'm here", ("blacksmith", "")),
+        ("Garick", "tell Garick I said hi", ("blacksmith", "")),
+        ("Bob", "tell Bob I'm sorry", ("", "bob")))]
+    # the capability's own phrases name the request when a villager follows them (added after the eval: the judge alone got 2/8)
+    to += [(vc.resolve("none", "", line, people=people), want) for line, want in (
+        ("When you see the elder, tell her the wolves are back.", ("elder", "")),
+        ("My name's Thomas, tell the blacksmith that as well", ("blacksmith", "")),
+        ("could u let garrick know im looking for him", ("blacksmith", "")))]
+    bad_to = [(r["person"], r["said"], w) for r, w in to if (r["person"], r["said"]) != w or r["cap"] != "pass_message"]
+    bad_to += [(line, vc.resolve("none", "", line, people=people)["cap"]) for line in ("tell me about Garrick", "Garrick told me you were wise.")
+               if vc.resolve("none", "", line, people=people)["cap"]]
+    shown = "pass the player's words" in vc.abilities_line() and "take the player to a place" in vc.abilities_line()
+    check("V12/A6", not wrong and bool(off) and off_lines and not bad_to and shown,
+          "%d promise cases, wrong: %s; disabled pass_message promised -> %s, out of menu and abilities %s; message targets wrong: %s; abilities line %s"
+          % (len(cases), wrong, off, off_lines, bad_to, shown))
+
+
 def main():
+    v12_a6()
     a7_a8()
     t14()
     t15()

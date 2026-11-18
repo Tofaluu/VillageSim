@@ -7,6 +7,9 @@
 #include "VillageInventorySubsystem.h"
 #include "VillageLife.h"
 #include "VillageQuestSubsystem.h"
+#include "VillageCharacter.h"
+#include "EngineUtils.h"
+#include "Internationalization/Regex.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogVillageCapabilities, Log, All);
 
@@ -39,6 +42,139 @@ namespace
 		Words.RemoveAll([MinLen](const FString& W) { return W.Len() < MinLen; });
 		Words.Sort([](const FString& A, const FString& B) { return FCString::Strcmp(*A, *B) < 0; });
 		return Words;
+	}
+
+	/** The villager a text names (a word of its name that is not a skip word, or a role word), or "". Mirrors _person_in. */
+	FString PersonIn(const FString& Text, const TArray<VillageCapabilities::FPerson>& People)
+	{
+		TArray<FString> Toks;
+		UVillageInventorySubsystem::Tokenize(Text, Toks);
+		const TArray<FString> Skip = FVillageLife::SkipWords();
+		for (const VillageCapabilities::FPerson& P : People)
+		{
+			TArray<FString> Words;
+			UVillageInventorySubsystem::Tokenize(P.Name, Words);
+			Words.RemoveAll([&Skip](const FString& W) { return Skip.Contains(W); });
+			for (const FString& R : P.Roles)
+			{
+				Words.Add(R.ToLower());
+			}
+			for (const FString& W : Words)
+			{
+				if (Toks.Contains(W))
+				{
+					return P.Id;
+				}
+			}
+		}
+		return FString();
+	}
+
+	/** Typos of villagers' names or roles corrected (as Correct does for places and items). Mirrors _correct_people. */
+	FString CorrectPeople(const FString& Text, const TArray<VillageCapabilities::FPerson>& People)
+	{
+		const int32 MinLen = Typo(TEXT("min_len"));
+		TArray<FString> Words;
+		for (const VillageCapabilities::FPerson& P : People)
+		{
+			TArray<FString> N;
+			UVillageInventorySubsystem::Tokenize(P.Name, N);
+			for (const FString& W : N)
+			{
+				Words.AddUnique(W);
+			}
+			for (const FString& R : P.Roles)
+			{
+				Words.AddUnique(R.ToLower());
+			}
+		}
+		Words.RemoveAll([MinLen](const FString& W) { return W.Len() < MinLen; });
+		Words.Sort([](const FString& A, const FString& B) { return FCString::Strcmp(*A, *B) < 0; });
+		TArray<FString> Toks;
+		UVillageInventorySubsystem::Tokenize(Text, Toks);
+		for (FString& T : Toks)
+		{
+			if (T.Len() < MinLen || Words.Contains(T))
+			{
+				continue;
+			}
+			FString Best;
+			int32 BestE = MAX_int32;
+			for (const FString& W : Words)
+			{
+				if (VillageCapabilities::Near(T, W) && VillageCapabilities::Edits(T, W) < BestE)
+				{
+					Best = W;
+					BestE = VillageCapabilities::Edits(T, W);
+				}
+			}
+			T = Best.IsEmpty() ? T : Best;
+		}
+		return FString::Join(Toks, TEXT(" "));
+	}
+
+	/** Spec A6: the villager a capability's phrases name in the line, or "". Mirrors _phrase_person. */
+	FString PhrasePerson(const FString& Line, const TSharedPtr<FJsonObject>& C, const TArray<VillageCapabilities::FPerson>& People)
+	{
+		TArray<FString> Phrases, Pronouns;
+		C->TryGetStringArrayField(TEXT("phrases"), Phrases);
+		C->TryGetStringArrayField(TEXT("pronouns"), Pronouns);
+		if (Phrases.Num() == 0)
+		{
+			return FString();
+		}
+		TArray<FString> Toks;
+		UVillageInventorySubsystem::Tokenize(People.Num() ? CorrectPeople(Line, People) : Line.ToLower(), Toks);
+		const TArray<FString> Skip = FVillageLife::SkipWords();
+		for (const FString& Phrase : Phrases)
+		{
+			TArray<FString> P;
+			Phrase.ParseIntoArrayWS(P);
+			for (int32 i = 0; i < Toks.Num(); ++i)
+			{
+				int32 j = i;
+				bool bOk = true;
+				FString Who;
+				for (const FString& W : P)
+				{
+					if (W == TEXT("{person}"))
+					{
+						while (j < Toks.Num() && Skip.Contains(Toks[j]))
+						{
+							++j;
+						}
+						Who = j < Toks.Num() ? PersonIn(Toks[j], People) : FString();
+						bOk = !Who.IsEmpty();
+					}
+					else if (W == TEXT("{pronoun}"))
+					{
+						bOk = j < Toks.Num() && Pronouns.Contains(Toks[j]);
+						Who = bOk ? PersonIn(FString::Join(Toks, TEXT(" ")), People) : FString();
+						bOk = bOk && !Who.IsEmpty();
+					}
+					else
+					{
+						bOk = j < Toks.Num() && Toks[j] == W;
+					}
+					if (!bOk)
+					{
+						break;
+					}
+					++j;
+				}
+				if (bOk && !Who.IsEmpty())
+				{
+					return Who;
+				}
+			}
+		}
+		return FString();
+	}
+
+	TMap<FString, VillageCapabilities::FHandler>& Handlers()
+	{
+		static TMap<FString, VillageCapabilities::FHandler> H;
+		return H;
 	}
 
 	/** The word a target names when it names nothing known: its last word that is not a skip word. */
@@ -154,10 +290,22 @@ FString VillageCapabilities::Correct(const FString& Text, const UVillageInventor
 
 namespace
 {
-	/** Resolves the capability's target into Out (place, items, said). Mirrors _target. */
-	void ResolveTarget(VillageCapabilities::FResolved& Out, const FString& TType, const FString& Target, const FString& Line, const UVillageInventorySubsystem* Inv)
+	/** Resolves the capability's target into Out (place, items, person, said). Mirrors _target. */
+	void ResolveTarget(VillageCapabilities::FResolved& Out, const FString& TType, const FString& Target, const FString& Line, const UVillageInventorySubsystem* Inv,
+		const TArray<VillageCapabilities::FPerson>& People = TArray<VillageCapabilities::FPerson>())
 	{
-		if (TType == TEXT("place") || TType == TEXT("food_place"))
+		if (TType == TEXT("person"))
+		{
+			Out.Person = PersonIn(Target, People);
+			Out.Person = Out.Person.IsEmpty() ? PersonIn(Line, People) : Out.Person;
+			Out.Person = Out.Person.IsEmpty() ? PersonIn(CorrectPeople(Target, People), People) : Out.Person;
+			Out.Person = Out.Person.IsEmpty() ? PersonIn(CorrectPeople(Line, People), People) : Out.Person;
+			if (Out.Person.IsEmpty())
+			{
+				Out.Said = SaidOf(Target);
+			}
+		}
+		else if (TType == TEXT("place") || TType == TEXT("food_place"))
 		{
 			const bool bFood = TType == TEXT("food_place");
 			Out.Place = FVillageLife::PlaceIn(Target, bFood);
@@ -185,7 +333,7 @@ namespace
 }
 
 VillageCapabilities::FResolved VillageCapabilities::Resolve(const FString& Request, const FString& Target, const FString& Line, bool bPending,
-	const UVillageInventorySubsystem* Inv, const UVillageQuestSubsystem* Quests)
+	const UVillageInventorySubsystem* Inv, const UVillageQuestSubsystem* Quests, const TArray<FPerson>& People)
 {
 	FResolved Out;
 	const TArray<FString> On = Enabled();
@@ -216,6 +364,21 @@ VillageCapabilities::FResolved VillageCapabilities::Resolve(const FString& Reque
 				ResolveTarget(Out, TType, Target, Line, Inv); // no place after the phrase, or a word that may be a typo of one
 				Out.Said = !Out.Place.IsEmpty() ? FString() : (!Said.IsEmpty() ? Said : Out.Said);
 			}
+			return Out;
+		}
+	}
+	// 1b. a capability's own phrases naming a villager ('tell Garrick', 'let the smith know'; spec A6)
+	for (const FString& Id : On)
+	{
+		const TSharedPtr<FJsonObject> C = Caps()->GetObjectField(Id);
+		const FString Who = PhrasePerson(Line, C, People);
+		if (!Who.IsEmpty())
+		{
+			Out.Cap = Id;
+			Out.Handler = VillageData::Str(C, TEXT("handler"), CapsFile);
+			Out.Handler.Split(TEXT("."), nullptr, &Out.Kind);
+			Out.Person = Who;
+			Out.Source = TEXT("phrases");
 			return Out;
 		}
 	}
@@ -250,7 +413,131 @@ VillageCapabilities::FResolved VillageCapabilities::Resolve(const FString& Reque
 	Out.Handler = Handler;
 	Out.Kind = K;
 	Out.Source = TEXT("judge");
-	ResolveTarget(Out, VillageData::Str(C, TEXT("target"), CapsFile), Target, Line, Inv);
+	ResolveTarget(Out, VillageData::Str(C, TEXT("target"), CapsFile), Target, Line, Inv, People);
+	return Out;
+}
+
+TArray<VillageCapabilities::FPerson> VillageCapabilities::People(UWorld* World, const FString& Except)
+{
+	TArray<FPerson> Out;
+	const TSharedPtr<FJsonObject> Vs = VillageData::Obj(VillageData::Json(TEXT("data/life.json")), TEXT("villagers"), TEXT("data/life.json"));
+	for (TActorIterator<AVillageCharacter> It(World); World && It; ++It)
+	{
+		if (It->IsPlayerControlled() || It->EntityID.IsEmpty() || It->EntityID == Except)
+		{
+			continue;
+		}
+		FPerson P;
+		P.Id = It->EntityID;
+		P.Name = It->DisplayName;
+		const TSharedPtr<FJsonObject>* V = nullptr;
+		if (Vs.IsValid() && Vs->TryGetObjectField(It->EntityID, V))
+		{
+			(*V)->TryGetStringArrayField(TEXT("role_words"), P.Roles);
+		}
+		Out.Add(P);
+	}
+	Out.Sort([](const FPerson& A, const FPerson& B) { return A.Id < B.Id; });
+	return Out;
+}
+
+void VillageCapabilities::RegisterHandler(const FString& System, FHandler Handler)
+{
+	Handlers().Add(System, MoveTemp(Handler));
+}
+
+VillageCapabilities::FHandlerResult VillageCapabilities::Dispatch(const FHandlerArgs& Args)
+{
+	FString System;
+	Args.Asked.Handler.Split(TEXT("."), &System, nullptr);
+	const FHandler* H = Handlers().Find(System);
+	return H ? (*H)(Args) : FHandlerResult();
+}
+
+FString VillageCapabilities::AbilitiesLine()
+{
+	TArray<FString> Can;
+	for (const FString& Id : Enabled())
+	{
+		Can.Add(VillageData::Str(Caps()->GetObjectField(Id), TEXT("can"), CapsFile));
+	}
+	return VillageData::Str(VillageData::Json(CapsFile), TEXT("abilities_line"), CapsFile).Replace(TEXT("{abilities}"), *FString::Join(Can, TEXT("; ")));
+}
+
+FString VillageCapabilities::CapOf(const FString& Handler)
+{
+	for (const FString& Id : Enabled())
+	{
+		if (VillageData::Str(Caps()->GetObjectField(Id), TEXT("handler"), CapsFile) == Handler)
+		{
+			return Id;
+		}
+	}
+	return FString();
+}
+
+TArray<FString> VillageCapabilities::PromiseMismatches(const FString& Text, const TSet<FString>& Backed)
+{
+	TArray<FString> Out;
+	const FString GuardFile = TEXT("prompts/guard.json");
+	const TSharedPtr<FJsonObject> G = VillageData::Json(GuardFile);
+	if (!G.IsValid())
+	{
+		return Out;
+	}
+	TArray<FString> Leads, Unbackable, Speech, Objects;
+	G->TryGetStringArrayField(TEXT("promise_leads"), Leads);
+	G->TryGetStringArrayField(TEXT("unbackable_verbs"), Unbackable);
+	G->TryGetStringArrayField(TEXT("speech_verbs"), Speech);
+	G->TryGetStringArrayField(TEXT("speech_objects"), Objects);
+	const TSharedPtr<FJsonObject> C = Caps();
+	const FString T = Text.ToLower().Replace(TEXT("\u2019"), TEXT("'"));
+	for (const FString& Lead : Leads)
+	{
+		FRegexMatcher M(FRegexPattern(Lead), T);
+		while (M.FindNext())
+		{
+			const FString Verb = M.GetCaptureGroup(1), Obj = M.GetCaptureGroup(2);
+			if (Speech.Contains(Verb) && Objects.Contains(Obj))
+			{
+				continue; // speaking to the player now
+			}
+			bool bOf = false, bAnyOn = false, bBacked = false;
+			for (const auto& P : C->Values)
+			{
+				const TSharedPtr<FJsonObject> Cap = P.Value->AsObject();
+				TArray<FString> Verbs;
+				Cap->TryGetStringArrayField(TEXT("promise_verbs"), Verbs);
+				if (!Verbs.Contains(Verb))
+				{
+					continue;
+				}
+				bool bOn = true;
+				Cap->TryGetBoolField(TEXT("enabled"), bOn);
+				bOf = true;
+				bAnyOn |= bOn;
+				bBacked |= bOn && Backed.Contains(FString(P.Key));
+			}
+			FString Key;
+			if (bOf)
+			{
+				if (bBacked)
+				{
+					continue;
+				}
+				Key = bAnyOn ? TEXT("promise_note_uncommitted") : TEXT("promise_note_cannot");
+			}
+			else if (Unbackable.Contains(Verb))
+			{
+				Key = TEXT("promise_note_cannot");
+			}
+			else
+			{
+				continue;
+			}
+			Out.AddUnique(VillageData::Str(G, Key, GuardFile).Replace(TEXT("{verb}"), *Verb));
+		}
+	}
 	return Out;
 }
 
@@ -274,12 +561,33 @@ static FAutoConsoleCommandWithWorldAndArgs GResolveCmd(TEXT("village.ResolveRequ
 		{
 			Quests = *It;
 		}
-		const VillageCapabilities::FResolved R = VillageCapabilities::Resolve(P[0], P[1], P[2], P[3].TrimStartAndEnd() == TEXT("1"), Inv, Quests);
+		const FString Except = P.Num() > 4 ? P[4].TrimStartAndEnd() : FString(); // the villager being spoken to, left out of the people
+		const VillageCapabilities::FResolved R = VillageCapabilities::Resolve(P[0], P[1], P[2], P[3].TrimStartAndEnd() == TEXT("1"), Inv, Quests,
+			VillageCapabilities::People(World, Except));
 		TArray<FString> Items;
 		for (const TPair<FString, int32>& I : R.Items)
 		{
 			Items.Add(FString::Printf(TEXT("%s:%d"), *I.Key, I.Value));
 		}
-		UE_LOG(LogVillageCapabilities, Log, TEXT("[village.ResolveRequest] %s => %s|%s|%s|%s|%s|%s"), *FString::Join(Args, TEXT(" ")), *R.Cap, *R.Place,
-			*FString::Join(Items, TEXT(",")), *R.Said, *R.Source, *R.TradeLine);
+		UE_LOG(LogVillageCapabilities, Log, TEXT("[village.ResolveRequest] %s => %s|%s|%s|%s|%s|%s|%s"), *FString::Join(Args, TEXT(" ")), *R.Cap, *R.Place,
+			*FString::Join(Items, TEXT(",")), *R.Said, *R.Source, *R.TradeLine, *R.Person);
+	}));
+
+// spec V12 parity: village.Promises backed,caps||text  -> "[village.Promises] <args> => note; note"
+static FAutoConsoleCommandWithWorldAndArgs GPromisesCmd(TEXT("village.Promises"), TEXT("village.Promises backed,caps||text: the promise guard's verdict (tests, spec V12)"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld*)
+	{
+		FString All = FString::Join(Args, TEXT(" ")), B, Text;
+		if (!All.Split(TEXT("||"), &B, &Text))
+		{
+			return;
+		}
+		TArray<FString> Caps;
+		B.ParseIntoArray(Caps, TEXT(","), true);
+		TSet<FString> Backed;
+		for (const FString& K : Caps)
+		{
+			Backed.Add(K.TrimStartAndEnd());
+		}
+		UE_LOG(LogVillageCapabilities, Log, TEXT("[village.Promises] %s => %s"), *All, *FString::Join(VillageCapabilities::PromiseMismatches(Text, Backed), TEXT("; ")));
 	}));

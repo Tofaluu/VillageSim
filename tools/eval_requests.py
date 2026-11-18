@@ -43,6 +43,14 @@ REQUESTS = [
     ("blacksmith", "would u buy my iron ore?", "player_sells", None, "iron_ore"),
     ("elder", "I have some healing herbs, want them for coin?", "player_sells", None, "healing_herb"),
 ]
+# spec A6: passing the player's words on to another villager
+MESSAGES = [
+    ("elder", "My name's Thomas, tell the blacksmith that as well", "blacksmith"),
+    ("elder", "could u let garrick know im looking for him", "blacksmith"),
+    ("blacksmith", "pls tell maren i said thanks for the bread", "elder"),
+    ("blacksmith", "When you see the elder, tell her the wolves are back.", "elder"),
+]
+PEOPLE = [("blacksmith", "Garrick", ["blacksmith", "smith"]), ("elder", "Elder Maren", ["elder"])]
 # lines that mention places, food, work or goods but ask nothing
 NOTHING = [
     ("elder", "I walked to the forge this morning."),
@@ -57,6 +65,8 @@ NOTHING = [
     ("blacksmith", "I sold my horse last spring."),
     ("elder", "The well water tastes sweet today."),
     ("blacksmith", "My father was a smith too, he worked iron all his life."),
+    ("elder", "Garrick told me you were wise."),
+    ("blacksmith", "Maren said you make the best horseshoes."),
 ]
 TARGET_RIGHT, TARGET_FALSE = 0.85, 0.05
 
@@ -99,6 +109,14 @@ def main():
             if not right(got, line, cap, place, item):
                 misses.append("%-10s %-50s judge %s/%r -> %s %s %s" % (who, line[:50], r.get("request"), r.get("target"), got["cap"] or "-",
                                                                       got["place"], got["items"]))
+        for who, line, person in MESSAGES:
+            r = judged(a.model, who, line, t)
+            got = vc.resolve(r.get("request", "none"), r.get("target", ""), line, people=[p for p in PEOPLE if p[0] != who])
+            n_req += 1
+            ok = got["cap"] == "pass_message" and got["person"] == person
+            ok_req += ok
+            if not ok:
+                misses.append("%-10s %-50s judge %s/%r -> %s %s" % (who, line[:50], r.get("request"), r.get("target"), got["cap"] or "-", got["person"]))
         for who, line in NOTHING:
             r = judged(a.model, who, line, t)
             got = vc.resolve(r.get("request", "none"), r.get("target", ""), line)

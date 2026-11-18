@@ -2393,7 +2393,7 @@ FVillageLife::FNow FVillageLife::Now(const FString& Name) const
 	return N;
 }
 
-FVillageLife::FShare FVillageLife::ShareChoice(const FString& Teller, const FString& Listener, int32 Importance, int32 Valence, const FString& About, int32 Hops) const
+FVillageLife::FShare FVillageLife::ShareChoice(const FString& Teller, const FString& Listener, int32 Importance, int32 Valence, const FString& About, int32 Hops, bool bAsked) const
 {
 	FShare Out;
 	const FVillager* T = V.Find(Teller);
@@ -2420,7 +2420,8 @@ FVillageLife::FShare FVillageLife::ShareChoice(const FString& Teller, const FStr
 		{TEXT("keeps ") + A + TEXT(" to itself"), T->Guards.Contains(A) ? -W(TEXT("guard")) : 0.0},
 		{TEXT("fond of the player"), -W(TEXT("protect")) * Bad * FMath::Max(0.0, AffP)},
 		{TEXT("dislikes the player"), W(TEXT("spite")) * Bad * FMath::Max(0.0, -AffP)},
-		{TEXT("second-hand"), -W(TEXT("hops")) * Hops}};
+		{TEXT("second-hand"), -W(TEXT("hops")) * Hops},
+		{TEXT("the player asked"), bAsked ? W(TEXT("asked")) + W(TEXT("asked_affection")) * AffP : 0.0}}; // spec A6: pass_message
 	const double Noise = (Rnd({TEXT("share"), Teller, Listener, I(Minute / 1440)}) - 0.5) * W(TEXT("noise"));
 	double Sum = W(TEXT("base")) + Noise;
 	int32 Hi = 0, Lo = 0;

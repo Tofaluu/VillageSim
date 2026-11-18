@@ -769,6 +769,26 @@ def po2():
           % (ok1, reason, tired_vs_rested, meal_rested, scared, work, {w: sorted(v) for w, v in seen.items()}, differ, split))
 
 
+def a6():
+    """Spec A6: asked by the player to pass something on, the villager decides by its own share rule with the asking counted: asking
+    makes it more willing, more so when it is fond of the player; what it guards stays harder to get passed on than what it does not."""
+    def at(aff):
+        sim = Sim(seed=1, villagers=["elder", "blacksmith"])
+        sim.run_until(1, 10.0)
+        sim.v["elder"].r("player")["affection"] = aff
+        return sim
+    msg = {"importance": 6, "valence": 0, "about": "nothing", "hops": 0}
+    secret = {"importance": 6, "valence": 0, "about": "secrets", "hops": 0}
+    plain = at(0.3).share_choice("elder", "blacksmith", msg)["score"]
+    asked = at(0.3).share_choice("elder", "blacksmith", msg, asked=True)
+    fond = at(0.8).share_choice("elder", "blacksmith", msg, asked=True)["score"]
+    cold = at(-0.6).share_choice("elder", "blacksmith", msg, asked=True)["score"]
+    guarded = at(0.3).share_choice("elder", "blacksmith", secret, asked=True)["score"]
+    why = asked["why"]
+    check("A6", asked["score"] > plain and fond > asked["score"] > cold and guarded < asked["score"] and bool(why),
+          "not asked %.2f, asked %.2f (%s); fond %.2f, cold %.2f; a guarded topic, asked %.2f" % (plain, asked["score"], why, fond, cold, guarded))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", type=int, default=5)
@@ -797,6 +817,7 @@ def main():
     v14()
     g6()
     po2()
+    a6()
     print("\n%d failed: %s" % (len(FAILS), ", ".join(FAILS)) if FAILS else "\nall passed")
     sys.exit(1 if FAILS else 0)
 

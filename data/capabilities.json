@@ -1,14 +1,124 @@
 {
-  "_comment": "Spec A7, A8 (the capability contract, phase 1; docs/NPC_CAPABILITIES.md): what a player can ask a villager to do. The judge (prompts/appraisal.json) is shown the menu lines of the enabled capabilities and reads which one the player asks for, and the target in the player's words; the game resolves the target (target: place, food_place, item, none) and hands it to the handler, which decides willingness and outcome. handler: life.<together activity in data/life.json> or quests.<intent in VillageQuestSubsystem::HandleAction>. Read by VillageCapabilities.cpp and tools/village_capabilities.py. Order (VillageCapabilities::Resolve): the life together requests in the line's words (data/life.json) first; then, if the trade and job rules (data/tasks.json intents) read the line, as written or with typos of known words corrected, it goes to them exactly as before; only then the judge's reading. typo: a word of at least min_len letters that is not known is read as the nearest known place or item word within one edit (insert, delete, change, swap of two neighbours), or two for known words of two_from letters or more.",
+  "_comment": "Spec A7, A8 (the capability contract, phase 1; docs/NPC_CAPABILITIES.md): what a player can ask a villager to do. The judge (prompts/appraisal.json) is shown the menu lines of the enabled capabilities and reads which one the player asks for, and the target in the player's words; the game resolves the target (target: place, food_place, item, none) and hands it to the handler, which decides willingness and outcome. handler: life.<together activity in data/life.json> or quests.<intent in VillageQuestSubsystem::HandleAction>. Read by VillageCapabilities.cpp and tools/village_capabilities.py. Order (VillageCapabilities::Resolve): the life together requests in the line's words (data/life.json) first; then, if the trade and job rules (data/tasks.json intents) read the line, as written or with typos of known words corrected, it goes to them exactly as before; only then the judge's reading. typo: a word of at least min_len letters that is not known is read as the nearest known place or item word within one edit (insert, delete, change, swap of two neighbours), or two for known words of two_from letters or more. promise_verbs: the verbs that promise this capability in a reply (spec V12): backed only while it is committed. can: how the reply prompt says what the villager can do (abilities_line). pass_message (spec A6) is handled by the gossip system (VillageCapabilities::RegisterHandler), target person: a villager of the game by name or role. phrases (pass_message): words that name the request outright when {person} is a villager of the game right after them (skip words allowed: 'tell the blacksmith'), or {pronoun} with a villager named elsewhere in the line ('when you see the elder, tell her...'); they decide before the trade rules and the judge.",
   "capabilities": {
-    "lead": {"menu": "take the player to a place in the village", "target": "place", "handler": "life.lead", "enabled": true},
-    "eat_with": {"menu": "eat a meal together with the player", "target": "food_place", "handler": "life.eat_with", "enabled": true},
-    "wait": {"menu": "wait here for the player to come back", "target": "none", "handler": "life.wait", "enabled": true},
-    "give_work": {"menu": "give the player a job or chore to do", "target": "none", "handler": "quests.ask_work", "enabled": true},
-    "player_sells": {"menu": "the player wants to sell something to {name}", "target": "item", "handler": "quests.sell", "enabled": true},
-    "player_buys": {"menu": "the player wants to buy something from {name}", "target": "item", "handler": "quests.buy", "enabled": true}
+    "lead": {
+      "menu": "take the player to a place in the village",
+      "target": "place",
+      "handler": "life.lead",
+      "enabled": true,
+      "promise_verbs": [
+        "show",
+        "take",
+        "lead",
+        "walk",
+        "guide",
+        "accompany"
+      ],
+      "can": "take the player to a place in the village"
+    },
+    "eat_with": {
+      "menu": "eat a meal together with the player",
+      "target": "food_place",
+      "handler": "life.eat_with",
+      "enabled": true,
+      "promise_verbs": [
+        "eat",
+        "dine",
+        "join",
+        "share"
+      ],
+      "can": "eat a meal together with the player"
+    },
+    "wait": {
+      "menu": "wait here for the player to come back",
+      "target": "none",
+      "handler": "life.wait",
+      "enabled": true,
+      "promise_verbs": [
+        "wait",
+        "stay"
+      ],
+      "can": "wait where you are for the player to come back"
+    },
+    "give_work": {
+      "menu": "give the player a job or chore to do",
+      "target": "none",
+      "handler": "quests.ask_work",
+      "enabled": true,
+      "promise_verbs": [
+        "give",
+        "pay",
+        "hire"
+      ],
+      "can": "give the player a job from YOUR WORK FOR THE PLAYER"
+    },
+    "player_sells": {
+      "menu": "the player wants to sell something to {name}",
+      "target": "item",
+      "handler": "quests.sell",
+      "enabled": true,
+      "promise_verbs": [
+        "buy",
+        "pay",
+        "give"
+      ],
+      "can": "buy from the player what WHAT YOU TRADE says you buy"
+    },
+    "player_buys": {
+      "menu": "the player wants to buy something from {name}",
+      "target": "item",
+      "handler": "quests.buy",
+      "enabled": true,
+      "promise_verbs": [
+        "sell",
+        "give"
+      ],
+      "can": "sell the player what WHAT YOU TRADE says you sell"
+    },
+    "pass_message": {
+      "menu": "pass the player's words on to another villager",
+      "target": "person",
+      "handler": "gossip.pass_message",
+      "promise_verbs": [
+        "tell",
+        "pass",
+        "let",
+        "mention",
+        "ask"
+      ],
+      "can": "pass the player's words on to another villager when you next meet them",
+      "enabled": true,
+      "phrases": [
+        "tell {person}",
+        "let {person} know",
+        "say to {person}",
+        "pass it on to {person}",
+        "pass that on to {person}",
+        "pass this on to {person}",
+        "pass on to {person}",
+        "give {person} a message",
+        "send word to {person}",
+        "tell {pronoun}",
+        "let {pronoun} know"
+      ],
+      "pronouns": [
+        "him",
+        "her",
+        "them"
+      ]
+    }
   },
   "menu_line": "{id} ({menu})",
-  "notes": {"no_item": "\nJUST NOW: the player asked to trade for '{said}', which you do not have and do not deal in."},
-  "typo": {"min_len": 4, "two_from": 7}
+  "notes": {
+    "no_item": "\nJUST NOW: the player asked to trade for '{said}', which you do not have and do not deal in.",
+    "unknown_person": "\nJUST NOW: the player asked you to pass something on to '{said}', but you know nobody of that name here.",
+    "message_agreed": "\nJUST NOW: you agreed to pass the player's words on to {who} when you next see them (you have not done it yet).",
+    "message_refused": "\nJUST NOW: the player asked you to pass their words on to {who}; you will not ({why}). Say so in your own words.",
+    "message_self": "\nJUST NOW: the player asked you to pass something on to yourself; they are talking to you already."
+  },
+  "typo": {
+    "min_len": 4,
+    "two_from": 7
+  },
+  "abilities_line": "\nWHAT YOU CAN DO WITH OR FOR THE PLAYER: {abilities}. Nothing else: do not offer to fetch, bring, make, heal or give things. Promise only what you have agreed to (JUST NOW notes, WHERE YOU ARE, YOUR WORK FOR THE PLAYER, WHAT YOU TRADE, your memories)."
 }

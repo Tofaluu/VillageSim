@@ -924,11 +924,49 @@ def main():
         bad11 = []
         for req, tgt, line, pend in asks:
             w11 = vc11.resolve(req, tgt, line, bool(pend))
-            want = "%s|%s|%s|%s|%s|%s" % (w11["cap"], w11["place"], ",".join("%s:%d" % it for it in w11["items"]), w11["said"], w11["source"], w11["trade_line"])
+            want = "%s|%s|%s|%s|%s|%s|%s" % (w11["cap"], w11["place"], ",".join("%s:%d" % it for it in w11["items"]), w11["said"], w11["source"],
+                                          w11["trade_line"], w11["person"])
             g11 = got11.get("%s|%s|%s|%d" % (req, tgt, line, pend))
             if g11 != want:
                 bad11.append("%r: game %r, mirror %r" % (line[:30], g11, want))
         run.check("A7/A8 the game resolves judged requests as the mirror does (%d cases)" % len(asks), not bad11, "; ".join(bad11[:4]))
+        # spec V12: the game's promise guard gives the mirror's verdicts
+        import village_prompts as vp12
+        promises = [("", "I'll bring you some bread tomorrow."), ("", "Follow me, I'll show you the hut."), ("", "I'll tell Garrick your name."),
+                    ("", "Let me tell you about the old days."), ("", "I won't tell anyone."), ("lead", "Come, I'll take you to the forge."),
+                    ("pass_message", "I'll tell Garrick when I see him."), ("player_buys", "I'll sell you one for 8 coins."),
+                    ("lead", "Come along, and I'll bring you a loaf of bread too."), ("", "I can sell you two horseshoes.")]
+        mk = len(run.new_log())
+        for b12, text in promises:
+            console("village.Promises %s||%s" % (b12, text))
+        time.sleep(2.0)
+        got12 = {m.group(1).strip(): m.group(2).strip() for m in re.finditer(r"\[village\.Promises\] (.*?) => ([^\r\n]*)", run.new_log()[mk:])}
+        bad12 = []
+        for b12, text in promises:
+            want = "; ".join(vp12.promise_mismatches(text, set(x for x in b12.split(",") if x)))
+            g12 = got12.get("%s||%s" % (b12, text))
+            if g12 != want:
+                bad12.append("%r: game %r, mirror %r" % (text[:30], g12, want))
+        run.check("V12 the game's promise guard gives the mirror's verdicts (%d cases)" % len(promises), not bad12, "; ".join(bad12[:4]))
+        # spec A6: messages name a villager of the game (spoken to the elder: the people are everyone else)
+        people13 = [("blacksmith", "Garrick", ["blacksmith", "smith"])]
+        msgs = [("none", "", "My name's Thomas, tell the blacksmith that as well"), ("pass_message", "Garick", "tell Garick I said hi"),
+                ("none", "", "could u let garrick know im looking for him"), ("pass_message", "Bob", "tell Bob I'm sorry"),
+                ("none", "", "tell me about Garrick")]
+        mk = len(run.new_log())
+        for req, tgt, line in msgs:
+            console("village.ResolveRequest %s|%s|%s|0|elder" % (req, tgt, line))
+        time.sleep(2.0)
+        got13 = {m.group(1).strip(): m.group(2).strip() for m in re.finditer(r"\[village\.ResolveRequest\] (.*?) => ([^\r\n]*)", run.new_log()[mk:])}
+        bad13 = []
+        for req, tgt, line in msgs:
+            w13 = vc11.resolve(req, tgt, line, False, people=people13)
+            want = "%s|%s|%s|%s|%s|%s|%s" % (w13["cap"], w13["place"], ",".join("%s:%d" % it for it in w13["items"]), w13["said"], w13["source"],
+                                          w13["trade_line"], w13["person"])
+            g13 = got13.get("%s|%s|%s|0|elder" % (req, tgt, line))
+            if g13 != want:
+                bad13.append("%r: game %r, mirror %r" % (line[:30], g13, want))
+        run.check("A6 the game resolves who a message is for as the mirror does (%d cases)" % len(msgs), not bad13, "; ".join(bad13[:4]))
         # spec PO6: data/furniture.json matches the level (the editor's level, read here), and every home has its bed
         with open(os.path.join(ROOT, "data", "furniture.json"), encoding="utf-8") as f:
             furn = json.load(f)

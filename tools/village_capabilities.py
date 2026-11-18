@@ -38,6 +38,71 @@ def menu():
     return "; ".join(CAPS["menu_line"].replace("{id}", k).replace("{menu}", CAPS["capabilities"][k]["menu"]) for k in enabled())
 
 
+def abilities_line():
+    """Spec V12: what the reply prompt says the villager can do with or for the player (the enabled capabilities' 'can')."""
+    return CAPS["abilities_line"].replace("{abilities}", "; ".join(CAPS["capabilities"][k]["can"] for k in enabled()))
+
+
+def _person_in(text, people):
+    """The villager a text names (by a word of its name, or a role word), or ''. people: [(id, display name, role words)]."""
+    toks = _TOKEN.findall(text.lower())
+    for pid, name, roles in people:
+        words = [w for w in _TOKEN.findall(name.lower()) if w not in vl.TOGETHER["skip_words"]] + [r.lower() for r in roles]
+        if any(w in toks for w in words):
+            return pid
+    return ""
+
+
+def _person_words(people):
+    return sorted({w for _, name, roles in people for w in _TOKEN.findall(name.lower()) + [r.lower() for r in roles]
+                   if len(w) >= CAPS["typo"]["min_len"]})
+
+
+def _correct_people(text, people):
+    """Typos of villagers' names or roles corrected, as correct() does for places and items."""
+    words = _person_words(people)
+    out = []
+    for t in _TOKEN.findall(text.lower()):
+        if len(t) >= CAPS["typo"]["min_len"] and t not in words:
+            t = min((w for w in words if near(t, w)), key=lambda w: (edits(t, w), w), default=t)
+        out.append(t)
+    return " ".join(out)
+
+
+def _phrase_person(line, cap, people):
+    """Spec A6: the villager a capability's phrases name in the line, or ''. A phrase is whole words, with {person}: skip words,
+    then a word of a villager's name or role (a typo of one counts); or {pronoun} (him/her/them) with a villager named anywhere."""
+    c = CAPS["capabilities"][cap]
+    toks = _TOKEN.findall(correct_people_line(line, people))
+    skip = vl.TOGETHER["skip_words"]
+    for phrase in c.get("phrases", []):
+        p = phrase.split()
+        for i in range(len(toks)):
+            j, ok, who = i, True, ""
+            for w in p:
+                if w == "{person}":
+                    while j < len(toks) and toks[j] in skip:
+                        j += 1
+                    who = _person_in(toks[j], people) if j < len(toks) else ""
+                    ok = bool(who)
+                elif w == "{pronoun}":
+                    ok = j < len(toks) and toks[j] in c.get("pronouns", [])
+                    who = _person_in(" ".join(toks), people) if ok else ""
+                    ok = ok and bool(who)
+                else:
+                    ok = j < len(toks) and toks[j] == w
+                if not ok:
+                    break
+                j += 1
+            if ok and who:
+                return who
+    return ""
+
+
+def correct_people_line(line, people):
+    return _correct_people(line, people) if people else line.lower()
+
+
 def _vocab():
     words = set()
     for name, _ in vl.PLACE_NAMES:
@@ -98,9 +163,14 @@ def _said(target):
     return toks[-1] if toks else ""
 
 
-def _target(out, ttype, target, line):
-    """Resolves the capability's target into out (place, items, said)."""
-    if ttype in ("place", "food_place"):
+def _target(out, ttype, target, line, people=()):
+    """Resolves the capability's target into out (place, items, person, said)."""
+    if ttype == "person":
+        out["person"] = (_person_in(target, people) or _person_in(line, people) or _person_in(_correct_people(target, people), people)
+                         or _person_in(_correct_people(line, people), people))
+        if not out["person"]:
+            out["said"] = _said(target)
+    elif ttype in ("place", "food_place"):
         food = ttype == "food_place"
         out["place"] = (_place_in(target, food) or _place_in(line, food) or _place_in(correct(target), food)
                         or _place_in(correct(line), food))
@@ -113,12 +183,12 @@ def _target(out, ttype, target, line):
             out["said"] = _said(target)
 
 
-def resolve(request, target, line, pending=False):
+def resolve(request, target, line, pending=False, people=()):
     """What the game does with the judge's reading and the line. -> {cap, handler, kind, place, items, said, source, trade_line}.
     source: "phrases" (the life together requests named it), "trade" (the trade and job rules read the line, or its typo-corrected
     form in trade_line: they decide, exactly as before), "judge" (the judge's reading of an enabled capability), or "" (nothing)."""
     import village_quests as vq
-    out = {"cap": "", "handler": "", "kind": "", "place": "", "items": [], "said": "", "source": "", "trade_line": ""}
+    out = {"cap": "", "handler": "", "kind": "", "place": "", "items": [], "person": "", "said": "", "source": "", "trade_line": ""}
     caps = CAPS["capabilities"]
     target = target or ""
     # 1. the life together requests in the words ('take me to the old well')
@@ -132,6 +202,13 @@ def resolve(request, target, line, pending=False):
             _target(out, "place", target, line)  # no place after the phrase, or a word that may be a typo of one
             out["said"] = "" if out["place"] else (said or out["said"])
         return out
+    # 1b. a capability's own phrases naming a villager ('tell Garrick', 'let the smith know'; spec A6)
+    for k in enabled():
+        who = _phrase_person(line, k, people) if caps[k].get("phrases") else ""
+        if who:
+            kind = caps[k]["handler"].split(".", 1)[1]
+            out.update(cap=k, handler=caps[k]["handler"], kind=kind, person=who, source="phrases")
+            return out
     # 2. the trade and job rules read the line as written, or with typos of items corrected: they decide, as before
     if vq.reads(line):
         out["source"] = "trade"
@@ -149,7 +226,7 @@ def resolve(request, target, line, pending=False):
     if pending and system == "quests":
         return out
     out.update(cap=req, handler=handler, kind=kind, source="judge")
-    _target(out, caps[req]["target"], target, line)
+    _target(out, caps[req]["target"], target, line, people)
     return out
 
 

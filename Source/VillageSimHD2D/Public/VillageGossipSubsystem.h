@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "VillageCapabilities.h"
 #include "VillageGossipSubsystem.generated.h"
 
 class AVillageCharacter;
@@ -42,7 +43,13 @@ public:
 	 *  (false when an overheard conversation, VillageTalkSubsystem, does the talking). */
 	int32 MeetPair(AVillageCharacter* A, AVillageCharacter* B, int32 Day, bool bPhrase, TArray<TPair<AVillageCharacter*, FString>>* OutTold = nullptr);
 
+	/** Spec A6, the pass_message handler: the villager decides by its share rule with the player's asking counted; agreed, the
+	 *  player's words are kept as a promise in its memory, passed on at its next meeting with that villager (MeetPair). */
+	VillageCapabilities::FHandlerResult PassMessage(const VillageCapabilities::FHandlerArgs& Args);
+
 private:
+	/** Spec A6: Teller passes on to Listener the player's words it promised to (each once). Returns how many. */
+	int32 DeliverMessages(AVillageCharacter* Teller, AVillageCharacter* Listener);
 	/** Speaker tells Listener one thing they do not know. Returns true if something was shared. */
 	bool Exchange(AVillageCharacter* Speaker, AVillageCharacter* Listener, bool bPhrase = true, FString* OutCore = nullptr);
 

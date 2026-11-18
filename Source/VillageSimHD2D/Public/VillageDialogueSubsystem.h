@@ -32,6 +32,8 @@ struct FVillageAppraisal
 	int32 FactValence = 0;
 	bool bEnds = false;                  // the box closes after this reply: the player said goodbye (spec C6) or the villager sets off with them (spec A5)
 	VillageCapabilities::FResolved Asked; // what the player asked it to do, read by the judge (or the phrase lists) and resolved (spec A7)
+	bool bAgreed = false;                 // it agreed to that this turn: a commitment (spec V12)
+	FString QuestEvent;                   // what the trade and job rules did this turn (quoted, traded, offered...; spec V12)
 };
 
 /** A dialogue button instead of a typed line (give / ask_work / accept / decline / buy / sell). */

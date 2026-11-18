@@ -226,8 +226,18 @@ class Npc:
                                   others=NEIGHBOURS.get(self.entity, []))
         notes_now = gift_note  # gift_note already carries res["notes"]
 
-        def made_up(text):  # everything the game's fact-check flags (V9 numbers/names, T11 prices, T12 jobs)
-            return (vp.ungrounded(text, context) + q.price_mismatches(text, self.entity, self.trust, notes_now, asked)
+        # what the game holds it to now (spec V12), as UVillageDialogueSubsystem::SendDialogue (the simulator has no lives or messages)
+        pend, ev = self.quests.pending_kind(self.entity), turn.get("event", "")
+        backed = set()
+        if pend == "buy" or ev in ("quoted", "traded"):
+            backed.add("player_buys")
+        if pend == "sell" or ev in ("quoted", "traded"):
+            backed.add("player_sells")
+        if pend == "task" or self.quests.active_task(self.entity) or ev in ("offered", "accepted", "completed", "delivered"):
+            backed.add("give_work")
+
+        def made_up(text):  # everything the game's fact-check flags (V9 numbers/names, T11 prices, T12 jobs, V12 promises)
+            return (vp.promise_mismatches(text, backed) + vp.ungrounded(text, context) + q.price_mismatches(text, self.entity, self.trust, notes_now, asked)
                     + self.quests.job_mismatches(text, self.entity, notes_now) + vp.role_mismatches(text, PEOPLE, self.name))
         context = system + " " + " ".join(m["content"] for m in self.hist)  # everything the NPC was given (spec V9)
         asked = [it for it, _ in w.mentioned_items(line)]  # a price with no item named refers to these (spec T11)

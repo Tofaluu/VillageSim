@@ -58,6 +58,8 @@ public:
 	/** Spec A7: the trade and job rules read something from the line's words, before any offer is considered: ask_work, or an
 	 *  item named with selling, buying or a price question (what Handle reads, without the pending-offer part). Mirrors reads. */
 	bool ReadsIntent(const FString& Line) const;
+	/** Spec V12: the villager has a job the player took and has not finished. */
+	bool HasActiveTask(const FString& NpcId) const { return ActiveTask(NpcId) != nullptr; }
 
 	/** Rows for Mode = give | buy | sell: what the player may pick. Empty if nothing can change hands. */
 	TArray<FVillageItemRow> ListItems(const FString& NpcId, const FString& Mode, int32 Trust) const;

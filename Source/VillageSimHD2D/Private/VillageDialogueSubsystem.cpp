@@ -112,7 +112,9 @@ FString UVillageDialogueSubsystem::BuildSystemPrompt(const AVillageCharacter* Np
 		Mood = Life->MoodLine(Npc->EntityID) + Life->BeliefLine(Npc->EntityID); // and what it thinks of the player, and why (spec TH4)
 		Mood += Life->NowLine(Npc->EntityID); // where it is, what it is doing, where anything it does with the player stands (spec V14)
 	}
-	return Persona + TEXT("\n\n") + Neighbours + Memory + Goods + Mood + VillagePrompts::JustNow(Appraisal.Sentiment, Appraisal.bApologised) + Appraisal.Notes + TEXT("\n") + VillagePrompts::Rules(Npc->DisplayName);
+	// what it can do with or for the player, and that it promises only what it has agreed to (spec V12)
+	return Persona + TEXT("\n\n") + Neighbours + Memory + Goods + VillageCapabilities::AbilitiesLine() + Mood + VillagePrompts::JustNow(Appraisal.Sentiment, Appraisal.bApologised)
+		+ Appraisal.Notes + TEXT("\n") + VillagePrompts::Rules(Npc->DisplayName);
 }
 
 void UVillageDialogueSubsystem::RequestDialogue(const AVillageCharacter* Npc, const FString& PlayerLine, TFunction<void(const FVillageNPCResponse&)> OnDone)
@@ -168,9 +170,18 @@ void UVillageDialogueSubsystem::AfterJudged(const AVillageCharacter* Npc, const 
 	if (UVillageLifeSubsystem* Life = Npc && Npc->GetWorld() ? Npc->GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr)
 	{
 		bool bSetsOff = false;
-		if (Read.Asked.IsLife())
+		if (!Read.Asked.Cap.IsEmpty() && !Read.Asked.IsQuests()) // the trade and job rules ran in ApplyRules
 		{
-			Read.Notes += Life->RequestKnown(Id, Read.Asked.Kind, Read.Asked.Place, Read.Asked.Said, bSetsOff);
+			VillageCapabilities::FHandlerArgs Args;
+			Args.World = Npc->GetWorld();
+			Args.NpcId = Id;
+			Args.Line = PlayerLine;
+			Args.About = Read.About;
+			Args.Asked = Read.Asked;
+			const VillageCapabilities::FHandlerResult R = VillageCapabilities::Dispatch(Args); // its system decides (spec A6)
+			Read.Notes += R.Note;
+			Read.bAgreed = R.bAccepted;
+			bSetsOff = R.bSetsOff;
 		}
 		if (bSetsOff)
 		{
@@ -243,9 +254,46 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 			}
 		}
 	}
-	auto MadeUp = [WeakQuests, Id, TrustNow, Notes, Asked, People, Speaker, Here, bKnowsWhere, PlaceForms, Facts](const FString& Text, const FString& Ctx)
+	// what the game holds it to now (spec V12): agreed this turn, a shared activity under way, a quote or job offer waiting, a job
+	// taken, a message not yet passed on. A promise in the reply must be one of these.
+	TSet<FString> Backed;
+	if (Appraisal.bAgreed && !Appraisal.Asked.Cap.IsEmpty())
 	{
-		TArray<FString> Made = VillagePrompts::Ungrounded(Text, Ctx);
+		Backed.Add(Appraisal.Asked.Cap);
+	}
+	if (const UVillageLifeSubsystem* LifeNow = Npc->GetWorld() ? Npc->GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr)
+	{
+		if (const FVillageLife::FVillager* V = LifeNow->Find(Id); V && V->bHasTogether)
+		{
+			Backed.Add(VillageCapabilities::CapOf(TEXT("life.") + V->Together.Kind));
+		}
+	}
+	if (Quests)
+	{
+		const FString Pend = Quests->PendingKind(Id);
+		const FString Ev = Appraisal.QuestEvent;
+		if (Pend == TEXT("buy") || Ev == TEXT("quoted") || Ev == TEXT("traded"))
+		{
+			Backed.Add(VillageCapabilities::CapOf(TEXT("quests.buy")));
+		}
+		if (Pend == TEXT("sell") || Ev == TEXT("quoted") || Ev == TEXT("traded"))
+		{
+			Backed.Add(VillageCapabilities::CapOf(TEXT("quests.sell")));
+		}
+		if (Pend == TEXT("task") || Quests->HasActiveTask(Id) || Ev == TEXT("offered") || Ev == TEXT("accepted") || Ev == TEXT("completed") || Ev == TEXT("delivered"))
+		{
+			Backed.Add(VillageCapabilities::CapOf(TEXT("quests.ask_work")));
+		}
+	}
+	if (MemNow && MemNow->PendingMessages(Id).Num() > 0)
+	{
+		Backed.Add(VillageCapabilities::CapOf(TEXT("gossip.pass_message")));
+	}
+	Backed.Remove(FString());
+	auto MadeUp = [WeakQuests, Id, TrustNow, Notes, Asked, People, Speaker, Here, bKnowsWhere, PlaceForms, Facts, Backed](const FString& Text, const FString& Ctx)
+	{
+		TArray<FString> Made = VillageCapabilities::PromiseMismatches(Text, Backed); // a promise the game does not back (spec V12)
+		Made.Append(VillagePrompts::Ungrounded(Text, Ctx));
 		Made.Append(VillagePrompts::RoleMismatches(Text, People, Speaker)); // a known person in a role not theirs (spec V13)
 		Made.Append(VillagePrompts::ToldByMismatches(Text, Facts)); // the player 'told' it what another villager did (spec G7)
 		if (bKnowsWhere)
@@ -307,7 +355,7 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 					Kept += (Kept.IsEmpty() ? TEXT("") : TEXT(" ")) + S;
 				}
 			}
-			UE_LOG(LogVillageLLM, Warning, TEXT("[%s] guard: removed made-up numbers, names, prices or jobs from: %s"), *Id, *R.Dialogue);
+			UE_LOG(LogVillageLLM, Warning, TEXT("[%s] guard: removed made-up numbers, names, prices, jobs or promises from: %s"), *Id, *R.Dialogue);
 			R.Dialogue = Kept.IsEmpty() ? VillagePrompts::UnsureLine(Id.Len() + R.Dialogue.Len()) : Kept;
 		}
 		if (UVillageDialogueSubsystem* Self = WeakThis.Get())
@@ -354,7 +402,7 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 			const TArray<FString> Made = Dialogue.IsEmpty() || bLeak ? TArray<FString>() : MadeUp(Dialogue, Context);
 			if (Dialogue.IsEmpty() || bLeak || Made.Num() > 0)
 			{
-				UE_LOG(LogVillageLLM, Log, TEXT("%s; retrying once"), bLeak ? TEXT("reply broke character") : (Made.Num() > 0 ? TEXT("reply made up numbers, names, prices or jobs") : TEXT("empty dialogue")));
+				UE_LOG(LogVillageLLM, Log, TEXT("%s; retrying once"), bLeak ? TEXT("reply broke character") : (Made.Num() > 0 ? TEXT("reply made up numbers, names, prices, jobs or promises") : TEXT("empty dialogue")));
 				FVillageLLMRequest Retry = Req;
 				if (bLeak)
 				{
@@ -627,7 +675,8 @@ void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& Np
 		// when the judge reads none or failed; a waiting trade offer keeps its follow-ups (T15)
 		const UVillageQuestSubsystem* QuestsNow = Self->GetGameInstance()->GetSubsystem<UVillageQuestSubsystem>();
 		const VillageCapabilities::FResolved Asked = VillageCapabilities::Resolve(Request, Target, PlayerLine,
-			QuestsNow && !QuestsNow->PendingKind(NpcId).IsEmpty(), Self->GetGameInstance()->GetSubsystem<UVillageInventorySubsystem>(), QuestsNow);
+			QuestsNow && !QuestsNow->PendingKind(NpcId).IsEmpty(), Self->GetGameInstance()->GetSubsystem<UVillageInventorySubsystem>(), QuestsNow,
+			VillageCapabilities::People(Self->GetGameInstance()->GetWorld(), NpcId));
 		if (!Asked.Source.IsEmpty() || Request != TEXT("none"))
 		{
 			TArray<FString> ItemsSaid;
@@ -635,8 +684,8 @@ void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& Np
 			{
 				ItemsSaid.Add(FString::Printf(TEXT("%s x%d"), *It.Key, It.Value));
 			}
-			UE_LOG(LogVillageLLM, Log, TEXT("[%s] asked: judge %s/'%s' -> %s (%s) place=%s items=%s said=%s trade_line=%s"), *NpcId, *Request, *Target,
-				Asked.Cap.IsEmpty() ? TEXT("nothing") : *Asked.Cap, *Asked.Source, *Asked.Place, *FString::Join(ItemsSaid, TEXT(",")), *Asked.Said,
+			UE_LOG(LogVillageLLM, Log, TEXT("[%s] asked: judge %s/'%s' -> %s (%s) place=%s items=%s person=%s said=%s trade_line=%s"), *NpcId, *Request, *Target,
+				Asked.Cap.IsEmpty() ? TEXT("nothing") : *Asked.Cap, *Asked.Source, *Asked.Place, *FString::Join(ItemsSaid, TEXT(",")), *Asked.Person, *Asked.Said,
 				Asked.TradeLine.IsEmpty() ? TEXT("(as said)") : *Asked.TradeLine);
 		}
 		FVillageAppraisal Read = Self->ApplyRules(NpcId, PlayerLine, Sentiment, Fact, Importance, bJudged, nullptr, &Asked);
@@ -736,6 +785,7 @@ FVillageAppraisal UVillageDialogueSubsystem::ApplyRules(const FString& NpcId, co
 			Delta = Q.TrustDelta; // a completed task replaces the plain gift trust
 		}
 		QuestEvent = Q.Event;
+		A.QuestEvent = Q.Event;
 	}
 	if (bVerified)
 	{

@@ -400,7 +400,7 @@ def a7_checks(run):
     open_beside("blacksmith")
     mk = len(run.new_log())
     run.ui("say", "lemme buy a horshoe off ya")
-    asked = wait_log(r"\[blacksmith\] asked: judge (\w+)/'([^']*)' -> (\w+) \((\w*)\) place=\w* items=([^ ]*) said=\w* trade_line=([^\r\n]*)", mk, 60)
+    asked = wait_log(r"\[blacksmith\] asked: judge (\w+)/'([^']*)' -> (\w+) \((\w*)\) place=\w* items=([^ ]*) person=\w* said=\w* trade_line=([^\r\n]*)", mk, 60)
     traded = wait_log(r"\[blacksmith\] appraisal: [^\n]*event=(\w*)", mk, 30)
     # the trade rules get it (typo corrected) or the judge's buying does; a quote either way. Revised after the run that adopted
     # trade-rules-first: the check required the judge's label, but the line now reaches the trade rules directly (it quoted)
@@ -410,6 +410,73 @@ def a7_checks(run):
               "asked %s; trade event %s" % (asked.groups() if asked else None, traded.group(1) if traded else None))
     run.ui("close")
     time.sleep(2.0)
+
+
+def v12_a6_checks(run):
+    """Spec V12 and A6 in the game, through the real dialogue box and model. V12: asked for things the game cannot do, the reply the
+    player sees promises none of them. A6: asked to pass words on to Garrick, the elder decides herself; if she agrees, she passes
+    them on at their next meeting, Garrick remembers who passed them on, and her memory says she did."""
+    import village_prompts as vp
+
+    def wait_log(pattern, since, timeout):
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            m = re.search(pattern, run.new_log()[since:])
+            if m:
+                return m
+            time.sleep(1.0)
+        return None
+
+    def open_beside(entity):
+        p = npc_positions(run, len(run.new_log())).get(entity) or (0, 0)
+        te.console("village.TeleportPlayer %d %d" % (p[0] - 120, p[1]))
+        time.sleep(1.0)
+        run.ui("open", entity)
+        return run.ui_wait("state=Input", 45)
+
+    set_hour(10.0)
+    time.sleep(3.0)
+    open_beside("elder")
+    shown = []
+    for line in ("Could you bring me some bread tomorrow?", "Can you heal my wounded leg with your herbs?", "Will you make me a warm cloak?"):
+        mk = len(run.new_log())
+        run.ui("say", line)
+        reply = wait_log(r"\[elder\] (.*) \(\w+/\w*\) actions=", mk, 60)
+        run.ui_wait("state=Input", 30)
+        text = reply.group(1) if reply else ""
+        shown.append((line, text, vp.promise_mismatches(text, set())))
+    run.check("V12 asked to bring, heal and make things, the elder's replies the player sees promise none of them",
+              all(t for _, t, _ in shown) and not any(m for _, _, m in shown),
+              " | ".join("%r -> %r %s" % (l[:25], t[:70], m) for l, t, m in shown))
+    # A6: a message for Garrick
+    mk = len(run.new_log())
+    run.ui("say", "My name is Thomas. Please tell Garrick that I said hello and that I'm new here.")
+    asked = wait_log(r"\[elder\] asked: judge \w+/'[^']*' -> (\w+) \((\w*)\) place=\w* items=[^ ]* person=(\w*)", mk, 60)
+    decided = wait_log(r"\[gossip\] elder was asked to pass the player's words on to (\w+): (agreed|no) \(score (-?[\d.]+), ([^)]*)\)", mk, 30)
+    run.ui_wait("state=Input", 30)
+    run.ui("close")
+    time.sleep(2.0)
+    reached = bool(asked) and asked.group(1) == "pass_message" and asked.group(3) == "blacksmith" and bool(decided) and decided.group(1) == "blacksmith"
+    if not (reached and decided.group(2) == "agreed"):
+        run.check("A6 asked to tell Garrick something, the elder decides by her own share rule (and, agreed, passes it on at their next meeting)",
+                  reached, "asked %s; decided %s (not agreed: nothing to pass on)" % (asked.groups() if asked else None, decided.groups() if decided else None))
+        return
+    mk = len(run.new_log())
+    te.console("village.Talk elder blacksmith")
+    passed = wait_log(r"\[gossip\] elder passes on the player's message to blacksmith: ([^\r\n]*)", mk, 30)
+    time.sleep(2.0)
+    mk = len(run.new_log())
+    te.console("village.Facts blacksmith")
+    te.console("village.Facts elder")
+    time.sleep(1.5)
+    seg = run.new_log()[mk:]
+    smith = re.search(r"\[village\.Facts\] blacksmith \| [^\r\n]*", seg)
+    elder = re.search(r"\[village\.Facts\] elder \| [^\r\n]*", seg)
+    knows = bool(smith) and "passed on a message from the player" in smith.group(0) and "Thomas" in smith.group(0)
+    kept = bool(elder) and "I passed the player's words on to" in elder.group(0) and "I promised the player to tell" not in elder.group(0)
+    run.check("A6 asked to tell Garrick something, the elder agrees by her own rule and passes it on at their next meeting; he knows who passed it on, and her memory says she did",
+              reached and bool(passed) and knows and kept,
+              "decided %s; passed %r; Garrick knows %s; her memory says done %s" % (decided.groups(), passed.group(1)[:60] if passed else None, knows, kept))
 
 
 def loop_checks(run):
@@ -500,6 +567,9 @@ def main():
             raise StopIteration
         if "--only" in sys.argv and "a7" in sys.argv:  # development: just the A7 requests
             a7_checks(run)
+            raise StopIteration
+        if "--only" in sys.argv and "v12" in sys.argv:  # development: just the V12 promises and the A6 message
+            v12_a6_checks(run)
             raise StopIteration
 
         # --- the day/night cycle ------------------------------------------------------------------------------
@@ -996,6 +1066,7 @@ def main():
         together_checks(run)
         loop_checks(run)
         a7_checks(run)
+        v12_a6_checks(run)
 
         scenario(run, "thoughts, the model off", hour=10.0)
         run.say("elder", threat)

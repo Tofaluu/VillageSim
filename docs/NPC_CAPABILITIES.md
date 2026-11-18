@@ -8,9 +8,12 @@ rules (`RequestKnown`) or the trade and job rules (`HandleAction`), which decide
 already say it they decide (the life requests, then the trade rules on the line or its typo-corrected form, unchanged);
 the judge covers what they miss. Measured: `tools/eval_requests.py` 40/40 requests
 (phrase lists alone 50%; before typo correction 10%), 0/24 false requests; judge fields unchanged within noise.
-**Phase 2, next:** grounding replies in it (V12): the reply prompt says what the villager can do and what it has agreed to, with
-the commitment's state, and a guard checks promises against the commitments (E73: "I'll bring you bread", "I'll tell Garrick
-your name"); a capability with a real handler for passing a message to another villager (A6's extensibility test).
+**Phase 2 implemented 2026-11-17 (spec V12, A6):** the reply prompt's abilities line (each capability's `can`); a promise guard
+(`VillageCapabilities::PromiseMismatches` = `village_prompts.promise_mismatches`: each capability's `promise_verbs` are backed only
+while it is committed; `prompts/guard.json` unbackable_verbs never are); a handler registry (`RegisterHandler`, `Dispatch`: the life
+rules register "life", the gossip system "gossip"); and pass_message, added by its definition and handler alone: the villager
+decides by its share rule with the player's asking counted, keeps the promise in its memory, and passes the player's words on at
+its next meeting with that villager.
 Owner intent is recorded in OWNER_DIRECTION.md (2026-11-16, extensible NPC agency).
 The interface below is the plan for A5/A6/V12, revised as it is implemented and tested.
 

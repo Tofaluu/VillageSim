@@ -20,6 +20,9 @@
     "spite": 0.5,
     "hops": 0.25,
     "noise": 0.5,
-    "valence_scale": 12
+    "valence_scale": 12,
+    "asked": 0.6,
+    "asked_affection": 0.6,
+    "_asked": "Spec A6: when the player asks the teller to pass something on (pass_message), + asked + asked_affection x its affection for the player. The rest of the rule still counts: what it guards, how fond it is of the listener, its mood today."
   }
 }

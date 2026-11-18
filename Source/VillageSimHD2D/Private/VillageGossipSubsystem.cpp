@@ -16,6 +16,19 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogVillageGossip, Log, All);
 
+// spec A6: the gossip system's capabilities (pass_message), registered by definition and handler alone
+static struct FRegisterGossipHandler
+{
+	FRegisterGossipHandler()
+	{
+		VillageCapabilities::RegisterHandler(TEXT("gossip"), [](const VillageCapabilities::FHandlerArgs& A)
+		{
+			UVillageGossipSubsystem* G = A.World ? A.World->GetSubsystem<UVillageGossipSubsystem>() : nullptr;
+			return G && A.Asked.Kind == TEXT("pass_message") ? G->PassMessage(A) : VillageCapabilities::FHandlerResult();
+		});
+	}
+} GRegisterGossipHandler;
+
 namespace
 {
 	FAutoConsoleCommandWithWorldAndArgs GFactsCmd(TEXT("village.Facts"), TEXT("village.Facts <npc>: log an NPC's trust and facts"),
@@ -87,6 +100,9 @@ int32 UVillageGossipSubsystem::MeetPair(AVillageCharacter* A, AVillageCharacter*
 {
 	// No once-a-day limit: villagers now talk whenever they meet (VillageTalkSubsystem), and the same news is never told twice
 	// to the same listener anyway (KnowsEvent in Exchange, spec G2).
+	// promised messages first: a promise to the player is kept whenever they meet (spec A6)
+	DeliverMessages(A, B);
+	DeliverMessages(B, A);
 	FString CoreAB, CoreBA;
 	const bool bAB = Exchange(A, B, bPhrase, &CoreAB);
 	const bool bBA = Exchange(B, A, bPhrase, &CoreBA);
@@ -100,6 +116,66 @@ int32 UVillageGossipSubsystem::MeetPair(AVillageCharacter* A, AVillageCharacter*
 		UE_LOG(LogVillageGossip, Verbose, TEXT("%s and %s meet but have nothing new to tell each other"), *A->EntityID, *B->EntityID);
 	}
 	return (bAB ? 1 : 0) + (bBA ? 1 : 0);
+}
+
+VillageCapabilities::FHandlerResult UVillageGossipSubsystem::PassMessage(const VillageCapabilities::FHandlerArgs& Args)
+{
+	VillageCapabilities::FHandlerResult R;
+	const VillageCapabilities::FResolved& Asked = Args.Asked;
+	UVillageMemorySubsystem* Mem = GetWorld()->GetGameInstance() ? GetWorld()->GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>() : nullptr;
+	const UVillageLifeSubsystem* Life = GetWorld()->GetSubsystem<UVillageLifeSubsystem>();
+	if (Asked.Person.IsEmpty())
+	{
+		R.Note = VillageCapabilities::Note(TEXT("unknown_person")).Replace(TEXT("{said}"), *Asked.Said);
+		return R;
+	}
+	if (Asked.Person == Args.NpcId)
+	{
+		R.Note = VillageCapabilities::Note(TEXT("message_self"));
+		return R;
+	}
+	FString Who = Asked.Person;
+	for (const VillageCapabilities::FPerson& P : VillageCapabilities::People(GetWorld(), FString()))
+	{
+		Who = P.Id == Asked.Person ? P.Name : Who;
+	}
+	if (!Mem || !Life)
+	{
+		return R;
+	}
+	const FString About = Args.About.IsEmpty() ? FString(TEXT("nothing")) : Args.About;
+	const FVillageLife::FShare C = Life->ShareChoice(Args.NpcId, Asked.Person, 6, 0, About, 0, true);
+	if (C.bShare)
+	{
+		Mem->AddPromise(Args.NpcId, FString::Printf(TEXT("I promised the player to tell %s: \"%s\""), *Who, *Args.Line.Left(140)), Asked.Person, Args.Line.Left(140), About);
+		R.bAccepted = true;
+		R.Note = VillageCapabilities::Note(TEXT("message_agreed")).Replace(TEXT("{who}"), *Who);
+	}
+	else
+	{
+		R.Note = VillageCapabilities::Note(TEXT("message_refused")).Replace(TEXT("{who}"), *Who).Replace(TEXT("{why}"), *C.Why);
+	}
+	UE_LOG(LogVillageGossip, Log, TEXT("[gossip] %s was asked to pass the player's words on to %s: %s (score %.2f, %s)"), *Args.NpcId, *Asked.Person,
+		C.bShare ? TEXT("agreed") : TEXT("no"), C.Score, *C.Why);
+	return R;
+}
+
+int32 UVillageGossipSubsystem::DeliverMessages(AVillageCharacter* Teller, AVillageCharacter* Listener)
+{
+	UVillageMemorySubsystem* Mem = GetWorld()->GetGameInstance() ? GetWorld()->GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>() : nullptr;
+	if (!Mem || !Teller || !Listener)
+	{
+		return 0;
+	}
+	const TArray<TPair<int32, FString>> Pending = Mem->PendingMessages(Teller->EntityID, Listener->EntityID);
+	for (const TPair<int32, FString>& P : Pending)
+	{
+		Mem->AddFact(Listener->EntityID, FString::Printf(TEXT("%s passed on a message from the player: \"%s\""), *Teller->DisplayName, *P.Value), 7, 0, 1,
+			Teller->EntityID);
+		Mem->MarkPassedOn(Teller->EntityID, P.Key, FString::Printf(TEXT("I passed the player's words on to %s: \"%s\""), *Listener->DisplayName, *P.Value));
+		UE_LOG(LogVillageGossip, Log, TEXT("[gossip] %s passes on the player's message to %s: %s"), *Teller->EntityID, *Listener->EntityID, *P.Value);
+	}
+	return Pending.Num();
 }
 
 int32 UVillageGossipSubsystem::MeetInSkippedTime(const TArray<TTuple<int64, FString, FString>>& Meetings)

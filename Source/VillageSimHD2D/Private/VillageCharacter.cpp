@@ -233,9 +233,12 @@ void AVillageCharacter::SetPose(EVillagePose NewPose, const FVector& Feet, TCHAR
 	Facing = Face;
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->DisableMovement(); // nothing pushes a sitter off its seat or a sleeper out of bed
-	// the sprite's pivot is 24 px above its lowest row (tools/fix_sprite_pivots.py): put that row at Feet
-	Sprite->SetWorldLocation(Feet + FVector(0.0f, 0.0f, 24.0f * SpriteWorldScale));
 	const bool bLie = NewPose == EVillagePose::Lie;
+	// Paper2D art lives in local XZ. Its top (+Z) points along the bed (+X) when lying down.
+	const FVector ArtUp = bLie ? FVector::ForwardVector : FVector::UpVector;
+	Sprite->SetWorldRotation(FRotationMatrix::MakeFromXZ(FVector::RightVector, ArtUp).ToQuat());
+	// The pivot is 24 px from the lowest opaque row in the direction of the sprite's top.
+	Sprite->SetWorldLocation(Feet + ArtUp * (24.0f * SpriteWorldScale));
 	SetActorEnableCollision(!bLie);
 	Sprite->SetCastShadow(!bLie);
 	UpdateAnimation(true);
@@ -249,6 +252,7 @@ void AVillageCharacter::ClearPose()
 	}
 	Pose = EVillagePose::None;
 	PoseSpot.Reset();
+	Sprite->SetWorldRotation(FRotator(0.0f, SpriteWorldYaw, 0.0f));
 	Sprite->SetRelativeLocation(SpriteRest);
 	Sprite->SetCastShadow(true);
 	SetActorEnableCollision(true);

@@ -134,8 +134,8 @@ FVector UVillagePoseSubsystem::SitFeet(const FSeat& S, TCHAR Face, double FloorZ
 
 FVector UVillagePoseSubsystem::LieFeet(const FBed& B)
 {
-	// the head is at the +X end (away from the camera); the sprite stands at the foot end and is drawn as foreshortened as the bed
-	return FVector(B.Centre.X - B.Length / 2.0 - 2.0, B.Centre.Y, B.Centre.Z);
+	// Leave room at the foot and set the sprite on the pillow surface, just above the blanket.
+	return FVector(B.Centre.X - B.Length / 2.0 + 20.0, B.Centre.Y, B.Centre.Z + 3.0);
 }
 
 TArray<FString> UVillagePoseSubsystem::Describe() const

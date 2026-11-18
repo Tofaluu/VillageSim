@@ -15,8 +15,8 @@ How each pose is made (rows are 48-px frame rows; hip and knee rows are measured
                   sits with its seat SEAT_PX above the floor (the bench's 3D seat is in front of it).
   sit, side (l/r): the thigh block turns 90 degrees to point forward, the shins move forward under the knee, the body drops
                   onto the thigh.
-  lie:            the camera looks down at 30 degrees, so a bed is seen short (a 2 m bed is about 25 px tall on screen): the head
-                  (from the front idle) on a pillow, under a blanket that is as foreshortened as the bed.
+  lie:            the full body with closed eyes and no walking staff, sized to fit the bed. The game lays the sprite flat
+                  over the 3D bedding, so the camera supplies the foreshortening.
 """
 import json
 import os
@@ -39,11 +39,10 @@ def rgb(h):
 
 # measured on the idle frames (tools/pose_sprites.py --grid writes enlarged frames with row numbers)
 BODY = {
-    "elder": {"hip": 31, "knee": 38, "head_rows": 17, "blanket": ("a22633", "be4a2f", "d77643")},
-    "blacksmith": {"hip": 31, "knee": 38, "head_rows": 15, "blanket": ("265c42", "3e8948", "63c74d")},
+    "elder": {"hip": 31, "knee": 38, "sleep_left": 13, "eyelids": ((20, 22), (26, 28))},
+    "blacksmith": {"hip": 31, "knee": 38, "sleep_left": 11, "eyelids": ((21, 23), (25, 27))},
 }
 OUTLINE = rgb("181425")
-PILLOW = (rgb("c0cbdc"), rgb("ffffff"))
 SKIN = {rgb(h) for h in ("e4a672", "d77643", "e8b796", "c28569", "ead4aa", "f77622", "be4a2f")}
 
 
@@ -65,12 +64,6 @@ def blank():
 
 def band(img, y0, y1):
     return img.crop((0, y0, CELL, y1))
-
-
-def opaque_cols(img, y0, y1):
-    px = img.load()
-    cols = [x for x in range(CELL) if any(px[x, y][3] for y in range(y0, y1))]
-    return (min(cols), max(cols)) if cols else (0, -1)
 
 
 def sit_front(img, b):
@@ -153,44 +146,22 @@ def top_row(img):
 
 
 def lie(img, b, breath):
-    """Seen from the camera: pillow, head, and a foreshortened blanket, the whole about 25-29 px tall (a 2 m bed)."""
-    t = top_row(img)
-    head = img.crop((0, t, CELL, t + b["head_rows"]))
+    """Draw the closed lids at sprite resolution and fit the body to the 100 cm wide bed."""
+    body = img.copy()
+    for left, right in b["eyelids"]:
+        for x in range(left, right + 1):
+            body.putpixel((x, 10), rgb("733e39"))
+            body.putpixel((x, 11), rgb("c28569"))
+
+    if breath:
+        # Expand the chest by a pixel while keeping the head and feet fixed.
+        chest = band(body, 17, 24).resize((CELL, 8), Image.Resampling.NEAREST)
+        body.paste(chest, (0, 17))
+
+    body = body.crop((b["sleep_left"], 0, CELL, CELL))
+    body = body.crop(body.getbbox()).resize((23, 44), Image.Resampling.NEAREST)
     out = blank()
-    dark, mid, light = (rgb(c) for c in b["blanket"])
-    base = CELL - 1  # the blanket's bottom edge is the image's lowest row (the pivot)
-    h_blanket = 12
-    head_y = base - h_blanket - b["head_rows"] + 2  # the blanket covers the shoulders
-    hx0, hx1 = opaque_cols(head, 0, 6)  # the top of the head, without a staff beside it
-    cx = (hx0 + hx1) // 2
-    hp = head.load()
-    for y in range(head.height):
-        for x in range(CELL):
-            if abs(x - cx) > 10:
-                hp[x, y] = (0, 0, 0, 0)  # only the head and shoulders on the pillow
-    # pillow behind the head
-    px = out.load()
-    for y in range(head_y + 1, head_y + 9):
-        for x in range(cx - 10, cx + 11):
-            edge = y in (head_y + 1, head_y + 8) or x in (cx - 10, cx + 10)
-            px[x, y] = OUTLINE if edge else (PILLOW[1] if y < head_y + 4 else PILLOW[0])
-    out.alpha_composite(head, (0, head_y))
-    # blanket: rounded box, a light fold along the top, a ridge over the legs; breathing lifts the top by a pixel
-    top = base - h_blanket + 1 - (1 if breath else 0)
-    for y in range(top, base + 1):
-        for x in range(cx - 11, cx + 12):
-            corner = (y in (top, base)) and x in (cx - 11, cx + 11)
-            if corner:
-                continue
-            edge = y in (top, base) or x in (cx - 11, cx + 11)
-            if edge:
-                px[x, y] = OUTLINE
-            elif y <= top + 2:
-                px[x, y] = light
-            elif x in (cx - 1, cx + 2) and y > top + 4:
-                px[x, y] = dark  # the shape of the legs under the blanket
-            else:
-                px[x, y] = mid
+    out.alpha_composite(body, ((CELL - body.width) // 2, CELL - body.height))
     return out
 
 

@@ -49,6 +49,42 @@ def pose_of(p):
     return (m.group(1), m.group(2)) if m else (None, None)
 
 
+def sleep_sprite_transforms():
+    """Measure the rendered component, since a lie@bed state alone can still draw an upright sprite."""
+    text = te.ue('''import json, unreal
+w = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world()
+cls = unreal.load_class(None, '/Script/VillageSimHD2D.VillageCharacter')
+rows = {}
+for actor in unreal.GameplayStatics.get_all_actors_of_class(w, cls):
+    if actor.is_player_controlled():
+        continue
+    sprite = actor.get_editor_property('sprite')
+    up, pos = sprite.get_up_vector(), sprite.get_world_location()
+    flipbook = sprite.get_flipbook()
+    rows[str(actor.get_editor_property('entity_id'))] = [up.x, up.y, up.z, pos.x, pos.y, pos.z, flipbook.get_name()]
+print('SLEEP_SPRITES=' + json.dumps(rows))
+''')
+    match = re.search(r'SLEEP_SPRITES=(\{.*\})', text)
+    if not match:
+        raise RuntimeError(text)
+    return json.loads(match[1])
+
+
+def check_sleep_sprites(run, asleep):
+    transforms = sleep_sprite_transforms()
+    for npc, bed_id in (('elder', 'Elder'), ('blacksmith', 'Forge_Smith')):
+        bed = BEDS[bed_id]
+        up_x, up_y, up_z, x, y, z, flipbook = transforms[npc]
+        if asleep:
+            ok = (up_x > .999 and abs(up_y) < .001 and abs(up_z) < .001
+                  and abs(x - bed['x']) < bed['length'] / 2 and abs(y - bed['y']) < 1
+                  and 0 < z - bed['z'] <= 5 and flipbook.endswith('__lie'))
+            run.check('PO7 %s lies flat toward the pillow on its mattress' % npc, ok, str(transforms[npc]))
+        else:
+            run.check('PO7 %s is upright again after waking' % npc,
+                      up_z > .999 and not flipbook.endswith('__lie'), str(transforms[npc]))
+
+
 def pose_checks(run):
     """Spec PO2, PO3, PO5 over every sample of the run: decisions follow the rule, one villager per seat or bed, nobody slides."""
     txt = run.new_log()
@@ -632,6 +668,7 @@ def main():
                   and math.hypot(pos[w][0] - PL[homes[w]][0], pos[w][1] - PL[homes[w]][1]) < 200 for w in homes}
         run.check("LG2/PO1 23:30 every villager is asleep at its own home, lying in its own bed, seen (not hidden)", all(asleep.values()),
                   "; ".join("%s: %s %s" % (w, st.get(w, {}).get("raw", "")[:60], pos.get(w, ("?",))[:3]) for w in homes))
+        check_sleep_sprites(run, asleep=True)
         te.console("village.TeleportPlayer %d %d" % (PL["elder_bed"][0] - 60, PL["elder_bed"][1]))
         time.sleep(1.0)
         te.console("village.Interact")
@@ -644,6 +681,7 @@ def main():
         pos = npc_positions(run, len(run.new_log()))
         up = {w: not st.get(w, {}).get("asleep") and "hidden" not in (pos.get(w) or ("", "", "", ""))[2] and pose_of(pos.get(w))[0] != "lie" for w in homes}
         run.check("LG2 09:00 they are up and visible again", all(up.values()), "; ".join("%s: %s" % (w, st.get(w, {}).get("raw", "")[:70]) for w in homes))
+        check_sleep_sprites(run, asleep=False)
         at_life_places("09:00", 60)
 
         # --- C5/C2/C3: the next day, the elder comes to the player about what she heard; the player answers; she leaves on her own ---

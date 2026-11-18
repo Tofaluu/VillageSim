@@ -349,7 +349,8 @@ void UVillageLifeSubsystem::ApplyToActors(bool bSnap)
 
 void UVillageLifeSubsystem::HandleNewLog(int32 From)
 {
-	for (int32 i = From; i < Sim->Log.Num(); ++i)
+	const int32 End = Sim->Log.Num();
+	for (int32 i = From; i < End; ++i)
 	{
 		const FVillageLife::FLogEntry& E = Sim->Log[i];
 		FString Fields;
@@ -362,7 +363,10 @@ void UVillageLifeSubsystem::HandleNewLog(int32 From)
 		// falling asleep, it thinks over what it remembers about the player (stage D1, spec TH1)
 		if (E.Kind == TEXT("asleep"))
 		{
-			Reflect(E.Who, E.Minute);
+			// Cached readings can finish reflection synchronously and append to Log, invalidating E.
+			const FString Sleeper = E.Who;
+			Reflect(Sleeper, E.Minute);
+			continue;
 		}
 		// speaking first (spec C1, C2): one line about what is on its mind; the player may answer it with E, or walk on
 		if (E.Kind == TEXT("approaches") && Sim->bLive)

@@ -361,6 +361,9 @@ for player visibility (Saved/eval/b4_behind_*.png). Owner save restored byte-for
    fact-sharing, attribution and deduplication. Then sit, eat and sleep presentation (E49, E50) before more villagers
    (**DONE 2026-11-17**, spec PO1-PO6: asleep villagers lie in their beds, seen; they sit and eat on seats by their own sit
    score; data/furniture.json).
+   Playtest follow-up (PO7): the sleep flipbooks now draw flat over the 3D mattress with eyes closed. Waking restores
+   the upright sprite. Also fixed a crash when resuming a nighttime save: reflection with cached readings can append
+   to the life log during dispatch, so the sleeper ID is copied before reflecting.
    Then the capability contract with intents read by the judge from a game-supplied menu (typos and paraphrase; phrase
    lists as the fallback) (c, E73). Then e (E75), T16, 0b, D4.
    c. Promises need an executable action (the capability contract, item 5, V12/A6): after "sure!" the elder promised

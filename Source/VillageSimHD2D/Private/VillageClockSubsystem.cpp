@@ -65,7 +65,7 @@ void UVillageClockSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Super::Initialize(Collection);
 
 	const FString Env = FPlatformMisc::GetEnvironmentVariable(TEXT("VILLAGE_DAY_MINUTES"));
-	const float DayMinutes = Env.IsEmpty() ? 20.0f : FMath::Max(0.1f, FCString::Atof(*Env));
+	const float DayMinutes = Env.IsEmpty() ? DefaultDayMinutes : FMath::Max(0.1f, FCString::Atof(*Env));
 	HoursPerRealSecond = 24.0f / (DayMinutes * 60.0f);
 
 	if (const UVillageMemorySubsystem* Mem = GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>())

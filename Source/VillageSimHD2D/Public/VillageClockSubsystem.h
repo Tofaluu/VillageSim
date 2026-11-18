@@ -10,11 +10,11 @@
  * day 3" and "it is evening" mean something. The clock state is stored in Saved/Village/npc_memory.json (via
  * UVillageMemorySubsystem) so it survives restarts.
  *
- *   VILLAGE_DAY_MINUTES = real minutes per in-game day (default 20)
+ *   VILLAGE_DAY_MINUTES = real minutes per in-game day (default 17)
  *   console: village.NextDay            skip to 06:00 of the next day
  *            village.SetHour <0-24>     jump within the current day
  *
- * It does not drive the sun yet (the sun is a fixed light set by tools/set_time_of_day.py; see ROADMAP M2/M5).
+ * The world director and villager routines follow this clock.
  */
 UCLASS()
 class VILLAGESIMHD2D_API UVillageClockSubsystem : public UGameInstanceSubsystem, public FTickableGameObject
@@ -43,11 +43,13 @@ public:
 	bool IsPaused() const { return PauseCount > 0; }
 
 private:
+	static constexpr float DefaultDayMinutes = 17.0f;
+
 	void Publish(bool bFlush);
 
 	int32 Day = 1;
 	float Hour = 8.0f;
-	float HoursPerRealSecond = 24.0f / (20.0f * 60.0f);
+	float HoursPerRealSecond = 24.0f / (DefaultDayMinutes * 60.0f);
 	float SecondsSinceFlush = 0.0f;
 	int32 PauseCount = 0;
 };

@@ -181,6 +181,40 @@ def light_info(run):
     return hour, elev, sun, moon, sky, yaw  # yaw last, so the older indices (elevation, sun, moon, sky) stay as they were
 
 
+def clock_pacing_check(run):
+    """D6: measure the clock against elapsed time in the same PIE world."""
+    override = te.ue("import os; print('CLOCK_OVERRIDE' if os.environ.get('VILLAGE_DAY_MINUTES') else 'CLOCK_DEFAULT')")
+    if "CLOCK_OVERRIDE" in override:
+        print("  SKIP D6 default clock speed (VILLAGE_DAY_MINUTES is set in the editor)")
+        return
+
+    def sample():
+        mark = len(run.new_log())
+        result = te.ue(
+            "import unreal\n"
+            "w = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world()\n"
+            "print('Clock sample: %.6f' % unreal.GameplayStatics.get_time_seconds(w))\n"
+            "unreal.SystemLibrary.execute_console_command(w, 'village.LightInfo')"
+        )
+        time.sleep(1.0)
+        stamp = re.search(r"Clock sample: ([\d.]+)", result)
+        hour = re.search(r"\[village\.LightInfo\] hour=([\d.]+)", run.new_log()[mark:])
+        return (float(stamp[1]), float(hour[1])) if stamp and hour else None
+
+    # Sample at noon to avoid wraparound. The lighting debug output rounds to 0.01 hours.
+    set_hour(12.0)
+    time.sleep(2.0)
+    first = sample()
+    time.sleep(14.0)
+    last = sample()
+    measured = None
+    if first and last and last[1] > first[1]:
+        measured = (last[0] - first[0]) / (last[1] - first[1]) * 24 / 60
+    run.check("D6 the default day takes 17 real minutes",
+              measured is not None and abs(measured - 17.0) < 1.0,
+              "%.2f real minutes per day" % measured if measured is not None else "clock sample unavailable")
+
+
 def together_checks(run):
     """Spec C6 and A5 in the game, through the real dialogue box and the model: a goodbye ends the talk; a villager asked to lead
     the player, or to eat with them, does it if its life says yes (and the box closes as it sets off); one that says no carries on."""
@@ -496,6 +530,10 @@ def main():
         if all(info.values()) and horizon:
             run.check("D2 the sun is dimmer at the horizon than at noon, and the sky is darkest at night", info[12.0][2] > horizon[2] and info[12.0][4] > horizon[4] > info[0.0][4],
                       "sun noon %.2f horizon %.2f; sky noon %.2f horizon %.2f night %.2f" % (info[12.0][2], horizon[2], info[12.0][4], horizon[4], info[0.0][4]))
+
+        clock_pacing_check(run)
+        if "--only" in sys.argv and "clock" in sys.argv:
+            raise StopIteration
 
         # --- routines: the villagers' lives (data/life.json) choose where they go; the navmesh gets them there (R1, LG2) ---
         scenario(run, "routines")

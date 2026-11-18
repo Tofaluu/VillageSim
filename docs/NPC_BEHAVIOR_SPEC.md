@@ -81,6 +81,7 @@ Checked in the running game (`tools/test_world.py`, `tools/test_in_engine.py`), 
 |----|-------------|--------|
 | D1 | The sun is up by day and the moon by night; at the horizon the sun is dimmer than at noon and the sky is darkest at night, with no pop to black at dusk. | 100% |
 | D4 | A character's shadow is visible at every hour the sun is up. Sprites are flat planes facing the camera, so the sun must keep shining toward the camera (cos(yaw) <= -0.45 at 07:00, 12:00 and 17:00); a sun sweeping across the screen collapses the shadow to a line at noon. | 100% |
+| D6 | A full 24-hour village day takes 17 real minutes by default. Measure how far the village clock proceeds over elapsed engine time without a clock override. | 100% |
 | R1 | Each NPC walks over the navmesh to the place of its current activity and stops there, following the village clock: a villager with a life (data/life.json) goes where its life rules send it (spec LG2); one without a life follows data/schedules.json. | 100% |
 | R2 | An NPC in conversation stops, faces the player, and resumes its routine afterwards. The village clock keeps running during a conversation (the world does not wait for the player). | 100% |
 | N1 | Villagers talk to each other wherever they meet, not only at the tavern in the evening: two villagers who are free and close together start a conversation now and then (at most once per pair per 90 game minutes); how likely depends on how they get on. | 100% (mechanism) |

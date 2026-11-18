@@ -186,6 +186,74 @@ void AVillageCharacter::LoadFlipbooks()
 			}
 		}
 	}
+	// poses (spec PO1-PO4; tools/pose_sprites.py, tools/import_poses.py): only villagers have them, only in play (an editor level
+	// holding them would stop tools/import_poses.py from replacing them)
+	if (!GetWorld() || !GetWorld()->IsGameWorld())
+	{
+		return;
+	}
+	TArray<FString> PoseTags = {TEXT("lie")};
+	for (const TCHAR Dir : Dirs)
+	{
+		PoseTags.Add(FString::Printf(TEXT("%c-sit"), Dir));
+		PoseTags.Add(FString::Printf(TEXT("%c-eat"), Dir));
+	}
+	for (const FString& Tag : PoseTags)
+	{
+		const FString Path = FString::Printf(TEXT("/Game/Art/Characters/%s/Poses/Flipbooks/%s__%s.%s__%s"),
+			*SpriteFolderName(), *CharacterSpriteName, *Tag, *CharacterSpriteName, *Tag);
+		if (UPaperFlipbook* FB = LoadObject<UPaperFlipbook>(nullptr, *Path, nullptr, LOAD_Quiet | LOAD_NoWarn))
+		{
+			Flipbooks.Add(FName(*Tag), FB);
+		}
+	}
+}
+
+FString AVillageCharacter::PoseText() const
+{
+	switch (Pose)
+	{
+	case EVillagePose::Sit: return TEXT("sit@") + PoseSpot;
+	case EVillagePose::Eat: return TEXT("eat@") + PoseSpot;
+	case EVillagePose::Lie: return TEXT("lie@") + PoseSpot;
+	default: return FString();
+	}
+}
+
+void AVillageCharacter::SetPose(EVillagePose NewPose, const FVector& Feet, TCHAR Face, const FString& Spot)
+{
+	if (Pose == EVillagePose::None)
+	{
+		SpriteRest = Sprite->GetRelativeLocation();
+	}
+	Pose = NewPose;
+	PoseFeet = Feet;
+	PoseFace = Face;
+	PoseSpot = Spot;
+	Facing = Face;
+	GetCharacterMovement()->StopMovementImmediately();
+	GetCharacterMovement()->DisableMovement(); // nothing pushes a sitter off its seat or a sleeper out of bed
+	// the sprite's pivot is 24 px above its lowest row (tools/fix_sprite_pivots.py): put that row at Feet
+	Sprite->SetWorldLocation(Feet + FVector(0.0f, 0.0f, 24.0f * SpriteWorldScale));
+	const bool bLie = NewPose == EVillagePose::Lie;
+	SetActorEnableCollision(!bLie);
+	Sprite->SetCastShadow(!bLie);
+	UpdateAnimation(true);
+}
+
+void AVillageCharacter::ClearPose()
+{
+	if (Pose == EVillagePose::None)
+	{
+		return;
+	}
+	Pose = EVillagePose::None;
+	PoseSpot.Reset();
+	Sprite->SetRelativeLocation(SpriteRest);
+	Sprite->SetCastShadow(true);
+	SetActorEnableCollision(true);
+	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	UpdateAnimation(true);
 }
 
 void AVillageCharacter::UpdateAnimation(bool bForce)
@@ -222,6 +290,20 @@ void AVillageCharacter::UpdateAnimation(bool bForce)
 		{
 			Facing = (Dir.Y > 0.0f) ? TEXT('r') : TEXT('l');
 		}
+	}
+
+	if (Pose != EVillagePose::None) // seated, eating or in bed (spec PO1-PO4)
+	{
+		const FName PoseTag(*(Pose == EVillagePose::Lie ? FString(TEXT("lie"))
+			: FString::Printf(TEXT("%c-%s"), Facing, Pose == EVillagePose::Eat ? TEXT("eat") : TEXT("sit"))));
+		if ((bForce || PoseTag != CurrentTag) && Flipbooks.Contains(PoseTag))
+		{
+			CurrentTag = PoseTag;
+			Sprite->SetFlipbook(Flipbooks[PoseTag].Get());
+			Sprite->SetLooping(true);
+			Sprite->PlayFromStart();
+		}
+		return;
 	}
 
 	// fast enough to be running and it has a run animation: run; otherwise walk (spec A3)
@@ -586,9 +668,9 @@ AVillageCharacter* AVillageCharacter::FindInteractTarget() const
 	for (TActorIterator<AVillageCharacter> It(GetWorld()); It; ++It)
 	{
 		AVillageCharacter* Other = *It;
-		if (Other == this || Other->IsPlayerControlled() || Other->EntityID.IsEmpty() || Other->IsHidden())
+		if (Other == this || Other->IsPlayerControlled() || Other->EntityID.IsEmpty() || Other->IsOutOfReach())
 		{
-			continue; // a villager asleep indoors is out of reach (spec LG2)
+			continue; // a villager asleep in bed is out of reach (spec LG2, PO1)
 		}
 		const FVector To = (Other->GetActorLocation() - GetActorLocation()) * FVector(1.0f, 1.0f, 0.0f);
 		const float Dist = To.Size();
@@ -660,7 +742,7 @@ void AVillageCharacter::Interact()
 	}
 
 	// a villager who just spoke to the player first: E answers it, and the conversation opens with its line (spec C2)
-	if (AVillageCharacter* Inviter = InviteNpc.Get(); Inviter && !Inviter->IsHidden()
+	if (AVillageCharacter* Inviter = InviteNpc.Get(); Inviter && !Inviter->IsOutOfReach()
 		&& FVector::Dist2D(Inviter->GetActorLocation(), GetActorLocation()) <= InteractRange * 1.5f)
 	{
 		const FString Line = InviteLine;

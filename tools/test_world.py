@@ -32,7 +32,47 @@ def npc_positions(run, since):
     pos = {}
     for m in re.finditer(r"\[village\.Where\] (\w+) \| (-?\d+) \| (-?\d+) \| (.*?) \| (\w+) \| (.*)", run.new_log()[since:]):
         pos[m.group(1)] = (int(m.group(2)), int(m.group(3)), m.group(4), m.group(5), m.group(6).strip())
+    POSE_SAMPLES.append(pos)
     return pos
+
+
+POSE_SAMPLES = []  # every village.Where sample of the run (spec PO3, PO5)
+with open(os.path.join(te.ROOT, "data", "furniture.json"), encoding="utf-8") as _ff:
+    FURNITURE = json.load(_ff)
+SEATS = {s["id"]: s for s in FURNITURE["seats"]}
+BEDS = {b["id"]: b for b in FURNITURE["beds"]}
+
+
+def pose_of(p):
+    """'sit@Plaza_Bench0' -> ('sit', 'Plaza_Bench0'); (None, None) standing. p: one npc_positions entry."""
+    m = re.search(r"pose=(\w+)@(\w+)", p[2]) if p else None
+    return (m.group(1), m.group(2)) if m else (None, None)
+
+
+def pose_checks(run):
+    """Spec PO2, PO3, PO5 over every sample of the run: decisions follow the rule, one villager per seat or bed, nobody slides."""
+    txt = run.new_log()
+    decisions = re.findall(r"\[pose\] (\w+) at (\w+)@(\w*): sit score (-?[\d.]+) \(([^)]*)\): (.*)", txt)
+    wrong = [d for d in decisions if (float(d[3]) > 0) != (not d[5].startswith("stays standing"))]
+    run.check("PO2 in the game, each villager's sit decision follows its own sit score (sit when above 0, else stand)",
+              bool(decisions) and not wrong, "%d decisions, e.g. %s; against the rule: %s" % (len(decisions), [d[:5] for d in decisions[:3]], wrong[:2]))
+    shared, slid = [], []
+    for sample in POSE_SAMPLES:
+        held = {}
+        for who, p in sample.items():
+            kind, spot = pose_of(p)
+            if not kind:
+                continue
+            if spot in held:
+                shared.append("%s and %s on %s" % (held[spot], who, spot))
+            held[spot] = who
+            if kind in ("sit", "eat") and spot in SEATS and math.hypot(p[0] - SEATS[spot]["x"], p[1] - SEATS[spot]["y"]) > 30:
+                slid.append("%s %s@%s at %s" % (who, kind, spot, p[:2]))
+    seen = sum(1 for s in POSE_SAMPLES for p in s.values() if pose_of(p)[0])
+    run.check("PO3 a seat or a bed holds one villager", seen > 0 and not shared, "%d posed samples; shared: %s" % (seen, shared[:3]))
+    ups = re.findall(r"\[pose\] (\w+) gets up from (\w+) \(([^)]*)\)", txt)
+    run.check("PO5 nobody slides seated: every seated sample is on its seat, and villagers get up when their life moves on",
+              seen > 0 and not slid and bool(ups), "%d posed samples, %d get-ups e.g. %s; off the seat: %s" % (seen, len(ups), ups[:2], slid[:3]))
 
 
 BUBBLES = []  # every speech bubble seen while polling (they only last a few seconds)
@@ -214,6 +254,20 @@ def together_checks(run):
     run.check("A5 asked to eat together at midday, the elder agrees, the box closes, and she eats with the player at a place with food",
               bool(agreed) and agreed.group(2) == "yes" and closed and bool(meal) and "food" in places.get(place, {}).get("kinds", []) and near(trace, place, 400),
               "decision %s; closed %s; meal at %r, closest %s cm" % (agreed.groups() if agreed else None, closed, place, closest(trace, place) if place else None))
+    # PO4: the meal is eaten seated, on a seat within reach of the place (or standing where there is none)
+    if meal:
+        reach = json.load(open(os.path.join(te.ROOT, "data", "life.json"), encoding="utf-8"))["poses"]["reach_cm"]
+        px, py = places[place]["x"], places[place]["y"]
+        near_seats = [s for s, v in SEATS.items() if math.hypot(v["x"] - px, v["y"] - py) <= reach]
+        t0, seen_pose = time.time(), (None, None)
+        while time.time() - t0 < 30:
+            seen_pose = pose_of(where("elder"))
+            if seen_pose[0] == "eat" or not near_seats:
+                break
+            time.sleep(1.5)
+        run.check("PO4 at the meal she sits on a seat near the place and plays her eating loop (where the place has a seat in reach)",
+                  (seen_pose[0] == "eat" and seen_pose[1] in near_seats) if near_seats else seen_pose[0] is None,
+                  "meal at %s, seats in reach %s, her pose %s" % (place, near_seats, seen_pose))
     # V14 (E72): mid-meal, asked where they are, the game tells her truthfully, and her reply does not put them anywhere else
     if meal:
         import village_life as vl
@@ -233,6 +287,10 @@ def together_checks(run):
                   bool(now) and place in here and vl.place_display(place) in now.group(1) and "eating together" in now.group(1)
                   and bool(reply) and not wrong,
                   "now %r; reply %r; wrong places %s" % (now.group(1)[:170] if now else None, text[:120], wrong))
+        talking = pose_of(where("elder"))
+        if seen_pose[0]:
+            run.check("PO3 talking to the player mid-meal, she stays on her seat", talking[1] == seen_pose[1] and talking[0] in ("sit", "eat"),
+                      "before %s, while talking %s" % (seen_pose, talking))
 
 
 def loop_checks(run):
@@ -567,9 +625,12 @@ def main():
         st = life_state(run)
         pos = npc_positions(run, len(run.new_log()))
         homes = {"blacksmith": "forge_bed", "elder": "elder_bed"}
-        asleep = {w: st.get(w, {}).get("asleep") and "hidden" in (pos.get(w) or ("", "", "", ""))[2]
+        # revised 2026-11-17 (owner: sleeping villagers are seen; spec LG2, PO1). Was: asleep and hidden at home
+        bed_of = {b["home"]: bid for bid, b in BEDS.items()}
+        asleep = {w: st.get(w, {}).get("asleep") and "hidden" not in (pos.get(w) or ("", "", "", ""))[2]
+                  and pose_of(pos.get(w)) == ("lie", bed_of.get(homes[w]))
                   and math.hypot(pos[w][0] - PL[homes[w]][0], pos[w][1] - PL[homes[w]][1]) < 200 for w in homes}
-        run.check("LG2 23:30 every villager is asleep in its own home, out of sight", all(asleep.values()),
+        run.check("LG2/PO1 23:30 every villager is asleep at its own home, lying in its own bed, seen (not hidden)", all(asleep.values()),
                   "; ".join("%s: %s %s" % (w, st.get(w, {}).get("raw", "")[:60], pos.get(w, ("?",))[:3]) for w in homes))
         te.console("village.TeleportPlayer %d %d" % (PL["elder_bed"][0] - 60, PL["elder_bed"][1]))
         time.sleep(1.0)
@@ -581,7 +642,7 @@ def main():
         time.sleep(4.0)
         st = life_state(run)
         pos = npc_positions(run, len(run.new_log()))
-        up = {w: not st.get(w, {}).get("asleep") and "hidden" not in (pos.get(w) or ("", "", "", ""))[2] for w in homes}
+        up = {w: not st.get(w, {}).get("asleep") and "hidden" not in (pos.get(w) or ("", "", "", ""))[2] and pose_of(pos.get(w))[0] != "lie" for w in homes}
         run.check("LG2 09:00 they are up and visible again", all(up.values()), "; ".join("%s: %s" % (w, st.get(w, {}).get("raw", "")[:70]) for w in homes))
         at_life_places("09:00", 60)
 
@@ -857,6 +918,7 @@ def main():
         def fear_of_player(st, who):
             m = re.search(r"fear of player ([\d.]+)", st.get(who, {}).get("raw", ""))
             return float(m.group(1)) if m else 0.0
+        pose_checks(run)
         before = fear_of_player(life_state(run), "elder")
         time.sleep(2.0)   # the save is written at the end of a frame
         txt = run.new_log()

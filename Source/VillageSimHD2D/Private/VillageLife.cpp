@@ -191,6 +191,28 @@ namespace
 	// village.LifeSim <seed> <days> <out file>: run the core headless and write its canonical log (spec LG1)
 	// village.LifeSim <seed> <days> split=<minutes> <out file>: the same, but saved after <minutes> and continued from the
 	// saved state in a new sim (spec LG7): the log must not change
+	// spec PO2 parity: village.SitScore <who> <activity> <energy> <mood>  -> "[village.SitScore] who activity energy mood => score|sit|why"
+	FAutoConsoleCommand GSitScoreCmd(TEXT("village.SitScore"), TEXT("village.SitScore <who> <activity> <energy> <mood>: the sit rule for that state (tests, spec PO2)"),
+		FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
+		{
+			if (Args.Num() < 4)
+			{
+				return;
+			}
+			FVillageLife S(1);
+			FVillageLife::FVillager* Vil = S.V.Find(Args[0]);
+			if (!Vil)
+			{
+				UE_LOG(LogVillageLife, Warning, TEXT("[village.SitScore] no villager %s"), *Args[0]);
+				return;
+			}
+			Vil->Needs[0] = FCString::Atod(*Args[2]);
+			Vil->MoodLabel = Args[3];
+			const FVillageLife::FSit R = S.SitScore(Args[0], Args[1]);
+			UE_LOG(LogVillageLife, Log, TEXT("[village.SitScore] %s %s %s %s => %.4f|%s|%s"), *Args[0], *Args[1], *Args[2], *Args[3], R.Score,
+				R.bSit ? TEXT("yes") : TEXT("no"), *R.Why);
+		}));
+
 	FAutoConsoleCommand GLifeSimCmd(TEXT("village.LifeSim"), TEXT("village.LifeSim <seed> <days> <out file>: run the life rules headless and write the log (tests, spec LG1)"),
 		FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
 		{
@@ -2354,6 +2376,41 @@ FVillageLife::FShare FVillageLife::ShareChoice(const FString& Teller, const FStr
 	Out.Score = Sum;
 	Out.bShare = Sum > 0.0;
 	Out.Why = Out.bShare ? Terms[Hi].Key : (Terms[Lo].Value < 0.0 ? Terms[Lo].Key : FString(TEXT("not worth telling")));
+	return Out;
+}
+
+FVillageLife::FSit FVillageLife::SitScore(const FString& Name, const FString& Activity) const
+{
+	FSit Out;
+	const FVillager* Vil = V.Find(Name);
+	const FLifeData& D = Data();
+	const TSharedPtr<FJsonObject> P = D.Obj(TEXT("poses"));
+	TArray<FString> Acts, Meals, Restless;
+	P->TryGetStringArrayField(TEXT("activities"), Acts);
+	P->TryGetStringArrayField(TEXT("meals"), Meals);
+	P->TryGetStringArrayField(TEXT("restless_moods"), Restless);
+	if (!Vil || !Acts.Contains(Activity))
+	{
+		Out.Why = TEXT("not a time to sit");
+		return Out;
+	}
+	auto W = [&](const TCHAR* K) { return D.Num(TEXT("poses"), K); };
+	const TArray<TPair<FString, double>> Terms = {
+		{TEXT("tired"), W(TEXT("tired")) * (1.0 - Vil->Needs[0] / 100.0)},
+		{TEXT("calm"), W(TEXT("calm")) * (Vil->Trait(TEXT("stability")) - 0.5)},
+		{TEXT("a meal"), Meals.Contains(Activity) ? W(TEXT("meal")) : 0.0},
+		{TEXT("restless"), Restless.Contains(Vil->MoodLabel) ? -W(TEXT("restless")) : 0.0}};
+	double Sum = W(TEXT("base"));
+	int32 Hi = 0, Lo = 0;
+	for (int32 k = 0; k < Terms.Num(); ++k)
+	{
+		Sum += Terms[k].Value;
+		Hi = Terms[k].Value > Terms[Hi].Value ? k : Hi; // first max wins (Python max)
+		Lo = Terms[k].Value < Terms[Lo].Value ? k : Lo;
+	}
+	Out.Score = Sum;
+	Out.bSit = Sum > 0.0;
+	Out.Why = Out.bSit ? Terms[Hi].Key : (Terms[Lo].Value < 0.0 ? Terms[Lo].Key : FString(TEXT("rested")));
 	return Out;
 }
 

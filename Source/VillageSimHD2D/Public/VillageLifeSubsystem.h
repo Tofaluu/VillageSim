@@ -58,6 +58,10 @@ public:
 	FString MoodLine(const FString& EntityId) const;
 	/** Spec V14 (E72): where the villager is, what it is doing, where a shared activity with the player stands (the NOW block). */
 	FString NowLine(const FString& EntityId) const;
+	/** Spec PO2: whether the villager, arrived for Activity, wants to sit (FVillageLife::SitScore). */
+	FVillageLife::FSit SitScore(const FString& EntityId, const FString& Activity) const;
+	/** Spec PO2: how far from its goal a seat may be (data/life.json poses.reach_cm). */
+	double PoseReach() const;
 	/** Spec G6: whether Teller wants to tell Listener a fact about the player (FVillageLife::ShareChoice). */
 	FVillageLife::FShare ShareChoice(const FString& Teller, const FString& Listener, int32 Importance, int32 Valence, const FString& About, int32 Hops) const;
 	/** Spec V14: the places the villager may truly say it is at now (never a shared activity's place before arriving). */

@@ -325,14 +325,13 @@ void UVillageLifeSubsystem::ApplyToActors(bool bSnap)
 				A->bInConversation = false; // it does not wait for the box to close: it runs
 			}
 		}
-		// asleep in bed: out of sight and out of reach until it wakes (spec LG2). Taking refuge at home is NOT hidden: the villager
-		// is inside its house, seen through the door or when the player looks in (spec LG3)
-		const bool bHide = Vil.bAsleep && !A->bInConversation;
-		if (A->IsHidden() != bHide)
+		// asleep: it lies in its own bed, seen and out of reach until it wakes (spec LG2, PO1: UVillageScheduleComponent puts it there).
+		// Nobody is hidden any more (revised 2026-11-17: the owner wants sleeping villagers seen); taking refuge at home is not hidden
+		// either: the villager is inside its house, seen through the door or when the player looks in (spec LG3)
+		if (A->IsHidden())
 		{
-			A->SetActorHiddenInGame(bHide);
-			A->SetActorEnableCollision(!bHide);
-			UE_LOG(LogVillageLifeGame, Log, TEXT("[life] %s %s"), *P.Key, bHide ? TEXT("goes inside (hidden)") : TEXT("comes out"));
+			A->SetActorHiddenInGame(false);
+			A->SetActorEnableCollision(A->GetPose() != EVillagePose::Lie);
 		}
 		UCharacterMovementComponent* M = A->GetCharacterMovement();
 		double& Base = BaseSpeed.FindOrAdd(P.Key, M->MaxWalkSpeed);
@@ -915,6 +914,16 @@ FString UVillageLifeSubsystem::NowLine(const FString& EntityId) const
 		Last = W->GetObjectField(TEXT("last"))->GetStringField(N.bLastDone ? TEXT("done") : TEXT("cancelled")).Replace(TEXT("{what}"), *What).Replace(TEXT("{why}"), *N.LastWhy);
 	}
 	return W->GetStringField(TEXT("line")).Replace(TEXT("{where}"), *WhereText).Replace(TEXT("{doing}"), *Doing).Replace(TEXT("{together}"), *Together).Replace(TEXT("{last}"), *Last);
+}
+
+FVillageLife::FSit UVillageLifeSubsystem::SitScore(const FString& EntityId, const FString& Activity) const
+{
+	return Sim.IsValid() ? Sim->SitScore(EntityId, Activity) : FVillageLife::FSit();
+}
+
+double UVillageLifeSubsystem::PoseReach() const
+{
+	return LifeTuning().Num(TEXT("poses"), TEXT("reach_cm"));
 }
 
 FVillageLife::FShare UVillageLifeSubsystem::ShareChoice(const FString& Teller, const FString& Listener, int32 Importance, int32 Valence, const FString& About, int32 Hops) const

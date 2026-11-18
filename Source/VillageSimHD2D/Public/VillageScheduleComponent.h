@@ -29,13 +29,22 @@ public:
 	void SnapToSchedule(float Hour);
 	/** What the NPC is doing now, e.g. "works the forge". */
 	const FString& GetActivity() const { return Activity; }
-	bool IsAtDestination() const { return bArrived; }
+	/** At its place: arrived, or arrived and now settling onto a seat there (spec PO2: it is at its place, only sitting down). */
+	bool IsAtDestination() const { return bArrived || !SeatTarget.IsEmpty(); }
 	FVector GetDestination() const { return Destination; }
 
 	FString Describe() const;
 
 private:
 	void MoveTowardDestination(float DeltaTime);
+	/** Spec PO1-PO5: lie in its bed while asleep; sit (or eat) on a free seat when it has arrived for a sitting activity and its
+	 *  own sit score says so; stand at once when that changes. Returns true while the pose holds the villager in place. */
+	bool UpdatePose(class AVillageCharacter* Owner, const class UVillageLifeSubsystem* Life, const FVector& Goal);
+	void StandUp(class AVillageCharacter* Owner, const TCHAR* Why, bool bStepOff);
+	FString SeatTarget;       // the seat it is walking to or sitting on
+	FString SeatFor;          // the activity and place it sat down for ("activity@place")
+	bool bSitDecided = false; // the sit question is asked once per arrival
+	FVector PoseAnchor = FVector::ZeroVector; // where the actor stood when it took the pose (moved by skipped time: the pose ends)
 
 	FString CurrentPlace;
 	FString Activity;

@@ -17,6 +17,9 @@ class UVillageScheduleComponent;
 class UVillageHudWidget;
 class UTextRenderComponent;
 
+/** Spec PO1-PO4: how a villager shows what its life is doing when it is not walking. */
+enum class EVillagePose : uint8 { None, Sit, Eat, Lie };
+
 /**
  * Village character: 4-direction flipbook sprite, Enhanced Input movement for the player,
  * and the same animation logic for AI-driven NPCs.
@@ -127,6 +130,20 @@ public:
 	void CloseDialogue();
 	UVillageDialogueWidget* GetDialogueWidget() const { return DialogueWidget; }
 
+	/** Spec PO1-PO4: sit, eat or lie: the sprite plays that pose with its lowest row at Feet (world), facing Face; Spot names the
+	 *  seat or bed. Lying turns off collision and the sprite's shadow (it lies in a bed). */
+	void SetPose(EVillagePose NewPose, const FVector& Feet, TCHAR Face, const FString& Spot);
+	/** Back on its feet: the sprite returns over the capsule and walks again. */
+	void ClearPose();
+	EVillagePose GetPose() const { return Pose; }
+	const FString& GetPoseSpot() const { return PoseSpot; }
+	FVector GetPoseFeet() const { return PoseFeet; }
+	TCHAR GetPoseFace() const { return PoseFace; }
+	/** "sit@Plaza_Bench0", "eat@...", "lie@Elder", or "" standing (village.Where, tests). */
+	FString PoseText() const;
+	/** Asleep in bed or hidden: E, villager talks and speaking first leave it out (spec LG2, PO1). */
+	bool IsOutOfReach() const { return IsHidden() || Pose == EVillagePose::Lie; }
+
 	/** E: talk to the NPC in front of you; otherwise sleep at your bed (spec Z1) or gather from a spot in reach (spec I1). */
 	void Interact();
 
@@ -147,6 +164,11 @@ protected:
 
 	void LoadFlipbooks();
 	void UpdateAnimation(bool bForce);
+	EVillagePose Pose = EVillagePose::None;
+	FString PoseSpot;
+	FVector PoseFeet = FVector::ZeroVector;
+	TCHAR PoseFace = TEXT('d');
+	FVector SpriteRest = FVector::ZeroVector; // the sprite's place over the capsule when standing
 
 	/**
 	 * Sprites default to Paper2D's UNLIT material, which ignores lights and cannot receive shadows. Replace it with

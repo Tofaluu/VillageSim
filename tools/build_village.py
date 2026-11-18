@@ -336,13 +336,20 @@ def table(tag, x, y, z0=GROUND, mug=True):
 
 
 def bed(tag, x, y, along="x", z0=GROUND + FOUND_H):
-    """A plain bed (frame, blanket, pillow); its head at the -end of `along`."""
+    """A plain bed (frame, blanket, pillow); its head at the +end of `along` (away from the camera: a sleeper's head is at the top
+    of the screen, spec PO1; data/furniture.json)."""
     size = (200, 100) if along == "x" else (100, 200)
     box("%s_BedFrame" % tag, (x, y), (size[0], size[1], 40), "DarkWood", z0=z0, sub="Furniture")
-    box("%s_Blanket" % tag, (x + (15 if along == "x" else 0), y + (15 if along == "y" else 0)),
+    box("%s_Blanket" % tag, (x - (15 if along == "x" else 0), y - (15 if along == "y" else 0)),
         (size[0] - 40 if along == "x" else size[0] - 6, size[1] - 6 if along == "x" else size[1] - 40, 10), "Shingles", z0=z0 + 40, sub="Furniture")
-    px, py = (x - size[0] / 2.0 + 25, y) if along == "x" else (x, y - size[1] / 2.0 + 25)
+    px, py = (x + size[0] / 2.0 - 25, y) if along == "x" else (x, y + size[1] / 2.0 - 25)
     box("%s_Pillow" % tag, (px, py), (34 if along == "x" else 70, 70 if along == "x" else 34, 12), "Plaster", z0=z0 + 40, sub="Furniture")
+
+
+def stool(tag, x, y, z0=GROUND + FOUND_H):
+    """A round stool, 45 cm high (a seat in data/furniture.json, spec PO2)."""
+    cyl("%s_Seat" % tag, (x, y), 36, 6, "Planks", z0=z0 + 39, sub="Furniture")
+    cyl("%s_Leg" % tag, (x, y), 12, 39, "DarkWood", z0=z0, sub="Furniture")
 
 
 def hearth(tag, x, y, z0=GROUND + FOUND_H):
@@ -486,6 +493,7 @@ def build_village():
         barrel("Tavern_Keg%d" % i, 1595, yy, 60)
     for i, (tx, ty) in enumerate(((1020, -330), (1020, 330), (1230, -330))):
         table("Tavern_In%d" % i, tx, ty, z0=zf)
+    stool("Tavern_Stool0", 1230, -250, z0=zf)   # at the table nearest the hall's middle (data/furniture.json)
     hearth("Tavern", 1610, -420)
     wall("Tavern_RoomWall", 1250, 1630, 200, "x", "Plaster", zf, gaps=[(1350, DOOR_W + 10, DOOR_H)])
     bed("Tavern_Innkeeper", 1530, 380, along="x")
@@ -505,6 +513,7 @@ def build_village():
     bed("Forge_Smith", 510, 1350, along="x")
     box("Forge_Workbench", (50, 1400), (60, 180, 85), "DarkWood", z0=zf, sub="Furniture")
     crate("Forge_In", 70, 1180, z0=zf)
+    stool("Forge_Stool", 560, 1150, z0=zf)     # off the door's path (data/furniture.json)
     ceiling_lamp("Forge_Room", 300, 1250, intensity=140.0, radius=450.0)
     # yard: anvil, forge fire, weapon rack, barrels (the smith works outside, in view)
     box("Forge_Yard", (250, 740), (560, 400, 3), "Dirt", z0=GROUND, collide=True, shadow=False, sub="Ground")
@@ -519,6 +528,7 @@ def build_village():
     bed("Elder", 390, -1280, along="x")
     table("Elder", 120, -1150, z0=zf, mug=False)
     hearth("Elder", 440, -960)
+    stool("Elder_Stool", 330, -1060, z0=zf)    # by the fire (data/furniture.json)
     ceiling_lamp("Elder_Room", 240, -1120, intensity=120.0, radius=420.0)
     bench("Elder_Porch", 90, -780, along="x")
 

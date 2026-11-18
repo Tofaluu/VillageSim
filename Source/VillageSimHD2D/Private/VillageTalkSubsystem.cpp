@@ -165,7 +165,7 @@ bool UVillageTalkSubsystem::IsFree(const AVillageCharacter* C) const
 {
 	const UVillageScheduleComponent* S = C ? C->FindComponentByClass<UVillageScheduleComponent>() : nullptr;
 	const double* Until = TalkingUntil.Find(C ? C->EntityID : FString());
-	return C && !C->IsPlayerControlled() && !C->EntityID.IsEmpty() && !C->bInConversation && !C->IsHidden() && S && S->IsAtDestination()
+	return C && !C->IsPlayerControlled() && !C->EntityID.IsEmpty() && !C->bInConversation && !C->IsOutOfReach() && S && S->IsAtDestination()
 		&& (!Until || FPlatformTime::Seconds() > *Until);
 }
 

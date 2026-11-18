@@ -214,6 +214,13 @@ def main():
     ue("import unreal\nunreal.SystemLibrary.execute_console_command(None, %r)" % ("village.SaveCrash " + fixture.replace("\\", "/")))
     time.sleep(1.0)
     mid = sorted(os.listdir(SAVE_DIR))
+    # spec PO6 compares data/furniture.json with the editor's level; actor labels exist only there, so it is read before Play
+    with open(os.path.join(ROOT, "data", "furniture.json"), encoding="utf-8") as f:
+        furn0 = json.load(f)
+    labels = ["%s_Seat" % s["id"] for s in furn0["seats"]] + ["%s_BedFrame" % b["id"] for b in furn0["beds"]]
+    out6 = ue("import unreal\nwant = %r\nfor a in unreal.EditorLevelLibrary.get_all_level_actors():\n"
+              "    if a.get_actor_label() in want:\n        l = a.get_actor_location()\n        print('FURN %%s %%.0f %%.0f' %% (a.get_actor_label(), l.x, l.y))" % labels)
+    level6 = {m.group(1): (float(m.group(2)), float(m.group(3))) for m in re.finditer(r"FURN (\w+) (-?[\d.]+) (-?[\d.]+)", out6)}
     try:
         ue("import unreal\nunreal.get_editor_subsystem(unreal.LevelEditorSubsystem).editor_request_begin_play()")
         run = Run()
@@ -878,6 +885,46 @@ def main():
             if game != mirror:
                 bad9.append("%r: game %r, mirror %r" % (text[:40], game, mirror))
         run.check("G7 the game's 'you told me' check gives the mirror's verdicts", not bad9, "; ".join(bad9))
+        # spec PO2: the game's sit rule gives the mirror's numbers, for both villagers over activities, tiredness and moods
+        import village_life as vl10
+        cases = [(w, a, e, m) for w in ("elder", "blacksmith") for a in ("socialise", "eat", "eat_with", "wait", "work")
+                 for e in (5, 50, 78, 95) for m in ("content", "scared", "tired")]
+        mk = len(run.new_log())
+        for w, a, e, m in cases:
+            console("village.SitScore %s %s %d %s" % (w, a, e, m))
+        time.sleep(2.0)
+        got = {tuple(x[:4]): x[4:] for x in re.findall(r"\[village\.SitScore\] (\w+) (\w+) (\d+) (\w+) => ([-\d.]+)\|(\w+)\|([^\r\n]*)", run.new_log()[mk:])}
+        bad10 = []
+        for w, a, e, m in cases:
+            s10 = vl10.Sim(seed=1, villagers=["elder", "blacksmith"])
+            s10.v[w].needs["energy"] = e
+            s10.v[w].mood_label = m
+            want = s10.sit_score(w, a)
+            g10 = got.get((w, a, str(e), m))
+            if not g10 or abs(float(g10[0]) - want["score"]) > 1e-3 or (g10[1] == "yes") != want["sit"] or g10[2].strip() != want["why"]:
+                bad10.append("%s %s %d %s: game %s, mirror %.4f %s %s" % (w, a, e, m, g10, want["score"], want["sit"], want["why"]))
+        run.check("PO2 the game's sit rule gives the mirror's numbers (%d states)" % len(cases), not bad10, "; ".join(bad10[:4]))
+        # spec PO6: data/furniture.json matches the level (the editor's level, read here), and every home has its bed
+        with open(os.path.join(ROOT, "data", "furniture.json"), encoding="utf-8") as f:
+            furn = json.load(f)
+        with open(os.path.join(ROOT, "data", "life.json"), encoding="utf-8") as f:
+            life6 = json.load(f)
+        level = level6  # read from the editor's level before Play started (first run read it during Play: no labels there, found none)
+        bad6 = []
+        for s in furn["seats"]:
+            got6 = level.get(s["id"] + "_Seat")
+            if not got6 or math.hypot(got6[0] - s["x"], got6[1] - s["y"]) > 30:
+                bad6.append("seat %s: data (%s, %s), level %s" % (s["id"], s["x"], s["y"], got6))
+        for b in furn["beds"]:
+            got6 = level.get(b["id"] + "_BedFrame")
+            if not got6 or math.hypot(got6[0] - b["x"], got6[1] - b["y"]) > 30:
+                bad6.append("bed %s: data (%s, %s), level %s" % (b["id"], b["x"], b["y"], got6))
+        for name, v in life6["villagers"].items():
+            home = life6["places"][v["home"]]
+            bed6 = [b for b in furn["beds"] if b["home"] == v["home"]]
+            if not bed6 or math.hypot(bed6[0]["x"] - home["x"], bed6[0]["y"] - home["y"]) > 200:
+                bad6.append("%s's home %s has no bed within 200 cm" % (name, v["home"]))
+        run.check("PO6 every seat and bed in data/furniture.json is furniture in the level, and every home has its bed", not bad6, "; ".join(bad6[:4]))
 
         # --- X1: a prompt edited while the game runs is used at once (no editor restart); a missing data key is reported ---------
         lp = os.path.join(ROOT, "prompts", "life.json")

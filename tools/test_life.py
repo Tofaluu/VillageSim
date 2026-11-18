@@ -726,6 +726,49 @@ def a5():
     check("A5", not bad, "; ".join(bad[:5]) or "; ".join(info))
 
 
+def po2():
+    """Spec PO2: whether a villager sits comes from its own state and personality (data/life.json poses), never from the place or
+    the hour. Intentions: tired sits where rested stands; a meal is eaten sitting; a frightened or angry villager does not settle;
+    work is done standing; and over ordinary days the same villager sometimes sits and sometimes stands, and two villagers differ."""
+    P = vl.LIFE["poses"]
+
+    def at(who, energy, mood="content"):
+        sim = Sim(seed=1, villagers=["elder", "blacksmith"])
+        sim.run_until(1, 10.0)
+        sim.v[who].needs["energy"] = energy
+        sim.v[who].mood_label = mood
+        return sim
+    sits = lambda sim, who, act: sim.sit_score(who, act)["sit"]
+    ok1 = sits(at("elder", 20), "elder", "socialise") and not sits(at("elder", 95), "elder", "idle")
+    tired_vs_rested = at("elder", 20).sit_score("elder", "socialise")["score"] > at("elder", 95).sit_score("elder", "socialise")["score"]
+    meal_rested = all(sits(at(w, 95), w, a) for w in ("elder", "blacksmith") for a in P["meals"])
+    scared = not sits(at("elder", 30, "scared"), "elder", "socialise") and sits(at("elder", 30), "elder", "socialise")
+    work = not any(sits(at(w, e), w, "work") for w in ("elder", "blacksmith") for e in (5, 50, 95))
+    reason = at("elder", 20).sit_score("elder", "socialise")["why"]
+    # a range over ordinary days: every minute a villager is at a sitting activity (not a meal), sit or not by the rule
+    seen, differ = {}, 0
+    for seed in (1, 2, 3):
+        sim = Sim(seed=seed, villagers=["elder", "blacksmith"])
+        def look(s):
+            nonlocal differ
+            now = {}
+            for w, v in s.v.items():
+                if v.activity in P["activities"] and v.activity not in P["meals"] and not v.asleep:
+                    now[w] = s.sit_score(w, v.activity)["sit"]
+                    seen.setdefault(w, set()).add(now[w])
+            differ += len(now) == 2 and len(set(now.values())) == 2
+        sim.run_until(6, 0.0, on_minute=look)
+    # personality: in the same state (energy, mood, activity) the two may decide differently. (First run measured moments in the run
+    # when both happened to be at a sitting activity: those are evenings when both are tired and both sit, 1946 of 1946; that measured
+    # their timetable, not whether personality matters.)
+    split = [e for e in range(0, 101, 5) if sits(at("elder", e), "elder", "socialise") != sits(at("blacksmith", e), "blacksmith", "socialise")]
+    variety = all(len(seen.get(w, ())) == 2 for w in ("elder", "blacksmith")) and bool(split)
+    check("PO2", ok1 and tired_vs_rested and meal_rested and scared and work and bool(reason) and variety,
+          "tired sits %s (%s), rested scores lower %s; meals sit even rested %s; scared stands %s; work never %s; "
+          "over 3x5 days sat/stood %s (moments both there and differing %d); same state, different choice at energy %s"
+          % (ok1, reason, tired_vs_rested, meal_rested, scared, work, {w: sorted(v) for w, v in seen.items()}, differ, split))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", type=int, default=5)
@@ -753,6 +796,7 @@ def main():
     a5()
     v14()
     g6()
+    po2()
     print("\n%d failed: %s" % (len(FAILS), ", ".join(FAILS)) if FAILS else "\nall passed")
     sys.exit(1 if FAILS else 0)
 

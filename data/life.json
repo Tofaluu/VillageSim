@@ -984,5 +984,17 @@
         "what": "wait here for the player"
       }
     }
+  },
+  "poses": {
+    "_comment": "Spec PO2: having arrived for one of these activities, a villager sits on a free seat (data/furniture.json) within reach_cm of where it stands when base + tired * (1 - energy/100) + calm * (stability - 0.5) + meal (the activity is a meal) - restless (its mood is restless) > 0. Its own state and personality decide, never the place or the hour.",
+    "activities": ["eat", "eat_with", "socialise", "idle", "wait"],
+    "meals": ["eat", "eat_with"],
+    "restless_moods": ["scared", "irritable"],
+    "reach_cm": 150,
+    "base": -0.2,
+    "tired": 0.8,
+    "calm": 0.4,
+    "meal": 1.0,
+    "restless": 1.0
   }
 }

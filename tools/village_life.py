@@ -529,6 +529,25 @@ class Sim:
             why = low[0] if low[1] < 0.0 else "not worth telling"
         return {"score": score, "share": share, "why": why}
 
+    def sit_score(self, who, activity):
+        """Spec PO2: does `who`, arrived for `activity`, want to sit? Its own tiredness, calm and mood decide (data/life.json poses).
+        Returns {score, sit, why}; why is the largest term. Mirrors FVillageLife::SitScore."""
+        P = LIFE["poses"]
+        vil = self.v[who]
+        if activity not in P["activities"]:
+            return {"score": 0.0, "sit": False, "why": "not a time to sit"}
+        terms = [
+            ("tired", P["tired"] * (1.0 - vil.needs["energy"] / 100.0)),
+            ("calm", P["calm"] * (vil.traits["stability"] - 0.5)),
+            ("a meal", P["meal"] if activity in P["meals"] else 0.0),
+            ("restless", -P["restless"] if vil.mood_label in P["restless_moods"] else 0.0),
+        ]
+        score = P["base"] + sum(v for _, v in terms)
+        sit = score > 0.0
+        low = min(terms, key=lambda kv: kv[1])
+        why = max(terms, key=lambda kv: kv[1])[0] if sit else (low[0] if low[1] < 0.0 else "rested")
+        return {"score": score, "sit": sit, "why": why}
+
     def pick_news(self, teller, listener, facts):
         """Spec G6: of the facts the listener does not know, the one the teller most wants to tell (first wins a tie), if it wants
         to tell it; else (None, why it keeps the best one to itself). Mirrors FVillageLife::PickNews."""

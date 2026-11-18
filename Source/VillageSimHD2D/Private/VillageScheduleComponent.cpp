@@ -17,6 +17,8 @@
 #include "VillageCharacter.h"
 #include "VillageMemorySubsystem.h"
 #include "VillageLifeSubsystem.h"
+#include "VillagePoseSubsystem.h"
+#include "Components/CapsuleComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogVillageSchedule, Log, All);
 
@@ -176,7 +178,149 @@ UVillageScheduleComponent::UVillageScheduleComponent()
 
 FString UVillageScheduleComponent::Describe() const
 {
-	return FString::Printf(TEXT("%s (%s) %s"), *CurrentPlace, *Activity, bArrived ? TEXT("arrived") : TEXT("walking"));
+	const AVillageCharacter* Owner = Cast<AVillageCharacter>(GetOwner());
+	const FString Pose = Owner ? Owner->PoseText() : FString();
+	return FString::Printf(TEXT("%s (%s) %s%s"), *CurrentPlace, *Activity, bArrived ? TEXT("arrived") : TEXT("walking"),
+		Pose.IsEmpty() ? TEXT("") : *(TEXT(" pose=") + Pose));
+}
+
+void UVillageScheduleComponent::StandUp(AVillageCharacter* Owner, const TCHAR* Why, bool bStepOff)
+{
+	const EVillagePose Was = Owner->GetPose();
+	if (Was != EVillagePose::None)
+	{
+		UE_LOG(LogVillageSchedule, Log, TEXT("[pose] %s gets up from %s (%s)"), *Owner->EntityID, *Owner->GetPoseSpot(), Why);
+	}
+	if (UVillagePoseSubsystem* Poses = GetWorld()->GetSubsystem<UVillagePoseSubsystem>())
+	{
+		Poses->Release(Owner);
+		const UVillagePoseSubsystem::FSeat* S = (bStepOff && Was != EVillagePose::Lie) ? Poses->Seat(SeatTarget) : nullptr;
+		if (S) // off the seat to its side, where it came from: it does not walk out of the bench
+		{
+			Owner->SetActorLocation(FVector(S->Stand.X, S->Stand.Y, Owner->GetActorLocation().Z), false, nullptr, ETeleportType::TeleportPhysics);
+		}
+	}
+	Owner->ClearPose();
+	SeatTarget.Reset();
+	SeatFor.Reset();
+}
+
+bool UVillageScheduleComponent::UpdatePose(AVillageCharacter* Owner, const UVillageLifeSubsystem* Life, const FVector& Goal)
+{
+	UVillagePoseSubsystem* Poses = GetWorld()->GetSubsystem<UVillagePoseSubsystem>();
+	const FVillageLife::FVillager* Vil = Life->Find(Owner->EntityID);
+	if (!Poses || !Vil)
+	{
+		return false;
+	}
+	const EVillagePose Pose = Owner->GetPose();
+	if (Pose != EVillagePose::None && FVector::Dist2D(Owner->GetActorLocation(), PoseAnchor) > 30.0f)
+	{
+		StandUp(Owner, TEXT("moved by skipped time"), false); // put somewhere else: the pose ends there, and is chosen again
+		return false;
+	}
+	const double FloorZ = Owner->GetActorLocation().Z - Owner->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+
+	// asleep: in its own bed, seen, out of reach (PO1)
+	if (Vil->bAsleep)
+	{
+		if (Pose != EVillagePose::Lie)
+		{
+			if (Pose != EVillagePose::None)
+			{
+				StandUp(Owner, TEXT("going to bed"), true);
+			}
+			const UVillagePoseSubsystem::FBed* Bed = Poses->BedOf(Vil->Home);
+			if (!Bed)
+			{
+				return false; // no bed for its home: it stands asleep (the furniture check, PO6, reports it)
+			}
+			if (Poses->Claim(Bed->Id, Owner))
+			{
+				Owner->SetPose(EVillagePose::Lie, UVillagePoseSubsystem::LieFeet(*Bed), TEXT('d'), Bed->Id);
+				PoseAnchor = Owner->GetActorLocation();
+				UE_LOG(LogVillageSchedule, Log, TEXT("[pose] %s lies down in its bed %s (asleep)"), *Owner->EntityID, *Bed->Id);
+			}
+		}
+		return Owner->GetPose() == EVillagePose::Lie;
+	}
+	if (Pose == EVillagePose::Lie)
+	{
+		StandUp(Owner, TEXT("awake"), false);
+		return false;
+	}
+
+	const FString For = Vil->Activity + TEXT("@") + Vil->Place;
+	const bool bEating = Vil->Activity == TEXT("eat") || Vil->bEating;
+	// seated: it stays while the activity and place hold, eating while its life says it eats (PO4); otherwise it gets up (PO5)
+	if (Pose == EVillagePose::Sit || Pose == EVillagePose::Eat)
+	{
+		if (For != SeatFor)
+		{
+			// a new activity at the same place: it stays on its seat if it still wants to sit for that one (PO2), else it gets up
+			FString SatPlace;
+			SeatFor.Split(TEXT("@"), nullptr, &SatPlace);
+			const FVillageLife::FSit Again = Life->SitScore(Owner->EntityID, Vil->Activity);
+			if (SatPlace != Vil->Place || !Again.bSit)
+			{
+				StandUp(Owner, *FString::Printf(TEXT("now %s"), *For), true);
+				return false;
+			}
+			UE_LOG(LogVillageSchedule, Log, TEXT("[pose] %s stays on %s (now %s: sit score %.2f, %s)"), *Owner->EntityID, *SeatTarget, *For, Again.Score, *Again.Why);
+			SeatFor = For;
+		}
+		const EVillagePose Want = bEating ? EVillagePose::Eat : EVillagePose::Sit;
+		if (Want != Pose)
+		{
+			Owner->SetPose(Want, Owner->GetPoseFeet(), Owner->GetPoseFace(), Owner->GetPoseSpot());
+		}
+		return true;
+	}
+	// on its way to a seat
+	if (!SeatTarget.IsEmpty())
+	{
+		const UVillagePoseSubsystem::FSeat* S = Poses->Seat(SeatTarget);
+		if (For != SeatFor || !S)
+		{
+			Poses->Release(Owner);
+			SeatTarget.Reset();
+			SeatFor.Reset();
+			return false;
+		}
+		// at the seat's side, or close to the seat itself (someone may be standing where it would step up from)
+		if ((bArrived || FVector::Dist2D(Owner->GetActorLocation(), S->Seat) < 120.0f) && !Owner->bInConversation)
+		{
+			Owner->SetActorLocation(FVector(S->Seat.X, S->Seat.Y, Owner->GetActorLocation().Z), false, nullptr, ETeleportType::TeleportPhysics);
+			Owner->SetPose(bEating ? EVillagePose::Eat : EVillagePose::Sit, UVillagePoseSubsystem::SitFeet(*S, S->Face, FloorZ), S->Face, S->Id);
+			PoseAnchor = Owner->GetActorLocation();
+			UE_LOG(LogVillageSchedule, Log, TEXT("[pose] %s sits down on %s (%s)"), *Owner->EntityID, *S->Id, *For);
+			return true;
+		}
+		return false;
+	}
+	// arrived for an activity: does it want to sit? Asked once per arrival; its own state decides (PO2)
+	if (bArrived && !bSitDecided && !Owner->bInConversation && !Vil->Place.IsEmpty())
+	{
+		bSitDecided = true;
+		const FVillageLife::FSit Sit = Life->SitScore(Owner->EntityID, Vil->Activity);
+		if (Sit.Why == TEXT("not a time to sit"))
+		{
+			return false;
+		}
+		const UVillagePoseSubsystem::FSeat* S = Sit.bSit ? Poses->FreeSeatNear(Goal, Life->PoseReach(), Owner) : nullptr;
+		UE_LOG(LogVillageSchedule, Log, TEXT("[pose] %s at %s: sit score %.2f (%s): %s"), *Owner->EntityID, *For, Sit.Score, *Sit.Why,
+			!Sit.bSit ? TEXT("stays standing") : (S ? *(TEXT("goes to sit on ") + S->Id) : TEXT("no free seat within reach")));
+		if (S && Poses->Claim(S->Id, Owner))
+		{
+			SeatTarget = S->Id;
+			SeatFor = For;
+			Destination = FVector(S->Stand.X, S->Stand.Y, Owner->GetActorLocation().Z);
+			bArrived = false;
+			StuckTime = 0.0f;
+			RepathCooldown = 0.0f;
+		}
+	}
+	return false;
 }
 
 void UVillageScheduleComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -196,7 +340,8 @@ void UVillageScheduleComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		if (Life->GetGoal(Owner, Goal, Place, What))
 		{
 			const FString Key = Place.IsEmpty() ? What : Place;
-			if (Key != CurrentPlace || What != Activity || FVector::Dist2D(Goal, Destination) > 150.0f)
+			const bool bToSeat = !SeatTarget.IsEmpty() && Key == CurrentPlace && What == Activity; // its destination is the seat's side
+			if (Key != CurrentPlace || What != Activity || (!bToSeat && FVector::Dist2D(Goal, Destination) > 150.0f))
 			{
 				if (Key != CurrentPlace || What != Activity)
 				{
@@ -209,8 +354,13 @@ void UVillageScheduleComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 				bArrived = false;
 				StuckTime = 0.0f;
 				RepathCooldown = 0.0f;
+				bSitDecided = false;
 			}
-			if (Owner->bInConversation || Owner->IsHidden())
+			if (UpdatePose(Owner, Life, Goal))
+			{
+				return; // seated or in bed: it stays put (spec PO1-PO5)
+			}
+			if (Owner->bInConversation || Owner->IsOutOfReach())
 			{
 				if (AAIController* AI = Cast<AAIController>(Owner->GetController()))
 				{

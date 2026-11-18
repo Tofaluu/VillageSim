@@ -75,6 +75,13 @@ public:
 		bool bShare = false;
 		FString Why;
 	};
+	/** Spec PO2: does a villager, arrived for an activity, want to sit, and the term that decided. */
+	struct FSit
+	{
+		double Score = 0.0;
+		bool bSit = false;
+		FString Why;
+	};
 	/** Spec A5: the game's answer to a request (Kind empty: the line asked for nothing it knows). */
 	struct FRequestResult
 	{
@@ -147,6 +154,8 @@ public:
 	FNow Now(const FString& Name) const;
 	/** Spec G6: whether Teller wants to tell Listener a fact about the player (data/gossip.json share; tools/village_life.py share_choice). */
 	FShare ShareChoice(const FString& Teller, const FString& Listener, int32 Importance, int32 Valence, const FString& About, int32 Hops) const;
+	/** Spec PO2: whether Name, arrived for Activity, wants to sit (data/life.json poses; tools/village_life.py sit_score). */
+	FSit SitScore(const FString& Name, const FString& Activity) const;
 	/** The facts of Now as a log entry (parity, scenario=together). */
 	void EmitNow(const FString& Name);
 	/** Spec V14: every named place a villager at Pos may truly say it is at (within now.claim_ok_cm). */

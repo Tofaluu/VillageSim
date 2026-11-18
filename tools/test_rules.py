@@ -322,7 +322,156 @@ def v12_a6():
           % (len(cases), wrong, off, off_lines, bad_to, shown))
 
 
+def v15_work():
+    """Spec V15 (written before the code): a reply calling the person it talks to 'the player' is caught; and the owner's way of
+    asking for work in the playtest ('you need me to do anything?') reaches the job rules, without ordinary lines doing so."""
+    caught = [t for t in ("It's expensive to buy from the player.", "I'd rather the player's coin than none.") if not vp.player_mentions(t)]
+    wrongly = [t for t in ("You can buy it from me.", "Players of dice drink at the tavern.", "Thank you, friend.") if vp.player_mentions(t)]
+    work = [l for l in ("you need me to do anything?", "anything you need?", "what can i do for you", "need anything done around here?",
+                        "put me to work") if not vq.reads(l)]
+    not_work = [l for l in ("i don't need anything, thanks", "Do you like working at the forge?", "Hello there!") if vq.reads(l)]
+    check("V15", not caught and not wrongly and not work and not not_work,
+          "missed 'the player' %s; wrongly %s; work asks missed %s; non-asks read as work %s" % (caught, wrongly, work, not_work))
+
+
+def k1():
+    """Spec K1 (written before the code): asked where something is, the villager is told the game's own answer: where it is gathered,
+    who sells it (itself included, with stock), which way a place is; or that nobody here has it, or that it never heard of it."""
+    import village_capabilities as vc
+    import village_knowledge as vk
+    R = lambda line, req="none", tgt="": vc.resolve(req, tgt, line)
+    res = [
+        (R("where do i find charcoal"), "where_is", "charcoal", ""),
+        (R("wheres teh tavren?"), "where_is", None, "tavern_hall"),
+        (R("where can i get some healing herbs"), "where_is", "healing_herb", ""),
+        (R("where can i buy bread?"), "where_is", "bread", ""),  # a question about where, not a purchase
+        (R("show me where the forge is"), "lead", None, "forge_anvil"),  # asking to be led stays leading
+        (R("where are you from?"), "", None, ""),
+        (R("where's your wife?"), "", None, ""),
+        (R("where is the old mill?", "where_is", "the old mill"), "where_is", None, ""),
+    ]
+    bad = [(r["cap"], r["items"], r["place"], r["said"], c, it, pl) for r, c, it, pl in res
+           if r["cap"] != c or (it and [i for i, _ in r["items"]] != [it]) or r["place"] != (pl if pl is not None else r["place"]) or (pl == "" and r["place"])]
+    inv = w.new_inventories()
+    names = {"blacksmith": "Garrick", "elder": "Elder Maren"}
+    smith_charcoal = vk.where_item_note("charcoal", "blacksmith", inv, names)
+    elder_charcoal = vk.where_item_note("charcoal", "elder", inv, names)
+    ore = vk.where_item_note("iron_ore", "elder", inv, names)
+    herbs = vk.where_item_note("healing_herb", "blacksmith", inv, names)
+    nobody = vk.where_item_note("charcoal", "elder", inv, names, trade={})
+    forge = vk.where_place_note("forge_anvil", (0.0, 0.0))
+    here = vk.where_place_note("well", (-150.0, 80.0))
+    unknown = vk.where_unknown_note("mill")
+    notes_ok = ("you sell it yourself (1 left)" in smith_charcoal and "Garrick sells it (1 left)" in elder_charcoal
+                and "ore outcrop" in ore and "sells" not in ore and "wild herbs" in herbs and "Elder Maren sells it (3 left)" in herbs
+                and "Nobody in the village" in nobody and "do not invent" in nobody.lower()
+                and "east of here" in forge and "you are there now" in here and "'mill'" in unknown and "do not know" in unknown)
+    # the guard for where-answers (added after the in-game run: Garrick told the truth, then added "try the nearby forest")
+    note = smith_charcoal + " where do i find charcoal"
+    caught = [t for t in ("If you need some, you might try the nearby forest.", "It's a few days' walk south of here.",
+                          "Watch out for the bears on the way.") if not vp.where_mismatches(t, note)]
+    allowed = [t for t in ("I sell it myself, but I have none left.", "I don't know where else you'd find any.",
+                           "Charcoal's scarce these days.") if vp.where_mismatches(t, note)]
+    notes_ok = notes_ok and not caught and not allowed
+    check("K1", not bad and notes_ok, "resolver wrong: %s; notes: smith %r | elder %r | ore %r | herbs %r | none %r | forge %r | here %r | unknown %r"
+          % (bad, smith_charcoal[:90], elder_charcoal[:90], ore[:120], herbs[:140], nobody[:60], forge, here[:60], unknown[:60]))
+
+
+def j1():
+    """Spec J1 (written before the code): villagers use up what their work needs; a real shortage of something the village can supply
+    becomes a job, after the fixed story jobs, with a reward from the trade table that the villager can pay; one nobody can supply
+    stays a shortage it knows about; the job completes like any other; the prompt states the stock."""
+    N = vq.DATA["needs"]
+    inv = w.new_inventories()
+    q = vq.Quests(inv)
+    # the fixed job comes first
+    first = q.task_for("blacksmith")
+    fixed_first = first is not None and first["id"] == "smith_ore"
+    q.status["smith_ore"] = "done"
+    # iron ore: none in stock, gathered at the outcrop -> a job; charcoal: he is the only seller -> no job, a known shortage
+    job = q.task_for("blacksmith")
+    want_qty = min(N["max_qty"], [n for n in N["villagers"]["blacksmith"] if n["item"] == "iron_ore"][0]["keep"] - w.count(inv, "blacksmith", "iron_ore"))
+    price = -(-vq.buy_price("iron_ore", want_qty) * (100 + int(N["bonus_percent"])) // 100)
+    job_ok = (job is not None and job["requires"] == {"iron_ore": want_qty} and job["reward"] == {"coin": min(price, w.count(inv, "blacksmith", "coin"))}
+              and job["giver"] == "blacksmith")
+    no_charcoal = not any("charcoal" in t["requires"] for t in q.made)
+    section = q.work_section("blacksmith")
+    stock_shown = "charcoal: 1" in section and "nobody in the village can get it" in section and "iron ore: 0" in section
+    # the job completes: handed over, paid, stock back up, and no new job while stocked
+    q.pending["blacksmith"] = {"kind": "task", "id": job["id"]}
+    q.handle_action("blacksmith", "accept", 0, {"items": [], "verified": False, "value": 0})
+    inv["player"]["iron_ore"] = want_qty
+    coins_before = w.count(inv, "player", "coin")
+    gift = w.make_gift([("iron_ore", want_qty)], inv)
+    for it, n in gift["items"]:
+        w.transfer(inv, "player", "blacksmith", it, n)
+    done = q.handle_action("blacksmith", "give", 0, gift)
+    paid = w.count(inv, "player", "coin") - coins_before
+    completed = done["event"] == "completed" and paid == job["reward"]["coin"] and w.count(inv, "blacksmith", "iron_ore") == want_qty
+    # use: an hour of work uses per_hour; never below zero; other activities use nothing
+    before = w.count(inv, "blacksmith", "iron_ore")
+    q.use("blacksmith", "work", 240)
+    used = before - w.count(inv, "blacksmith", "iron_ore")
+    q.use("blacksmith", "socialise", 600)
+    idle_same = w.count(inv, "blacksmith", "iron_ore") == before - used
+    q.use("blacksmith", "work", 100000)
+    floor = w.count(inv, "blacksmith", "iron_ore") == 0 and w.count(inv, "blacksmith", "charcoal") == 0
+    per = [n for n in N["villagers"]["blacksmith"] if n["item"] == "iron_ore"][0]["per_hour"]
+    # the elder: a small shortfall is not a job; working uses herbs; then it is
+    q2 = vq.Quests(w.new_inventories())
+    q2.status["elder_herbs"] = "done"
+    small = q2.task_for("elder") is None
+    q2.use("elder", "work", 60 * 12)
+    herbs_job = q2.task_for("elder")
+    check("J1", fixed_first and job_ok and no_charcoal and stock_shown and completed and used == int(4 * per) and idle_same and floor
+          and small and herbs_job is not None and "healing_herb" in herbs_job["requires"],
+          "fixed first %s; job %s (want %d iron ore for %d coin) ok %s; no charcoal job %s; stock shown %s (%r); completed %s (paid %d); "
+          "4 h work used %d; idle same %s; floor %s; elder small shortfall no job %s, after 12 h work %s"
+          % (fixed_first, job and (job["requires"], job["reward"]), want_qty, price, job_ok, no_charcoal, stock_shown, section[-160:],
+             completed, paid, used, idle_same, floor, small, herbs_job and herbs_job["requires"]))
+
+
+def t16():
+    """Spec T16 (written before the code; the owner's playtest: the game offered 'bring 3 iron ore for 14 coin' and Garrick said 'help me
+    shoe some horses and earn 8 more coins'): with a real job open, a sentence offering work may state only that job's numbers."""
+    inv = w.new_inventories()
+    q = vq.Quests(inv)
+    job = {"id": "need_blacksmith_iron_ore_1", "giver": "blacksmith", "title": "Bring 3 iron ore", "offer": "You want the player to bring you 3 iron ore.",
+           "requires": {"iron_ore": 3}, "reward": {"coin": 14}, "trust": 4, "min_trust": -9}
+    q.made.append(job)
+    q.pending["blacksmith"] = {"kind": "task", "id": job["id"]}
+    notes = "JUST NOW: you offer the player a job: " + job["offer"]
+    flagged = [t for t in ("If you're willin' to lend a hand, you can help me shoe some horses and earn 8 more coins.",
+                           "Bring me 3 iron ore and I'll pay you 20 coins.", "Help me out and earn yourself 8 coins.")
+               if not q.job_mismatches(t, "blacksmith", notes)]
+    fine = [t for t in ("Bring me 3 iron ore and I'll pay you 14 coins.", "There's work for you if you want it.",
+                        "I need someone to bring me 3 iron ore.", "Thanks, lad.") if q.job_mismatches(t, "blacksmith", notes)]
+    detected = [t for t in ("If you're willin' to lend a hand, you can help me shoe some horses and earn 8 more coins.",) if not vq.job_offers(t)]
+    check("T16", not flagged and not fine and not detected, "not flagged %s; wrongly flagged %s; not read as a job offer %s" % (flagged, fine, detected))
+
+
+def t17():
+    """Spec T17 (written before the code; the owner-directed in-game run: the game offered 'bring 3 iron ore for 14 coin' and Garrick
+    said 'Not at the moment'): when the game offers a job this turn, the reply names what the job asks for."""
+    q = vq.Quests(w.new_inventories())
+    job = {"id": "need_blacksmith_iron_ore_1", "giver": "blacksmith", "title": "Bring 3 iron ore", "offer": "You want the player to bring you 3 iron ore.",
+           "requires": {"iron_ore": 3}, "reward": {"coin": 14}, "trust": 4, "min_trust": -9}
+    q.made.append(job)
+    q.pending["blacksmith"] = {"kind": "task", "id": job["id"]}
+    missing = [t for t in ("Not at the moment. You've done well.", "I've got a few iron daggers that need making.")
+               if not q.offer_omissions(t, "blacksmith", "offered")]
+    fine = [t for t in ("Aye, bring me 3 iron ore and there's 14 coins in it.", "I could use some more ore, if you're up for it.")
+            if q.offer_omissions(t, "blacksmith", "offered")]
+    other_turn = q.offer_omissions("Not at the moment.", "blacksmith", "quoted")
+    check("T17", not missing and not fine and not other_turn, "missed %s; wrongly %s; on a turn with no offer %s" % (missing, fine, other_turn))
+
+
 def main():
+    t17()
+    t16()
+    j1()
+    k1()
+    v15_work()
     v12_a6()
     a7_a8()
     t14()

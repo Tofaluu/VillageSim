@@ -479,6 +479,90 @@ def v12_a6_checks(run):
               "decided %s; passed %r; Garrick knows %s; her memory says done %s" % (decided.groups(), passed.group(1)[:60] if passed else None, knows, kept))
 
 
+def k1_j1_checks(run):
+    """Spec K1 and J1 in the game (the owner's playtest of 2026-11-17). K1: asked where to find charcoal, Garrick is told the truth (he
+    sells it himself) and his reply invents no place, direction, journey or creature. J1: once his fixed job is done, asking him for work
+    gets a job made from a real shortage, which completes when the items are handed over, and he pays what it promised."""
+    import village_quests as vq
+    sys.path.insert(0, os.path.join(te.ROOT, "tools"))
+    import eval_knowledge as ek
+
+    def wait_log(pattern, since, timeout):
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            m = re.search(pattern, run.new_log()[since:])
+            if m:
+                return m
+            time.sleep(1.0)
+        return None
+
+    def open_beside(entity):
+        p = npc_positions(run, len(run.new_log())).get(entity) or (0, 0)
+        te.console("village.TeleportPlayer %d %d" % (p[0] - 120, p[1]))
+        time.sleep(1.0)
+        run.ui("open", entity)
+        return run.ui_wait("state=Input", 45)
+
+    def say(entity, line):
+        # a villager may end the talk itself (mealtime, its own life; spec C3): open it again, as a player would (first run: the
+        # smith left for his meal mid-job and the next lines went nowhere)
+        if "open=1" not in run.ui("state"):
+            open_beside(entity)
+        mk = len(run.new_log())
+        run.ui("say", line)
+        time.sleep(1.0)
+        if "say -> sent" not in run.new_log()[mk:]:  # it was saying goodbye: let the box close, open it again, say it again
+            time.sleep(6.0)
+            if "open=1" in run.ui("state"):
+                run.ui("close")
+                time.sleep(1.0)
+            open_beside(entity)
+            mk = len(run.new_log())
+            run.ui("say", line)
+        reply = wait_log(r"\[%s\] (.*) \(\w+/\w*\) actions=" % entity, mk, 60)
+        run.ui_wait("state=Input", 30)
+        return mk, reply.group(1) if reply else ""
+
+    set_hour(10.0)
+    time.sleep(3.0)
+    open_beside("blacksmith")
+    mk, text = say("blacksmith", "where do i find charcoal")
+    note = re.search(r"\[knowledge\] blacksmith asked where: ([^\r\n]*)", run.new_log()[mk:])
+    bad = ek.invented(text, note.group(1) if note else "", "where do i find charcoal", "blacksmith")
+    run.check("K1 asked where to find charcoal, Garrick is told he sells it himself, and his reply invents no place, direction, journey or creature",
+              bool(note) and "you sell it yourself" in note.group(1) and bool(text) and not bad,
+              "note %r; reply %r; invented %s" % (note.group(1)[:120] if note else None, text[:120], bad))
+    # J1: finish his fixed job, then ask again
+    te.console("village.Give iron_ore 3")
+    time.sleep(1.0)
+    j1_start = len(run.new_log())  # the job may be made while a reply's prompt is built (it asks whether there is work): look from here
+    events = []
+    for line in ("Is there any work I can do?", "Sure, I'll do it.", "Here, take these 3 iron ore."):
+        mk, _ = say("blacksmith", line)
+        ev = re.search(r"\[blacksmith\] appraisal: [^\n]*event=(\w*)", run.new_log()[mk:])
+        events.append(ev.group(1) if ev else None)
+    mk, _ = say("blacksmith", "Got any more work for me?")
+    need = re.search(r"\[need\] blacksmith is short of (\w+) \((\d+) of (\d+)\): job (\w+), reward (\d+) coin", run.new_log()[j1_start:])
+    offered = re.search(r"\[blacksmith\] appraisal: [^\n]*event=(\w*)", run.new_log()[mk:])
+    done = None
+    if need and offered and offered.group(1) == "offered":
+        item, stock, keep = need.group(1), int(need.group(2)), int(need.group(3))
+        qty = min(vq.NEEDS["max_qty"], keep - stock)
+        say("blacksmith", "Yes, I'll do it.")
+        te.console("village.Give %s %d" % (item, qty))
+        time.sleep(1.0)
+        mk, _ = say("blacksmith", "Here, take these %d %s." % (qty, item.replace("_", " ")))
+        seg = run.new_log()[mk:]
+        ev = re.search(r"\[blacksmith\] appraisal: [^\n]*event=(\w*)", seg)
+        paid = re.search(r"blacksmith -> player: (\d+) coins?", seg)
+        done = (ev.group(1) if ev else None, int(paid.group(1)) if paid else None, int(need.group(5)))
+    run.check("J1 after his fixed job, asking Garrick for work gets a job from a real shortage; handing the items over completes it and he pays what it promised",
+              events == ["offered", "accepted", "completed"] and bool(need) and bool(done) and done[0] == "completed" and done[1] == done[2],
+              "fixed job %s; need %s; offered %s; finished %s" % (events, need.group(0) if need else None, offered.group(1) if offered else None, done))
+    run.ui("close")
+    time.sleep(2.0)
+
+
 def loop_checks(run):
     """Spec G9 (owner and Codex, 2026-11-17), through the real dialogue box and model: the player tells the elder something; when
     she meets the blacksmith she chooses whether to pass it on (G6; if she keeps it, they meet again on later days); he remembers
@@ -570,6 +654,9 @@ def main():
             raise StopIteration
         if "--only" in sys.argv and "v12" in sys.argv:  # development: just the V12 promises and the A6 message
             v12_a6_checks(run)
+            raise StopIteration
+        if "--only" in sys.argv and "k1" in sys.argv:  # development: just the K1 knowledge and the J1 jobs
+            k1_j1_checks(run)
             raise StopIteration
 
         # --- the day/night cycle ------------------------------------------------------------------------------
@@ -1067,6 +1154,7 @@ def main():
         loop_checks(run)
         a7_checks(run)
         v12_a6_checks(run)
+        k1_j1_checks(run)
 
         scenario(run, "thoughts, the model off", hour=10.0)
         run.say("elder", threat)

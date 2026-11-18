@@ -94,5 +94,12 @@ namespace VillagePrompts
 	/** Spec G7 (E74): a sentence saying the player told it something it only heard from another villager. Mirror of
 	 *  village_prompts.told_by_mismatches. */
 	VILLAGESIMHD2D_API TArray<FString> ToldByMismatches(const FString& Text, const TArray<FString>& Facts);
+	/** Spec V15: [the note] if the reply calls the person it talks to 'the player' (prompts/guard.json player_words). */
+	VILLAGESIMHD2D_API TArray<FString> PlayerMentions(const FString& Text);
+	/** Spec K1: directions, journeys, creatures or land in a reply to a where-question that Known (the game's answer and the player's
+	 *  line) does not contain (prompts/guard.json where_words). Mirrors village_prompts.where_mismatches. */
+	VILLAGESIMHD2D_API TArray<FString> WhereMismatches(const FString& Text, const FString& Known);
+	/** Spec V16: the note for the one extra try when every sentence of the retried reply made something up. */
+	VILLAGESIMHD2D_API FString RescueNote();
 	VILLAGESIMHD2D_API TArray<FString> WrongPlaces(const FString& Text, const TSet<FString>& Here, const TArray<TPair<FString, FString>>& Forms);
 }

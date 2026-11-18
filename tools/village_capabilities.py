@@ -99,6 +99,29 @@ def _phrase_person(line, cap, people):
     return ""
 
 
+def _phrase_thing(line, cap):
+    """Spec K1: (item, place) a capability's {thing} phrases name: the phrase's words, then the rest of the line names a known
+    item (first) or place, typos corrected; (None, '') when no phrase matches or what follows names nothing known."""
+    c = CAPS["capabilities"][cap]
+    toks = _TOKEN.findall(correct(line))
+    for phrase in c.get("phrases", []):
+        p = phrase.split()
+        if p[-1] != "{thing}":
+            continue
+        head = p[:-1]
+        for i in range(len(toks) - len(head) + 1):
+            if toks[i:i + len(head)] != head:
+                continue
+            rest = " ".join(toks[i + len(head):])
+            items = vw.mentioned_items(rest)
+            if items:
+                return items, ""
+            place = _place_in(rest)
+            if place:
+                return None, place
+    return None, ""
+
+
 def correct_people_line(line, people):
     return _correct_people(line, people) if people else line.lower()
 
@@ -165,7 +188,14 @@ def _said(target):
 
 def _target(out, ttype, target, line, people=()):
     """Resolves the capability's target into out (place, items, person, said)."""
-    if ttype == "person":
+    if ttype == "thing":  # an item first, then a place (spec K1)
+        out["items"] = (vw.mentioned_items(target) or vw.mentioned_items(line) or vw.mentioned_items(correct(target))
+                        or vw.mentioned_items(correct(line)))
+        if not out["items"]:
+            out["place"] = _place_in(target) or _place_in(correct(target)) or _place_in(line) or _place_in(correct(line))
+        if not out["items"] and not out["place"]:
+            out["said"] = _said(target)
+    elif ttype == "person":
         out["person"] = (_person_in(target, people) or _person_in(line, people) or _person_in(_correct_people(target, people), people)
                          or _person_in(_correct_people(line, people), people))
         if not out["person"]:
@@ -204,9 +234,17 @@ def resolve(request, target, line, pending=False, people=()):
         return out
     # 1b. a capability's own phrases naming a villager ('tell Garrick', 'let the smith know'; spec A6)
     for k in enabled():
-        who = _phrase_person(line, k, people) if caps[k].get("phrases") else ""
+        if not caps[k].get("phrases"):
+            continue
+        kind = caps[k]["handler"].split(".", 1)[1]
+        if caps[k]["target"] == "thing":  # 'where do i find charcoal', 'wheres teh tavren' (spec K1)
+            items, place = _phrase_thing(line, k)
+            if items or place:
+                out.update(cap=k, handler=caps[k]["handler"], kind=kind, items=items or [], place=place, source="phrases")
+                return out
+            continue
+        who = _phrase_person(line, k, people)
         if who:
-            kind = caps[k]["handler"].split(".", 1)[1]
             out.update(cap=k, handler=caps[k]["handler"], kind=kind, person=who, source="phrases")
             return out
     # 2. the trade and job rules read the line as written, or with typos of items corrected: they decide, as before

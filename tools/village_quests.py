@@ -19,6 +19,9 @@ TRADE = DATA["trade"]
 PRICING = DATA["pricing"]
 INTENTS = DATA["intents"]
 NOTES = DATA["notes"]
+NEEDS = DATA["needs"]  # spec J1: what villagers' work uses, and when a shortage becomes a job
+with open(os.path.join(w.ROOT, "data", "gather.json"), encoding="utf-8") as _gf:
+    GATHER_ITEMS = {s["item"] for s in json.load(_gf)["spots"]}
 
 
 def _has(line, intent):
@@ -138,26 +141,38 @@ class Quests:
         """Mirror of UVillageQuestSubsystem::WorkSection: the job the NPC really has for the player (spec T12)."""
         active, pend = self.active_task(npc), self.pending.get(npc, {})
         if active:
-            return _fill(GOODS["work_active"], offer=active["offer"])
+            return _fill(GOODS["work_active"], offer=active["offer"]) + self.stock_line(npc)
         if pend.get("kind") == "task":
-            return _fill(GOODS["work_offered"], offer=next(t for t in TASKS if t["id"] == pend["id"])["offer"])
-        return GOODS["work_open"] if self.task_for(npc) else GOODS["work_none"]
+            return _fill(GOODS["work_offered"], offer=next(t for t in self.all_tasks() if t["id"] == pend["id"])["offer"]) + self.stock_line(npc)
+        return (GOODS["work_open"] if self.task_for(npc) else GOODS["work_none"]) + self.stock_line(npc)
+
+    def offer_omissions(self, reply, npc, event):
+        """Spec T17: when the game offered a job this turn (event 'offered'), the reply must name what it asks for; [the note] if it
+        names none of the job's items. Mirrors UVillageQuestSubsystem::OfferOmissions."""
+        pend = self.pending.get(npc, {})
+        if event != "offered" or pend.get("kind") != "task":
+            return []
+        job = next((t for t in self.all_tasks() if t["id"] == pend["id"]), None)
+        if not job or {it for it, _ in w.mentioned_items(reply)} & set(job["requires"]):
+            return []
+        return [_fill(GOODS["offer_left_out"], offer=job["offer"])]
 
     def job_mismatches(self, reply, npc, notes):
         """Spec T12: sentences offering the player a job the NPC does not have. A job is real when the game offered it this turn
         (its text is in the notes), it waits for an answer, or it is under way; the sentence may name only that job's items."""
-        allowed, real = set(), False
-        for t in TASKS:
+        allowed, real, numbers = set(), False, set()
+        for t in self.all_tasks():
             if t["giver"] == npc and (t["offer"] in notes or self.status.get(t["id"]) == "active"
                                       or (self.pending.get(npc, {}).get("kind") == "task" and self.pending[npc]["id"] == t["id"])):
                 real = True
                 allowed |= set(t["requires"])
+                numbers |= set(t["requires"].values()) | set(t["reward"].values())  # spec T16: the job's own numbers
         out = []
         for s in re.findall(r"[^.!?]+[.!?]*", reply):
             if not job_offers(s):
                 continue
             items = {it for it, _ in w.mentioned_items(s) if it != "coin"}
-            if real and items <= allowed:
+            if real and items <= allowed and vp.numbers_in(s) <= numbers:  # its items, and only its numbers (spec T16)
                 continue
             out.append("a job you do not have: \"%s\"" % s.strip()[:70])
         return out
@@ -192,18 +207,73 @@ class Quests:
         self.status = {}   # task id -> "active" | "done"
         self.progress = {}  # task id -> {item: brought so far} (spec T14: a job may be brought in parts)
         self.pending = {}  # npc entity -> proposal dict
+        self.made = []     # spec J1: jobs made from villagers' shortages (kept in the save with the rest)
+        self.used = {}     # (npc, item) -> what its work used and has not yet taken from the stock (a fraction of one)
 
-    def task_for(self, npc):
-        for t in TASKS:
-            if t["giver"] == npc and t["id"] not in self.status:
-                return t
+    def all_tasks(self):
+        """The fixed story jobs, then the jobs made from shortages (spec J1)."""
+        return TASKS + self.made
+
+    def obtainable(self, item, npc):
+        """Spec J1: the village can supply item to npc: it is gathered somewhere, or another villager sells it and has some."""
+        return item in GATHER_ITEMS or any(item in t.get("sells", []) and who != npc and w.count(self.inv, who, item) > 0
+                                           for who, t in TRADE.items())
+
+    def need_job(self, npc):
+        """Spec J1: the job npc's worst-first shortage makes (the first in data order with a shortfall of at least min_short the
+        village can supply, and a reward it can pay), added to the jobs; None if none. Mirrors UVillageQuestSubsystem::NeedJob."""
+        for n in NEEDS["villagers"].get(npc, []):
+            item, stock = n["item"], w.count(self.inv, npc, n["item"])
+            short = n["keep"] - stock
+            if short < NEEDS["min_short"] or not self.obtainable(item, npc):
+                continue
+            qty = min(short, NEEDS["max_qty"])
+            coins = min(w.count(self.inv, npc, "coin"), -(-buy_price(item, qty) * (100 + NEEDS["bonus_percent"]) // 100))
+            if coins < 1:
+                continue
+            k = sum(1 for t in self.made if t["giver"] == npc and item in t["requires"])
+            items = w.describe([(item, qty)])
+            job = {"id": "need_%s_%s_%d" % (npc, item, k + 1), "giver": npc, "title": _fill(NEEDS["title"], items=items),
+                   "offer": _fill(NEEDS["offer"], item=w.CATALOGUE[item]["name"], stock=stock, keep=n["keep"], items=items),
+                   "requires": {item: qty}, "reward": {"coin": coins}, "trust": NEEDS["trust"], "min_trust": NEEDS["min_trust"]}
+            self.made.append(job)
+            return job
         return None
 
+    def task_for(self, npc):
+        """The job npc has for the player: a fixed one not yet taken, an open job made from a shortage, or a new one (spec J1)."""
+        for t in self.all_tasks():
+            if t["giver"] == npc and t["id"] not in self.status:
+                return t
+        return self.need_job(npc)
+
     def active_task(self, npc):
-        for t in TASKS:
+        for t in self.all_tasks():
             if t["giver"] == npc and self.status.get(t["id"]) == "active":
                 return t
         return None
+
+    def use(self, npc, activity, minutes):
+        """Spec J1: npc spent `minutes` at `activity`: its work uses up what it needs (whole items leave the stock, never below 0)."""
+        for n in NEEDS["villagers"].get(npc, []):
+            if n["during"] != activity:
+                continue
+            key = (npc, n["item"])
+            self.used[key] = self.used.get(key, 0.0) + n["per_hour"] * minutes / 60.0
+            whole = int(self.used[key])
+            if whole > 0:
+                take = min(whole, w.count(self.inv, npc, n["item"]))
+                if take:
+                    self.inv[npc][n["item"]] = w.count(self.inv, npc, n["item"]) - take
+                self.used[key] -= whole
+
+    def stock_line(self, npc):
+        """Spec J1: what npc's work uses, its stock, and whether anyone here can supply it ('' if its work uses nothing)."""
+        parts = []
+        for n in NEEDS["villagers"].get(npc, []):
+            key = "stock_item" if self.obtainable(n["item"], npc) else "stock_item_none"
+            parts.append(_fill(GOODS[key], item=w.CATALOGUE[n["item"]]["name"], count=w.count(self.inv, npc, n["item"]), keep=n["keep"]))
+        return _fill(GOODS["stock_line"], stock="; ".join(parts)) if parts else ""
 
     def handle(self, npc, line, trust, gift):
         """
@@ -406,7 +476,7 @@ class Quests:
 
     def _accept(self, npc, pend, out):
         if pend["kind"] == "task":
-            task = next(t for t in TASKS if t["id"] == pend["id"])
+            task = next(t for t in self.all_tasks() if t["id"] == pend["id"])
             self.status[task["id"]] = "active"
             out["notes"] = _fill(NOTES["accepted"], offer=task["offer"])
             out["facts"].append((_fill(DATA["facts"]["accepted"], title=task["title"]), DATA["fact_importance"]["accepted"]))

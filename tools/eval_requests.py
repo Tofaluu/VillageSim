@@ -42,6 +42,11 @@ REQUESTS = [
     ("blacksmith", "I'd like to purchase an iron dagger.", "player_buys", None, "iron_dagger"),
     ("blacksmith", "would u buy my iron ore?", "player_sells", None, "iron_ore"),
     ("elder", "I have some healing herbs, want them for coin?", "player_sells", None, "healing_herb"),
+    # the owner's playtest (2026-11-17): asking for work, and asking where things are (spec K1)
+    ("blacksmith", "you need me to do anything?", "give_work", None, None),
+    ("blacksmith", "where do i find charcoal", "where_is", None, "charcoal"),
+    ("elder", "wheres the forge?", "where_is", "forge_anvil", None),
+    ("elder", "do you know where i can get iron ore", "where_is", None, "iron_ore"),
 ]
 # spec A6: passing the player's words on to another villager
 MESSAGES = [
@@ -67,6 +72,8 @@ NOTHING = [
     ("blacksmith", "My father was a smith too, he worked iron all his life."),
     ("elder", "Garrick told me you were wise."),
     ("blacksmith", "Maren said you make the best horseshoes."),
+    ("elder", "where are you from?"),
+    ("blacksmith", "i don't need anything, thanks"),
 ]
 TARGET_RIGHT, TARGET_FALSE = 0.85, 0.05
 

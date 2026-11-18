@@ -290,9 +290,17 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 		Backed.Add(VillageCapabilities::CapOf(TEXT("gossip.pass_message")));
 	}
 	Backed.Remove(FString());
-	auto MadeUp = [WeakQuests, Id, TrustNow, Notes, Asked, People, Speaker, Here, bKnowsWhere, PlaceForms, Facts, Backed](const FString& Text, const FString& Ctx)
+	// a where-question the game answered: the reply may not add places, ways or creatures the answer does not have (spec K1)
+	const FString WhereKnown = Appraisal.Asked.Kind == TEXT("where") ? Appraisal.Notes + TEXT(" ") + PlayerLine : FString();
+	const FString QuestEventNow = Appraisal.QuestEvent; // a job offered this turn must be stated (spec T17)
+	auto MadeUp = [WeakQuests, Id, TrustNow, Notes, Asked, People, Speaker, Here, bKnowsWhere, PlaceForms, Facts, Backed, WhereKnown, QuestEventNow](const FString& Text, const FString& Ctx)
 	{
 		TArray<FString> Made = VillageCapabilities::PromiseMismatches(Text, Backed); // a promise the game does not back (spec V12)
+		Made.Append(VillagePrompts::PlayerMentions(Text)); // 'the player' for the person it talks to (spec V15)
+		if (!WhereKnown.IsEmpty())
+		{
+			Made.Append(VillagePrompts::WhereMismatches(Text, WhereKnown));
+		}
 		Made.Append(VillagePrompts::Ungrounded(Text, Ctx));
 		Made.Append(VillagePrompts::RoleMismatches(Text, People, Speaker)); // a known person in a role not theirs (spec V13)
 		Made.Append(VillagePrompts::ToldByMismatches(Text, Facts)); // the player 'told' it what another villager did (spec G7)
@@ -307,6 +315,7 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 		{
 			Made.Append(Q->PriceMismatches(Text, Id, TrustNow, Notes, Asked));
 			Made.Append(Q->JobMismatches(Text, Id, Notes));
+			Made.Append(Q->OfferOmissions(Text, Id, QuestEventNow));
 		}
 		return Made;
 	};
@@ -317,7 +326,7 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 	}
 
 	TWeakObjectPtr<UVillageDialogueSubsystem> WeakThis(this);
-	const FVillageLLMCallback Finish = [WeakThis, WeakNpc, Id, Sentiment, bEnds, OnDone, Context, MadeUp](bool bOk, const FString& Content, const FString& Error)
+	const FVillageLLMCallback FinishFinal = [WeakThis, WeakNpc, Id, Sentiment, bEnds, OnDone, Context, MadeUp](bool bOk, const FString& Content, const FString& Error)
 	{
 		FVillageNPCResponse R;
 		R.bEndsConversation = bEnds;
@@ -389,10 +398,36 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 		OnDone(R);
 	};
 
+	// spec V16: when every sentence of the retried reply made something up, removing them would leave nothing that fits the moment
+	// (after a gift: "I'd rather not put a number on it"): one more try, told to say it plainly, before the unsure line
+	const FVillageLLMCallback Finish = [WeakThis, Req, FinishFinal, Context, MadeUp, Id](bool bOk, const FString& Content, const FString& Error)
+	{
+		UVillageDialogueSubsystem* Self = WeakThis.Get();
+		if (Self && Self->Backend && bOk)
+		{
+			const FString D = ParseResponse(Content).Dialogue;
+			const TArray<FString> Made = D.IsEmpty() || VillagePrompts::LeaksCharacter(D) ? TArray<FString>() : MadeUp(D, Context);
+			bool bAllBad = Made.Num() > 0;
+			for (const FString& S : VillagePrompts::Sentences(D))
+			{
+				bAllBad = bAllBad && MadeUp(S, Context).Num() > 0;
+			}
+			if (bAllBad)
+			{
+				UE_LOG(LogVillageLLM, Log, TEXT("[%s] every sentence of the retried reply made something up; asking once more to say it plainly"), *Id);
+				FVillageLLMRequest Rescue = Req;
+				Rescue.SystemPrompt += TEXT("\n") + VillagePrompts::UngroundedNote(Made) + TEXT("\n") + VillagePrompts::RescueNote();
+				Self->Submit(Rescue, FinishFinal);
+				return;
+			}
+		}
+		FinishFinal(bOk, Content, Error);
+	};
+
 	// A 3B model occasionally returns valid JSON with an empty dialogue (~1 in 80 in tools/sim_npc.py). One quick retry
 	// beats a "*stares silently*" and a lost turn (the player's introduction would never reach reflection).
 	// The same single retry covers an out-of-character reply (output guard, spec V4): the second attempt is told what went wrong.
-	Submit(Req, [WeakThis, Req, Finish, Context, MadeUp](bool bOk, const FString& Content, const FString& Error)
+	Submit(Req, [WeakThis, Req, Finish, FinishFinal, Context, MadeUp](bool bOk, const FString& Content, const FString& Error)
 	{
 		UVillageDialogueSubsystem* Self = WeakThis.Get();
 		if (Self && Self->Backend && bOk)
@@ -416,7 +451,7 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 				return;
 			}
 		}
-		Finish(bOk, Content, Error);
+		FinishFinal(bOk, Content, Error); // a first reply that needed no retry
 	});
 }
 

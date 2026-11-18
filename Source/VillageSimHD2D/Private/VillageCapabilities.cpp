@@ -290,11 +290,81 @@ FString VillageCapabilities::Correct(const FString& Text, const UVillageInventor
 
 namespace
 {
+	/** Spec K1: what a capability's {thing} phrases name: the phrase's words, then the rest of the line names a known item (first) or
+	 *  place, typos corrected. Mirrors _phrase_thing. Returns false when no phrase matches or what follows names nothing known. */
+	bool PhraseThing(const FString& Line, const TSharedPtr<FJsonObject>& C, const UVillageInventorySubsystem* Inv, TArray<TPair<FString, int32>>& OutItems, FString& OutPlace)
+	{
+		TArray<FString> Phrases;
+		C->TryGetStringArrayField(TEXT("phrases"), Phrases);
+		TArray<FString> Toks;
+		UVillageInventorySubsystem::Tokenize(VillageCapabilities::Correct(Line, Inv), Toks);
+		for (const FString& Phrase : Phrases)
+		{
+			TArray<FString> P;
+			Phrase.ParseIntoArrayWS(P);
+			if (P.Num() == 0 || P.Last() != TEXT("{thing}"))
+			{
+				continue;
+			}
+			P.Pop();
+			for (int32 i = 0; i + P.Num() <= Toks.Num(); ++i)
+			{
+				bool bMatch = true;
+				for (int32 k = 0; bMatch && k < P.Num(); ++k)
+				{
+					bMatch = Toks[i + k] == P[k];
+				}
+				if (!bMatch)
+				{
+					continue;
+				}
+				TArray<FString> RestToks;
+				for (int32 k = i + P.Num(); k < Toks.Num(); ++k)
+				{
+					RestToks.Add(Toks[k]);
+				}
+				const FString Rest = FString::Join(RestToks, TEXT(" "));
+				OutItems = Inv ? Inv->MentionedItems(Rest) : TArray<TPair<FString, int32>>();
+				if (OutItems.Num() > 0)
+				{
+					return true;
+				}
+				OutPlace = FVillageLife::PlaceIn(Rest, false);
+				if (!OutPlace.IsEmpty())
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
 	/** Resolves the capability's target into Out (place, items, person, said). Mirrors _target. */
 	void ResolveTarget(VillageCapabilities::FResolved& Out, const FString& TType, const FString& Target, const FString& Line, const UVillageInventorySubsystem* Inv,
 		const TArray<VillageCapabilities::FPerson>& People = TArray<VillageCapabilities::FPerson>())
 	{
-		if (TType == TEXT("person"))
+		if (TType == TEXT("thing")) // an item first, then a place (spec K1)
+		{
+			if (Inv)
+			{
+				Out.Items = Inv->MentionedItems(Target);
+				Out.Items = Out.Items.Num() ? Out.Items : Inv->MentionedItems(Line);
+				Out.Items = Out.Items.Num() ? Out.Items : Inv->MentionedItems(VillageCapabilities::Correct(Target, Inv));
+				Out.Items = Out.Items.Num() ? Out.Items : Inv->MentionedItems(VillageCapabilities::Correct(Line, Inv));
+			}
+			if (Out.Items.Num() == 0)
+			{
+				Out.Place = FVillageLife::PlaceIn(Target, false);
+				Out.Place = Out.Place.IsEmpty() ? FVillageLife::PlaceIn(VillageCapabilities::Correct(Target, Inv), false) : Out.Place;
+				Out.Place = Out.Place.IsEmpty() ? FVillageLife::PlaceIn(Line, false) : Out.Place;
+				Out.Place = Out.Place.IsEmpty() ? FVillageLife::PlaceIn(VillageCapabilities::Correct(Line, Inv), false) : Out.Place;
+			}
+			if (Out.Items.Num() == 0 && Out.Place.IsEmpty())
+			{
+				Out.Said = SaidOf(Target);
+			}
+		}
+		else if (TType == TEXT("person"))
 		{
 			Out.Person = PersonIn(Target, People);
 			Out.Person = Out.Person.IsEmpty() ? PersonIn(Line, People) : Out.Person;
@@ -371,6 +441,22 @@ VillageCapabilities::FResolved VillageCapabilities::Resolve(const FString& Reque
 	for (const FString& Id : On)
 	{
 		const TSharedPtr<FJsonObject> C = Caps()->GetObjectField(Id);
+		if (VillageData::Str(C, TEXT("target"), CapsFile) == TEXT("thing")) // 'where do i find charcoal', 'wheres teh tavren' (spec K1)
+		{
+			TArray<TPair<FString, int32>> Items;
+			FString ThingPlace;
+			if (PhraseThing(Line, C, Inv, Items, ThingPlace))
+			{
+				Out.Cap = Id;
+				Out.Handler = VillageData::Str(C, TEXT("handler"), CapsFile);
+				Out.Handler.Split(TEXT("."), nullptr, &Out.Kind);
+				Out.Items = Items;
+				Out.Place = ThingPlace;
+				Out.Source = TEXT("phrases");
+				return Out;
+			}
+			continue;
+		}
 		const FString Who = PhrasePerson(Line, C, People);
 		if (!Who.IsEmpty())
 		{

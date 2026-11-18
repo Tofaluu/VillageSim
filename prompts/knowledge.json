@@ -1,0 +1,17 @@
+{
+  "_comment": "Spec K1: how the game tells a villager the true answer to 'where is X' before it speaks (VillageKnowledge.cpp, tools/village_knowledge.py). Directions are in the village's frame: +x is north (up the screen), +y is east. A spot within at_cm of a named place is 'at' it; otherwise it is the 8-way direction from the nearest named place. Distances are from where the villager stands (distance: [up to cm, words], first that fits).",
+  "directions": ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"],
+  "at_cm": 200,
+  "distance": [[250, "right here"], [900, "a short walk"], [2000, "across the village"], [100000, "at the edge of the village"]],
+  "source_gather": "{label} by {place}",
+  "source_gather_dir": "{label} {direction} of {place}",
+  "source_sells": "{name} sells it ({stock} left)",
+  "source_sells_out": "{name} sells it but has none left",
+  "source_sells_self": "you sell it yourself ({stock} left)",
+  "source_sells_self_out": "you sell it yourself but have none left",
+  "where_item": "\nJUST NOW: the player asked where to find {item}. What the village knows: {sources}. Tell them that in your own words, and nothing else about where it is.",
+  "where_item_none": "\nJUST NOW: the player asked where to find {item}. Nobody in the village gathers it or has any to sell, and you do not know where else to get it: say so plainly. Do not invent a place, a direction or a journey.",
+  "where_place": "\nJUST NOW: the player asked where {place} is: it is {direction} of here, {distance}.",
+  "where_place_here": "\nJUST NOW: the player asked where {place} is: you are there now.",
+  "where_unknown": "\nJUST NOW: the player asked where to find '{said}'. You have never heard of it in this village: say you do not know. Do not invent a place, a direction or a journey."
+}

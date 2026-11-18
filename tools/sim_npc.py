@@ -238,15 +238,18 @@ class Npc:
 
         def made_up(text):  # everything the game's fact-check flags (V9 numbers/names, T11 prices, T12 jobs, V12 promises)
             return (vp.promise_mismatches(text, backed) + vp.ungrounded(text, context) + q.price_mismatches(text, self.entity, self.trust, notes_now, asked)
-                    + self.quests.job_mismatches(text, self.entity, notes_now) + vp.role_mismatches(text, PEOPLE, self.name))
+                    + self.quests.job_mismatches(text, self.entity, notes_now) + vp.role_mismatches(text, PEOPLE, self.name)
+                    + vp.player_mentions(text) + self.quests.offer_omissions(text, self.entity, turn.get("event", "")))
         context = system + " " + " ".join(m["content"] for m in self.hist)  # everything the NPC was given (spec V9)
         asked = [it for it, _ in w.mentioned_items(line)]  # a price with no item named refers to these (spec T11)
         obj, d, sentences = None, "", []
         bad_nums = []
-        for attempt in range(2):  # one retry: empty reply, broke character (V4), or numbers nobody gave it (V9)
+        for attempt in range(3):  # one retry: empty reply, broke character (V4), or numbers nobody gave it (V9); a third only to rescue (V16)
             sys_p = system + ("\n" + vp.GUARD_RETRY_NOTE if "GUARD_RETRY" in turn["flags"] else "")
             if "NUM_RETRY" in turn["flags"]:
                 sys_p += "\n" + vp._GUARD["ungrounded_note"].replace("{numbers}", ", ".join(str(n) for n in bad_nums))
+            if attempt == 2:
+                sys_p += "\n" + vp._GUARD["rescue_note"]
             content, dt, _ = eval_npc.post(self.model, sys_p, self.hist, self.schema, seed=1000 * self.seed + len(self.hist) + 7 * attempt)
             turn["sec"] += dt
             try:
@@ -275,6 +278,10 @@ class Npc:
                 break
             if attempt == 0:
                 turn["flags"].append("GUARD_RETRY" if leaked else ("NUM_RETRY" if bad_nums else "RETRIED"))
+            if attempt == 1:  # a third try only when every sentence would be removed (spec V16), as the game does
+                if not (d and not leaked and bad_nums and not [x for x in re.findall(r"[^.!?]+[.!?]*", d) if not made_up(x)]):
+                    break
+                turn["flags"].append("RESCUE")
         if not d:
             self.hist.pop()
             turn.update(ok=False, dialogue="*stares silently*", emotion="?", raw_sentences=0)

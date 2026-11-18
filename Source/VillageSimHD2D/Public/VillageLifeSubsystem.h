@@ -50,6 +50,8 @@ public:
 	/** Spec A5: the player asks the villager to do something with them. The life rules decide (an agreement is a promise at
 	 *  once); returns the note for the reply prompt ('' if the line asks nothing), bOutSetsOff when it agreed. */
 	FString Request(const FString& NpcId, const FString& Line, bool& bOutSetsOff);
+	/** Spec J1: a minute of each villager's life uses up what its activity needs (UVillageQuestSubsystem::Use). */
+	void UseNeeds(double Minutes);
 	/** Spec A7: the same, when the game already knows what is asked (the judge's reading, resolved by VillageCapabilities). */
 	FString RequestKnown(const FString& NpcId, const FString& Kind, const FString& Place, const FString& Said, bool& bOutSetsOff);
 	/** The player's conversation with it just ended (spec C6): it does not walk straight back up to them. */

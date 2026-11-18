@@ -169,6 +169,26 @@ def told_by_mismatches(text, facts):
     return out
 
 
+def where_mismatches(text, known):
+    """Spec K1: ['forest (the village does not know that; ...)'] for each direction, journey, creature or piece of land in a reply to a
+    where-question that `known` (the game's answer and the player's line) does not contain. Mirrors VillagePrompts::WhereMismatches."""
+    t, k = text.lower().replace("\u2019", "'"), known.lower().replace("\u2019", "'")
+    out = []
+    for p in _GUARD["where_words"]:
+        for m in re.finditer(p, t):
+            word = m.group(0)
+            note = _GUARD["where_note"].replace("{word}", word)
+            if word not in k and note not in out:
+                out.append(note)
+    return out
+
+
+def player_mentions(text):
+    """Spec V15: [the note] if the reply calls the person it talks to 'the player'. Mirrors VillagePrompts::PlayerMentions."""
+    t = text.lower().replace("’", "'")
+    return [_GUARD["player_note"]] if any(re.search(p, t) for p in _GUARD["player_words"]) else []
+
+
 def promise_mismatches(text, backed):
     """Spec V12: ['promising to bring (you cannot do that)', ...] for each promise in the reply the game does not back. backed: the
     capabilities committed now (agreed this turn or still running). A verb of a capability is backed only while that capability is

@@ -118,7 +118,10 @@
     "\\b(job|jobs|task|tasks|errand|errands|chore|chores|work)\\s+for\\s+(you|ye|thee|ya)\\b",
     "\\b(need|needs|want|wants|could use|looking for)\\s+(someone|somebody|a hand|you|ye|ya)\\s+to\\s+(fetch|bring|gather|collect|find|get|go|run|deliver|carry|chop|haul|hunt|pick)\\b",
     "\\b(fetch|bring|gather|collect|find|get)\\s+me\\b",
-    "\\b(could|can|would|will)\\s+(you|ye|ya)\\s+(fetch|bring|gather|collect|find|get|go and|run to|deliver|haul)\\b"
+    "\\b(could|can|would|will)\\s+(you|ye|ya)\\s+(fetch|bring|gather|collect|find|get|go and|run to|deliver|haul)\\b",
+    "\\b(?:lend|give)\\s+(?:me\\s+)?a hand\\b",
+    "\\bhelp me\\b.{0,40}\\bearn\\b",
+    "\\b(?:earn|make)\\s+(?:yourself\\s+)?(?:\\d+|a few|some)\\s+(?:more\\s+)?coins?\\b"
   ],
   "negation_pattern": "\\b(no|nothing|not|never|none|nay|naught|without)\\b|n't\\b",
   "clause_break_pattern": ",|;|:|\\bbut\\b|\\bthough\\b|\\bhowever\\b",
@@ -288,5 +291,21 @@
     "y'all"
   ],
   "promise_note_uncommitted": "promising to {verb} (you have not agreed to that)",
-  "promise_note_cannot": "promising to {verb} (you cannot do that)"
+  "promise_note_cannot": "promising to {verb} (you cannot do that)",
+  "_player_words": "Spec V15: the villager calls the person it talks to 'you'; 'the player' is the prompts' word for them.",
+  "player_words": [
+    "\\bthe player(?:'s)?\\b"
+  ],
+  "player_note": "calling the person you are talking to 'the player' (say 'you')",
+  "_rescue": "Spec V16: when every sentence of the retried reply made something up, one more try with this note before the unsure line.",
+  "rescue_note": "Say it again plainly, in one or two short sentences in your own words, answering what was just said; leave out anything you were not told.",
+  "_job_amounts": "Spec T16: with a real job open (offered this turn, waiting for an answer, or under way), a sentence offering work may state only that job's numbers: the quantities it needs and its coin reward.",
+  "_where_words": "Spec K1: when the game told the villager where something is this turn (where_is), a reply naming a direction, a journey, a creature or a piece of land that neither that answer nor the player's line contains is made up.",
+  "where_words": [
+    "\\b(?:north|south|east|west|north-east|north-west|south-east|south-west|northeast|northwest|southeast|southwest)\\b",
+    "\\b(?:days?'? walk|days? away|hours? away|miles?|leagues?|over the (?:hills?|mountains?|river))\\b",
+    "\\b(?:bears?|wolves|wolf|beasts?|dragons?|trolls?|bandits?)\\b",
+    "\\b(?:forest|woods|hills?|mountains?|river|stream|lake|caves?|swamp|marsh|mines?|quarry|coast|sea|valley|meadow|ruins)\\b"
+  ],
+  "where_note": "{word} (the village does not know that; say only what you were told)"
 }

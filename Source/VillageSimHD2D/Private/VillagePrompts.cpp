@@ -841,6 +841,60 @@ namespace VillagePrompts
 		}
 	}
 
+	TArray<FString> PlayerMentions(const FString& Text)
+	{
+		const FString File = TEXT("prompts/guard.json");
+		const TSharedPtr<FJsonObject> G = VillageData::Json(File);
+		TArray<FString> Out, Words;
+		if (!G.IsValid() || !G->TryGetStringArrayField(TEXT("player_words"), Words))
+		{
+			return Out;
+		}
+		const FString T = Text.ToLower().Replace(TEXT("\u2019"), TEXT("'"));
+		for (const FString& W : Words)
+		{
+			FRegexMatcher M(FRegexPattern(W), T);
+			if (M.FindNext())
+			{
+				Out.Add(VillageData::Str(G, TEXT("player_note"), File));
+				break;
+			}
+		}
+		return Out;
+	}
+
+	TArray<FString> WhereMismatches(const FString& Text, const FString& Known)
+	{
+		const FString File = TEXT("prompts/guard.json");
+		const TSharedPtr<FJsonObject> G = VillageData::Json(File);
+		TArray<FString> Out, Words;
+		if (!G.IsValid() || !G->TryGetStringArrayField(TEXT("where_words"), Words))
+		{
+			return Out;
+		}
+		const FString T = Text.ToLower().Replace(TEXT("\u2019"), TEXT("'"));
+		const FString K = Known.ToLower().Replace(TEXT("\u2019"), TEXT("'"));
+		const FString NoteT = VillageData::Str(G, TEXT("where_note"), File);
+		for (const FString& W : Words)
+		{
+			FRegexMatcher M(FRegexPattern(W), T);
+			while (M.FindNext())
+			{
+				const FString Word = M.GetCaptureGroup(0);
+				if (!K.Contains(Word))
+				{
+					Out.AddUnique(NoteT.Replace(TEXT("{word}"), *Word));
+				}
+			}
+		}
+		return Out;
+	}
+
+	FString RescueNote()
+	{
+		return VillageData::Str(VillageData::Json(TEXT("prompts/guard.json")), TEXT("rescue_note"), TEXT("prompts/guard.json"));
+	}
+
 	TArray<FString> ToldByMismatches(const FString& Text, const TArray<FString>& Facts)
 	{
 		TArray<FString> Out;

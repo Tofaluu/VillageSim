@@ -356,17 +356,34 @@ def main():
         rows, pend = run.listing("elder", "give")
         run.check("U2 Give list shows the player's items", rows is not None and "coin" in rows, str(rows))
 
-        a, r, chunk = run.act("blacksmith", "ask_work")
-        run.check("U2 'Ask for work' button: the finished chore is not offered again", event_of(a) == "no_work", str(event_of(a)))
+        # revised 2026-11-17 by the owner's direction (spec J1: real jobs from villagers' needs). Was: after his one fixed job the smith
+        # had no work at all. The finished chore is still never offered again; what he may offer now is a job made from a real shortage.
         import village_quests as vq
+        mk = len(run.new_log())
+        a, r, chunk = run.act("blacksmith", "ask_work")
+        need = re.search(r"\[need\] blacksmith is short of (\w+) \((\d+) of (\d+)\): job (\w+), reward (\d+) coin", run.new_log()[mk:])
+        offered_old = "smith_ore" in (chunk or "") and "Bring iron ore" in (chunk or "")
+        if event_of(a) == "offered" and need:
+            item, stock, keep = need.group(1), int(need.group(2)), int(need.group(3))
+            qty = min(vq.NEEDS["max_qty"], keep - stock)
+            want = -(-vq.buy_price(item, qty) * (100 + vq.NEEDS["bonus_percent"]) // 100)
+            ok_need = need.group(4).startswith("need_blacksmith_") and int(need.group(5)) <= want
+        else:
+            ok_need = event_of(a) == "no_work"
+        run.check("U2/J1 'Ask for work' button: the finished chore is not offered again; a new job, if any, comes from a real shortage, priced by the rule",
+                  not offered_old and ok_need, "%s; %s" % (event_of(a), need.group(0) if need else "no shortage job"))
+        # T12, kept on a villager who now truly has no work: the elder, her herb job done and her stock full
+        a, r, chunk = run.act("elder", "ask_work")
         said = r.split(" | ")[-1] if r else ""
         run.check("T12 with no work to give, the reply offers no job (the game's fact-check, read by the mirror's detector)",
-                  r is not None and not any(vq.job_offers(s) for s in re.findall(r"[^.!?]+[.!?]*", said)), said[:120])
+                  event_of(a) == "no_work" and r is not None and not any(vq.job_offers(s) for s in re.findall(r"[^.!?]+[.!?]*", said)),
+                  "%s: %s" % (event_of(a), said[:120]))
         mk = len(run.new_log())
-        console("village.Work blacksmith")
+        console("village.Work elder")
         time.sleep(0.8)
-        work = re.findall(r"\[village\.Work\] blacksmith \| (.*)", run.new_log()[mk:])
-        run.check("T12 the smith is told he has no work for the player (his one job is done)", work[:1] == [vq.GOODS["work_none"].strip()], str(work[:1]))
+        work = re.findall(r"\[village\.Work\] elder \| (.*)", run.new_log()[mk:])
+        run.check("T12/J1 the elder is told she has no work for the player, and what her work uses (her stock)",
+                  bool(work) and work[0].startswith(vq.GOODS["work_none"].strip()) and "WHAT YOUR WORK USES: healing herb:" in work[0], str(work[:1]))
         bad = []
         for text in ["I've got a new job for ye.", "I need someone to fetch some charcoal from the forest.", "Could you bring me some bread?",
                      "There's work for you if you want it.", "I've no job for ye right now.", "Nothing for ye today, lad.",
@@ -948,6 +965,24 @@ def main():
             if g12 != want:
                 bad12.append("%r: game %r, mirror %r" % (text[:30], g12, want))
         run.check("V12 the game's promise guard gives the mirror's verdicts (%d cases)" % len(promises), not bad12, "; ".join(bad12[:4]))
+        # spec K1: the game's knowledge notes are the mirror's (answers that do not depend on stock, which this suite changes)
+        import village_knowledge as vk14
+        names14 = {"blacksmith": "Garrick", "elder": "Elder Maren"}
+        asks14 = [("elder", "iron_ore", "", "", 0.0, 0.0), ("blacksmith", "", "forge_anvil", "", 0.0, 0.0), ("elder", "", "well", "", -150.0, 80.0),
+                  ("elder", "", "tavern_hall", "", 390.0, -1190.0), ("blacksmith", "", "", "mill", 0.0, 0.0)]
+        mk = len(run.new_log())
+        for a14 in asks14:
+            console("village.Knowledge %s|%s|%s|%s|%s|%s" % a14)
+        time.sleep(2.0)
+        got14 = {m.group(1).strip(): m.group(2).strip() for m in re.finditer(r"\[village\.Knowledge\] (.*?) => ([^\r\n]*)", run.new_log()[mk:])}
+        bad14 = []
+        for npc, item, place, said, x, y in asks14:
+            res = {"items": [(item, 1)] if item else [], "place": place, "said": said}
+            want = vk14.note(res, npc, {}, names14, (x, y)).replace("\n", " ").strip()  # no stock needed for these
+            g14 = got14.get("%s|%s|%s|%s|%s|%s" % (npc, item, place, said, x, y))
+            if g14 != want:
+                bad14.append("%s/%s/%s: game %r, mirror %r" % (item, place, said, g14, want))
+        run.check("K1 the game's knowledge notes are the mirror's (%d cases)" % len(asks14), not bad14, "; ".join(bad14[:3]))
         # spec A6: messages name a villager of the game (spoken to the elder: the people are everyone else)
         people13 = [("blacksmith", "Garrick", ["blacksmith", "smith"])]
         msgs = [("none", "", "My name's Thomas, tell the blacksmith that as well"), ("pass_message", "Garick", "tell Garick I said hi"),

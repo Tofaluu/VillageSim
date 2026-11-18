@@ -1,5 +1,5 @@
 {
-  "_comment": "Spec A7, A8 (the capability contract, phase 1; docs/NPC_CAPABILITIES.md): what a player can ask a villager to do. The judge (prompts/appraisal.json) is shown the menu lines of the enabled capabilities and reads which one the player asks for, and the target in the player's words; the game resolves the target (target: place, food_place, item, none) and hands it to the handler, which decides willingness and outcome. handler: life.<together activity in data/life.json> or quests.<intent in VillageQuestSubsystem::HandleAction>. Read by VillageCapabilities.cpp and tools/village_capabilities.py. Order (VillageCapabilities::Resolve): the life together requests in the line's words (data/life.json) first; then, if the trade and job rules (data/tasks.json intents) read the line, as written or with typos of known words corrected, it goes to them exactly as before; only then the judge's reading. typo: a word of at least min_len letters that is not known is read as the nearest known place or item word within one edit (insert, delete, change, swap of two neighbours), or two for known words of two_from letters or more. promise_verbs: the verbs that promise this capability in a reply (spec V12): backed only while it is committed. can: how the reply prompt says what the villager can do (abilities_line). pass_message (spec A6) is handled by the gossip system (VillageCapabilities::RegisterHandler), target person: a villager of the game by name or role. phrases (pass_message): words that name the request outright when {person} is a villager of the game right after them (skip words allowed: 'tell the blacksmith'), or {pronoun} with a villager named elsewhere in the line ('when you see the elder, tell her...'); they decide before the trade rules and the judge.",
+  "_comment": "Spec A7, A8 (the capability contract, phase 1; docs/NPC_CAPABILITIES.md): what a player can ask a villager to do. The judge (prompts/appraisal.json) is shown the menu lines of the enabled capabilities and reads which one the player asks for, and the target in the player's words; the game resolves the target (target: place, food_place, item, none) and hands it to the handler, which decides willingness and outcome. handler: life.<together activity in data/life.json> or quests.<intent in VillageQuestSubsystem::HandleAction>. Read by VillageCapabilities.cpp and tools/village_capabilities.py. Order (VillageCapabilities::Resolve): the life together requests in the line's words (data/life.json) first; then, if the trade and job rules (data/tasks.json intents) read the line, as written or with typos of known words corrected, it goes to them exactly as before; only then the judge's reading. typo: a word of at least min_len letters that is not known is read as the nearest known place or item word within one edit (insert, delete, change, swap of two neighbours), or two for known words of two_from letters or more. promise_verbs: the verbs that promise this capability in a reply (spec V12): backed only while it is committed. can: how the reply prompt says what the villager can do (abilities_line). pass_message (spec A6) is handled by the gossip system (VillageCapabilities::RegisterHandler), target person: a villager of the game by name or role. phrases (pass_message): words that name the request outright when {person} is a villager of the game right after them (skip words allowed: 'tell the blacksmith'), or {pronoun} with a villager named elsewhere in the line ('when you see the elder, tell her...'); they decide before the trade rules and the judge. where_is (spec K1): target thing, an item or a place (items first); its phrases end in {thing}: the rest of the line names a known item or place (typos too). Handled by the knowledge system (VillageKnowledge), which tells the villager the game's own answer.",
   "capabilities": {
     "lead": {
       "menu": "take the player to a place in the village",
@@ -106,6 +106,33 @@
         "her",
         "them"
       ]
+    },
+    "where_is": {
+      "menu": "the player asks where to find something, or where a place is",
+      "target": "thing",
+      "handler": "knowledge.where",
+      "promise_verbs": [],
+      "can": "tell the player where things are, as far as the village knows",
+      "phrases": [
+        "where can i find {thing}",
+        "where do i find {thing}",
+        "where can i get {thing}",
+        "where do i get {thing}",
+        "where can i buy {thing}",
+        "where do i buy {thing}",
+        "where would i find {thing}",
+        "where might i find {thing}",
+        "where is {thing}",
+        "where's {thing}",
+        "wheres {thing}",
+        "where are {thing}",
+        "how do i get to {thing}",
+        "how do i find {thing}",
+        "do you know where {thing}",
+        "where to find {thing}",
+        "where to get {thing}"
+      ],
+      "enabled": true
     }
   },
   "menu_line": "{id} ({menu})",

@@ -38,7 +38,13 @@ class VILLAGESIMHD2D_API UVillageQuestSubsystem : public UGameInstanceSubsystem
 
 public:
 	/** village.Reset: no chore taken or done, no open offer; saved at once. */
-	void ResetAll() { Status.Empty(); Progress.Empty(); Pending.Empty(); Save(); }
+	void ResetAll() { Status.Empty(); Progress.Empty(); Pending.Empty(); Tasks.RemoveAll([](const FTaskDef& T) { return T.bMade; }); Used.Empty(); Save(); }
+	/** Spec J1: Npc spent Minutes at Activity (its life's activity): its work uses up what it needs (data/tasks.json needs). */
+	void Use(const FString& Npc, const FString& Activity, double Minutes);
+	/** Spec J1: what Npc's work uses, its stock, and whether anyone here can supply it ("" if its work uses nothing). */
+	FString StockLine(const FString& Npc) const;
+	/** Spec J1: the village can supply Item to Npc (gathered somewhere, or sold by another villager with stock). */
+	bool Obtainable(const FString& Item, const FString& Npc) const;
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 
 	/** Gift is the parsed player line; a verified gift has ALREADY been moved into the NPC's inventory. */
@@ -60,6 +66,8 @@ public:
 	bool ReadsIntent(const FString& Line) const;
 	/** Spec V12: the villager has a job the player took and has not finished. */
 	bool HasActiveTask(const FString& NpcId) const { return ActiveTask(NpcId) != nullptr; }
+	/** Spec T17: when the game offered a job this turn (Event "offered"), [the note] if the reply names none of its items. */
+	TArray<FString> OfferOmissions(const FString& Reply, const FString& NpcId, const FString& Event) const;
 
 	/** Rows for Mode = give | buy | sell: what the player may pick. Empty if nothing can change hands. */
 	TArray<FVillageItemRow> ListItems(const FString& NpcId, const FString& Mode, int32 Trust) const;
@@ -86,6 +94,7 @@ private:
 		FString Id, Giver, Title, Offer;
 		TArray<TPair<FString, int32>> Requires, Reward;
 		int32 Trust = 0, MinTrust = 0;
+		bool bMade = false; // spec J1: made from a villager's shortage (saved with the state)
 	};
 	struct FTradeRules
 	{
@@ -114,6 +123,8 @@ public:
 	FString FarewellNote() const;
 private:
 	const FTaskDef* TaskFor(const FString& Npc) const;
+	/** Spec J1: the job Npc's first shortage (data order) makes, added to the jobs; null if none. Mirrors need_job. */
+	const FTaskDef* NeedJob(const FString& Npc) const;
 	const FTaskDef* ActiveTask(const FString& Npc) const;
 	FVillageQuestResult AskWork(const FString& Npc, int32 Trust);
 	FVillageQuestResult Quote(const FString& Npc, int32 Trust, bool bBuy, const TArray<TPair<FString, int32>>& Items);
@@ -127,7 +138,8 @@ private:
 	void Save() const;
 	void LoadState();
 
-	TArray<FTaskDef> Tasks;
+	mutable TArray<FTaskDef> Tasks;     // the fixed jobs, then the ones made from shortages (spec J1)
+	TMap<FString, double> Used;         // spec J1: "npc|item" -> used by its work, not yet taken from the stock (a fraction)
 	TMap<FString, FTradeRules> Trade;
 	TArray<TPair<int32, int32>> Multipliers; // (min trust, percent)
 	int32 RefuseBelow = -49;

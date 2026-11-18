@@ -52,7 +52,7 @@ namespace
 			const UVillageQuestSubsystem* Q = GI ? GI->GetSubsystem<UVillageQuestSubsystem>() : nullptr;
 			if (Q && Args.Num() > 0)
 			{
-				UE_LOG(LogVillageQuest, Log, TEXT("[village.Work] %s | %s"), *Args[0], *Q->WorkSection(Args[0]).TrimEnd());
+				UE_LOG(LogVillageQuest, Log, TEXT("[village.Work] %s | %s"), *Args[0], *Q->WorkSection(Args[0]).TrimEnd().Replace(TEXT("\n"), TEXT(" ")));
 			}
 		}));
 
@@ -276,6 +276,39 @@ void UVillageQuestSubsystem::Save() const
 		Pr->SetObjectField(T.Key, Items);
 	}
 	Root->SetObjectField(TEXT("progress"), Pr);
+	TArray<TSharedPtr<FJsonValue>> Made; // spec J1: jobs made from shortages
+	for (const FTaskDef& T : Tasks)
+	{
+		if (!T.bMade)
+		{
+			continue;
+		}
+		TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
+		O->SetStringField(TEXT("id"), T.Id);
+		O->SetStringField(TEXT("giver"), T.Giver);
+		O->SetStringField(TEXT("title"), T.Title);
+		O->SetStringField(TEXT("offer"), T.Offer);
+		for (const TPair<const TCHAR*, const TArray<TPair<FString, int32>>*>& F : {TPair<const TCHAR*, const TArray<TPair<FString, int32>>*>(TEXT("requires"), &T.Requires),
+			TPair<const TCHAR*, const TArray<TPair<FString, int32>>*>(TEXT("reward"), &T.Reward)})
+		{
+			TSharedRef<FJsonObject> M = MakeShared<FJsonObject>();
+			for (const TPair<FString, int32>& It : *F.Value)
+			{
+				M->SetNumberField(It.Key, It.Value);
+			}
+			O->SetObjectField(F.Key, M);
+		}
+		O->SetNumberField(TEXT("trust"), T.Trust);
+		O->SetNumberField(TEXT("min_trust"), T.MinTrust);
+		Made.Add(MakeShared<FJsonValueObject>(O));
+	}
+	Root->SetArrayField(TEXT("made"), Made);
+	TSharedRef<FJsonObject> U = MakeShared<FJsonObject>();
+	for (const TPair<FString, double>& P : Used)
+	{
+		U->SetNumberField(P.Key, P.Value);
+	}
+	Root->SetObjectField(TEXT("used"), U);
 	FString Text;
 	FJsonSerializer::Serialize(Root, TJsonWriterFactory<>::Create(&Text));
 	VillageSave::Stage(QuestStatePath(), Text); // written with the other files at the end of the frame (spec W1)
@@ -296,6 +329,36 @@ void UVillageQuestSubsystem::LoadState()
 		for (const TPair<FString, TSharedPtr<FJsonValue>>& P : (*S)->Values)
 		{
 			Status.Add(P.Key, P.Value->AsString());
+		}
+	}
+	const TArray<TSharedPtr<FJsonValue>>* MadeList = nullptr;
+	if (Root->TryGetArrayField(TEXT("made"), MadeList)) // spec J1
+	{
+		for (const TSharedPtr<FJsonValue>& V : *MadeList)
+		{
+			const TSharedPtr<FJsonObject> O = V->AsObject();
+			FTaskDef T;
+			O->TryGetStringField(TEXT("id"), T.Id);
+			O->TryGetStringField(TEXT("giver"), T.Giver);
+			O->TryGetStringField(TEXT("title"), T.Title);
+			O->TryGetStringField(TEXT("offer"), T.Offer);
+			ReadItemMap(O, TEXT("requires"), T.Requires);
+			ReadItemMap(O, TEXT("reward"), T.Reward);
+			T.Trust = static_cast<int32>(O->GetNumberField(TEXT("trust")));
+			T.MinTrust = static_cast<int32>(O->GetNumberField(TEXT("min_trust")));
+			T.bMade = true;
+			if (!Tasks.ContainsByPredicate([&T](const FTaskDef& X) { return X.Id == T.Id; }))
+			{
+				Tasks.Add(T);
+			}
+		}
+	}
+	const TSharedPtr<FJsonObject>* UsedObj = nullptr;
+	if (Root->TryGetObjectField(TEXT("used"), UsedObj))
+	{
+		for (const auto& P : (*UsedObj)->Values)
+		{
+			Used.Add(FString(P.Key), P.Value->AsNumber());
 		}
 	}
 	const TSharedPtr<FJsonObject>* Pr = nullptr;
@@ -512,7 +575,150 @@ const UVillageQuestSubsystem::FTaskDef* UVillageQuestSubsystem::TaskFor(const FS
 			return &T;
 		}
 	}
+	return NeedJob(Npc); // spec J1: a real shortage the village can supply
+}
+
+namespace
+{
+	TSharedPtr<FJsonObject> Needs() { return VillageData::Obj(VillageData::Json(TEXT("data/tasks.json")), TEXT("needs"), TEXT("data/tasks.json")); }
+	double NeedNum(const TCHAR* K) { return VillageData::Num(Needs(), K, TEXT("data/tasks.json")); }
+	TArray<TSharedPtr<FJsonValue>> NeedsOf(const FString& Npc)
+	{
+		const TSharedPtr<FJsonObject> V = VillageData::Obj(Needs(), TEXT("villagers"), TEXT("data/tasks.json"));
+		const TArray<TSharedPtr<FJsonValue>>* L = nullptr;
+		return V.IsValid() && V->TryGetArrayField(Npc, L) ? *L : TArray<TSharedPtr<FJsonValue>>();
+	}
+	FString FillIn(FString T, std::initializer_list<TPair<const TCHAR*, FString>> Values)
+	{
+		for (const TPair<const TCHAR*, FString>& V : Values)
+		{
+			T = T.Replace(*FString::Printf(TEXT("{%s}"), V.Key), *V.Value);
+		}
+		return T;
+	}
+}
+
+bool UVillageQuestSubsystem::Obtainable(const FString& Item, const FString& Npc) const
+{
+	const TSharedPtr<FJsonObject> G = VillageData::Json(TEXT("data/gather.json"));
+	const TArray<TSharedPtr<FJsonValue>>* Spots = nullptr;
+	if (G.IsValid() && G->TryGetArrayField(TEXT("spots"), Spots))
+	{
+		for (const TSharedPtr<FJsonValue>& S : *Spots)
+		{
+			if (S->AsObject()->GetStringField(TEXT("item")) == Item)
+			{
+				return true;
+			}
+		}
+	}
+	const UVillageInventorySubsystem* I = Inv();
+	for (const TPair<FString, FTradeRules>& T : Trade)
+	{
+		if (T.Key != Npc && T.Value.Sells.Contains(Item) && I && I->Count(T.Key, Item) > 0)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+const UVillageQuestSubsystem::FTaskDef* UVillageQuestSubsystem::NeedJob(const FString& Npc) const
+{
+	const UVillageInventorySubsystem* I = Inv();
+	if (!I)
+	{
+		return nullptr;
+	}
+	for (const TSharedPtr<FJsonValue>& V : NeedsOf(Npc))
+	{
+		const TSharedPtr<FJsonObject> N = V->AsObject();
+		const FString Item = N->GetStringField(TEXT("item"));
+		const int32 Keep = static_cast<int32>(N->GetNumberField(TEXT("keep")));
+		const int32 Stock = I->Count(Npc, Item);
+		const int32 Short = Keep - Stock;
+		if (Short < static_cast<int32>(NeedNum(TEXT("min_short"))) || !Obtainable(Item, Npc))
+		{
+			continue;
+		}
+		const int32 Qty = FMath::Min(Short, static_cast<int32>(NeedNum(TEXT("max_qty"))));
+		const int32 Bonus = static_cast<int32>(NeedNum(TEXT("bonus_percent")));
+		const int32 Price = (BuyPrice(Item, Qty) * (100 + Bonus) + 99) / 100; // rounded up, as -(-a // b)
+		const int32 Coins = FMath::Min(I->Count(Npc, TEXT("coin")), Price);
+		if (Coins < 1)
+		{
+			continue;
+		}
+		int32 K = 0;
+		for (const FTaskDef& T : Tasks)
+		{
+			K += T.bMade && T.Giver == Npc && T.Requires.ContainsByPredicate([&Item](const TPair<FString, int32>& R) { return R.Key == Item; }) ? 1 : 0;
+		}
+		const FString Items = I->Describe({{Item, Qty}});
+		FTaskDef Job;
+		Job.Id = FString::Printf(TEXT("need_%s_%s_%d"), *Npc, *Item, K + 1);
+		Job.Giver = Npc;
+		Job.Title = FillIn(VillageData::Str(Needs(), TEXT("title"), TEXT("data/tasks.json")), {{TEXT("items"), Items}});
+		Job.Offer = FillIn(VillageData::Str(Needs(), TEXT("offer"), TEXT("data/tasks.json")),
+			{{TEXT("item"), I->ItemName(Item, 1)}, {TEXT("stock"), FString::FromInt(Stock)}, {TEXT("keep"), FString::FromInt(Keep)}, {TEXT("items"), Items}});
+		Job.Requires = {{Item, Qty}};
+		Job.Reward = {{TEXT("coin"), Coins}};
+		Job.Trust = static_cast<int32>(NeedNum(TEXT("trust")));
+		Job.MinTrust = static_cast<int32>(NeedNum(TEXT("min_trust")));
+		Job.bMade = true;
+		Tasks.Add(Job);
+		UE_LOG(LogVillageQuest, Log, TEXT("[need] %s is short of %s (%d of %d): job %s, reward %d coin"), *Npc, *Item, Stock, Keep, *Job.Id, Coins);
+		return &Tasks.Last();
+	}
 	return nullptr;
+}
+
+void UVillageQuestSubsystem::Use(const FString& Npc, const FString& Activity, double Minutes)
+{
+	UVillageInventorySubsystem* I = Inv();
+	if (!I)
+	{
+		return;
+	}
+	for (const TSharedPtr<FJsonValue>& V : NeedsOf(Npc))
+	{
+		const TSharedPtr<FJsonObject> N = V->AsObject();
+		if (N->GetStringField(TEXT("during")) != Activity)
+		{
+			continue;
+		}
+		const FString Item = N->GetStringField(TEXT("item"));
+		double& U = Used.FindOrAdd(Npc + TEXT("|") + Item);
+		U += N->GetNumberField(TEXT("per_hour")) * Minutes / 60.0;
+		const int32 Whole = static_cast<int32>(U);
+		if (Whole > 0)
+		{
+			const int32 Take = FMath::Min(Whole, I->Count(Npc, Item));
+			if (Take > 0)
+			{
+				I->Add(Npc, Item, -Take);
+				UE_LOG(LogVillageQuest, Log, TEXT("[need] %s's %s used %d %s (%d left)"), *Npc, *Activity, Take, *Item, I->Count(Npc, Item));
+			}
+			U -= Whole;
+		}
+	}
+}
+
+FString UVillageQuestSubsystem::StockLine(const FString& Npc) const
+{
+	const TSharedPtr<FJsonObject>& G = QuestGoodsJson();
+	auto Str = [&G](const TCHAR* K) { FString V; G->TryGetStringField(K, V); return V; };
+	const UVillageInventorySubsystem* I = Inv();
+	TArray<FString> Parts;
+	for (const TSharedPtr<FJsonValue>& V : NeedsOf(Npc))
+	{
+		const TSharedPtr<FJsonObject> N = V->AsObject();
+		const FString Item = N->GetStringField(TEXT("item"));
+		Parts.Add(FillIn(Str(Obtainable(Item, Npc) ? TEXT("stock_item") : TEXT("stock_item_none")),
+			{{TEXT("item"), I ? I->ItemName(Item, 1) : Item}, {TEXT("count"), FString::FromInt(I ? I->Count(Npc, Item) : 0)},
+			 {TEXT("keep"), FString::FromInt(static_cast<int32>(N->GetNumberField(TEXT("keep"))))}}));
+	}
+	return Parts.Num() ? Str(TEXT("stock_line")).Replace(TEXT("{stock}"), *FString::Join(Parts, TEXT("; "))) : FString();
 }
 
 const UVillageQuestSubsystem::FTaskDef* UVillageQuestSubsystem::ActiveTask(const FString& Npc) const
@@ -738,7 +944,7 @@ FString UVillageQuestSubsystem::WorkSection(const FString& Npc) const
 	auto Str = [&G](const TCHAR* K) { FString V; G->TryGetStringField(K, V); return V; };
 	if (const FTaskDef* Active = ActiveTask(Npc))
 	{
-		return Str(TEXT("work_active")).Replace(TEXT("{offer}"), *Active->Offer);
+		return Str(TEXT("work_active")).Replace(TEXT("{offer}"), *Active->Offer) + StockLine(Npc);
 	}
 	if (const FPending* P = Pending.Find(Npc); P && P->Kind == TEXT("task"))
 	{
@@ -746,11 +952,40 @@ FString UVillageQuestSubsystem::WorkSection(const FString& Npc) const
 		{
 			if (T.Id == P->TaskId)
 			{
-				return Str(TEXT("work_offered")).Replace(TEXT("{offer}"), *T.Offer);
+				return Str(TEXT("work_offered")).Replace(TEXT("{offer}"), *T.Offer) + StockLine(Npc);
 			}
 		}
 	}
-	return Str(TaskFor(Npc) ? TEXT("work_open") : TEXT("work_none"));
+	return Str(TaskFor(Npc) ? TEXT("work_open") : TEXT("work_none")) + StockLine(Npc);
+}
+
+TArray<FString> UVillageQuestSubsystem::OfferOmissions(const FString& Reply, const FString& Npc, const FString& Event) const
+{
+	TArray<FString> Out;
+	const FPending* P = Pending.Find(Npc);
+	const UVillageInventorySubsystem* I = Inv();
+	if (Event != TEXT("offered") || !P || P->Kind != TEXT("task") || !I)
+	{
+		return Out;
+	}
+	for (const FTaskDef& T : Tasks)
+	{
+		if (T.Id != P->TaskId)
+		{
+			continue;
+		}
+		for (const TPair<FString, int32>& It : I->MentionedItems(Reply))
+		{
+			if (T.Requires.ContainsByPredicate([&It](const TPair<FString, int32>& R) { return R.Key == It.Key; }))
+			{
+				return Out;
+			}
+		}
+		FString Note;
+		QuestGoodsJson()->TryGetStringField(TEXT("offer_left_out"), Note);
+		Out.Add(Note.Replace(TEXT("{offer}"), *T.Offer));
+	}
+	return Out;
 }
 
 TArray<FString> UVillageQuestSubsystem::JobMismatches(const FString& Reply, const FString& Npc, const FString& JustNowNotes) const
@@ -758,6 +993,7 @@ TArray<FString> UVillageQuestSubsystem::JobMismatches(const FString& Reply, cons
 	// A job is real when the game offered it this turn (its text is in the notes), it waits for an answer, or it is under
 	// way; a sentence offering work may then name only that job's items. Anything else is a made-up job (spec T12).
 	TSet<FString> Allowed;
+	FString JobNumbers; // spec T16: the real job's own numbers (quantities and reward), the only ones an offer may state
 	bool bReal = false;
 	const FPending* P = Pending.Find(Npc);
 	for (const FTaskDef& T : Tasks)
@@ -769,6 +1005,11 @@ TArray<FString> UVillageQuestSubsystem::JobMismatches(const FString& Reply, cons
 			for (const TPair<FString, int32>& R : T.Requires)
 			{
 				Allowed.Add(R.Key);
+				JobNumbers += FString::Printf(TEXT(" %d"), R.Value);
+			}
+			for (const TPair<FString, int32>& R : T.Reward)
+			{
+				JobNumbers += FString::Printf(TEXT(" %d"), R.Value);
 			}
 		}
 	}
@@ -788,6 +1029,7 @@ TArray<FString> UVillageQuestSubsystem::JobMismatches(const FString& Reply, cons
 				bOnlyAllowed &= It.Key == TEXT("coin") || Allowed.Contains(It.Key);
 			}
 		}
+		bOnlyAllowed &= VillagePrompts::UngroundedNumbers(Sentence, JobNumbers).Num() == 0; // only its numbers (spec T16)
 		if (!(bReal && bOnlyAllowed))
 		{
 			Out.Add(FString::Printf(TEXT("a job you do not have: \"%s\""), *Sentence.Left(70)));

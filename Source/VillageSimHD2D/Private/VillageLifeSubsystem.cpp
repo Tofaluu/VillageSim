@@ -18,6 +18,7 @@
 #include "Serialization/JsonWriter.h"
 #include "VillageCharacter.h"
 #include "VillageClockSubsystem.h"
+#include "VillageQuestSubsystem.h"
 #include "VillageDialogueSubsystem.h"
 #include "VillageGossipSubsystem.h"
 #include "VillageDialogueWidget.h"
@@ -487,7 +488,11 @@ void UVillageLifeSubsystem::CatchUp()
 	}
 	Sim->ArriveCm = 25.0;
 	const int32 From = Sim->Log.Num();
-	Sim->Run(Target - Sim->Minute);
+	while (Sim->Minute < Target) // the same as Sim->Run, minute by minute, so the work done in skipped time uses its materials (spec J1)
+	{
+		Sim->Step();
+		UseNeeds(1.0);
+	}
 	// spec G8, Z2: every meeting the life rules made in the skipped time is a chance for news, under the same rules as a talk
 	TArray<TTuple<int64, FString, FString>> Meetings;
 	for (int32 i = From; i < Sim->Log.Num(); ++i)
@@ -535,6 +540,7 @@ void UVillageLifeSubsystem::Tick(float DeltaTime)
 			SyncFromActors();
 			const int32 From = Sim->Log.Num();
 			Sim->Step();
+			UseNeeds(1.0); // spec J1: its work uses up what it needs
 			HandleNewLog(From);
 			ApplyToActors(false);
 			if (Sim->Minute % SaveEveryMinutes == 0)
@@ -689,6 +695,22 @@ static struct FRegisterLifeHandler
 		});
 	}
 } GRegisterLifeHandler;
+
+void UVillageLifeSubsystem::UseNeeds(double Minutes)
+{
+	UVillageQuestSubsystem* Q = GetWorld()->GetGameInstance() ? GetWorld()->GetGameInstance()->GetSubsystem<UVillageQuestSubsystem>() : nullptr;
+	if (!Q || !Sim.IsValid())
+	{
+		return;
+	}
+	for (const TPair<FString, FVillageLife::FVillager>& P : Sim->V)
+	{
+		if (!P.Value.bAsleep)
+		{
+			Q->Use(P.Key, P.Value.Activity, Minutes);
+		}
+	}
+}
 
 FString UVillageLifeSubsystem::Request(const FString& NpcId, const FString& Line, bool& bOutSetsOff)
 {

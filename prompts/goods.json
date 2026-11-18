@@ -11,5 +11,11 @@
   "work_none": "YOUR WORK FOR THE PLAYER: none. You have no job, errand or chore for them, and you never make one up.\n",
   "work_open": "YOUR WORK FOR THE PLAYER: if they ask for work, you will be told then whether you have a job for them. Never make up a job, errand or chore of your own.\n",
   "work_offered": "YOUR WORK FOR THE PLAYER: you offered them this job and are waiting for their answer: {offer} You have no other job for them.\n",
-  "work_active": "YOUR WORK FOR THE PLAYER: they are doing this job for you: {offer} You have no other job for them.\n"
+  "work_active": "YOUR WORK FOR THE PLAYER: they are doing this job for you: {offer} You have no other job for them.\n",
+  "_stock": "Spec J1: what the villager's work uses, from the game's inventory, so what it says it needs is what the game knows.",
+  "stock_line": "WHAT YOUR WORK USES: {stock}.\n",
+  "stock_item": "{item}: {count} (you like to keep {keep})",
+  "stock_item_none": "{item}: {count} (you like to keep {keep}; nobody in the village can get it for you)",
+  "_offer_left_out": "Spec T17: the reply left out the job the game offered this turn (it names none of the job's items).",
+  "offer_left_out": "leaving out the job you are offering the player: {offer}"
 }

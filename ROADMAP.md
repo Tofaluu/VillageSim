@@ -370,7 +370,13 @@ for player visibility (Saved/eval/b4_behind_*.png). Owner save restored byte-for
    judge mixed up buying and selling in the game), the judge covers what they miss. **Phase 2 DONE 2026-11-17 (spec V12, A6;
    E73 fixed):** the reply prompt says what the villager can do; a promise guard holds its promises to what the game has
    committed; pass_message added by definition and handler alone (the elder passes the player's words on to Garrick at their
-   next meeting). Then e (E75), T16, 0b, D4.
+   next meeting).
+   **Owner's playtest fixes DONE 2026-11-17 (spec K1, J1, T16, T17, V15, V16):** villagers are told where things really are
+   (gathering spots, who sells what, which way a place is) or that nobody here knows, and a guard stops invented places, ways and
+   creatures in those answers; their work uses up materials and a real shortage becomes a job the game can complete (charcoal,
+   which nobody else supplies, stays a known shortage); a job's stated amounts and the offer itself are checked; 'the player' is
+   caught; a reply cut to nothing gets one plain retry. Left from the playtest: the small model still words offers vaguely
+   ('Not yet, kid. Still need those iron ore sacks') and adds details the guards do not read ('two sacks at a time'). Then e (E75), T16, 0b, D4.
    c. Promises need an executable action (the capability contract, item 5, V12/A6): after "sure!" the elder promised
       bread and herbs and nothing moved; "I'll tell Garrick your name" created no tracked request (E73).
    d. DONE with the loop (spec G1 revised, G6-G9, Z2 revised; 2026-11-17): knowledge keeps its source and news moves by

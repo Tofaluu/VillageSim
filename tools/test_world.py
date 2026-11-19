@@ -718,6 +718,52 @@ def rs1_checks(run):
                                                        re.findall(r"\[rs\] blacksmith confront .*", txt)[:1]))
 
 
+def rs2_checks(run):
+    """Spec RS2: each visible event in the dialogue box is logged when shown, and line -> reply shown meets P1 in the real box
+    (median <= 1.5 s, p95 <= 3.0 s), from the engine's log timestamps. Five ordinary lines to the elder."""
+    scenario(run, "responsiveness: the player's turn", hour=10.0)
+    pos = npc_positions(run, len(run.new_log()))
+    ex, ey = [int(v) for v in (pos.get("elder") or (0, 0))[:2]]
+    te.console("village.TeleportPlayer %d %d" % (ex - 120, ey))
+    time.sleep(1.0)
+    mk = len(run.new_log())
+    run.ui("open", "elder")
+    run.ui_wait("state=Input", 15)
+    opened = re.search(r"\[rs\] box opened: ", run.new_log()[mk:]) is not None
+    gaps, bad = [], []
+    for said in ("Good morning, Maren. How are you today?", "What do you usually do in the mornings?",
+                 "The weather has been kind lately, hasn't it?", "Have you lived in this village all your life?",
+                 "What do you think of the new well?"):
+        if "state=Input" not in run.ui_wait("state=Input", 45):
+            bad.append("box not ready for %r" % said[:20])
+            break
+        t = len(run.new_log())
+        run.ui("say", said)
+        t0 = time.time()
+        while time.time() - t0 < 45 and not re.search(r"\[rs\] box: reply shown", run.new_log()[t:]):
+            time.sleep(0.3)
+        time.sleep(0.5)
+        seg = run.new_log()[t:]
+        sent, shown = stamp_of(seg, r"\[rs\] box: player line sent"), stamp_of(seg, r"\[rs\] box: reply shown")
+        n_sent, n_shown = len(re.findall(r"\[rs\] box: player line sent", seg)), len(re.findall(r"\[rs\] box: reply shown", seg))
+        if sent is None or shown is None or n_sent != 1 or n_shown != 1:
+            bad.append("%r: sent %d, shown %d" % (said[:20], n_sent, n_shown))
+            continue
+        gaps.append(shown - sent)
+    run.ui("close")
+    time.sleep(0.5)
+    closed = re.search(r"\[rs\] box closed", run.new_log()[mk:]) is not None
+    srt = sorted(gaps)
+    med = srt[len(srt) // 2] if srt else None
+    p95 = srt[min(len(srt) - 1, int(round(0.95 * (len(srt) - 1))))] if srt else None
+    run.check("RS2 the box logs each visible event (opened, each line sent and each reply shown once, closed)",
+              opened and closed and not bad and len(gaps) == 5, "opened %s, closed %s, turns %d; %s" % (opened, closed, len(gaps), bad))
+    run.check("RS2/P1 in the real box, the player's line -> reply shown: median <= 1.5 s, p95 <= 3.0 s",
+              med is not None and med <= 1.5 and p95 <= 3.0,
+              "median %s s, p95 %s s; each %s" % (None if med is None else round(med, 2), None if p95 is None else round(p95, 2),
+                                                 [round(g, 2) for g in gaps]))
+
+
 def main():
     if "Unreal" not in te.ue("print('Unreal')"):
         print("The editor is not reachable through tools/run_ue_python.py; open it first.")
@@ -749,6 +795,9 @@ def main():
             raise StopIteration
         if "--only" in sys.argv and "rs1" in sys.argv:  # development: just the RS1 arrival lines
             rs1_checks(run)
+            raise StopIteration
+        if "--only" in sys.argv and "rs2" in sys.argv:  # development: just the RS2 box timings
+            rs2_checks(run)
             raise StopIteration
 
         # --- the day/night cycle ------------------------------------------------------------------------------
@@ -1243,6 +1292,7 @@ def main():
         v12_a6_checks(run)
         k1_j1_checks(run)
         rs1_checks(run)
+        rs2_checks(run)
 
         scenario(run, "thoughts, the model off", hour=10.0)
         run.say("elder", threat)

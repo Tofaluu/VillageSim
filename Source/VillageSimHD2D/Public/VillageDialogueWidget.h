@@ -158,6 +158,7 @@ private:
 	FString Full;
 	float Revealed = 0.0f;
 	float DotTimer = 0.0f;
+	double SentAt = 0.0; // spec RS2: when the player's line was sent (real seconds), 0 = none waiting
 	EState State = EState::Input;
 	bool bFarewell = false;
 	float FarewellLeft = -1.0f;

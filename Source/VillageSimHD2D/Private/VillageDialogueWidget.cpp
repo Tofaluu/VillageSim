@@ -125,6 +125,8 @@ void UVillageDialogueWidget::Begin(const FString& SpeakerName, FVillageDialogueH
 		bOpen = true;
 	}
 	NameText->SetText(FText::FromString(SpeakerName));
+	UE_LOG(LogTemp, Log, TEXT("[rs] box opened: %s"), *SpeakerName); // spec RS2: each visible event, when shown
+	SentAt = 0.0;
 	bFarewell = false;
 	FarewellLeft = -1.0f;
 	OnFarewellDone = nullptr;
@@ -174,6 +176,8 @@ void UVillageDialogueWidget::StartWaiting(const FString& PlayerLine)
 	HideItemPanel();
 	RefreshActions();
 	SetKeyboardFocus(); // keep Esc working while the text box is hidden
+	SentAt = FPlatformTime::Seconds();
+	UE_LOG(LogTemp, Log, TEXT("[rs] box: player line sent"));
 }
 
 bool UVillageDialogueWidget::DebugSay(const FString& Line)
@@ -370,6 +374,15 @@ void UVillageDialogueWidget::ShowLine(const FString& Text)
 	Revealed = 0.0f;
 	State = EState::Typing;
 	BodyText->SetText(FText::GetEmpty());
+	if (SentAt > 0.0)
+	{
+		UE_LOG(LogTemp, Log, TEXT("[rs] box: reply shown %.0f ms after the player's line%s"), (FPlatformTime::Seconds() - SentAt) * 1000.0, bFarewell ? TEXT(" (goodbye)") : TEXT(""));
+	}
+	else
+	{
+		UE_LOG(LogTemp, Log, TEXT("[rs] box: line shown%s"), bFarewell ? TEXT(" (goodbye)") : TEXT("")); // an opening line, or a goodbye nobody prompted
+	}
+	SentAt = 0.0;
 	HintText->SetText(FText::FromString(TEXT("[Enter] skip   [Esc] leave")));
 }
 
@@ -414,6 +427,7 @@ void UVillageDialogueWidget::Close()
 {
 	if (bOpen)
 	{
+		UE_LOG(LogTemp, Log, TEXT("[rs] box closed"));
 		HideItemPanel();
 		RemoveFromParent();
 		bOpen = false;

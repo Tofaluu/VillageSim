@@ -132,6 +132,37 @@ def wait_near(run, entity, target, radius, timeout):
     return False, last, time.time() - t0
 
 
+def shift_after_meal_check(run, life):
+    """R1, seed 1: breakfast spans the shift boundary and work wins when the meal finishes."""
+    smith = life["villagers"]["blacksmith"]
+    shift_hour = smith["work_hours"][0]
+    shift_minute = round(shift_hour * 60)
+    meal_duration = life["activities"]["eat"]["minutes"]
+    workplace = smith["work"]
+    target = life["places"][workplace]
+    meal_pattern = r"\[life\] (\d\d):(\d\d) blacksmith meal place=\w+"
+    work_pattern = rf"\[life\] (\d\d):(\d\d) blacksmith start activity=work place={re.escape(workplace)}\b"
+
+    mark = len(run.new_log())
+    set_hour(shift_hour)
+    events = run.wait_log(mark, work_pattern)
+
+    def event_minute(pattern):
+        match = re.search(pattern, events)
+        return int(match[1]) * 60 + int(match[2]) if match else None
+
+    meal_start = event_minute(meal_pattern)
+    work_start = event_minute(work_pattern)
+    meal_end = meal_start + meal_duration if meal_start is not None else None
+    meal_spans_shift = meal_start is not None and meal_start < shift_minute < meal_end
+    reached, position, elapsed = wait_near(run, "blacksmith", (target["x"], target["y"]), 170, 60)
+    heading_to_work = reached and position[2].startswith(f"{workplace} (work)")
+    run.check("R1 the blacksmith finishes his meal across the shift boundary, then goes to work",
+              meal_spans_shift and work_start == meal_end and heading_to_work,
+              f"game minutes: meal {meal_start} -> {meal_end}, shift {shift_minute}, work {work_start}; "
+              f"{position} after {elapsed:.1f} s")
+
+
 def life_state(run):
     """village.Life -> {name: dict(mood, activity, place, asleep, speed, company, raw)} (spec LG2-LG6)."""
     mark = len(run.new_log())
@@ -735,7 +766,8 @@ def main():
         # --- routines: the villagers' lives (data/life.json) choose where they go; the navmesh gets them there (R1, LG2) ---
         scenario(run, "routines")
         with open(os.path.join(te.ROOT, "data", "life.json"), encoding="utf-8") as f:
-            PL = {k: (v["x"], v["y"]) for k, v in json.load(f)["places"].items()}
+            life = json.load(f)
+        PL = {k: (v["x"], v["y"]) for k, v in life["places"].items()}
 
         def at_life_places(label, timeout=60):
             """Every villager reaches the place its life names now (or is asleep at home, out of sight)."""
@@ -754,11 +786,7 @@ def main():
             run.check("R1 %s every villager walks to the place its life chose and stops there" % label, all(r[1] for r in res), " | ".join(r[2] for r in res))
             return st
 
-        set_hour(6.0)
-        st = life_state(run)
-        ok, p, dt = wait_near(run, "blacksmith", PL["forge_anvil"], 170, 60)
-        run.check("R1 06:00 the blacksmith starts work at the forge (his life: work hours, diligent)", ok and st.get("blacksmith", {}).get("activity") == "work",
-                  "%s, %s after %.0f s" % (st.get("blacksmith", {}).get("raw", "")[:90], p, dt))
+        shift_after_meal_check(run, life)
         set_hour(12.3)
         at_life_places("12:20")
         te.console("village.TeleportPlayer 450 0")   # within earshot of the tavern, to overhear (spec N3)

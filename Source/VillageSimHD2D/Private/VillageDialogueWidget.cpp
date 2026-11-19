@@ -401,6 +401,18 @@ void UVillageDialogueWidget::ShowLine(const FString& Text)
 	HintText->SetText(FText::FromString(TEXT("[Enter] skip   [Esc] leave")));
 }
 
+void UVillageDialogueWidget::ShowHeardLine(const FString& Text)
+{
+	Full = Text;
+	Revealed = static_cast<float>(Full.Len());
+	BodyText->SetText(FText::FromString(Full));
+	SentAt = 0.0;
+	UE_LOG(LogTemp, Log, TEXT("[rs] box: line shown (already heard)"));
+	// input as after typing, but the focus waits a few ticks as in Begin, so the E that opened the box is not typed into it
+	EnterInputState(false);
+	FocusDelayTicks = FMath::Max(FocusDelayTicks, 3);
+}
+
 void UVillageDialogueWidget::FinishTyping()
 {
 	Revealed = static_cast<float>(Full.Len());

@@ -384,6 +384,15 @@ void AVillageCharacter::ShowBubble(const FString& Text, float Seconds)
 	BubbleUntil = GetWorld()->GetTimeSeconds() + Seconds;
 }
 
+void AVillageCharacter::HideBubble()
+{
+	if (Bubble)
+	{
+		Bubble->SetVisibility(false);
+	}
+	BubbleUntil = 0.0;
+}
+
 FString AVillageCharacter::GetBubbleText() const
 {
 	return Bubble && Bubble->IsVisible() ? BubbleLine : FString();
@@ -759,7 +768,9 @@ void AVillageCharacter::Interact()
 		StartConversation(Inviter);
 		if (DialogueWidget && DialogueWidget->IsOpen())
 		{
-			DialogueWidget->ShowLine(Line);
+			// spec RS4: the player has read this line in the bubble: the bubble gives way and the box shows it whole, ready for an answer
+			Inviter->HideBubble();
+			DialogueWidget->ShowHeardLine(Line);
 		}
 		return;
 	}

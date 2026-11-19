@@ -60,6 +60,8 @@ public:
 	void Begin(const FString& SpeakerName, FVillageDialogueHooks InHooks);
 	/** The NPC's answer: starts the typewriter. */
 	void ShowLine(const FString& Text);
+	/** Spec RS4: a line the player has already seen (a villager's opening bubble): shown whole, input ready, no typewriter. */
+	void ShowHeardLine(const FString& Text);
 	/** Removes the box (does not call OnClosed). */
 	void Close();
 	/** Testing aid (spec LG8): a small line under the name with the villager's mood, trust and what pulls it away; empty hides it. */

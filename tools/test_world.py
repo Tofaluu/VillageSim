@@ -722,6 +722,23 @@ def rs1_checks(run):
 
     scenario(run, "responsiveness", hour=10.0)
     quiet, rs_q = one(0)
+    # RS4: answering her, the bubble gives way to the box, and the box shows her line whole, ready for an answer (no re-typing)
+    said = re.findall(r"\[life\] elder speaks first: (.*)", run.new_log())
+    said = said[-1].strip() if said else ""
+    te.console("village.Interact")
+    t0, state, ready = time.time(), "", None
+    while time.time() - t0 < 3.0:
+        state = run.ui("state")
+        if "state=Input" in state and said[:20] in state:
+            ready = time.time() - t0
+            break
+        time.sleep(0.05)
+    bubble = (npc_positions(run, len(run.new_log())).get("elder") or ("", "", "", "", ""))
+    bubble = bubble[4] if len(bubble) > 4 else ""
+    run.check("RS4 answering a villager who spoke first: the box shows her line whole and is ready within 0.5 s, and her bubble is gone",
+              bool(said) and ready is not None and ready <= 0.5 and not bubble,
+              "ready after %s s; line %r; bubble %r; box %r" % (None if ready is None else round(ready, 2), said[:40], bubble[:40], state[:120]))
+    te.console("village.UI close")
     scenario(run, "responsiveness under load", hour=10.0)
     busy, rs_b = one(4)
     run.check("RS1 the elder's line is ready when she arrives: arrival -> line <= 0.5 s; with 4 background requests queued, <= 2.0 s",

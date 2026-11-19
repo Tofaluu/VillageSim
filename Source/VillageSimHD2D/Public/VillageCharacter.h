@@ -105,6 +105,8 @@ public:
 
 	/** Floating line of text above the head (overheard gossip, barks). */
 	void ShowBubble(const FString& Text, float Seconds);
+	/** Spec RS4: the bubble gives way (to the dialogue box that now shows the same line). */
+	void HideBubble();
 	/** village.Debug: a second, smaller text above the head (mood, needs, activity); empty hides it. */
 	void SetDebugText(const FString& Text);
 	/** What the debug line shows ("" when hidden), for tests (village.Overlay). */

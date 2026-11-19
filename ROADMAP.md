@@ -229,6 +229,11 @@ villager per night keeps the model budget small.
 
 ## 9. Immediate next steps
 
+**Order (owner, 2026-11-18; docs/OWNER_DIRECTION.md "a game before more simulation"):** (1) RS3; (2) a packaged build and a
+GPU memory test; (3) the owner picks the loop (docs/GAME_LOOP_OPTIONS.md); (4) one implementation of the life rules (C++ core
+called from the Python tests, mirror retired); (5) the vertical slice (4 villagers, one area with real art, UI, audio, menu).
+D2-D5 (section 8b) wait until after the slice. The older items below stand where they serve this order.
+
 **Responsiveness (owner, 2026-11-18; docs/OWNER_DIRECTION.md): what the world does and the words that go with it must not
 drift apart.** Measured from the logs (2026-11-17/18 runs, mostly at ~3 fps, so the frame-bound parts are upper bounds):
 - A villager walks up to speak first, then stands silent while its line is generated: arrival -> line shown 0.7-5 s

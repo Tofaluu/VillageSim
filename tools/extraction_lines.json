@@ -1,0 +1,327 @@
+[
+  {
+    "line": "Maren, I'm Corin. Could you pass my name on to Garrick when you see him?",
+    "must_keep": [
+      "The player said their name is Corin.",
+      "The player asked Elder Maren to tell Garrick their name when she sees him."
+    ],
+    "category": "identity_request"
+  },
+  {
+    "line": "Garrick, folks call me Nessa — mind showing me where to find the well?",
+    "must_keep": [
+      "The player said they go by Nessa.",
+      "The player asked Garrick to show them where the well is."
+    ],
+    "category": "identity_request"
+  },
+  {
+    "line": "hey maren its bram, cud u wait here a bit while i get my bag",
+    "must_keep": [
+      "The player said their name is Bram.",
+      "The player asked Elder Maren to wait there while they get their bag."
+    ],
+    "category": "identity_request"
+  },
+  {
+    "line": "Bea's the name, Garrick. Got any paid work I could take on?",
+    "must_keep": [
+      "The player said their name is Bea.",
+      "The player asked Garrick for paid work."
+    ],
+    "category": "identity_request"
+  },
+  {
+    "line": "Garrick, the name's Della. Ask Maren if she'd like me to stop by tomorrow.",
+    "must_keep": [
+      "The player said their name is Della.",
+      "The player asked Garrick to ask Elder Maren whether she would like them to visit tomorrow."
+    ],
+    "category": "identity_request"
+  },
+  {
+    "line": "Name's Venn. I'm from Alderbank, where my family makes baskets.",
+    "must_keep": [
+      "The player said their name is Venn.",
+      "The player said they are from Alderbank.",
+      "The player said their family makes baskets in Alderbank."
+    ],
+    "category": "identity_origin"
+  },
+  {
+    "line": "I'm Lysa, and I grew up on a ferry. My brother still runs it.",
+    "must_keep": [
+      "The player said their name is Lysa.",
+      "The player said they grew up on a ferry.",
+      "The player said their brother still runs the ferry."
+    ],
+    "category": "identity_origin"
+  },
+  {
+    "line": "I came from Dunmere, same as my sister. I'm the one called Orla.",
+    "must_keep": [
+      "The player said they and their sister came from Dunmere.",
+      "The player said their name is Orla."
+    ],
+    "category": "identity_origin"
+  },
+  {
+    "line": "Perrin here. My trade's weaving, learned it from my aunt up north.",
+    "must_keep": [
+      "The player said their name is Perrin.",
+      "The player said they are a weaver.",
+      "The player said their aunt taught them weaving up north."
+    ],
+    "category": "identity_origin"
+  },
+  {
+    "line": "name's salla. used to mill flour in brackenford, left when the mill flooded",
+    "must_keep": [
+      "The player said their name is Salla.",
+      "The player said they used to mill flour in Brackenford.",
+      "The player said they left when the mill flooded."
+    ],
+    "category": "identity_origin"
+  },
+  {
+    "line": "I cleared the stones from the gate path. I still think that slope needs steps.",
+    "must_keep": [
+      "The player said they cleared stones from the gate path.",
+      "The player thinks the slope on the gate path needs steps."
+    ],
+    "category": "deed_opinion"
+  },
+  {
+    "line": "Moved the fallen branch off the forest road. Feels safer now, though that bend still worries me.",
+    "must_keep": [
+      "The player said they moved a fallen branch off the forest road.",
+      "The player thinks the forest road feels safer now.",
+      "The player is still worried about the bend in the forest road."
+    ],
+    "category": "deed_opinion"
+  },
+  {
+    "line": "I carried Maren's basket back to her house. Garrick was right about how steep that path is.",
+    "must_keep": [
+      "The player said they carried Elder Maren's basket back to her house.",
+      "The player agrees with Garrick that the path to Elder Maren's house is steep."
+    ],
+    "category": "deed_opinion"
+  },
+  {
+    "line": "i patched the sack by the forge. honestly the old stitching was better than mine",
+    "must_keep": [
+      "The player said they patched the sack by the forge.",
+      "The player thinks the sack's old stitching was better than their own."
+    ],
+    "category": "deed_opinion"
+  },
+  {
+    "line": "I swept the tavern steps this morning; the new boards there are much less slippery.",
+    "must_keep": [
+      "The player said they swept the tavern steps this morning.",
+      "The player thinks the new tavern-step boards are much less slippery."
+    ],
+    "category": "deed_opinion"
+  },
+  {
+    "line": "The west path is flooded. I'll take a look again at dawn.",
+    "must_keep": [
+      "The player reported that the west path is flooded.",
+      "The player promised to check the west path again at dawn."
+    ],
+    "category": "promise_news"
+  },
+  {
+    "line": "I'll return the shovel before supper. I saw the farmer leave his cart by the gate.",
+    "must_keep": [
+      "The player promised to return the shovel before supper.",
+      "The player said they saw the farmer leave his cart by the gate."
+    ],
+    "category": "promise_news"
+  },
+  {
+    "line": "If the rain stops, I'll fetch the basket; the tavern porch is wet all the way through.",
+    "must_keep": [
+      "The player promised to fetch the basket if the rain stops.",
+      "The player reported that the tavern porch is soaked through."
+    ],
+    "category": "promise_news"
+  },
+  {
+    "line": "Road's clear now, far as I can see. I'll walk it with Maren in the mornin if she wants.",
+    "must_keep": [
+      "The player said the road appeared clear.",
+      "The player promised to walk the road with Elder Maren in the morning if she wants to."
+    ],
+    "category": "promise_news"
+  },
+  {
+    "line": "I'll bring you a spare buckle tomorrow, Garrick. Someone left a broken cart by the bridge.",
+    "must_keep": [
+      "The player promised to bring Garrick a spare buckle tomorrow.",
+      "The player reported that someone left a broken cart by the bridge."
+    ],
+    "category": "promise_news"
+  },
+  {
+    "line": "Maren, I saw a wheel come off a cart near the gate. Can you let Garrick know?",
+    "must_keep": [
+      "The player said they saw a wheel come off a cart near the gate.",
+      "The player asked Elder Maren to tell Garrick about it."
+    ],
+    "category": "news_request"
+  },
+  {
+    "line": "A traveller said the ford was shallow at dawn. Garrick, could you ask Maren if she's been there today?",
+    "must_keep": [
+      "The player said a traveller told them the ford was shallow at dawn.",
+      "The player asked Garrick to ask Elder Maren whether she had been to the ford today."
+    ],
+    "category": "news_request"
+  },
+  {
+    "line": "maren there's water coming under the tavern door. tell the innkeeper quick pls",
+    "must_keep": [
+      "The player reported water coming under the tavern door.",
+      "The player asked Elder Maren to tell the innkeeper promptly."
+    ],
+    "category": "news_request"
+  },
+  {
+    "line": "Garrick, there's a red scarf on the well wall. Ask Maren if it's hers, would you?",
+    "must_keep": [
+      "The player said there is a red scarf on the well wall.",
+      "The player asked Garrick to ask Elder Maren whether the scarf belongs to her."
+    ],
+    "category": "news_request"
+  },
+  {
+    "line": "Maren, I heard a traveller say the creek had risen again. Could you warn the farmer?",
+    "must_keep": [
+      "The player said they heard a traveller report that the creek had risen again.",
+      "The player asked Elder Maren to warn the farmer."
+    ],
+    "category": "news_request"
+  },
+  {
+    "line": "Sorry I knocked your bucket over, Maren. I'll bring it back full before lunch.",
+    "must_keep": [
+      "The player apologised to Elder Maren for knocking over her bucket.",
+      "The player promised to return Elder Maren's bucket full before lunch."
+    ],
+    "category": "apology_commitment"
+  },
+  {
+    "line": "Garrick, sorry I left the borrowed tongs outside. I'll put them away when I've dried them.",
+    "must_keep": [
+      "The player apologised to Garrick for leaving the borrowed tongs outside.",
+      "The player promised to put the tongs away after drying them."
+    ],
+    "category": "apology_commitment"
+  },
+  {
+    "line": "maren sry i woke you. i'll wait till daylight next time",
+    "must_keep": [
+      "The player apologised for waking Elder Maren.",
+      "The player promised to wait until daylight next time."
+    ],
+    "category": "apology_commitment"
+  },
+  {
+    "line": "I shouldn't have accused you of hiding the rope, Garrick. I'm sorry, and I'll tell Maren I had it wrong.",
+    "must_keep": [
+      "The player apologised to Garrick for accusing him of hiding the rope.",
+      "The player promised to tell Elder Maren their accusation was wrong."
+    ],
+    "category": "apology_commitment"
+  },
+  {
+    "line": "Maren, my bad for blocking the doorway with the crate. I'll shift it as soon as the path clears.",
+    "must_keep": [
+      "The player apologised to Elder Maren for blocking the doorway with a crate.",
+      "The player promised to move the crate once the path clears."
+    ],
+    "category": "apology_commitment"
+  },
+  {
+    "line": "Garrick, I fetched the empty crates from the road. Can you show me where they belong?",
+    "must_keep": [
+      "The player said they fetched the empty crates from the road.",
+      "The player asked Garrick to show them where the crates belong."
+    ],
+    "category": "deed_request"
+  },
+  {
+    "line": "Maren, I tied the gate latch back on. Could you take a look to see if it'll hold?",
+    "must_keep": [
+      "The player said they tied the gate latch back on.",
+      "The player asked Elder Maren to check whether the latch will hold."
+    ],
+    "category": "deed_request"
+  },
+  {
+    "line": "i put the loose bricks beside the forge, garrick. leave em there til i get back?",
+    "must_keep": [
+      "The player said they put the loose bricks beside the forge.",
+      "The player asked Garrick to leave the bricks there until they return."
+    ],
+    "category": "deed_request"
+  },
+  {
+    "line": "Maren, I helped the farmer stand his fence back up. Would you tell Garrick why I'm late?",
+    "must_keep": [
+      "The player said they helped the farmer put his fence back up.",
+      "The player asked Elder Maren to tell Garrick why they were late."
+    ],
+    "category": "deed_request"
+  },
+  {
+    "line": "Garrick, I've carried the sacks as far as the tavern bench. Can you meet me there after work?",
+    "must_keep": [
+      "The player said they carried the sacks to the tavern bench.",
+      "The player asked Garrick to meet them at the bench after work."
+    ],
+    "category": "deed_request"
+  },
+  {
+    "line": "It's Iven, not Ivan, Maren. My sister is the one from Ashport.",
+    "must_keep": [
+      "The player corrected their name to Iven.",
+      "The player said their sister is the one from Ashport."
+    ],
+    "category": "correction"
+  },
+  {
+    "line": "Garrick, the loose board is on the gate, not the bridge. I marked it with chalk.",
+    "must_keep": [
+      "The player said the loose board is on the gate rather than the bridge.",
+      "The player said they marked that board with chalk."
+    ],
+    "category": "correction"
+  },
+  {
+    "line": "didn't take maren's basket, garrick. i moved mine off the step",
+    "must_keep": [
+      "The player denied taking Elder Maren's basket.",
+      "The player said they moved their own basket off the step."
+    ],
+    "category": "correction"
+  },
+  {
+    "line": "I'll return the rope tomorrow, Maren, not tonight. I already brought back the bucket.",
+    "must_keep": [
+      "The player corrected the promised rope return to tomorrow rather than tonight.",
+      "The player said they already returned the bucket."
+    ],
+    "category": "correction"
+  },
+  {
+    "line": "Garrick, I heard the pump squeak, not break. It still drew water when I tried it.",
+    "must_keep": [
+      "The player said they heard the pump squeak rather than break.",
+      "The player said it still drew water when they tried it."
+    ],
+    "category": "correction"
+  }
+]

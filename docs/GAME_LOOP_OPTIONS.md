@@ -38,8 +38,10 @@ one livelihood, a home, the four villagers, and one seasonal change. The depth s
 so after the slice they are central, not optional. The Python mirror retirement (step 4) matters even more, since a
 long-running world is built on many more rules.
 
-**Owner decisions needed now:**
-1. The player's livelihood: a trade, the go-between, a home, or a combination?
+**Decided 2026-11-18:** the livelihood is **the go-between with a home of their own** (docs/OWNER_DIRECTION.md).
+
+**Owner decisions still open:**
+1. ~~The player's livelihood~~ (decided: the go-between, plus a home).
 2. The opening chapter: The Stranger's Verdict (recommended: tension from minute one, the best showcase and pitch), or a
    gentler arrival?
 3. Time scale: how long is a season in play (for example 28 days at 17 real minutes = about 8 hours of play per season)?

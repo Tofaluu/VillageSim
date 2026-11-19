@@ -96,10 +96,19 @@ void FOllamaBackend::Request(const FVillageLLMRequest& Req, FVillageLLMCallback 
 	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Http = FHttpModule::Get().CreateRequest();
 	Http->SetURL(BaseUrl / TEXT("api/chat"));
 	Active = Http;
-	Send(Http, Serialize(Root), MoveTemp(Callback), [](const TSharedPtr<FJsonObject>& R) -> FString
+	const FString Tag = Req.Tag;
+	Send(Http, Serialize(Root), MoveTemp(Callback), [Tag](const TSharedPtr<FJsonObject>& R) -> FString
 	{
 		const TSharedPtr<FJsonObject>* Message = nullptr;
 		FString Text;
+		if (R.IsValid())
+		{
+			// spec RS3a: where each call's time goes (Ollama reports nanoseconds): loading the model, reading the prompt, writing
+			auto Ms = [&R](const TCHAR* F) { double V = 0.0; R->TryGetNumberField(F, V); return static_cast<int64>(V / 1.0e6); };
+			auto Num = [&R](const TCHAR* F) { int64 V = 0; R->TryGetNumberField(F, V); return V; };
+			UE_LOG(LogTemp, Log, TEXT("[llm] tag=%s load=%lld ms prompt=%lld tok %lld ms gen=%lld tok %lld ms"), *Tag, Ms(TEXT("load_duration")),
+				Num(TEXT("prompt_eval_count")), Ms(TEXT("prompt_eval_duration")), Num(TEXT("eval_count")), Ms(TEXT("eval_duration")));
+		}
 		if (R.IsValid() && R->TryGetObjectField(TEXT("message"), Message))
 		{
 			(*Message)->TryGetStringField(TEXT("content"), Text);
@@ -122,6 +131,10 @@ void FOllamaBackend::Warmup()
 	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
 	Root->SetStringField(TEXT("model"), Model);
 	Root->SetStringField(TEXT("keep_alive"), TEXT("30m"));
+	// spec RS3a: loaded with the context size every request uses; any other size makes Ollama reload the model on the next call
+	TSharedRef<FJsonObject> Opts = MakeShared<FJsonObject>();
+	Opts->SetNumberField(TEXT("num_ctx"), FVillageLLMRequest().NumCtx);
+	Root->SetObjectField(TEXT("options"), Opts);
 	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Http = FHttpModule::Get().CreateRequest();
 	Http->SetURL(BaseUrl / TEXT("api/generate"));
 	Send(Http, Serialize(Root), [](bool, const FString&, const FString&) {}, [](const TSharedPtr<FJsonObject>&) { return FString(TEXT("ok")); });

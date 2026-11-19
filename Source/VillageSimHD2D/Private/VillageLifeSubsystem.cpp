@@ -1216,7 +1216,7 @@ void UVillageLifeSubsystem::Reflect(const FString& EntityId, int64 AsleepAt)
 		Req.Messages.Add({TEXT("user"), User});
 		Req.Temperature = 0.0f;
 		Req.MaxTokens = 30;
-		Req.NumCtx = 2048;
+		// NumCtx stays the default for every request (spec RS3a): another size reloads the model and the player's next turn waits for it
 		Req.Priority = 2; // background (spec RS1: after lines the player is about to see)
 		Req.Tag = TEXT("think:") + Id;
 		D->Submit(Req, [WeakThis, Id, M, Memories, At, Gen, Left](bool bOk, const FString& Content, const FString& Error)
@@ -1312,7 +1312,7 @@ void UVillageLifeSubsystem::FinishReflection(const FString& Id, int64 AsleepAt, 
 	Req.SchemaJson = ThoughtSchemaText(P->GetObjectField(TEXT("plan_schema")).ToSharedRef());
 	Req.Temperature = 0.0f;
 	Req.MaxTokens = 120;
-	Req.NumCtx = 2048;
+	// NumCtx: the default, as every request (spec RS3a)
 	Req.Priority = 2; // background (spec RS1)
 	Req.Tag = TEXT("think:") + Id;
 	TWeakObjectPtr<UVillageLifeSubsystem> WeakThis(this);

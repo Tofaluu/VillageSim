@@ -795,6 +795,35 @@ def rs2_checks(run):
               "median %s s, p95 %s s; each %s" % (None if med is None else round(med, 2), None if p95 is None else round(p95, 2),
                                                  [round(g, 2) for g in gaps]))
 
+    # RS3a: no call waits for the model to load: the first turn above, and a turn right after a reflection (which used to ask for
+    # another context size)
+    rk = len(run.new_log())
+    te.console("village.Reflect elder")
+    t0, last = time.time(), -1
+    while time.time() - t0 < 90:   # until her reflection's calls have stopped for 4 s
+        n = len(re.findall(r"tag=think:elder", run.new_log()[rk:]))
+        if n and n == last:
+            break
+        last = n
+        time.sleep(4.0)
+    thinks = len(re.findall(r"tag=think:elder", run.new_log()[rk:]))
+    run.ui("open", "elder")
+    run.ui_wait("state=Input", 15)
+    t = len(run.new_log())
+    run.ui("say", "Did you sleep well last night?")
+    t0 = time.time()
+    while time.time() - t0 < 45 and not re.search(r"\[rs\] box: reply shown", run.new_log()[t:]):
+        time.sleep(0.3)
+    time.sleep(0.5)
+    after = stamp_of(run.new_log()[t:], r"\[rs\] box: reply shown")
+    sent = stamp_of(run.new_log()[t:], r"\[rs\] box: player line sent")
+    run.ui("close")
+    loads = [int(x) for x in re.findall(r"\[llm\] tag=\S+ load=(\d+) ms", run.new_log()[mk:])]
+    run.check("RS3a no model call waits for the model to load (load <= 0.1 s), first turn and the turn after a reflection included",
+              len(loads) >= 12 and thinks >= 1 and max(loads) <= 100,
+              "%d calls with timings, %d reflection calls, slowest load %s ms; turn after the reflection %s s"
+              % (len(loads), thinks, max(loads) if loads else None, None if after is None or sent is None else round(after - sent, 2)))
+
 
 def main():
     if "Unreal" not in te.ue("print('Unreal')"):

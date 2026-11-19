@@ -1,4 +1,52 @@
-# Game loop options (for the owner to choose; drafted 2026-11-18)
+# Game loop options (for the owner to choose; drafted 2026-11-18, revised the same day)
+
+## Revised 2026-11-18: a continuous life, not a run
+
+The owner: the game is played continuously, like a life sim; you live in the village and the world changes around you over
+time. So the structure has three layers, and Options A-D below are no longer whole games: they are **chapters** (story arcs)
+that happen inside the continuous life. A chapter's outcome never ends the game. It changes the village for good.
+
+**1. Everyday life (always there).** Each day you have something of your own to do, people to talk to, and things that need
+doing. The villagers live their own lives (that exists: needs, moods, work, meals, sleep, talking to each other, gossip,
+beliefs about you). What is missing is **your own livelihood**: the daily thing you do, as farming is in the genre. Candidates
+that fit a conversation-led game:
+- **A trade you take up:** apprentice at the forge, help at the inn, work a plot of the farm. Who teaches you depends on who
+  trusts you. Income, skills, and a reason to see people daily.
+- **The village's go-between:** carrying messages, goods and news (pass_message, trade and gossip exist). Your work *is*
+  talking. It is the most original choice and the most AI-native, but it needs care so it doesn't become fetch quests.
+- **A place of your own:** you arrive, are given a run-down cottage, and fix it up and furnish it. That's a long goal, and
+  it gives you somewhere for villagers to visit.
+These combine: a home of your own, plus one trade.
+
+**2. Chapters (story arcs, days to a season long).** Situations that start from the village's state and run their course:
+- *The Stranger's Verdict* (Option B) as **the opening chapter**: you arrive, something burns, you're suspected. How it
+  resolves decides how the village first sees you, and has lasting effects: who trusts you, who was blamed and holds a
+  grudge, whether the mill is rebuilt.
+- *The Festival and the secret* (Option A) as a seasonal chapter, once you are trusted.
+- *The Mender* (Option C) when a quarrel breaks out between villagers.
+- Later chapters come from an event director picking from the village's state (stage D5): a storm, a shortage, a stranger,
+  someone falling ill, a romance.
+Each chapter's outcome is decided by the game from trust, beliefs, knowledge and relationships, and it leaves a mark.
+
+**3. The world changing (seasons and years).** Seasons with festivals; relationships that develop between villagers (D4:
+friends, quarrels, courting, marriage); villagers' lives moving on (an apprentice grows up, someone moves away, a newcomer
+arrives, a building is built or lost); your standing, and roles you can take (council seat, master smith). The village after
+a year of play differs from another player's, because it came from how each of you treated people.
+
+**What this means for the work order.** The vertical slice becomes **the first weeks of a life**: arrival, the opening chapter,
+one livelihood, a home, the four villagers, and one seasonal change. The depth stages D2-D5 become the engine of layers 2 and 3,
+so after the slice they are central, not optional. The Python mirror retirement (step 4) matters even more, since a
+long-running world is built on many more rules.
+
+**Owner decisions needed now:**
+1. The player's livelihood: a trade, the go-between, a home, or a combination?
+2. The opening chapter: The Stranger's Verdict (recommended: tension from minute one, the best showcase and pitch), or a
+   gentler arrival?
+3. Time scale: how long is a season in play (for example 28 days at 17 real minutes = about 8 hours of play per season)?
+
+---
+
+## The original options (now: chapters inside the continuous life)
 
 The owner's brief: you have to talk to the villagers, and how those conversations go, and how the villagers come to feel,
 leads to different endings. AI stays central. It should become a sellable game and a portfolio piece.

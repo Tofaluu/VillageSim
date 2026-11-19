@@ -30,7 +30,7 @@ that it is only a tech demo, so the slice below has to be a *game with a loop*.
 > Arrive as a stranger → talk (free text) to learn what people need → do a chore / trade → NPCs remember and gossip →
 > reputation changes what people offer, charge and tell you → next day the village behaves differently.
 
-**Slice arc (proposal):** a 7-day run. You arrive on day 1; on day 7 the village festival happens and the elder decides
+**Superseded 2026-11-18 (owner: a continuous life, see docs/OWNER_DIRECTION.md and docs/GAME_LOOP_OPTIONS.md).** Was: **Slice arc (proposal):** a 7-day run. You arrive on day 1; on day 7 the village festival happens and the elder decides
 whether to trust you with the village's secret. Your reputation across the four NPCs decides the ending.
 
 ---

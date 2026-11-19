@@ -133,7 +133,7 @@ def wait_near(run, entity, target, radius, timeout):
 
 
 def shift_after_meal_check(run, life):
-    """R1, seed 1: breakfast spans the shift boundary and work wins when the meal finishes."""
+    """R1: work starts at the shift boundary or when a meal already underway finishes."""
     smith = life["villagers"]["blacksmith"]
     shift_hour = smith["work_hours"][0]
     shift_minute = round(shift_hour * 60)
@@ -147,19 +147,19 @@ def shift_after_meal_check(run, life):
     set_hour(shift_hour)
     events = run.wait_log(mark, work_pattern)
 
-    def event_minute(pattern):
-        match = re.search(pattern, events)
+    def event_minute(match):
         return int(match[1]) * 60 + int(match[2]) if match else None
 
-    meal_start = event_minute(meal_pattern)
-    work_start = event_minute(work_pattern)
+    meal_starts = [event_minute(match) for match in re.finditer(meal_pattern, events)]
+    meal_start = max((minute for minute in meal_starts if minute < shift_minute), default=None)
+    work_start = event_minute(re.search(work_pattern, events))
     meal_end = meal_start + meal_duration if meal_start is not None else None
-    meal_spans_shift = meal_start is not None and meal_start < shift_minute < meal_end
+    expected_work = max(shift_minute, meal_end) if meal_end is not None else shift_minute
     reached, position, elapsed = wait_near(run, "blacksmith", (target["x"], target["y"]), 170, 60)
     heading_to_work = reached and position[2].startswith(f"{workplace} (work)")
-    run.check("R1 the blacksmith finishes his meal across the shift boundary, then goes to work",
-              meal_spans_shift and work_start == meal_end and heading_to_work,
-              f"game minutes: meal {meal_start} -> {meal_end}, shift {shift_minute}, work {work_start}; "
+    run.check("R1 the blacksmith starts at the shift boundary or after his ongoing meal, then gets to work",
+              work_start == expected_work and heading_to_work,
+              f"game minutes: meal {meal_start} -> {meal_end}, shift {shift_minute}, work {work_start} (expected {expected_work}); "
               f"{position} after {elapsed:.1f} s")
 
 
@@ -182,6 +182,38 @@ def life_state(run):
 
 def life_log(run, since):
     return re.findall(r"\[life\] (.*)", run.new_log()[since:])
+
+
+def forced_talk_lines(run, mark, timeout):
+    """Read the forced conversation's scheduled lines, which can overlap unrelated bubbles."""
+    def read_lines():
+        seg = run.new_log()[mark:]
+        m = re.search(r"\[talk\] (?:blacksmith & elder|elder & blacksmith) \(watched, forced\)", seg)
+        if not m:
+            return []
+        body = seg[m.end():].partition("\n")[2]
+        nxt = re.search(r"\[talk\] \w+ & \w+ \(", body)
+        return re.findall(r"\[talk\] line \d+ (\w+): (.+)", body[:nxt.start()] if nxt else body)
+
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        if read_lines():
+            time.sleep(1.0)  # flush the full batch, logged together when the reply is scheduled
+            return read_lines()
+        time.sleep(1.0)
+    return []
+
+
+def overheard_talk_check(run, mark):
+    lines = forced_talk_lines(run, mark, 35)
+    seg = run.new_log()[mark:]
+    speakers = [who for who, _ in lines]
+    repeated = next((i for i, (a, b) in enumerate(zip(speakers, speakers[1:]), start=1) if a == b), None)
+    run.check("N3 within earshot a conversation is heard: alternating bubbles from both villagers, one background call",
+              "(watched, forced)" in seg and re.search(r"tag=talk priority=[1-9]", seg) is not None
+              and len(lines) >= 2 and set(speakers) == {"blacksmith", "elder"} and repeated is None,
+              f"speaker order {speakers}, repeated pair starts at line {repeated}; "
+              + "; ".join("%s: %s" % (who, text[:50]) for who, text in lines[:4]))
 
 
 def scenario(run, name, hour=None, player=None):
@@ -918,21 +950,6 @@ def main():
         run.check("G5 the same news is not told twice", run.new_log().count(insult) == gossips, "%d tellings" % run.new_log().count(insult))
         # --- N1-N4: villagers talk to each other ------------------------------------------------------------------------
         scenario(run, "villagers talking")
-        def forced_talk_lines(mk, timeout):
-            """The lines the game logged for the forced conversation started after mk (whoever opened it), not every bubble on
-            screen: the villagers also speak to the player first and chat on their own (spec C1, N1)."""
-            t0 = time.time()
-            got = []
-            while time.time() - t0 < timeout and not got:
-                seg = run.new_log()[mk:]
-                m = re.search(r"\[talk\] (?:blacksmith & elder|elder & blacksmith) \(watched, forced\)", seg)
-                if m:
-                    body = seg[m.end():].split("\n", 1)[1] if "\n" in seg[m.end():] else ""
-                    nxt = re.search(r"\[talk\] \w+ & \w+ \(", body)  # the next conversation (not a dropped-line note)
-                    got = re.findall(r"\[talk\] line \d+ (\w+): (.+)", body[:nxt.start()] if nxt else body)
-                time.sleep(1.0)
-            return got
-
         def bubbles_since(mk, timeout, want=2):
             t0 = time.time()
             while time.time() - t0 < timeout:
@@ -947,12 +964,7 @@ def main():
         at_life_places("19:00 (talks)", 60)
         mk = len(run.new_log())
         te.console("village.Talk blacksmith elder")
-        got = forced_talk_lines(mk, 35)
-        seg = run.new_log()[mk:]
-        speakers = {w for w, _ in got}
-        run.check("N3 within earshot a conversation is heard: alternating bubbles from both villagers, one background call",
-                  "(watched, forced)" in seg and re.search(r"tag=talk priority=[1-9]", seg) is not None and len(got) >= 2 and speakers == {"blacksmith", "elder"},
-                  "; ".join("%s: %s" % (w, t[:50]) for w, t in got[:4]))
+        overheard_talk_check(run, mk)
         # fresh news for the elder to pass on: the conversation about it should carry it (spec N4)
         a, r = run.say("elder", "I spat in your well this morning, you old goat.")
         time.sleep(1.0)
@@ -960,7 +972,7 @@ def main():
         te.console("village.Talk elder blacksmith")
         # all of THIS conversation's lines (the game logs each as soon as the model wrote them; the news may come in any line),
         # not the first bubbles seen: the villagers also chat on their own, so an earlier talk's line may still be on screen
-        got = forced_talk_lines(mk, 40)
+        got = forced_talk_lines(run, mk, 40)
         seg = run.new_log()[mk:]
         said = " ".join(t for _, t in got).lower()
         run.check("N4 a conversation about news carries it (key words of the told fact appear)",

@@ -686,14 +686,17 @@ def loop_checks(run):
 LOG_STAMP = re.compile(r"^\[(\d{4})\.(\d\d)\.(\d\d)-(\d\d)\.(\d\d)\.(\d\d):(\d{3})\]", re.M)
 
 
-def stamp_of(text, pattern):
-    """Real time (seconds) the engine logged the first line matching pattern (UE's own [date-time:ms] prefix), or None."""
+def stamp_of(text, pattern, after=None):
+    """Real time (seconds) the engine logged the first line matching pattern (UE's own [date-time:ms] prefix), or None;
+    with after, the first one logged at or after that time."""
     for line in text.splitlines():
         if re.search(pattern, line):
             m = LOG_STAMP.match(line)
             if m:
                 y, mo, d, h, mi, s, ms = (int(g) for g in m.groups())
-                return (((d * 24 + h) * 60 + mi) * 60 + s) + ms / 1000.0
+                t = (((d * 24 + h) * 60 + mi) * 60 + s) + ms / 1000.0
+                if after is None or t >= after:
+                    return t
     return None
 
 
@@ -747,9 +750,10 @@ def rs1_checks(run):
 
     # confronting: the line is said on arrival even when its life moves on in the same minute (T-003 found it lost then)
     scenario(run, "responsiveness: confronting", hour=9.0)
+    # close by (he stops at 150 cm): he is there before his line can be written, the path E83 is about
     pos = npc_positions(run, len(run.new_log()))
     bx, by = [int(v) for v in (pos.get("blacksmith") or (0, 0))[:2]]
-    te.console("village.TeleportPlayer %d %d" % (bx - 350, by))
+    te.console("village.TeleportPlayer %d %d" % (bx - 200, by))
     time.sleep(1.0)
     mk = len(run.new_log())
     run.say("blacksmith", "I will burn your forge to the ground with you inside it, smith.")
@@ -760,11 +764,14 @@ def rs1_checks(run):
     txt = run.new_log()[mk:]
     arrived = stamp_of(txt, r"\[life\] \d\d:\d\d blacksmith confronts target=player")
     shown = stamp_of(txt, r"\[life\] blacksmith says as it confronts: ")
-    gap = (shown - arrived) if arrived is not None and shown is not None else None
-    run.check("RS1 the confronting blacksmith says his line as he arrives (confronts -> line <= 0.5 s)",
-              gap is not None and gap <= 0.5,
-              "confronted %s, line %s, gap %s s; %s" % (arrived is not None, shown is not None, None if gap is None else round(gap, 2),
-                                                       re.findall(r"\[rs\] blacksmith confront .*", txt)[:1]))
+    seen = stamp_of(txt, r"\[bubble\] blacksmith: ", after=arrived)   # his line, or (E83, owner's option c) his mark while the line is written
+    gap = (seen - arrived) if arrived is not None and seen is not None else None
+    line_gap = (shown - arrived) if arrived is not None and shown is not None else None
+    # revised 2026-11-18 with the owner's choice for E83 (option c): was 'his line <= 0.5 s after arriving'
+    run.check("RS1 the confronting blacksmith reacts as he arrives (his line or his mark <= 0.5 s), and his line follows (<= 10 s)",
+              gap is not None and gap <= 0.5 and line_gap is not None and line_gap <= 10.0,
+              "confronted %s, seen after %s s, line after %s s; %s %s" % (arrived is not None, None if gap is None else round(gap, 2),
+                  None if line_gap is None else round(line_gap, 2), re.findall(r"\[rs\] blacksmith (?:confront|reacts).*", txt)[:2], re.findall(r"\[bubble\] blacksmith: .*", txt)[:2]))
 
 
 def rs2_checks(run):

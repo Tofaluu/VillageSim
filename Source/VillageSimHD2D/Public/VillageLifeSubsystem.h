@@ -120,6 +120,7 @@ private:
 		FString Line;
 		bool bReady = false;
 		bool bArrived = false;
+		bool bReacted = false;  // spec RS1/E83: it showed a mark while its line was still being written
 		double DecidedAt = 0.0;  // real seconds
 		double ArrivedAt = 0.0;
 		uint32 Id = 0;

@@ -1,4 +1,10 @@
 {
   "_comment": "Spec RS3b: rendering and the model share the GPU. While the dialogue box is open the game caps its frame rate here, so the villager thinks faster (measured: judge 79 tokens/s uncapped in the editor, 119 at 30 fps). 0 = no cap.",
-  "dialogue_max_fps": 30
+  "dialogue_max_fps": 30,
+  "arrival_reaction": {
+    "_comment": "Spec RS1 (E83, owner chose option c, 2026-11-18): a villager that arrives before its line is ready turns to the player and shows this mark in its bubble at once; the line replaces it when ready. Marks, not words: the model still writes everything said.",
+    "confront": "!",
+    "approach": "...",
+    "seconds": 8
+  }
 }

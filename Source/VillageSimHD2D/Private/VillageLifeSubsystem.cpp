@@ -497,6 +497,24 @@ void UVillageLifeSubsystem::Arrive(const FString& Who, const FString& Kind, cons
 		const FArrivalLine Done = *L;
 		Arrival.Remove(Who);
 		ShowArrivalLine(Who, Done);
+		return;
+	}
+	// spec RS1/E83 (owner's option c): it got here before its words did: it turns to the player and reacts at once (a mark, not a
+	// line); the line replaces the mark when it is ready
+	const TSharedPtr<FJsonObject> R = VillageData::Obj(VillageData::Json(TEXT("data/performance.json")), TEXT("arrival_reaction"), TEXT("data/performance.json"));
+	const FString Mark = VillageData::Str(R, Kind, TEXT("data/performance.json"));
+	AVillageCharacter* A = Actor(Who);
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const APawn* Player = PC ? PC->GetPawn() : nullptr;
+	if (A && !Mark.IsEmpty())
+	{
+		if (Player)
+		{
+			A->FaceToward(Player->GetActorLocation());
+		}
+		A->ShowBubble(Mark, static_cast<float>(VillageData::Num(R, TEXT("seconds"), TEXT("data/performance.json"), 8.0)));
+		L->bReacted = true;
+		UE_LOG(LogVillageLifeGame, Log, TEXT("[rs] %s reacts on arriving (%s) while its line is written"), *Who, *Kind);
 	}
 }
 
@@ -506,6 +524,10 @@ void UVillageLifeSubsystem::ShowArrivalLine(const FString& Who, const FArrivalLi
 	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
 	AVillageCharacter* Player = PC ? Cast<AVillageCharacter>(PC->GetPawn()) : nullptr;
 	const double Now = FPlatformTime::Seconds();
+	if (A && L.bReacted && L.Line.IsEmpty())
+	{
+		A->HideBubble(); // no line came (the model failed or was guarded out): the mark does not linger
+	}
 	if (!A || L.Line.IsEmpty())
 	{
 		return;

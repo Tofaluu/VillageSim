@@ -229,10 +229,23 @@ villager per night keeps the model budget small.
 
 ## 9. Immediate next steps
 
-**Order (owner, 2026-11-18; docs/OWNER_DIRECTION.md "a game before more simulation"):** (1) RS3; (2) a packaged build and a
-GPU memory test; (3) the owner picks the loop (docs/GAME_LOOP_OPTIONS.md); (4) one implementation of the life rules (C++ core
-called from the Python tests, mirror retired); (5) the vertical slice (4 villagers, one area with real art, UI, audio, menu).
-D2-D5 (section 8b) wait until after the slice. The older items below stand where they serve this order.
+**Order (owner, confirmed 2026-11-18; docs/OWNER_DIRECTION.md: a continuous life, the go-between with a home, art as is, no
+combat for now).** Who: C = Claude, X = Codex/Antigravity (tickets in docs/TASKS.md).
+1. **RS3, the player's turn** (C): the memory sentence after the reply (median under 1.5 s, E80), an immediate reaction while
+   the model works. Then RS4, the bubble -> box handover (T-003's audit).
+2. **Packaged build and GPU memory check** (X, T-010, after RS3): does it package, run with Ollama and find its data and
+   prompts (E20); measured GPU memory in play against the 8 GB target.
+3. **One implementation of the life rules** (C decides, X investigates: T-011 now, in parallel): the tests call the C++
+   `FVillageLife`, and `tools/village_life.py` is retired.
+4. **A village that sustains itself** (C designs each part, X takes the mechanical parts as tickets):
+   the innkeeper and farmer in the game; the go-between loop (commissions from villagers' real state, relaying words as a
+   conversation, fees and brokering); a home of the player's own; a closed economy (production, restocking, coins
+   circulating, E30); memory that summarises old facts (E13); one or two world drivers (weather, shortages: a small D5).
+   UI readability and basic sound (X, T-012, after RS3).
+5. **The test of it:** 10+ in-game days of continuous play without running dry or breaking (headless, then in the game), and a
+   30-minute session played by the owner.
+6. Then the opening chapter (The Stranger's Verdict), and the depth stages D2-D5 as the chapters need them.
+The older items below stand where they serve this order.
 
 **Responsiveness (owner, 2026-11-18; docs/OWNER_DIRECTION.md): what the world does and the words that go with it must not
 drift apart.** Measured from the logs (2026-11-17/18 runs, mostly at ~3 fps, so the frame-bound parts are upper bounds):

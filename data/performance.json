@@ -1,0 +1,4 @@
+{
+  "_comment": "Spec RS3b: rendering and the model share the GPU. While the dialogue box is open the game caps its frame rate here, so the villager thinks faster (measured: judge 79 tokens/s uncapped in the editor, 119 at 30 fps). 0 = no cap.",
+  "dialogue_max_fps": 30
+}

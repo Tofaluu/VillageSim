@@ -758,9 +758,18 @@ def rs2_checks(run):
     ex, ey = [int(v) for v in (pos.get("elder") or (0, 0))[:2]]
     te.console("village.TeleportPlayer %d %d" % (ex - 120, ey))
     time.sleep(1.0)
+    def max_fps():
+        out = te.ue("import unreal; print('fps=%s' % unreal.SystemLibrary.get_console_variable_float_value('t.MaxFPS'))")
+        m = re.search(r"fps=([\d.]+)", out or "")
+        return float(m.group(1)) if m else None
+    with open(os.path.join(te.ROOT, "data", "performance.json"), encoding="utf-8") as f:
+        cap = json.load(f)["dialogue_max_fps"]
+    te.console("t.MaxFPS 0")   # as the game starts: uncapped
+    fps_before = max_fps()
     mk = len(run.new_log())
     run.ui("open", "elder")
     run.ui_wait("state=Input", 15)
+    fps_open = max_fps()
     opened = re.search(r"\[rs\] box opened: ", run.new_log()[mk:]) is not None
     gaps, bad = [], []
     for said in ("Good morning, Maren. How are you today?", "What do you usually do in the mornings?",
@@ -784,7 +793,10 @@ def rs2_checks(run):
         gaps.append(shown - sent)
     run.ui("close")
     time.sleep(0.5)
+    fps_after = max_fps()
     closed = re.search(r"\[rs\] box closed", run.new_log()[mk:]) is not None
+    run.check("RS3b while the dialogue box is open the frame rate is capped at the data value, and the earlier cap returns after",
+              fps_before == 0 and fps_open == cap and fps_after == 0, "t.MaxFPS before %s, open %s (data %s), after %s" % (fps_before, fps_open, cap, fps_after))
     srt = sorted(gaps)
     med = srt[len(srt) // 2] if srt else None
     p95 = srt[min(len(srt) - 1, int(round(0.95 * (len(srt) - 1))))] if srt else None

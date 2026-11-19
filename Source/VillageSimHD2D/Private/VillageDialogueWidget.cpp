@@ -11,6 +11,8 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Styling/CoreStyle.h"
+#include "HAL/IConsoleManager.h"
+#include "VillageData.h"
 
 UVillageActionButton::UVillageActionButton()
 {
@@ -123,6 +125,19 @@ void UVillageDialogueWidget::Begin(const FString& SpeakerName, FVillageDialogueH
 	{
 		AddToViewport(50);
 		bOpen = true;
+		// spec RS3b: rendering shares the GPU with the model, so while the box is open the game draws fewer frames and the
+		// villager thinks faster; a lower cap already set is kept
+		const float Want = static_cast<float>(VillageData::Num(VillageData::Json(TEXT("data/performance.json")), TEXT("dialogue_max_fps"), TEXT("data/performance.json")));
+		if (IConsoleVariable* Cap = IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS")); Cap && Want > 0.0f)
+		{
+			const float Now = Cap->GetFloat();
+			if (Now <= 0.0f || Now > Want)
+			{
+				CapBefore = Now;
+				Cap->Set(Want, ECVF_SetByConsole); // console priority, so a cap set from the console is replaced, not refused
+				UE_LOG(LogTemp, Log, TEXT("[rs] box: frame cap %.0f while open (was %.0f)"), Want, Now);
+			}
+		}
 	}
 	NameText->SetText(FText::FromString(SpeakerName));
 	UE_LOG(LogTemp, Log, TEXT("[rs] box opened: %s"), *SpeakerName); // spec RS2: each visible event, when shown
@@ -428,6 +443,11 @@ void UVillageDialogueWidget::Close()
 	if (bOpen)
 	{
 		UE_LOG(LogTemp, Log, TEXT("[rs] box closed"));
+		if (IConsoleVariable* Cap = IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS")); Cap && CapBefore >= 0.0f)
+		{
+			Cap->Set(CapBefore, ECVF_SetByConsole); // spec RS3b: the earlier cap returns
+		}
+		CapBefore = -1.0f;
 		HideItemPanel();
 		RemoveFromParent();
 		bOpen = false;

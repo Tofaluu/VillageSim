@@ -164,4 +164,6 @@ private:
 	float FarewellLeft = -1.0f;
 	TFunction<void()> OnFarewellDone;
 	bool bOpen = false;
+	/** Spec RS3b: the frame cap before the box capped it (restored on close); negative = the box did not change it. */
+	float CapBefore = -1.0f;
 };

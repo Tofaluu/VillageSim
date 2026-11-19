@@ -696,6 +696,27 @@ def rs1_checks(run):
               quiet is not None and quiet <= 0.5 and busy is not None and busy <= 2.0,
               "quiet %s s %s; under load %s s %s" % (None if quiet is None else round(quiet, 2), rs_q, None if busy is None else round(busy, 2), rs_b))
 
+    # confronting: the line is said on arrival even when its life moves on in the same minute (T-003 found it lost then)
+    scenario(run, "responsiveness: confronting", hour=9.0)
+    pos = npc_positions(run, len(run.new_log()))
+    bx, by = [int(v) for v in (pos.get("blacksmith") or (0, 0))[:2]]
+    te.console("village.TeleportPlayer %d %d" % (bx - 350, by))
+    time.sleep(1.0)
+    mk = len(run.new_log())
+    run.say("blacksmith", "I will burn your forge to the ground with you inside it, smith.")
+    t0 = time.time()
+    while time.time() - t0 < 40 and not re.search(r"\[life\] elder speaks first: |\[life\] blacksmith says as it confronts: ", run.new_log()[mk:]):
+        time.sleep(0.5)
+    time.sleep(1.0)
+    txt = run.new_log()[mk:]
+    arrived = stamp_of(txt, r"\[life\] \d\d:\d\d blacksmith confronts target=player")
+    shown = stamp_of(txt, r"\[life\] blacksmith says as it confronts: ")
+    gap = (shown - arrived) if arrived is not None and shown is not None else None
+    run.check("RS1 the confronting blacksmith says his line as he arrives (confronts -> line <= 0.5 s)",
+              gap is not None and gap <= 0.5,
+              "confronted %s, line %s, gap %s s; %s" % (arrived is not None, shown is not None, None if gap is None else round(gap, 2),
+                                                       re.findall(r"\[rs\] blacksmith confront .*", txt)[:1]))
+
 
 def main():
     if "Unreal" not in te.ue("print('Unreal')"):

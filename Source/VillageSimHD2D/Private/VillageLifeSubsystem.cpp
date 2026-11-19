@@ -384,9 +384,10 @@ void UVillageLifeSubsystem::HandleNewLog(int32 From)
 			{
 				PrepareArrival(E.Who, Activity, ArrivalSituation(Activity, Sim->ApproachTopic(*Vil), Vil->Reason));
 			}
-			else
+			else if (const FArrivalLine* L = Arrival.Find(E.Who); L && !L->bArrived)
 			{
-				Arrival.Remove(E.Who); // it gave up going: the prepared line is not used
+				Arrival.Remove(E.Who); // it gave up going: the prepared line is not used. One that has arrived still says its line
+				// as it moves on (T-003: a confront followed by 'start work' in the same minute lost its line)
 			}
 		}
 		// speaking first (spec C1, C2): one line about what is on its mind; the player may answer it with E, or walk on

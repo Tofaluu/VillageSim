@@ -8,6 +8,8 @@ import json
 import urllib.request
 import urllib.error
 
+from village_agent_lock import locked_suite
+
 OLLAMA_URL = "http://127.0.0.1:11434/v1/chat/completions"
 MODEL = "llama3.2:3b"
 
@@ -64,7 +66,8 @@ def query_npc(player_message: str):
         return None
 
 
-if __name__ == "__main__":
+@locked_suite
+def main():
     player_input = "Morning Garrick! What's on the forge today?"
     print(f"Player: \"{player_input}\"")
     print("Waiting for local Ollama response...")
@@ -76,3 +79,7 @@ if __name__ == "__main__":
         print(f"Dialogue:   \"{result.get('dialogue')}\"")
         if result.get("game_actions"):
             print(f"Actions:    {json.dumps(result.get('game_actions'), indent=2)}")
+
+
+if __name__ == "__main__":
+    main()

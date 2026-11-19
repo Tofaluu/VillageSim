@@ -58,6 +58,7 @@ print("PATHS=" + json.dumps(res))
 '''
 
 
+@te.locked_suite
 def main():
     run = te.Run()
     # ---- B3 and doorway sizes, from the level ----

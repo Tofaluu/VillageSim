@@ -18,6 +18,8 @@ import subprocess
 import sys
 import time
 
+from village_agent_lock import agent_lock, locked_suite
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUN = [sys.executable, os.path.join(ROOT, "tools", "run_ue_python.py")]
 LOG = os.path.join(ROOT, "Saved", "Logs", "VillageSimHD2D.log")
@@ -215,6 +217,7 @@ def end_pie_and_restore():
     restore_user_save()
 
 
+@locked_suite
 def main():
     if "Unreal" not in ue("print('Unreal')"):
         print("The editor is not reachable through tools/run_ue_python.py; open it first.")

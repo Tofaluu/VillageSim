@@ -14,6 +14,8 @@ import json
 import os
 import sys
 
+from village_agent_lock import locked_suite
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import eval_npc  # noqa: E402
 import village_capabilities as vc  # noqa: E402
@@ -93,6 +95,7 @@ def right(got, line, cap, place, item):
     return c == cap and (place is None or got["place"] == place) and (item is None or item in [i for i, _ in items])
 
 
+@locked_suite
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="llama3.2:3b")

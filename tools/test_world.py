@@ -825,6 +825,7 @@ def rs2_checks(run):
               % (len(loads), thinks, max(loads) if loads else None, None if after is None or sent is None else round(after - sent, 2)))
 
 
+@te.locked_suite
 def main():
     if "Unreal" not in te.ue("print('Unreal')"):
         print("The editor is not reachable through tools/run_ue_python.py; open it first.")

@@ -6,6 +6,8 @@ The prompt and schema are the game's own (prompts/appraisal.json).
 """
 import argparse, json, os, sys, time, urllib.request
 
+from village_agent_lock import locked_suite
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import village_prompts as vp
 
@@ -40,22 +42,28 @@ def post(model, system, user):
     return json.loads(r["message"]["content"]), time.time() - t
 
 
-ap = argparse.ArgumentParser()
-ap.add_argument("--models", nargs="+", default=["llama3.2:3b", "qwen2.5:3b"])
-ap.add_argument("--show", action="store_true")
-a = ap.parse_args()
-for m in a.models:
-    post(m, "x", "hi")
-    ok_s = ok_m = n_m = 0
-    lat = []
-    for line, exp, rem in CASES:
-        out, dt = post(m, vp.appraisal_prompt("Garrick"), 'Player said: "%s"' % line)
-        lat.append(dt)
-        s_ok = out["sentiment"] in exp
-        ok_s += s_ok
-        if rem:
-            n_m += 1
-            ok_m += bool(out["memorable_fact"].strip()) and out["importance"] > 0
-        if a.show or not s_ok:
-            print("  %s %-12s %-60s | %s (%d)" % ("." if s_ok else "X", out["sentiment"], line[:60], out["memorable_fact"], out["importance"]))
-    print("%s: sentiment %d/%d, memory-worthy noticed %d/%d, median %.2fs" % (m, ok_s, len(CASES), ok_m, n_m, sorted(lat)[len(lat) // 2]))
+@locked_suite
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--models", nargs="+", default=["llama3.2:3b", "qwen2.5:3b"])
+    ap.add_argument("--show", action="store_true")
+    a = ap.parse_args()
+    for m in a.models:
+        post(m, "x", "hi")
+        ok_s = ok_m = n_m = 0
+        lat = []
+        for line, exp, rem in CASES:
+            out, dt = post(m, vp.appraisal_prompt("Garrick"), 'Player said: "%s"' % line)
+            lat.append(dt)
+            s_ok = out["sentiment"] in exp
+            ok_s += s_ok
+            if rem:
+                n_m += 1
+                ok_m += bool(out["memorable_fact"].strip()) and out["importance"] > 0
+            if a.show or not s_ok:
+                print("  %s %-12s %-60s | %s (%d)" % ("." if s_ok else "X", out["sentiment"], line[:60], out["memorable_fact"], out["importance"]))
+        print("%s: sentiment %d/%d, memory-worthy noticed %d/%d, median %.2fs" % (m, ok_s, len(CASES), ok_m, n_m, sorted(lat)[len(lat) // 2]))
+
+
+if __name__ == "__main__":
+    main()

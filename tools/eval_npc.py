@@ -27,6 +27,8 @@ import sys
 import time
 import urllib.request
 
+from village_agent_lock import locked_suite
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import village_prompts as vp  # noqa: E402
 
@@ -172,6 +174,7 @@ def run_model(model, npcs, schema, show):
             "tokens_per_s": statistics.median(tps_all), "results": results}
 
 
+@locked_suite
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--models", nargs="+", default=DEFAULT_MODELS)

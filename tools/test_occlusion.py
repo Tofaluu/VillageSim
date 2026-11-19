@@ -28,6 +28,7 @@ print('OCCLUSION=' + json.dumps(out))
     return json.loads(m.group(1)) if m else {}
 
 
+@te.locked_suite
 def main():
     text = te.ue('''import unreal, json
 out = {}

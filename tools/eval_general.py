@@ -19,6 +19,8 @@ import os
 import sys
 import time
 
+from village_agent_lock import locked_suite
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import eval_npc  # noqa: E402
 import sim_npc  # noqa: E402
@@ -61,6 +63,7 @@ def feelings(entity, read):
     return bad, good, moods
 
 
+@locked_suite
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="llama3.2:3b")

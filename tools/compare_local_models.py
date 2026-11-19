@@ -18,6 +18,8 @@ import sys
 import time
 import urllib.request
 
+from village_agent_lock import locked_suite
+
 import eval_npc
 
 COMMON_OPTIONS = {'top_k':40, 'top_p':0.9, 'repeat_penalty':1.1, 'presence_penalty':0.0, 'frequency_penalty':0.0}
@@ -54,6 +56,7 @@ def percent(values, p):
     return sorted(values)[max(0, math.ceil(len(values)*p)-1)] if values else None
 
 
+@locked_suite
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--models', nargs='+', default=['llama3.2:3b','qwen3.5:2b-q4_K_M'])

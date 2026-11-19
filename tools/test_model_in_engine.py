@@ -10,6 +10,7 @@ import urllib.request
 import test_in_engine as te
 
 
+@te.locked_suite
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--model', required=True)

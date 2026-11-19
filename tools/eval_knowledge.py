@@ -18,6 +18,8 @@ import os
 import re
 import sys
 
+from village_agent_lock import locked_suite
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import eval_npc  # noqa: E402
 import village_knowledge as vk  # noqa: E402
@@ -95,6 +97,7 @@ def reply(model, entity, extra, question, temperature, seed):
         return ""
 
 
+@locked_suite
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="llama3.2:3b")

@@ -17,6 +17,8 @@ import statistics
 import sys
 import time
 
+from village_agent_lock import locked_suite
+
 import compare_local_models as compare
 import eval_npc
 
@@ -49,6 +51,7 @@ def unload_candidates(models):
         compare.api('generate', {'model': row['name'], 'keep_alive': 0})
 
 
+@locked_suite
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--models', nargs='+', default=MODELS, help='Reply models; quick jobs always use ' + BASE)

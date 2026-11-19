@@ -16,6 +16,8 @@ import os
 import re
 import sys
 
+from village_agent_lock import locked_suite
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import eval_npc  # noqa: E402  (post(): same request shape as the game)
 import village_prompts as vp  # noqa: E402
@@ -66,6 +68,7 @@ run_one.dropped = 0
 run_one.lines = 0
 
 
+@locked_suite
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=int, default=10)

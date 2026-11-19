@@ -4,10 +4,13 @@ import json
 from pathlib import Path
 import time
 
+from village_agent_lock import locked_suite
+
 import compare_local_models as compare
 import eval_npc
 
 
+@locked_suite
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--models', nargs='+', default=['llama3.2:3b','qwen3.5:2b-q4_K_M'])

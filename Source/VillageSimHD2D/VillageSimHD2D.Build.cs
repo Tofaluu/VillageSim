@@ -26,5 +26,12 @@ public class VillageSimHD2D : ModuleRules
 			"Slate",
 			"SlateCore"
 		});
+
+		if (Target.Type == TargetType.Game)
+		{
+			RuntimeDependencies.Add("$(ProjectDir)/data/...", StagedFileType.NonUFS);
+			RuntimeDependencies.Add("$(ProjectDir)/prompts/...", StagedFileType.NonUFS);
+			RuntimeDependencies.Add("$(ProjectDir)/schemas/...", StagedFileType.NonUFS);
+		}
 	}
 }

@@ -209,6 +209,136 @@ namespace
 			S(Fact, TEXT("about"), TEXT("nothing")), I(Fact, TEXT("hops"), 0), bAsked);
 	}
 
+	using FCommission = FVillageCommissions;
+	const TCHAR* CommissionStates[] = {TEXT("offered"), TEXT("accepted"), TEXT("delivered"), TEXT("paid"), TEXT("declined"), TEXT("expired")};
+	const TCHAR* CommissionRelays[] = {TEXT("none"), TEXT("faithful"), TEXT("softened"), TEXT("embellished"), TEXT("twisted")};
+
+	FValue CommissionRecord(const FCommission::FRecord& R)
+	{
+		FValue Delivery = Null();
+		if (R.Delivery.IsSet())
+		{
+			const auto& D = R.Delivery.GetValue();
+			Delivery = J(Obj({{TEXT("relay"), J(CommissionRelays[static_cast<int32>(D.Relay)])},
+				{TEXT("heard"), J(D.Heard)}, {TEXT("gist_text"), J(D.GistText)}, {TEXT("at"), J(D.At)}}));
+		}
+		return J(Obj({{TEXT("id"), J(R.Id)}, {TEXT("kind"), J(R.ReplyTo == 0 ? TEXT("word") : TEXT("reply"))},
+			{TEXT("from"), J(R.From)}, {TEXT("to"), J(R.To)}, {TEXT("text"), J(R.Text)},
+			{TEXT("gist"), J(Obj({{TEXT("intent"), J(R.Gist.Intent)}, {TEXT("about"), J(R.Gist.About)}, {TEXT("cause"), J(R.Gist.Cause)}}))},
+			{TEXT("valence"), J(R.Valence)}, {TEXT("sensitivity"), J(R.Sensitivity)}, {TEXT("fee"), J(R.Fee)},
+			{TEXT("state"), J(CommissionStates[static_cast<int32>(R.State)])}, {TEXT("expires"), J(R.Expires)},
+			{TEXT("reply_to"), R.ReplyTo == 0 ? J(TEXT("")) : J(R.ReplyTo)}, {TEXT("delivery"), Delivery}}));
+	}
+
+	FValue CommissionRecord(const TOptional<FCommission::FRecord>& Record)
+	{
+		return Record.IsSet() ? CommissionRecord(Record.GetValue()) : Null();
+	}
+
+	FCommission::FWorld CommissionWorld(const FJsonObject& Request)
+	{
+		FCommission::FWorld World;
+		if (const FValue Value = Request.Values.FindRef(TEXT("trust")))
+		{
+			for (const auto& Entry : Object(Value)->Values) { World.Trust.Add(FString(Entry.Key), Integer(Entry.Value)); }
+		}
+		if (const FValue Value = Request.Values.FindRef(TEXT("coins")))
+		{
+			for (const auto& Entry : Object(Value)->Values) { World.Coins.Add(FString(Entry.Key), Integer(Entry.Value)); }
+		}
+		if (const FValue Value = Request.Values.FindRef(TEXT("last_met")))
+		{
+			for (const auto& Entry : Object(Value)->Values) { World.LastMet.Add(FString(Entry.Key), Integer(Entry.Value)); }
+		}
+		if (const FValue Value = Request.Values.FindRef(TEXT("beliefs")))
+		{
+			for (const auto& Entry : Object(Value)->Values)
+			{
+				auto& Beliefs = World.Beliefs.FindOrAdd(FString(Entry.Key));
+				for (const auto& Belief : Object(Entry.Value)->Values) { Beliefs.Add(FString(Belief.Key), Number(Belief.Value)); }
+			}
+		}
+		return World;
+	}
+
+	FValue CommissionCommand(FCommission& Commissions, const FJsonObject& Request)
+	{
+		const FString Cmd = S(Request, TEXT("cmd"));
+		const FString Name = S(Request, TEXT("villager"));
+		if (Cmd == TEXT("world"))
+		{
+			Commissions.UpdateWorld(CommissionWorld(Request));
+			return Null();
+		}
+		if (Cmd == TEXT("consider"))
+		{
+			const FCommission::FConsider Considered = Commissions.Consider(Name);
+			FArray Scores;
+			for (const auto& Score : Considered.Scores)
+			{
+				Scores.Add(J(Obj({{TEXT("source"), J(Score.Source)}, {TEXT("to"), J(Score.To)},
+					{TEXT("score"), J(Score.Score)}, {TEXT("why"), J(Score.Why)}})));
+			}
+			return J(Obj({{TEXT("offer"), CommissionRecord(Considered.Offer)}, {TEXT("scores"), J(MoveTemp(Scores))}}));
+		}
+		if (Cmd == TEXT("offer")) { return CommissionRecord(Commissions.Offer(Name)); }
+		if (Cmd == TEXT("accept") || Cmd == TEXT("decline"))
+		{
+			const auto Record = Commissions.Respond(I(Request, TEXT("cid"), 0), Cmd == TEXT("accept"));
+			Require(Record.IsSet(), "Cannot respond to commission in its current state or with a full errand list");
+			return CommissionRecord(Record);
+		}
+		if (Cmd == TEXT("deliver") || Cmd == TEXT("pass_on"))
+		{
+			const int32 Id = I(Request, TEXT("cid"), 0);
+			TOptional<FCommission::FRelayResult> Delivered;
+			if (Cmd == TEXT("pass_on"))
+			{
+				Delivered = Commissions.PassOn(Id);
+			}
+			else
+			{
+				const auto Relay = static_cast<FCommission::ERelay>(FieldIndex(CommissionRelays, S(Request, TEXT("relay"))));
+				Delivered = Commissions.Deliver(Id, Relay, S(Request, TEXT("heard")), {S(Request, TEXT("sentiment")),
+					S(Request, TEXT("act")), S(Request, TEXT("about")), S(Request, TEXT("judgement"))});
+			}
+			Require(Delivered.IsSet(), "Cannot deliver this commission");
+			return J(Obj({{TEXT("record"), CommissionRecord(Delivered->Record)},
+				{TEXT("sender_affection_delta"), J(Delivered->SenderAffectionDelta)},
+				{TEXT("player_affection_delta"), J(Delivered->PlayerAffectionDelta)}, {TEXT("player_trust_delta"), J(0)},
+				{TEXT("tip"), J(Delivered->Tip)}, {TEXT("reply"), CommissionRecord(Delivered->Reply)}}));
+		}
+		if (Cmd == TEXT("player_meets"))
+		{
+			const auto Payment = Commissions.PlayerMeets(Name);
+			return J(Obj({{TEXT("paid"), J(Payment.Paid)}, {TEXT("tip_total"), J(Payment.TipTotal)}}));
+		}
+		if (Cmd == TEXT("meet"))
+		{
+			const FValue Force = Request.Values.FindRef(TEXT("force"));
+			FArray Findings;
+			for (const auto& F : Commissions.Meet(S(Request, TEXT("a")), S(Request, TEXT("b")), Force && Boolean(Force)))
+			{
+				Findings.Add(J(Obj({{TEXT("cid"), J(F.Commission)}, {TEXT("teller"), J(F.Teller)}, {TEXT("learner"), J(F.Learner)},
+					{TEXT("told"), J(F.bTold)}, {TEXT("share"), J(Obj({{TEXT("score"), J(F.Share.Score)},
+						{TEXT("share"), J(F.Share.bShare)}, {TEXT("why"), J(F.Share.Why)}}))},
+					{TEXT("event_desirability"), J(F.Desirability)}, {TEXT("trust_delta"), J(F.TrustDelta)}, {TEXT("memory"), J(F.Memory)}})));
+			}
+			return J(MoveTemp(Findings));
+		}
+		FArray Rows;
+		if (Cmd == TEXT("tick"))
+		{
+			for (int32 Id : Commissions.Tick()) { Rows.Add(J(Id)); }
+		}
+		else if (Cmd == TEXT("list"))
+		{
+			for (const auto& Record : Commissions.List()) { Rows.Add(CommissionRecord(Record)); }
+		}
+		else { throw std::runtime_error("Unknown commission command"); }
+		return J(MoveTemp(Rows));
+	}
+
 	struct FArgs
 	{
 		const FArray& Values;
@@ -246,6 +376,7 @@ TSharedRef<FJsonObject> FLifeApi::Handle(const TSharedPtr<FJsonObject>& Request)
 			const int32 Day = I(*Request, TEXT("start_day"), 1);
 			Require(Day > 0 && Day <= 100000, "Start day is out of range");
 			auto Sim = MakeUnique<FVillageLife>(I(*Request, TEXT("seed"), 1), Names, Day);
+			auto Commissions = MakeUnique<FVillageCommissions>(*Sim);
 			const FString Scenario = S(*Request, TEXT("scenario"));
 			if (!Scenario.IsEmpty())
 			{
@@ -257,7 +388,7 @@ TSharedRef<FJsonObject> FLifeApi::Handle(const TSharedPtr<FJsonObject>& Request)
 				RunLifeScenario(*Sim, Scenario, 1440LL * Days);
 			}
 			const int32 Id = NextId++;
-			Sessions.Add(Id, MoveTemp(Sim));
+			Sessions.Add(Id, FSession{MoveTemp(Sim), MoveTemp(Commissions)});
 			Result = J(Id);
 		}
 		else if (Op == TEXT("fn"))
@@ -270,8 +401,9 @@ TSharedRef<FJsonObject> FLifeApi::Handle(const TSharedPtr<FJsonObject>& Request)
 			const int32 Id = I(*Request, TEXT("id"), 0);
 			const auto* Found = Sessions.Find(Id);
 			Require(Found != nullptr, "Unknown simulation id");
-			FVillageLife& Sim = **Found;
+			FVillageLife& Sim = *Found->Life;
 			if (Op == TEXT("free")) { Sessions.Remove(Id); }
+			else if (Op == TEXT("commission")) { Result = CommissionCommand(*Found->Commissions, *Request); }
 			else if (Op == TEXT("get")) { Result = Get(Sim, S(*Request, TEXT("villager")), S(*Request, TEXT("field"))); }
 			else if (Op == TEXT("set")) { Set(Sim, *Request); }
 			else if (Op == TEXT("run") || Op == TEXT("step")) { Result = Run(Sim, *Request, Op == TEXT("step")); }
@@ -381,11 +513,18 @@ FValue FLifeApi::Get(const FVillageLife& Sim, const FString& Name, const FString
 	if (Field == TEXT("wake_today")) { return J(V.WakeToday); }
 	if (Field == TEXT("bed_today")) { return J(V.BedToday); }
 	if (Field == TEXT("talking_with")) { return J(V.TalkingWith); }
-	if (Field == TEXT("traits"))
+	if (Field == TEXT("traits") || Field == TEXT("values"))
 	{
-		FObject Traits = MakeShared<FJsonObject>();
-		for (const auto& Entry : V.Traits) { Traits->SetNumberField(Entry.Key, Entry.Value); }
-		return J(Traits);
+		FObject Result = MakeShared<FJsonObject>();
+		for (const auto& Entry : Field == TEXT("traits") ? V.Traits : V.Values) { Result->SetNumberField(Entry.Key, Entry.Value); }
+		return J(Result);
+	}
+	if (Field == TEXT("emo_source") || Field == TEXT("emo_cause") || Field == TEXT("emo_about"))
+	{
+		const FString* Values = Field == TEXT("emo_source") ? V.EmoSource : Field == TEXT("emo_cause") ? V.EmoCause : V.EmoAbout;
+		FObject Result = MakeShared<FJsonObject>();
+		for (int32 Key = 0; Key < FVillageLife::FVillager::NumEmo; ++Key) { Result->SetStringField(EmotionNames[Key], Values[Key]); }
+		return J(Result);
 	}
 	throw std::runtime_error("Unknown villager field");
 }
@@ -407,7 +546,9 @@ void FLifeApi::Set(FVillageLife& Sim, const FJsonObject& Request)
 	else if (Field == TEXT("activity"))
 	{
 		const FString Activity = String(Value);
-		Require(Activity == TEXT("idle"), "The activity fixture can only idle a villager");
+		const FString File = TEXT("data/life.json");
+		const auto Activities = VillageData::Obj(VillageData::Json(File), TEXT("activities"), File);
+		Require(Activities->HasTypedField<EJson::Object>(Activity), "Unknown life activity");
 		V.Activity = Activity;
 	}
 	else if (Field == TEXT("place"))
@@ -423,6 +564,15 @@ void FLifeApi::Set(FVillageLife& Sim, const FJsonObject& Request)
 	else if (Field == TEXT("topic_text")) { V.TopicText = String(Value); }
 	else if (Field == TEXT("needs")) { V.Needs[FieldIndex(NeedNames, S(Request, TEXT("key")))] = Number(Value); }
 	else if (Field == TEXT("emo")) { V.Emo[FieldIndex(EmotionNames, S(Request, TEXT("key")))] = Number(Value); }
+	else if (Field == TEXT("traits") || Field == TEXT("values"))
+	{
+		(Field == TEXT("traits") ? V.Traits : V.Values).Add(S(Request, TEXT("key")), Number(Value));
+	}
+	else if (Field == TEXT("emo_source") || Field == TEXT("emo_cause") || Field == TEXT("emo_about"))
+	{
+		FString* Values = Field == TEXT("emo_source") ? V.EmoSource : Field == TEXT("emo_cause") ? V.EmoCause : V.EmoAbout;
+		Values[FieldIndex(EmotionNames, S(Request, TEXT("key")))] = String(Value);
+	}
 	else if (Field == TEXT("rel"))
 	{
 		const int32 Key = FieldIndex(RelationNames, S(Request, TEXT("key")));

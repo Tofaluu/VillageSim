@@ -559,6 +559,11 @@ bool FVillageLife::JudgeToEvent(const FString& Sentiment, double& Desirability, 
 	return true;
 }
 
+const TCHAR* FVillageLife::EmotionName(int32 Index)
+{
+	return GEmoNames[Index];
+}
+
 FVillageLife::FVillageLife(int32 InSeed, const TArray<FString>& Names, int32 FirstDay)
 	: Seed(InSeed)
 {
@@ -1059,7 +1064,7 @@ void FVillageLife::OnWake(FVillager& Vil)
 }
 
 // ---------- events and appraisal ----------
-void FVillageLife::Event(const FString& Source, const FString& Target, double Desirability, double Threat, const FString& What)
+void FVillageLife::Event(const FString& Source, const FString& Target, double Desirability, double Threat, const FString& What, const FString& About)
 {
 	const FLifeData& D = Data();
 	const double* TPos = PosOf(Target);
@@ -1091,17 +1096,17 @@ void FVillageLife::Event(const FString& Source, const FString& Target, double De
 		{
 			continue;
 		}
-		Appraise(Vil, Source, Desirability * K, Threat * K, FString());
+		Appraise(Vil, Source, Desirability * K, Threat * K, FString(), About);
 	}
 }
 
-void FVillageLife::Appraise(FVillager& Vil, const FString& Source, double Desirability, double Threat, const FString& Cause)
+void FVillageLife::Appraise(FVillager& Vil, const FString& Source, double Desirability, double Threat, const FString& Cause, const FString& About)
 {
 	const FLifeData& D = Data();
 	auto A = [&D](const TCHAR* K) { return D.Num(TEXT("appraisal"), K); };
 	if (Desirability > 0)
 	{
-		Feel(Vil, 0, Desirability * A(TEXT("joy_per_desirability")), !Source.IsEmpty() ? Source : (!Cause.IsEmpty() ? Cause : FString(TEXT("something good"))));
+		Feel(Vil, 0, Desirability * A(TEXT("joy_per_desirability")), !Source.IsEmpty() ? Source : (!Cause.IsEmpty() ? Cause : FString(TEXT("something good"))), FString(), About);
 		if (!Source.IsEmpty())
 		{
 			Affect(Vil, Source, Desirability * A(TEXT("affection_per_desirability")));
@@ -1121,21 +1126,21 @@ void FVillageLife::Appraise(FVillager& Vil, const FString& Source, double Desira
 		const double Loss = -Desirability;
 		if (!Source.IsEmpty())
 		{
-			Feel(Vil, 2, Loss * (A(TEXT("anger_base")) + A(TEXT("anger_per_temper")) * Vil.Trait(TEXT("temper"))), Source);
+			Feel(Vil, 2, Loss * (A(TEXT("anger_base")) + A(TEXT("anger_per_temper")) * Vil.Trait(TEXT("temper"))), Source, FString(), About);
 			Affect(Vil, Source, -Loss * A(TEXT("affection_per_desirability")));
 		}
 		else
 		{
-			Feel(Vil, 1, Loss * A(TEXT("sadness_per_loss")), !Cause.IsEmpty() ? Cause : FString(TEXT("something bad")));
+			Feel(Vil, 1, Loss * A(TEXT("sadness_per_loss")), !Cause.IsEmpty() ? Cause : FString(TEXT("something bad")), FString(), About);
 		}
 	}
 	if (Threat > 0)
 	{
 		const double Timid = 1.2 - Vil.Trait(TEXT("bravery"));
-		Feel(Vil, 3, Threat * A(TEXT("fear_per_threat")) * Timid, !Source.IsEmpty() ? Source : FString(TEXT("danger")));
+		Feel(Vil, 3, Threat * A(TEXT("fear_per_threat")) * Timid, !Source.IsEmpty() ? Source : FString(TEXT("danger")), FString(), About);
 		if (!Source.IsEmpty())
 		{
-			Feel(Vil, 2, Threat * A(TEXT("anger_per_threat_bravery")) * Vil.Trait(TEXT("bravery")), Source); // fight or flight
+			Feel(Vil, 2, Threat * A(TEXT("anger_per_threat_bravery")) * Vil.Trait(TEXT("bravery")), Source, FString(), About); // fight or flight
 			FRel& R = Vil.R(Source);
 			R.Fear = Clamp(R.Fear + Threat * A(TEXT("relationship_fear_per_threat")) * Timid, 0.0, 1.0);
 		}
@@ -1143,11 +1148,15 @@ void FVillageLife::Appraise(FVillager& Vil, const FString& Source, double Desira
 	Vil.bForceDecide = true;
 }
 
-void FVillageLife::Feel(FVillager& Vil, int32 Emo, double Amount, const FString& Source, const FString& Cause)
+void FVillageLife::Feel(FVillager& Vil, int32 Emo, double Amount, const FString& Source, const FString& Cause, const FString& About)
 {
 	Vil.Emo[Emo] = Clamp(Vil.Emo[Emo] + Amount, 0.0, 1.0);
 	Vil.EmoSource[Emo] = Source;
 	Vil.EmoCause[Emo] = Cause;
+	if (Amount > 0.0)
+	{
+		Vil.EmoAbout[Emo] = About;
+	}
 }
 
 int32 FVillageLife::MemoryImportance(int32 Judged, double Moved)
@@ -1160,13 +1169,17 @@ int32 FVillageLife::MemoryImportance(int32 Judged, double Moved)
 	return FMath::Min(10, FMath::Max(Judged, static_cast<int32>(Per * Moved + 0.5)));
 }
 
-double FVillageLife::LineEvent(const FString& Source, const FString& Target, const FString& Sentiment, const FString& Act, const FString& About, const FString& Judgement)
+double FVillageLife::LineEvent(const FString& Source, const FString& Target, const FString& Sentiment, const FString& Act, const FString& About, const FString& Judgement,
+	double MessengerShare)
 {
 	FVillager* VilP = V.Find(Target);
 	if (!VilP || !DataLoaded())
 	{
 		return 0.0;
 	}
+	const bool bVillagerLine = V.Contains(Source);
+	const FRel* BeforeRelation = VilP->FindRel(Source);
+	const double BeforeAffection = BeforeRelation ? BeforeRelation->Affection : 0.0;
 	double Before[FVillager::NumEmo];
 	for (int32 k = 0; k < FVillager::NumEmo; ++k)
 	{
@@ -1177,7 +1190,7 @@ double FVillageLife::LineEvent(const FString& Source, const FString& Target, con
 	double Des = 0.0, Thr = 0.0;
 	if (JudgeToEvent(Sentiment, Des, Thr) && (Des != 0.0 || Thr != 0.0))
 	{
-		Event(Source, Target, Des, Thr, Act + TEXT(" ") + About);
+		Event(Source, Target, Des, Thr, Act + TEXT(" ") + About, About);
 	}
 	FVillager& Vil = V[Target];
 	const TSharedPtr<FJsonObject>& AR = D.Obj(TEXT("appraisal_rules"));
@@ -1223,12 +1236,28 @@ double FVillageLife::LineEvent(const FString& Source, const FString& Target, con
 		const int32 E = EmoIndex(R->GetStringField(TEXT("feel")));
 		if (Amount > 0.0 && E != INDEX_NONE)
 		{
-			Feel(Vil, E, Amount, Source, Cause);
+			Feel(Vil, E, Amount, Source, Cause, About);
 		}
 		double Aff = 0.0;
-		if (R->TryGetNumberField(TEXT("affection"), Aff) && Aff != 0.0)
+		R->TryGetNumberField(TEXT("affection"), Aff);
+		double PerCare = 0.0;
+		if (bVillagerLine && R->TryGetNumberField(TEXT("villager_affection_per_care"), PerCare))
+		{
+			Aff += PerCare * Care;
+		}
+		if (Aff != 0.0)
 		{
 			Affect(Vil, Source, Aff);
+		}
+	}
+	if (bVillagerLine && MessengerShare > 0.0)
+	{
+		const FRel* AfterRelation = Vil.FindRel(Source);
+		const double Change = (AfterRelation ? AfterRelation->Affection : 0.0) - BeforeAffection;
+		if (Change != 0.0)
+		{
+			FRel& Messenger = Vil.R(TEXT("player"));
+			Messenger.Affection = Clamp(Messenger.Affection + MessengerShare * Change, -1.0, 1.0);
 		}
 	}
 	Vil.bForceDecide = true;
@@ -1599,6 +1628,28 @@ TArray<FVillageLife::FOption> FVillageLife::Options(const FVillager& Vil) const
 		Opts.Add({HelpNow + D.Num(TEXT("together"), TEXT("promise_bonus")), Vil.Together.Kind, Vil.Together.Place, TEXT("player"), TEXT("promised the player")});
 	}
 	return Opts;
+}
+
+double FVillageLife::SocialPull(const FVillager& Sender, const FVillager& Receiver) const
+{
+	double Pull = 0.0;
+	for (const FOption& Option : Options(Sender))
+	{
+		if (Option.Target == Receiver.Name && Option.Activity == TEXT("visit"))
+		{
+			Pull = FMath::Max(Pull, Option.Score);
+		}
+	}
+	const int32 Anger = EmoIndex(TEXT("anger"));
+	const FLifeData& D = Data();
+	if (Sender.EmoSource[Anger] == Receiver.Name && Sender.Emo[Anger] >= D.Num(TEXT("utility"), TEXT("confront"), TEXT("min")))
+	{
+		// Sending competes with going over to confront someone, even if they are currently out of reach.
+		const double Confront = D.Num(TEXT("utility"), TEXT("confront"), TEXT("angry")) * Sender.Emo[Anger]
+			* (0.5 + Sender.Trait(TEXT("temper"))) * Sender.Trait(TEXT("bravery"));
+		Pull = FMath::Max(Pull, Confront);
+	}
+	return Pull;
 }
 
 bool FVillageLife::WantsToLeave(const FVillager& Vil, int32 Turns, FString& OutWhy) const
@@ -2855,6 +2906,7 @@ FString FVillageLife::SaveState() const
 			Em->SetStringField(TEXT("value"), Bits(Vil.Emo[e]));
 			Em->SetStringField(TEXT("source"), Vil.EmoSource[e]);
 			Em->SetStringField(TEXT("cause"), Vil.EmoCause[e]);
+			Em->SetStringField(TEXT("about"), Vil.EmoAbout[e]);
 			O->SetObjectField(FString(TEXT("emotion_")) + GEmoNames[e], Em);
 		}
 		const TPair<const TCHAR*, double> Nums[] = {{TEXT("wake_today"), Vil.WakeToday}, {TEXT("bed_today"), Vil.BedToday}, {TEXT("day_mood"), Vil.DayMood},
@@ -3006,6 +3058,8 @@ bool FVillageLife::LoadState(const FString& Json)
 				}
 				(*Em)->TryGetStringField(TEXT("source"), Vil.EmoSource[e]);
 				(*Em)->TryGetStringField(TEXT("cause"), Vil.EmoCause[e]);
+				Vil.EmoAbout[e].Reset();
+				(*Em)->TryGetStringField(TEXT("about"), Vil.EmoAbout[e]);
 			}
 		}
 		ReadNum(TEXT("wake_today"), Vil.WakeToday);

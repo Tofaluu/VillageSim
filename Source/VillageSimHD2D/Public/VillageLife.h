@@ -104,6 +104,7 @@ public:
 		double Emo[NumEmo] = {}; // joy, sadness, anger, fear, pride, gratitude, worry, hurt (tools/village_life.py EMOTIONS)
 		FString EmoSource[NumEmo]; // who or what last caused it
 		FString EmoCause[NumEmo];  // what it was about, in words, when a line caused it (spec F3)
+		FString EmoAbout[NumEmo];  // the structured topic of the last appraisal (GB1, GB3)
 		TMap<FString, double> Values; // how much it cares about each thing a line can be about (spec F2)
 		TArray<FString> Guards;       // what a question or news about unsettles it
 		TArray<TPair<FString, FRel>> Rel; // insertion order matters (ties), as in the Python dict
@@ -176,6 +177,7 @@ public:
 	static FString TogetherText(const FString& Kind, const TCHAR* Key);
 	/** data/life.json judge_to_event: the appraisal label of a player line as general event features. */
 	static bool JudgeToEvent(const FString& Sentiment, double& Desirability, double& Threat);
+	static const TCHAR* EmotionName(int32 Index);
 
 	// time
 	int64 Minute = 0;
@@ -202,11 +204,14 @@ public:
 	/** Spec C7: the game says who a villager is in a conversation with (empty when it ends). = Sim.set_talking */
 	void SetTalking(const FString& Name, const FString& Other) { if (FVillager* P = V.Find(Name)) { P->TalkingWith = Other; } }
 
-	void Event(const FString& Source, const FString& Target, double Desirability, double Threat, const FString& What);
+	void Event(const FString& Source, const FString& Target, double Desirability, double Threat, const FString& What, const FString& About = FString());
 	/** Spec F2/F3: a line said to Target, as the judge read it (sentiment, act, about, judgement): the general event, then
 	 *  data/life.json appraisal_rules by how much the villager cares. Mirrors Sim.line_event. */
 	/** Returns how much the line moved the villager: the sum of the feelings it raised (spec M10). */
-	double LineEvent(const FString& Source, const FString& Target, const FString& Sentiment, const FString& Act, const FString& About, const FString& Judgement);
+	double LineEvent(const FString& Source, const FString& Target, const FString& Sentiment, const FString& Act, const FString& About, const FString& Judgement,
+		double MessengerShare = 0.0);
+	/** The life rules' pull to visit or directly confront another villager, for the send-or-go choice. */
+	double SocialPull(const FVillager& Sender, const FVillager& Receiver) const;
 	/** Spec M10 (E71): never less than the judge said, at least importance_per_stir x how much the line moved the villager, at most 10. */
 	static int32 MemoryImportance(int32 Judged, double Moved);
 	/** Spec TH2: what of a night's reflection counts. A belief needs a known word and a real memory number, and moves at most
@@ -260,8 +265,8 @@ private:
 
 	void StartDay(FVillager& Vil);
 	void OnWake(FVillager& Vil);
-	void Appraise(FVillager& Vil, const FString& Source, double Desirability, double Threat, const FString& Cause);
-	void Feel(FVillager& Vil, int32 Emo, double Amount, const FString& Source, const FString& Cause = FString());
+	void Appraise(FVillager& Vil, const FString& Source, double Desirability, double Threat, const FString& Cause, const FString& About = FString());
+	void Feel(FVillager& Vil, int32 Emo, double Amount, const FString& Source, const FString& Cause = FString(), const FString& About = FString());
 	void Affect(FVillager& Vil, const FString& Other, double Amount);
 	void UpdateMood(FVillager& Vil);
 	FString LowCause(const FVillager& Vil, double Stress, const double* Floors) const;

@@ -1,0 +1,117 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "VillageLife.h"
+
+/** GB1–GB11. The game scores, records and settles words and replies sent through the player. */
+class VILLAGESIMHD2D_API FVillageCommissions
+{
+public:
+	enum class EState { Offered, Accepted, Delivered, Paid, Declined, Expired };
+	enum class ERelay { None, Faithful, Softened, Embellished, Twisted };
+
+	struct FGist
+	{
+		FString Intent, About, Cause;
+	};
+
+	struct FReading
+	{
+		FString Sentiment, Act, About, Judgement;
+	};
+
+	struct FDelivery
+	{
+		ERelay Relay = ERelay::None;
+		FString Heard, GistText, ReceiverMemory;
+		int64 At = 0;
+		double SenderAffectionDelta = 0.0;
+		double HeardValence = 0.0;
+	};
+
+	struct FRecord
+	{
+		int32 Id = 0, ReplyTo = 0;
+		FString From, To, Text;
+		FGist Gist;
+		double Valence = 0.0;
+		int32 Sensitivity = 0, Fee = 0;
+		EState State = EState::Offered;
+		int64 Expires = 0;
+		TOptional<FDelivery> Delivery;
+		bool bMissedPromise = false;
+		bool bSenderKnows = false, bReceiverKnows = false;
+	};
+
+	struct FScore
+	{
+		FString Source, To, Why;
+		double Score = 0.0;
+	};
+
+	struct FConsider
+	{
+		TOptional<FRecord> Offer;
+		TArray<FScore> Scores;
+	};
+
+	struct FRelayResult
+	{
+		FRecord Record;
+		double SenderAffectionDelta = 0.0, PlayerAffectionDelta = 0.0;
+		int32 Tip = 0;
+		TOptional<FRecord> Reply;
+	};
+
+	struct FPayment
+	{
+		int32 Paid = 0, TipTotal = 0;
+	};
+
+	struct FFinding
+	{
+		int32 Commission = 0;
+		FString Teller, Learner, Memory;
+		bool bTold = false;
+		FVillageLife::FShare Share;
+		double Desirability = 0.0;
+		int32 TrustDelta = 0;
+	};
+
+	struct FWorld
+	{
+		TMap<FString, int32> Trust, Coins;
+		TMap<FString, TMap<FString, double>> Beliefs;
+		TMap<FString, int64> LastMet;
+	};
+
+	explicit FVillageCommissions(FVillageLife& InLife);
+	void UpdateWorld(const FWorld& State);
+	FConsider Consider(const FString& Villager);
+	TOptional<FRecord> Offer(const FString& Villager);
+	/** Unset on invalid transition or capacity limit. */
+	TOptional<FRecord> Respond(int32 Id, bool bAccept);
+	TOptional<FRelayResult> Deliver(int32 Id, ERelay Relay, const FString& Heard, const FReading& Reading);
+	TOptional<FRelayResult> PassOn(int32 Id);
+	FPayment PlayerMeets(const FString& Villager);
+	TArray<FFinding> Meet(const FString& A, const FString& B, bool bForce = false);
+	TArray<int32> Tick();
+	const TArray<FRecord>& List() const { return Records; }
+
+private:
+	FVillageLife& Life;
+	FWorld World;
+	TArray<FRecord> Records;
+	int64 StartMinute = 0;
+	int32 NextId = 1, TalkCursor = 0, TipTotal = 0;
+
+	void ReadMeetings();
+	bool HasOffer(const FString& Villager) const;
+	bool CanOffer(const FString& Villager, int32 Sensitivity) const;
+	int32 AvailableCoins(const FString& Name) const;
+	FRecord MakeRecord(const FVillageLife::FVillager& From, const FVillageLife::FVillager& To, const FGist& Gist, int32 Sensitivity) const;
+	FRecord Add(FRecord Record);
+	FRecord* Find(int32 Id);
+	TOptional<FRecord> MakeReply(const FRecord& Record, double Moved);
+	void Reveal(FRecord& Record, FFinding& Finding);
+};

@@ -1,0 +1,81 @@
+{
+  "_comment": "Go-between part 1 (GB1–GB11). Words and replies come from feelings and absence. The game renders and retains the original meaning.",
+  "_gates": {
+    "_comment": "max_open caps accepted errands. trust_for is the sender's trust threshold in order of public, personal, private. Blocking beliefs above belief_block close all offers. trust_scale is the full trust magnitude used by the village."
+  },
+  "max_open": 3,
+  "trust_for": [0, 20, 55],
+  "belief_block": 0.55,
+  "blocking_beliefs": ["dishonest", "untrustworthy"],
+  "trust_scale": 100,
+  "_payment": {
+    "_comment": "Fee uses the distance in cm between usual places (100 m = 10000 cm), sensitivity and affection. Tip scales with positive heard desirability and normalized trust. Both are rounded to whole coins and limited by the payer's balance."
+  },
+  "fee_base": 4,
+  "fee_per_100m": 3,
+  "sensitivity_mult": [1, 1.4, 2],
+  "fee_affection_base": 0.5,
+  "tip_base": 9,
+  "messenger_share": 0.25,
+  "messenger_stability_base": 1.3,
+  "_messenger_comment": "The messenger receives messenger_share times (messenger_stability_base minus the listener's stability) of the affection change toward the sender.",
+  "out_of_touch_hours": 24,
+  "min_affection": 0.45,
+  "sources": {
+    "feeling": {
+      "_comment": "Send when a current directed feeling and timidity or work outweigh doing it in person. min_strength prevents fading traces from generating new errands.",
+      "min_strength": 0.24,
+      "w_feel": 0.65,
+      "w_timid": 0.35,
+      "w_busy": 0.45,
+      "emotion_intents": {
+        "joy": "glad", "gratitude": "thanks", "pride": "glad", "anger": "upset",
+        "hurt": "hurt", "worry": "concern", "fear": "concern", "sadness": "hurt"
+      }
+    },
+    "absence": {
+      "_comment": "Missing someone requires both affection and loneliness after out_of_touch_hours apart. The score is loneliness times affection, scaled by w_lonely.",
+      "min_loneliness": 0.5,
+      "w_lonely": 0.9,
+      "intent": "misses"
+    },
+    "reply": {
+      "_comment": "Chance to answer is base plus weighted sociability, affection, what the news stirred and reply_wanted. The seeded draw is stable per pair and delivery. Without a message-sourced feeling the reply reflects the receiver's affinity or a neutral acknowledgement.",
+      "base": -0.3,
+      "w_social": 1.25,
+      "w_affection": 0.2,
+      "w_moved": 0.26,
+      "acknowledge": "acknowledges",
+      "positive": "glad",
+      "negative": "upset",
+      "min_affection_change": 0.08
+    }
+  },
+  "intents": {
+    "_comment": "Each intent supplies a base sentence, an optional version with the cause, desirability for the listener, a reply incentive, freshness and a trusted appraisal for Pass on.",
+    "thanks": {"template": "{from} thanks {to}.", "with_cause": "{from} thanks {to}. The reason: {cause}.", "valence": 0.55, "reply_wanted": 0.06, "stale_hours": 36, "sentiment": "kind", "act": "thanks", "judgement": "praises"},
+    "glad": {"template": "{from} is pleased with {to}.", "with_cause": "{from} is pleased with {to}. The reason: {cause}.", "valence": 0.35, "reply_wanted": 0.03, "stale_hours": 30, "sentiment": "kind", "act": "compliment", "judgement": "praises"},
+    "upset": {"template": "{from} is angry with {to}.", "with_cause": "{from} is angry with {to}. The reason: {cause}.", "valence": -0.55, "reply_wanted": 0.1, "stale_hours": 24, "sentiment": "rude", "act": "accusation", "judgement": "blames"},
+    "hurt": {"template": "{from} feels hurt by {to}.", "with_cause": "{from} feels hurt by {to}. The reason: {cause}.", "valence": -0.35, "reply_wanted": 0.1, "stale_hours": 30, "sentiment": "rude", "act": "accusation", "judgement": "blames"},
+    "concern": {"template": "{from} has concerns about {to}.", "with_cause": "{from} has concerns about {to}. The reason: {cause}.", "valence": -0.2, "reply_wanted": 0.14, "stale_hours": 24, "sentiment": "neutral", "act": "news", "judgement": "neither"},
+    "misses": {"template": "{from} misses {to}.", "valence": 0.3, "reply_wanted": 0.14, "stale_hours": 48, "sentiment": "kind", "act": "news", "judgement": "neither"},
+    "acknowledges": {"template": "{from} heard {to}'s message.", "valence": 0, "reply_wanted": 0, "stale_hours": 24, "sentiment": "neutral", "act": "news", "judgement": "neither"}
+  },
+  "finding_out": {
+    "_comment": "Share inputs scale from the significance and sensitivity of the commission. When the sender learns the result, faithfulness rewards honesty. Tone changes weigh what was said and the sender's temper. Twisting hurts by honesty and how much the receiver's affection changed. Broken promises hurt more for personal and private words. trust_per_desirability converts the event into trust points.",
+    "share_importance": 7,
+    "share_per_sensitivity": 1,
+    "share_valence_scale": 12,
+    "faithful": 0.16,
+    "tone_change": 0.4,
+    "distortion": 0.8,
+    "broken_promise": 0.2,
+    "broken_per_sensitivity": 0.16,
+    "trust_per_desirability": 18,
+    "received_memory": "{from} sent word through the player: {heard}",
+    "twisted_memory": "The player told {to} '{heard}' when {from} had said '{gist}'.",
+    "faithful_memory": "The player carried this message faithfully to {to}: {gist}",
+    "expired_memory": "The player promised to tell {to} '{gist}', but never delivered it.",
+    "original_memory": "{from} told me the original message was '{gist}'. The player passed on '{heard}'."
+  }
+}

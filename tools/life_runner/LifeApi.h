@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Dom/JsonObject.h"
+#include "VillageCommissions.h"
 #include "VillageLife.h"
 
 class FLifeApi
@@ -9,7 +10,12 @@ public:
 	TSharedRef<FJsonObject> Handle(const TSharedPtr<FJsonObject>& Request);
 
 private:
-	TMap<int32, TUniquePtr<FVillageLife>> Sessions;
+	struct FSession
+	{
+		TUniquePtr<FVillageLife> Life;
+		TUniquePtr<FVillageCommissions> Commissions;
+	};
+	TMap<int32, FSession> Sessions;
 	int32 NextId = 1;
 
 	static TSharedPtr<FJsonValue> Get(const FVillageLife& Sim, const FString& Villager, const FString& Field);

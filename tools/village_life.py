@@ -196,6 +196,7 @@ class Villager:
         self.emo = {e: 0.0 for e in EMOTIONS}
         self.emo_source = {e: "" for e in EMOTIONS}  # who or what last caused it
         self.emo_cause = {e: "" for e in EMOTIONS}   # what it was about, in words, when a line caused it (spec F3)
+        self.emo_about = {e: "" for e in EMOTIONS}   # structured topic (GB1, GB3)
         self.rel = {}  # other -> {"affection", "familiarity", "fear"}
         self.activity = "sleep"
         self.reason = "night"
@@ -699,7 +700,7 @@ class Sim:
         self.emit(vil.name, "wake", hour=round(self.hour, 2))
 
     # ---------- events and appraisal ----------
-    def event(self, source, target, desirability=0.0, threat=0.0, what=""):
+    def event(self, source, target, desirability=0.0, threat=0.0, what="", about=""):
         """Something happened to target, caused by source ("" = nobody). Target and nearby villagers appraise it."""
         a = LIFE["appraisal"]
         tpos = self.pos_of(target)
@@ -713,13 +714,13 @@ class Sim:
                 k = a["witness_scale"]
             else:
                 continue
-            self._appraise(vil, source, desirability * k, threat * k)
+            self._appraise(vil, source, desirability * k, threat * k, about=about)
 
-    def _appraise(self, vil, source, desirability, threat, cause=""):
+    def _appraise(self, vil, source, desirability, threat, cause="", about=""):
         a = LIFE["appraisal"]
         t = vil.traits
         if desirability > 0:
-            self._feel(vil, "joy", desirability * a["joy_per_desirability"], source or cause or "something good")
+            self._feel(vil, "joy", desirability * a["joy_per_desirability"], source or cause or "something good", about=about)
             if source:
                 self._affect(vil, source, desirability * a["affection_per_desirability"])
                 relief = desirability * a["relief_per_desirability"]  # spec TH8: kindness from someone reassures
@@ -730,34 +731,38 @@ class Sim:
         elif desirability < 0:
             loss = -desirability
             if source:
-                self._feel(vil, "anger", loss * (a["anger_base"] + a["anger_per_temper"] * t["temper"]), source)
+                self._feel(vil, "anger", loss * (a["anger_base"] + a["anger_per_temper"] * t["temper"]), source, about=about)
                 self._affect(vil, source, -loss * a["affection_per_desirability"])
             else:
-                self._feel(vil, "sadness", loss * a["sadness_per_loss"], cause or "something bad")
+                self._feel(vil, "sadness", loss * a["sadness_per_loss"], cause or "something bad", about=about)
         if threat > 0:
             timid = 1.2 - t["bravery"]
-            self._feel(vil, "fear", threat * a["fear_per_threat"] * timid, source or "danger")
+            self._feel(vil, "fear", threat * a["fear_per_threat"] * timid, source or "danger", about=about)
             if source:  # fight or flight: the brave are angered by whoever threatens them
-                self._feel(vil, "anger", threat * a["anger_per_threat_bravery"] * t["bravery"], source)
+                self._feel(vil, "anger", threat * a["anger_per_threat_bravery"] * t["bravery"], source, about=about)
                 r = vil.r(source)
                 r["fear"] = clamp(r["fear"] + threat * a["relationship_fear_per_threat"] * timid, 0.0, 1.0)
         vil.force_decide = True
 
-    def _feel(self, vil, emo, amount, source, cause=""):
+    def _feel(self, vil, emo, amount, source, cause="", about=""):
         vil.emo[emo] = clamp(vil.emo[emo] + amount, 0.0, 1.0)
         vil.emo_source[emo] = source
         vil.emo_cause[emo] = cause
+        if amount > 0.0:
+            vil.emo_about[emo] = about
 
-    def line_event(self, source, target, sentiment, act, about, judgement):
+    def line_event(self, source, target, sentiment, act, about, judgement, messenger_share=0.0):
         """Spec F2/F3: a line said to target, as the judge read it. The sentiment gives the general event (judge_to_event, with
         witnesses); then data/life.json appraisal_rules turn act x about x judgement x how much the villager cares into feelings.
         Nothing here names a villager, a line or a topic. Returns how much the line moved the villager: the sum of the feelings
         it raised (spec M10)."""
         before = list(self.v[target].emo.values())
+        villager_line = source in self.v
+        before_affection = self.v[target].rel.get(source, {}).get("affection", 0.0)
         self.emit(target, "line", source=source, act=act, about=about, judgement=judgement)
         f = LIFE["judge_to_event"].get(sentiment, {"desirability": 0.0, "threat": 0.0})
         if f["desirability"] != 0.0 or f["threat"] != 0.0:
-            self.event(source, target, desirability=f["desirability"], threat=f["threat"], what=act + " " + about)
+            self.event(source, target, desirability=f["desirability"], threat=f["threat"], what=act + " " + about, about=about)
         vil = self.v[target]
         ar = LIFE["appraisal_rules"]
         care = vil.d.get("values", {}).get(about, 0.0)
@@ -776,9 +781,17 @@ class Sim:
             if "trait_inverse" in r:
                 amount *= 1.0 - vil.traits[r["trait_inverse"]]
             if amount > 0.0:
-                self._feel(vil, r["feel"], amount, source, cause)
-            if r.get("affection", 0.0) != 0.0:
-                self._affect(vil, source, r["affection"])
+                self._feel(vil, r["feel"], amount, source, cause, about)
+            affection = r.get("affection", 0.0)
+            if villager_line:
+                affection += r.get("villager_affection_per_care", 0.0) * care
+            if affection != 0.0:
+                self._affect(vil, source, affection)
+        if villager_line and messenger_share > 0.0:
+            change = vil.rel.get(source, {}).get("affection", 0.0) - before_affection
+            if change != 0.0:
+                messenger = vil.r("player")
+                messenger["affection"] = clamp(messenger["affection"] + messenger_share * change, -1.0, 1.0)
         vil.force_decide = True
         return sum(max(0.0, a - b) for a, b in zip(vil.emo.values(), before))
 
@@ -978,6 +991,16 @@ class Sim:
             h, _ = self._help(vil, t["kind"], t["pos"])
             opts.append((h + TOGETHER["promise_bonus"], t["kind"], t["place"], "player", "promised the player"))
         return opts
+
+    def social_pull(self, sender, receiver):
+        pull = max((score for score, activity, _, target, _ in self._options(sender)
+                    if activity == "visit" and target == receiver.name), default=0.0)
+        rule = LIFE["utility"]["confront"]
+        anger = sender.emo["anger"]
+        if sender.emo_source["anger"] == receiver.name and anger >= rule["min"]:
+            confront = rule["angry"] * anger * (0.5 + sender.traits["temper"]) * sender.traits["bravery"]
+            pull = max(pull, confront)
+        return pull
 
     def wants_to_leave(self, vil, turns):
         """Spec C3: (leave?, why) for a villager talking with the player after `turns` player lines."""

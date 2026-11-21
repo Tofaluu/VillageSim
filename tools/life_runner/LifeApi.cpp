@@ -1,0 +1,710 @@
+#include "LifeApi.h"
+
+#include "VillageData.h"
+
+#include <stdexcept>
+
+namespace
+{
+	using FValue = TSharedPtr<FJsonValue>;
+	using FArray = TArray<FValue>;
+	using FObject = TSharedPtr<FJsonObject>;
+
+	const TCHAR* NeedNames[] = {TEXT("energy"), TEXT("satiety"), TEXT("social")};
+	const TCHAR* EmotionNames[] = {TEXT("joy"), TEXT("sadness"), TEXT("anger"), TEXT("fear"), TEXT("pride"), TEXT("gratitude"), TEXT("worry"), TEXT("hurt")};
+	const TCHAR* RelationNames[] = {TEXT("affection"), TEXT("familiarity"), TEXT("fear")};
+	const TSet<FString> NumericLogFields = {
+		TEXT("desirability"), TEXT("hour"), TEXT("outcome"), TEXT("score"), TEXT("strength"), TEXT("threat")
+	};
+
+	void Require(bool Valid, const char* Message)
+	{
+		if (!Valid)
+		{
+			throw std::runtime_error(Message);
+		}
+	}
+
+	FValue Null() { return MakeShared<FJsonValueNull>(); }
+	FValue J(const FString& X) { return MakeShared<FJsonValueString>(X); }
+	FValue J(const TCHAR* X) { return J(FString(X)); }
+	FValue J(bool X) { return MakeShared<FJsonValueBoolean>(X); }
+	FValue J(double X) { return MakeShared<FJsonValueNumber>(X); }
+	FValue J(int32 X) { return J(static_cast<double>(X)); }
+	FValue J(int64 X) { return J(static_cast<double>(X)); }
+	FValue J(FArray X) { return MakeShared<FJsonValueArray>(MoveTemp(X)); }
+	FValue J(const FObject& X) { return MakeShared<FJsonValueObject>(X); }
+
+	FObject Obj(std::initializer_list<TPair<FString, FValue>> Fields)
+	{
+		FObject Result = MakeShared<FJsonObject>();
+		for (const auto& Pair : Fields)
+		{
+			Result->SetField(Pair.Key, Pair.Value);
+		}
+		return Result;
+	}
+
+	FString String(const FValue& X)
+	{
+		Require(X && X->Type == EJson::String, "Expected a string");
+		return X->AsString();
+	}
+
+	double Number(const FValue& X)
+	{
+		Require(X && X->Type == EJson::Number && FMath::IsFinite(X->AsNumber()), "Expected a finite number");
+		return X->AsNumber();
+	}
+
+	int32 Integer(const FValue& X)
+	{
+		const double N = Number(X);
+		Require(N >= MIN_int32 && N <= MAX_int32 && N == FMath::TruncToDouble(N), "Expected an int32");
+		return static_cast<int32>(N);
+	}
+
+	bool Boolean(const FValue& X)
+	{
+		Require(X && X->Type == EJson::Boolean, "Expected a boolean");
+		return X->AsBool();
+	}
+
+	FObject Object(const FValue& X)
+	{
+		Require(X && X->Type == EJson::Object && X->AsObject().IsValid(), "Expected an object");
+		return X->AsObject();
+	}
+
+	FArray Array(const FValue& X)
+	{
+		Require(X && X->Type == EJson::Array, "Expected an array");
+		return X->AsArray();
+	}
+
+	FString S(const FJsonObject& O, const TCHAR* Key, const TCHAR* Default = TEXT(""))
+	{
+		const FValue X = O.Values.FindRef(Key);
+		return X ? String(X) : FString(Default);
+	}
+
+	int32 I(const FJsonObject& O, const TCHAR* Key, int32 Default)
+	{
+		const FValue X = O.Values.FindRef(Key);
+		return X ? Integer(X) : Default;
+	}
+
+	TArray<FString> Strings(const FArray& Values)
+	{
+		TArray<FString> Result;
+		for (const FValue& Value : Values)
+		{
+			Result.Add(String(Value));
+		}
+		return Result;
+	}
+
+	FValue Position(const double* XY)
+	{
+		return XY ? J(FArray{J(XY[0]), J(XY[1])}) : Null();
+	}
+
+	void Position(const FValue& X, double (&XY)[2])
+	{
+		const FArray Values = Array(X);
+		Require(Values.Num() == 2, "Expected an [x, y] position");
+		const double X0 = Number(Values[0]);
+		const double X1 = Number(Values[1]);
+		XY[0] = X0;
+		XY[1] = X1;
+	}
+
+	template <typename SimType>
+	decltype(auto) Villager(SimType& Sim, const FString& Name)
+	{
+		auto* V = Sim.V.Find(Name);
+		Require(V != nullptr, "Unknown villager");
+		return *V;
+	}
+
+	template <SIZE_T Count>
+	FValue NumericFields(const TCHAR* const (&Names)[Count], const double* Values)
+	{
+		FObject Out = MakeShared<FJsonObject>();
+		for (SIZE_T K = 0; K < Count; ++K)
+		{
+			Out->SetNumberField(Names[K], Values[K]);
+		}
+		return J(Out);
+	}
+
+	template <SIZE_T Count>
+	int32 FieldIndex(const TCHAR* const (&Names)[Count], const FString& Name)
+	{
+		for (SIZE_T K = 0; K < Count; ++K)
+		{
+			if (Name == Names[K])
+			{
+				return static_cast<int32>(K);
+			}
+		}
+		throw std::runtime_error("Unknown field key");
+	}
+
+	FValue Relation(const FVillageLife::FRel& R)
+	{
+		return J(Obj({{TEXT("affection"), J(R.Affection)}, {TEXT("familiarity"), J(R.Familiarity)}, {TEXT("fear"), J(R.Fear)}}));
+	}
+
+	FValue Sit(const FVillageLife::FSit& Result)
+	{
+		return J(Obj({{TEXT("score"), J(Result.Score)}, {TEXT("sit"), J(Result.bSit)}, {TEXT("why"), J(Result.Why)}}));
+	}
+
+	FValue Intention(const FVillageLife::FIntention& T)
+	{
+		return J(Obj({{TEXT("verb"), J(T.Verb)}, {TEXT("target"), J(T.Target)}, {TEXT("reason"), J(T.Reason)}, {TEXT("until"), J(T.Until)}}));
+	}
+
+	FValue Together(const FVillageLife::FTogether& T)
+	{
+		return J(Obj({{TEXT("kind"), J(T.Kind)}, {TEXT("place"), J(T.Place)}, {TEXT("state"), J(T.State)},
+			{TEXT("pos"), Position(T.Pos)}, {TEXT("since"), J(T.Since)}, {TEXT("lost"), J(T.Lost)}, {TEXT("until"), J(T.Until)},
+			{TEXT("away"), J(T.bAway)}, {TEXT("waited"), J(T.bWaited)}}));
+	}
+
+	FValue Last(const FString& Kind, const FString& Place, const FString& Why, bool bDone, int64 Minute)
+	{
+		return J(Obj({{TEXT("kind"), J(Kind)}, {TEXT("place"), J(Place)}, {TEXT("why"), J(Why)}, {TEXT("done"), J(bDone)}, {TEXT("minute"), J(Minute)}}));
+	}
+
+	FValue Now(const FVillageLife& Sim, const FString& Name)
+	{
+		const auto N = Sim.Now(Name);
+		const auto& V = Villager(Sim, Name);
+		return J(Obj({{TEXT("here"), J(N.Here)}, {TEXT("near"), J(N.Near)}, {TEXT("heading"), J(N.Heading)},
+			{TEXT("doing"), J(N.Doing)}, {TEXT("other"), J(N.Other)},
+			{TEXT("together"), N.bTogether ? J(Obj({{TEXT("kind"), J(N.TKind)}, {TEXT("place"), J(N.TPlace)},
+				{TEXT("state"), J(N.TState)}, {TEXT("waiting"), J(N.bWaiting)}, {TEXT("eating"), J(N.bEating)}})) : Null()},
+			{TEXT("last"), N.bLast ? Last(N.LastKind, N.LastPlace, N.LastWhy, N.bLastDone, V.TogetherLast.Minute) : Null()}}));
+	}
+
+	FValue Decision(const FVillageLife::FRequestResult& R)
+	{
+		FObject Out = Obj({{TEXT("kind"), J(R.Kind)}});
+		if (!R.Kind.IsEmpty())
+		{
+			Out->SetStringField(TEXT("place"), R.Place);
+			Out->SetStringField(TEXT("why"), R.Why);
+			Out->SetStringField(TEXT("unknown"), R.Unknown);
+			Out->SetBoolField(TEXT("accepted"), R.bAccepted);
+		}
+		return J(Out);
+	}
+
+	FVillageLife::FShare Share(const FVillageLife& Sim, const FString& Teller, const FString& Listener, const FJsonObject& Fact, bool bAsked)
+	{
+		Villager(Sim, Teller);
+		return Sim.ShareChoice(Teller, Listener, I(Fact, TEXT("importance"), 0), I(Fact, TEXT("valence"), 0),
+			S(Fact, TEXT("about"), TEXT("nothing")), I(Fact, TEXT("hops"), 0), bAsked);
+	}
+
+	struct FArgs
+	{
+		const FArray& Values;
+		FValue At(int32 Index) const { return Values.IsValidIndex(Index) ? Values[Index] : FValue(); }
+		FString Str(int32 Index, const TCHAR* Default = TEXT("")) const { return At(Index) ? String(At(Index)) : FString(Default); }
+		double Num(int32 Index, double Default = 0) const { return At(Index) ? Number(At(Index)) : Default; }
+		int32 Int(int32 Index, int32 Default = 0) const { return At(Index) ? Integer(At(Index)) : Default; }
+		bool Bool(int32 Index) const { return At(Index) && Boolean(At(Index)); }
+		bool Has(int32 Index) const { const auto X = At(Index); return X && X->Type != EJson::Null; }
+	};
+}
+
+TSharedRef<FJsonObject> FLifeApi::Handle(const TSharedPtr<FJsonObject>& Request)
+{
+	TSharedRef<FJsonObject> Response = MakeShared<FJsonObject>();
+	Response->SetNumberField(TEXT("api"), 1);
+	try
+	{
+		Require(Request.IsValid(), "Request must be a JSON object");
+		Require(I(*Request, TEXT("api"), 0) == 1, "Unsupported API version, expected 1");
+		const FString Op = S(*Request, TEXT("op"));
+		FValue Result = Null();
+		if (Op == TEXT("new"))
+		{
+			TArray<FString> Names;
+			if (const FValue Value = Request->Values.FindRef(TEXT("villagers")); Value && Value->Type != EJson::Null)
+			{
+				const TArray<FString> Available = FVillageLife::AllVillagers(false);
+				for (const FString& Name : Strings(Array(Value)))
+				{
+					Require(Available.Contains(Name) && !Names.Contains(Name), "Unknown or repeated villager");
+					Names.Add(Name);
+				}
+			}
+			const int32 Day = I(*Request, TEXT("start_day"), 1);
+			Require(Day > 0 && Day <= 100000, "Start day is out of range");
+			auto Sim = MakeUnique<FVillageLife>(I(*Request, TEXT("seed"), 1), Names, Day);
+			const FString Scenario = S(*Request, TEXT("scenario"));
+			if (!Scenario.IsEmpty())
+			{
+				Require(Scenario == TEXT("social") || Scenario == TEXT("values") || Scenario == TEXT("thoughts")
+					|| Scenario == TEXT("together"), "Unknown named scenario");
+				Require(Names.IsEmpty(), "Named scenarios use the default villagers");
+				const int32 Days = I(*Request, TEXT("days"), 1);
+				Require(Days > 0 && Days <= 365, "Scenario days are out of range");
+				RunLifeScenario(*Sim, Scenario, 1440LL * Days);
+			}
+			const int32 Id = NextId++;
+			Sessions.Add(Id, MoveTemp(Sim));
+			Result = J(Id);
+		}
+		else if (Op == TEXT("fn"))
+		{
+			const FValue Args = Request->Values.FindRef(TEXT("args"));
+			Result = Function(S(*Request, TEXT("name")), Args ? Array(Args) : FArray{});
+		}
+		else if (Op != TEXT("ping"))
+		{
+			const int32 Id = I(*Request, TEXT("id"), 0);
+			const auto* Found = Sessions.Find(Id);
+			Require(Found != nullptr, "Unknown simulation id");
+			FVillageLife& Sim = **Found;
+			if (Op == TEXT("free")) { Sessions.Remove(Id); }
+			else if (Op == TEXT("get")) { Result = Get(Sim, S(*Request, TEXT("villager")), S(*Request, TEXT("field"))); }
+			else if (Op == TEXT("set")) { Set(Sim, *Request); }
+			else if (Op == TEXT("run") || Op == TEXT("step")) { Result = Run(Sim, *Request, Op == TEXT("step")); }
+			else if (Op == TEXT("canonical")) { Result = J(Sim.CanonicalLog()); }
+			else if (Op == TEXT("call"))
+			{
+				const FValue Args = Request->Values.FindRef(TEXT("args"));
+				Result = Call(Sim, S(*Request, TEXT("name")), Args ? Array(Args) : FArray{});
+			}
+			else if (Op == TEXT("log"))
+			{
+				const int32 Since = I(*Request, TEXT("since"), 0);
+				Require(Since >= 0 && Since <= Sim.Log.Num(), "Log cursor is out of range");
+				FArray Rows;
+				for (int32 K = Since; K < Sim.Log.Num(); ++K)
+				{
+					const auto& Row = Sim.Log[K];
+					FObject Fields = MakeShared<FJsonObject>();
+					for (const auto& Pair : Row.Fields)
+					{
+						Fields->SetField(Pair.Key, NumericLogFields.Contains(Pair.Key) && Pair.Value.IsNumeric()
+							? J(FCString::Atod(*Pair.Value)) : J(Pair.Value));
+					}
+					Rows.Add(J(FArray{J(Row.Minute), J(Row.Who), J(Row.Kind), J(Fields)}));
+				}
+				Result = J(Obj({{TEXT("cursor"), J(Sim.Log.Num())}, {TEXT("events"), J(MoveTemp(Rows))}}));
+			}
+			else { throw std::runtime_error("Unknown operation"); }
+		}
+		Response->SetField(TEXT("result"), Result);
+	}
+	catch (const std::exception& Error)
+	{
+		Response->SetStringField(TEXT("error"), UTF8_TO_TCHAR(Error.what()));
+	}
+	return Response;
+}
+
+FValue FLifeApi::Get(const FVillageLife& Sim, const FString& Name, const FString& Field)
+{
+	if (Name.IsEmpty())
+	{
+		if (Field == TEXT("minute")) { return J(Sim.Minute); }
+		if (Field == TEXT("day")) { return J(Sim.Day()); }
+		if (Field == TEXT("hour")) { return J(Sim.Hour()); }
+		if (Field == TEXT("seed")) { return J(Sim.Seed); }
+		if (Field == TEXT("villagers"))
+		{
+			FArray Names;
+			for (const FString& N : Sim.Order) { Names.Add(J(N)); }
+			return J(MoveTemp(Names));
+		}
+		if (Field == TEXT("sources"))
+		{
+			FObject Sources = MakeShared<FJsonObject>();
+			for (const auto& Entry : Sim.Sources) { Sources->SetField(Entry.Key, Position(Entry.Value.GetData())); }
+			return J(Sources);
+		}
+		throw std::runtime_error("Unknown simulation field");
+	}
+	const auto& V = Villager(Sim, Name);
+	if (Field == TEXT("pos")) { return Position(V.Pos); }
+	if (Field == TEXT("needs")) { return NumericFields(NeedNames, V.Needs); }
+	if (Field == TEXT("emo")) { return NumericFields(EmotionNames, V.Emo); }
+	if (Field == TEXT("rel"))
+	{
+		FObject Relations = MakeShared<FJsonObject>();
+		for (const auto& Entry : V.Rel) { Relations->SetField(Entry.Key, Relation(Entry.Value)); }
+		return J(Relations);
+	}
+	if (Field == TEXT("beliefs"))
+	{
+		FObject Beliefs = MakeShared<FJsonObject>();
+		for (const auto& Entry : V.Beliefs)
+		{
+			const auto& B = Entry.Value;
+			Beliefs->SetField(Entry.Key, J(Obj({{TEXT("strength"), J(B.Strength)}, {TEXT("evidence"), J(B.Evidence)}, {TEXT("day"), J(B.Day)}})));
+		}
+		return J(Beliefs);
+	}
+	if (Field == TEXT("intention")) { return V.bHasIntention ? Intention(V.Intention) : Null(); }
+	if (Field == TEXT("together")) { return V.bHasTogether ? Together(V.Together) : Null(); }
+	if (Field == TEXT("together_last"))
+	{
+		const auto& L = V.TogetherLast;
+		return L.bHas ? Last(L.Kind, L.Place, L.Why, L.bDone, L.Minute) : Null();
+	}
+	if (Field == TEXT("night")) { return J(Sim.Night(V)); }
+	if (Field == TEXT("sit")) { return Sit(Sim.SitScore(Name, V.Activity)); }
+	if (Field == TEXT("activity")) { return J(V.Activity); }
+	if (Field == TEXT("place")) { return J(V.Place); }
+	if (Field == TEXT("home")) { return J(V.Home); }
+	if (Field == TEXT("work")) { return J(V.Work); }
+	if (Field == TEXT("asleep")) { return J(V.bAsleep); }
+	if (Field == TEXT("indoors")) { return J(V.bIndoors); }
+	if (Field == TEXT("eating")) { return J(V.bEating); }
+	if (Field == TEXT("waiting")) { return J(V.bWaiting); }
+	if (Field == TEXT("mood")) { return J(V.Mood); }
+	if (Field == TEXT("mood_label")) { return J(V.MoodLabel); }
+	if (Field == TEXT("mood_cause")) { return J(V.MoodCause); }
+	if (Field == TEXT("target_agent")) { return J(V.TargetAgent); }
+	if (Field == TEXT("reason")) { return J(V.Reason); }
+	if (Field == TEXT("topic")) { return J(V.Topic); }
+	if (Field == TEXT("topic_text")) { return J(V.TopicText); }
+	if (Field == TEXT("approach_until")) { return J(V.ApproachUntil); }
+	if (Field == TEXT("busy_until")) { return J(V.BusyUntil); }
+	if (Field == TEXT("wake_today")) { return J(V.WakeToday); }
+	if (Field == TEXT("bed_today")) { return J(V.BedToday); }
+	if (Field == TEXT("talking_with")) { return J(V.TalkingWith); }
+	if (Field == TEXT("traits"))
+	{
+		FObject Traits = MakeShared<FJsonObject>();
+		for (const auto& Entry : V.Traits) { Traits->SetNumberField(Entry.Key, Entry.Value); }
+		return J(Traits);
+	}
+	throw std::runtime_error("Unknown villager field");
+}
+
+void FLifeApi::Set(FVillageLife& Sim, const FJsonObject& Request)
+{
+	const FString Name = S(Request, TEXT("villager"));
+	const FString Field = S(Request, TEXT("field"));
+	const FValue Value = Request.Values.FindRef(TEXT("value"));
+	if (Name.IsEmpty() && Field == TEXT("minute"))
+	{
+		const int32 Minute = Integer(Value);
+		Require(Minute >= 0, "Minute must be nonnegative");
+		Sim.Minute = Minute;
+		return;
+	}
+	auto& V = Villager(Sim, Name);
+	if (Field == TEXT("pos")) { Position(Value, V.Pos); }
+	else if (Field == TEXT("activity"))
+	{
+		const FString Activity = String(Value);
+		Require(Activity == TEXT("idle"), "The activity fixture can only idle a villager");
+		V.Activity = Activity;
+	}
+	else if (Field == TEXT("place"))
+	{
+		const FString Place = String(Value);
+		double XY[2];
+		Require(Place.IsEmpty() || FVillageLife::PlacePos(Place, XY[0], XY[1]), "Unknown place");
+		V.Place = Place;
+	}
+	else if (Field == TEXT("mood_label")) { V.MoodLabel = String(Value); }
+	else if (Field == TEXT("mood_cause")) { V.MoodCause = String(Value); }
+	else if (Field == TEXT("topic")) { V.Topic = Number(Value); }
+	else if (Field == TEXT("topic_text")) { V.TopicText = String(Value); }
+	else if (Field == TEXT("needs")) { V.Needs[FieldIndex(NeedNames, S(Request, TEXT("key")))] = Number(Value); }
+	else if (Field == TEXT("emo")) { V.Emo[FieldIndex(EmotionNames, S(Request, TEXT("key")))] = Number(Value); }
+	else if (Field == TEXT("rel"))
+	{
+		const int32 Key = FieldIndex(RelationNames, S(Request, TEXT("key")));
+		const double NumberValue = Number(Value);
+		auto& R = V.R(S(Request, TEXT("other")));
+		double* Fields[] = {&R.Affection, &R.Familiarity, &R.Fear};
+		*Fields[Key] = NumberValue;
+	}
+	else { throw std::runtime_error("Field cannot be set through the fixture API"); }
+}
+
+FValue FLifeApi::Run(FVillageLife& Sim, const FJsonObject& Request, bool bStep)
+{
+	int64 Minutes = bStep ? 1 : I(Request, TEXT("minutes"), 0);
+	if (Request.HasField(TEXT("day")) && !bStep)
+	{
+		const int32 Day = I(Request, TEXT("day"), 0);
+		const double Hour = Number(Request.Values.FindRef(TEXT("hour")));
+		Require(Day > 0 && Day <= 100000 && Hour >= 0 && Hour <= 24, "Invalid day or hour");
+		Minutes = FMath::Max<int64>(0, (Day - 1) * 1440LL + FMath::RoundToInt(Hour * 60) - Sim.Minute);
+	}
+	Require(Minutes >= 0 && Minutes <= 365 * 1440, "Run duration is out of range");
+	const FValue Observe = Request.Values.FindRef(TEXT("observe"));
+	const TArray<FString> Fields = Observe ? Strings(Array(Observe)) : TArray<FString>{};
+	FObject Columns = MakeShared<FJsonObject>();
+	if (Fields.IsEmpty())
+	{
+		Sim.Run(Minutes);
+	}
+	else
+	{
+		TArray<FArray> Data;
+		for (const FString& Field : Fields)
+		{
+			if (Field.StartsWith(TEXT("v.")))
+			{
+				for (const FString& Name : Sim.Order) { Get(Sim, Name, Field.Mid(2)); }
+			}
+			else { Get(Sim, FString(), Field); }
+			Data.AddDefaulted_GetRef().Reserve(static_cast<int32>(Minutes));
+		}
+		for (int64 Tick = 0; Tick < Minutes; ++Tick)
+		{
+			Sim.Step();
+			for (int32 K = 0; K < Fields.Num(); ++K)
+			{
+				const FString& Field = Fields[K];
+				if (Field.StartsWith(TEXT("v.")))
+				{
+					const FString NameOfField = Field.Mid(2);
+					FArray Values;
+					for (const FString& Name : Sim.Order) { Values.Add(Get(Sim, Name, NameOfField)); }
+					Data[K].Add(J(MoveTemp(Values)));
+				}
+				else { Data[K].Add(Get(Sim, FString(), Field)); }
+			}
+		}
+		for (int32 K = 0; K < Fields.Num(); ++K) { Columns->SetField(Fields[K], J(MoveTemp(Data[K]))); }
+	}
+	return J(Obj({{TEXT("minute"), J(Sim.Minute)}, {TEXT("columns"), J(Columns)}}));
+}
+
+FValue FLifeApi::Call(FVillageLife& Sim, const FString& Method, const FArray& Args)
+{
+	const FArgs A{Args};
+	if (Method == TEXT("weather")) { return J(Sim.Weather(A.Int(0, -1))); }
+	const FString Name = A.Str(0);
+	if (Method == TEXT("event"))
+	{
+		const FString Target = A.Str(1);
+		Villager(Sim, Target);
+		Sim.Event(Name, Target, A.Num(2), A.Num(3), A.Str(4));
+	}
+	else if (Method == TEXT("line_event"))
+	{
+		Villager(Sim, A.Str(1));
+		return J(Sim.LineEvent(Name, A.Str(1), A.Str(2), A.Str(3), A.Str(4), A.Str(5)));
+	}
+	else if (Method == TEXT("set_source"))
+	{
+		double XY[2];
+		if (A.Has(1)) { Position(A.At(1), XY); }
+		Sim.SetSource(Name, A.Has(1) ? XY : nullptr);
+	}
+	else if (Method == TEXT("set_topic"))
+	{
+		Villager(Sim, Name);
+		Sim.SetTopic(Name, A.Num(1), A.Str(2));
+	}
+	else if (Method == TEXT("set_talking"))
+	{
+		Sim.SetTalking(Name, A.Str(1));
+	}
+	else if (Method == TEXT("spoke_with_player"))
+	{
+		Villager(Sim, Name);
+		Sim.SpokeWithPlayer(Name);
+	}
+	else if (Method == TEXT("teleport"))
+	{
+		Position(A.At(1), Villager(Sim, Name).Pos);
+	}
+	else if (Method == TEXT("pos_of")) { return Position(Sim.PosOf(Name)); }
+	else if (Method == TEXT("place_pos")) { return Function(Method, Args); }
+	else if (Method == TEXT("now")) { return Now(Sim, Name); }
+	else if (Method == TEXT("emit_now")) { Villager(Sim, Name); Sim.EmitNow(Name); }
+	else if (Method == TEXT("compat")) { return J(Sim.Compat(Villager(Sim, Name), Villager(Sim, A.Str(1)))); }
+	else if (Method == TEXT("night")) { return J(Sim.Night(Villager(Sim, Name))); }
+	else if (Method == TEXT("sit_score")) { Villager(Sim, Name); return Sit(Sim.SitScore(Name, A.Str(1))); }
+	else if (Method == TEXT("wants_to_leave"))
+	{
+		FString Why;
+		const bool Leave = Sim.WantsToLeave(Villager(Sim, Name), A.Int(1), Why);
+		return J(FArray{J(Leave), J(Why)});
+	}
+	else if (Method == TEXT("request"))
+	{
+		Villager(Sim, Name);
+		return Decision(Sim.Request(Name, A.Str(1)));
+	}
+	else if (Method == TEXT("request_known"))
+	{
+		Villager(Sim, Name);
+		const FString Place = A.Str(2);
+		double XY[2];
+		Require(Place.IsEmpty() || FVillageLife::PlacePos(Place, XY[0], XY[1]), "Unknown place");
+		return Decision(Sim.RequestKnown(Name, A.Str(1), Place, A.Str(3)));
+	}
+	else if (Method == TEXT("share_choice"))
+	{
+		const auto C = Share(Sim, Name, A.Str(1), *Object(A.At(2)), A.Bool(3));
+		return J(Obj({{TEXT("score"), J(C.Score)}, {TEXT("share"), J(C.bShare)}, {TEXT("why"), J(C.Why)}}));
+	}
+	else if (Method == TEXT("pick_news"))
+	{
+		const FString Listener = A.Str(1);
+		FValue Best;
+		FVillageLife::FShare Choice;
+		for (const auto& Fact : Array(A.At(2)))
+		{
+			const auto Candidate = Share(Sim, Name, Listener, *Object(Fact), false);
+			if (!Best || Candidate.Score > Choice.Score)
+			{
+				Best = Fact;
+				Choice = Candidate;
+			}
+		}
+		return J(FArray{Best && Choice.bShare ? Best : Null(), J(Best ? Choice.Why : FString(TEXT("nothing new")))});
+	}
+	else if (Method == TEXT("apply_reflection"))
+	{
+		Villager(Sim, Name);
+		const FObject Raw = Object(A.At(1));
+		const TArray<FString> Memories = Strings(Array(A.At(2)));
+		TMap<FString, FString> Names;
+		if (A.Has(3))
+		{
+			for (const TPair<FString, FValue>& Pair : Object(A.At(3))->Values) { Names.Add(Pair.Key, String(Pair.Value)); }
+		}
+		FVillageLife::FReflection Plan;
+		if (const FValue Values = Raw->Values.FindRef(TEXT("beliefs")))
+		{
+			for (const auto& Value : Array(Values))
+			{
+				const FObject Belief = Object(Value);
+				Plan.Beliefs.Add({S(*Belief, TEXT("claim")), Number(Belief->Values.FindRef(TEXT("strength"))), I(*Belief, TEXT("evidence"), 0)});
+			}
+		}
+		if (const FValue Value = Raw->Values.FindRef(TEXT("intention")); Value && Value->Type != EJson::Null)
+		{
+			const FObject Int = Object(Value);
+			Plan.Verb = S(*Int, TEXT("verb"));
+			Plan.Target = S(*Int, TEXT("target"));
+			Plan.Reason = S(*Int, TEXT("reason"));
+		}
+		Sim.ApplyReflection(Name, Plan, Memories, Names, A.Has(4) ? A.Int(4) : -1);
+	}
+	else if (Method == TEXT("relation")) { return Relation(Villager(Sim, Name).R(A.Str(1))); }
+	else { throw std::runtime_error("Unknown simulation method"); }
+	return Null();
+}
+
+namespace
+{
+	FString FormatNow(const FJsonObject& N, const FJsonObject& Names)
+	{
+		const auto W = VillageData::Obj(VillageData::Json(TEXT("prompts/life.json")), TEXT("now"), TEXT("prompts/life.json"));
+		const auto P = [](const FString& Place) { return FVillageLife::PlaceDisplay(Place); };
+		const FString Here = S(N, TEXT("here")), Near = S(N, TEXT("near")), Heading = S(N, TEXT("heading"));
+		const auto Where = W->GetObjectField(TEXT("where"));
+		const TCHAR* Key = !Here.IsEmpty() ? TEXT("here") : !Heading.IsEmpty() ? (Near.IsEmpty() ? TEXT("heading") : TEXT("heading_near"))
+			: (Near.IsEmpty() ? TEXT("out") : TEXT("near"));
+		const FString WhereText = Where->GetStringField(Key).Replace(TEXT("{here}"), *P(Here))
+			.Replace(TEXT("{heading}"), *P(Heading)).Replace(TEXT("{near}"), *P(Near));
+		FString Doing, TogetherText, LastText;
+		if (const auto Value = N.Values.FindRef(TEXT("together")); Value && Value->Type != EJson::Null)
+		{
+			const FObject T = Object(Value);
+			const auto TW = W->GetObjectField(TEXT("together"));
+			const FString Place = P(S(*T, TEXT("place")));
+			if (S(*T, TEXT("state")) == TEXT("go"))
+			{
+				TogetherText = TW->GetStringField(TEXT("go")).Replace(TEXT("{place}"), *Place);
+				if (Boolean(T->Values.FindRef(TEXT("waiting")))) { TogetherText += TW->GetStringField(TEXT("waiting")); }
+			}
+			else if (Boolean(T->Values.FindRef(TEXT("eating"))))
+			{
+				TogetherText = TW->GetStringField(TEXT("eating")).Replace(TEXT("{place}"), *Place);
+			}
+			else if (FVillageLife::TogetherText(S(*T, TEXT("kind")), TEXT("target")) == TEXT("here"))
+			{
+				TogetherText = TW->GetStringField(TEXT("wait"));
+			}
+			else { TogetherText = TW->GetStringField(TEXT("there")).Replace(TEXT("{place}"), *Place); }
+		}
+		else
+		{
+			const FString Activity = S(N, TEXT("doing"));
+			if (Heading.IsEmpty() || Activity == TEXT("visit") || Activity == TEXT("confront") || Activity == TEXT("flee")
+				|| Activity == TEXT("approach") || Activity == TEXT("talk"))
+			{
+				const FString Other = S(N, TEXT("other"));
+				const FString Who = Other == TEXT("player") ? TEXT("the player") : S(Names, *Other, *Other);
+				Doing = S(*W->GetObjectField(TEXT("doing")), *Activity).Replace(TEXT("{other}"), *Who);
+			}
+		}
+		if (const auto Value = N.Values.FindRef(TEXT("last")); Value && Value->Type != EJson::Null)
+		{
+			const FObject L = Object(Value);
+			const FString What = FVillageLife::TogetherText(S(*L, TEXT("kind")), TEXT("what"))
+				.Replace(TEXT("{place}"), *P(S(*L, TEXT("place"))));
+			const bool Done = Boolean(L->Values.FindRef(TEXT("done")));
+			LastText = W->GetObjectField(TEXT("last"))->GetStringField(Done ? TEXT("done") : TEXT("cancelled"))
+				.Replace(TEXT("{what}"), *What).Replace(TEXT("{why}"), *S(*L, TEXT("why")));
+		}
+		return W->GetStringField(TEXT("line")).Replace(TEXT("{where}"), *WhereText).Replace(TEXT("{doing}"), *Doing)
+			.Replace(TEXT("{together}"), *TogetherText).Replace(TEXT("{last}"), *LastText);
+	}
+}
+
+FValue FLifeApi::Function(const FString& Method, const FArray& Args)
+{
+	const FArgs A{Args};
+	if (Method == TEXT("memory_importance")) { return J(FVillageLife::MemoryImportance(A.Int(0), A.Num(1))); }
+	if (Method == TEXT("place_display")) { return J(FVillageLife::PlaceDisplay(A.Str(0))); }
+	if (Method == TEXT("place_pos"))
+	{
+		double XY[2] = {};
+		FVillageLife::PlacePos(A.Str(0), XY[0], XY[1]);
+		return Position(XY);
+	}
+	if (Method == TEXT("places_here"))
+	{
+		double XY[2];
+		Position(A.At(0), XY);
+		FArray Here;
+		for (const FString& Place : FVillageLife::PlacesHere(XY)) { Here.Add(J(Place)); }
+		return J(MoveTemp(Here));
+	}
+	if (Method == TEXT("recognise_request"))
+	{
+		FString Kind, Place, Said;
+		FVillageLife::RecogniseRequest(A.Str(0), Kind, Place, Said);
+		return J(FArray{J(Kind), J(Place), J(Said)});
+	}
+	if (Method == TEXT("reflection_proposal"))
+	{
+		TArray<FString> Readings;
+		for (const auto& Value : Array(A.At(0)))
+		{
+			Readings.Add(Value && Value->Type == EJson::Null ? FString() : String(Value));
+		}
+		const auto Memories = Strings(Array(A.At(1)));
+		TArray<int32> Days;
+		if (A.Has(3)) { for (const auto& Value : Array(A.At(3))) { Days.Add(Integer(Value)); } }
+		FArray Beliefs;
+		for (const auto& B : FVillageLife::ProposeFromReadings(Readings, Memories.Num(), Days, A.Has(4) ? A.Int(4) : -1))
+		{
+			Beliefs.Add(J(Obj({{TEXT("claim"), J(B.Claim)}, {TEXT("strength"), J(B.Strength)}, {TEXT("evidence"), J(B.Evidence)}})));
+		}
+		return J(Obj({{TEXT("beliefs"), J(MoveTemp(Beliefs))}, {TEXT("intention"), A.Has(2) ? J(Object(A.At(2))) : J(Obj({}))}}));
+	}
+	if (Method == TEXT("now_text")) { return J(FormatNow(*Object(A.At(0)), *Object(A.At(1)))); }
+	throw std::runtime_error("Unknown stateless function");
+}

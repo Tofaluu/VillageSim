@@ -1,0 +1,22 @@
+#pragma once
+
+#include "Dom/JsonObject.h"
+#include "VillageLife.h"
+
+class FLifeApi
+{
+public:
+	TSharedRef<FJsonObject> Handle(const TSharedPtr<FJsonObject>& Request);
+
+private:
+	TMap<int32, TUniquePtr<FVillageLife>> Sessions;
+	int32 NextId = 1;
+
+	static TSharedPtr<FJsonValue> Get(const FVillageLife& Sim, const FString& Villager, const FString& Field);
+	static void Set(FVillageLife& Sim, const FJsonObject& Request);
+	static TSharedPtr<FJsonValue> Call(FVillageLife& Sim, const FString& Method, const TArray<TSharedPtr<FJsonValue>>& Args);
+	static TSharedPtr<FJsonValue> Function(const FString& Method, const TArray<TSharedPtr<FJsonValue>>& Args);
+	static TSharedPtr<FJsonValue> Run(FVillageLife& Sim, const FJsonObject& Request, bool bStep);
+};
+
+void RunLifeScenario(FVillageLife& Sim, const FString& Scenario, int64 Minutes);

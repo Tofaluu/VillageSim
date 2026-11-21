@@ -201,4 +201,18 @@ receiver's side, and it may forgive the sender. No rule here names an outcome. E
   words and replies. Orders are tested headless on fixture data and come alive with part 2. Test the loop with two
   villagers; judge it with four.
 - **Latency:** see GB4. Relay turns must not break P1.
-- **Feeling sources are sparse** until D4. The order and absence sources carry part 1.
+- **Feeling sources are sparse** until D4. Absence carries part 1 in the game.
+
+## 10. Build order (revised 2026-11-21, after Antigravity's review)
+
+Only build what can be played. The review pointed out that orders, bills and debt have no route with two villagers, and
+that the relay reading is the riskiest bet. So:
+1. **The relay reading goes first, and fails fast (T-018, T-019).** It is the gate for the whole loop. GB4 already
+   accepts softened or embellished read as faithful. If the 3B model cannot meet GB4 within T-019's time box, drop to the
+   coarse taxonomy `faithful` / `twisted` / `none`. `twisted` then comes from the sign test: the heard sentence, judged as an
+   ordinary line, against the gist's valence. Don't keep tuning prompts.
+2. **Part 1 builds words and replies only (T-021, T-022):** the absence and feeling sources, relay, attribution, messenger
+   share, tips, fees, finding out. GB1-GB7 and GB9-GB12 apply. Their order parts are deferred.
+3. **Orders, bills and debt (GB8, §4.1) are built with part 2,** when the innkeeper and farmer give them routes. Part 2's
+   design is Claude's next work, so the villagers arrive right after part 1, not after the rest of step 4.
+4. North star: step 5's 30-minute session played by the owner. If a piece can't be felt in that session, it waits.

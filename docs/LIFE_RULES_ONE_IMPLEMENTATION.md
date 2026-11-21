@@ -38,6 +38,14 @@ per line on stdout. Several simulations can be open at once, each with an id.
 Every response carries `api`, and the client refuses a version it does not know. An error returns `{"error": ...}` and
 never crashes the process.
 
+**Wire format.** Requests have `api: 1` and an `op`. Responses have `api: 1` and either `result` or `error`.
+`new` returns the numeric session id. Supply that `id` for subsequent stateful operations. For example, to advance
+session 1 while sampling its clock and villagers' positions, send
+`{"api":1,"op":"run","id":1,"minutes":60,"observe":["minute","v.pos"]}`.
+Each observed column contains one entry per completed step. A `v.` column contains one value per villager in
+`get(field="villagers")` order. The `log` result contains a `cursor` for the next read and `events` as
+`[minute, villager, kind, fields]` rows. `call` and `fn` take `name` and positional `args`.
+
 **Observers.** `run` with `observe` returns a compact per-minute record of the named fields only, organised by column.
 The Python client replays it into the test's existing `on_minute` callback, so observers and assertions stay word for word
 as they are.

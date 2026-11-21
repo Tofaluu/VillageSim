@@ -529,6 +529,7 @@ unverified requirements in `docs/NPC_BEHAVIOR_SPEC.md` and stay visible in `tool
 | E37 | The navmesh generates at the start of play (Dynamic); NPC moves requested in the first ~15 s may fail and are retried quietly. The `RecastNavMesh` warning "Unable to find RecastNavMesh instance ... UCrowdManager" can appear at shutdown. | Cosmetic, but looks like an error. | M6: pre-baked navmesh for packaged builds, then drop Dynamic. |
 | E38 | Lighting: dusk has no coloured twilight (the sky goes dark soon after the sun sets), the moon casts hard shadows, and there is no sunrise colour pass. The clock keeps running during dialogue. | Visual polish and pacing. | M5: sky/exposure tuning, fog and twilight curves; pause time in dialogue (E17). |
 | E39 | The player's own character also carries a schedule component (inactive) and shares the same character class and sprite pipeline; player-controlled detection happens per tick. | Wasted ticks; confusing for modders. | M6: split NPC and player pawns. |
+| E84 | The packaged build finds no interiors: its log says `interiors: 0 buildings, 0 cutaway pieces` (PIE: 4 and 58; T-010). | In a packaged build, roofs likely don't cut away indoors, and B4's fade may fail too. Anyone sent a build sees it. | T-023: find the cause, fix if plain. |
 
 ### Gossip
 | ID | Edge case | Why it matters | Plan |

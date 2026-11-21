@@ -256,6 +256,8 @@ public:
 	bool LoadState(const FString& Json);
 
 private:
+	friend class FLifeApi;
+
 	void StartDay(FVillager& Vil);
 	void OnWake(FVillager& Vil);
 	void Appraise(FVillager& Vil, const FString& Source, double Desirability, double Threat, const FString& Cause);

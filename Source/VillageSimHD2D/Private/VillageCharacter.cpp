@@ -378,7 +378,7 @@ void AVillageCharacter::ShowBubble(const FString& Text, float Seconds)
 	BubbleLine = Text; // the panel wraps it
 	if (UVillageBubbleWidget* W = BubbleWidget(Bubble))
 	{
-		W->SetLine(Text, FLinearColor(1.0f, 0.93f, 0.72f), 15);
+		W->SetLine(Text, FLinearColor(1.0f, 0.93f, 0.72f), 17);
 	}
 	Bubble->SetVisibility(true);
 	BubbleUntil = GetWorld()->GetTimeSeconds() + Seconds;
@@ -971,10 +971,10 @@ void AVillageCharacter::StartConversation(AVillageCharacter* Npc)
 					{
 						S->CloseDialogue();
 					}
-				});
+				}, R.AudioBark);
 				return;
 			}
-			Self->DialogueWidget->ShowLine(R.Dialogue);
+			Self->DialogueWidget->ShowLine(R.Dialogue, R.AudioBark);
 		}
 	};
 	auto Memory = [](const UGameInstance* GI) { return GI ? GI->GetSubsystem<UVillageMemorySubsystem>() : nullptr; };
@@ -1044,7 +1044,7 @@ void AVillageCharacter::StartConversation(AVillageCharacter* Npc)
 			Self->CloseDialogue();
 		}
 	};
-	DialogueWidget->Begin(Npc->DisplayName, MoveTemp(Hooks));
+	DialogueWidget->Begin(Npc->DisplayName, MoveTemp(Hooks), Npc->EntityID);
 
 	PC->bShowMouseCursor = true; // the dialogue has buttons
 	PC->SetIgnoreMoveInput(true);

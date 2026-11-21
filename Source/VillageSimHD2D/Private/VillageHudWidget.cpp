@@ -22,7 +22,7 @@ TSharedRef<SWidget> UVillageHudWidget::RebuildWidget()
 		WidgetTree->RootWidget = Root;
 
 		UBorder* Box = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Box"));
-		Box->SetBrushColor(FLinearColor(0.04f, 0.03f, 0.07f, 0.72f));
+		Box->SetBrushColor(FLinearColor(0.04f, 0.03f, 0.07f, 0.90f));
 		Box->SetPadding(FMargin(16.0f, 10.0f));
 		UVerticalBox* Stack = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("Stack"));
 		Box->SetContent(Stack);
@@ -36,8 +36,8 @@ TSharedRef<SWidget> UVillageHudWidget::RebuildWidget()
 			return T;
 		};
 		TimeText = MakeText(TEXT("Time"), FLinearColor(0.99f, 0.78f, 0.35f), 20, TEXT("Bold"));
-		ItemsText = MakeText(TEXT("Items"), FLinearColor(0.96f, 0.95f, 0.9f), 15, TEXT("Regular"));
-		TaskText = MakeText(TEXT("Task"), FLinearColor(0.55f, 0.75f, 0.98f), 15, TEXT("Italic"));
+		ItemsText = MakeText(TEXT("Items"), FLinearColor(0.96f, 0.95f, 0.9f), 17, TEXT("Regular"));
+		TaskText = MakeText(TEXT("Task"), FLinearColor(0.68f, 0.82f, 1.0f), 17, TEXT("Regular"));
 
 		UCanvasPanelSlot* CS = Root->AddChildToCanvas(Box);
 		CS->SetAnchors(FAnchors(0.0f, 0.0f, 0.0f, 0.0f));

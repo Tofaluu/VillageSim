@@ -10,6 +10,9 @@
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "Dom/JsonObject.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "Styling/CoreStyle.h"
 #include "HAL/IConsoleManager.h"
 #include "VillageData.h"
@@ -74,6 +77,13 @@ TSharedRef<SWidget> UVillageDialogueWidget::RebuildWidget()
 		BodyText = MakeText(TEXT("Body"), FLinearColor(0.96f, 0.95f, 0.9f), 22, TEXT("Regular"));
 
 		InputBox = WidgetTree->ConstructWidget<UEditableTextBox>(UEditableTextBox::StaticClass(), TEXT("Input"));
+		FEditableTextBoxStyle InputStyle = InputBox->GetWidgetStyle();
+		const FLinearColor InputInk(0.96f, 0.95f, 0.90f);
+		InputStyle.SetBackgroundColor(FSlateColor(FLinearColor(0.11f, 0.09f, 0.18f)));
+		InputStyle.SetForegroundColor(FSlateColor(InputInk));
+		InputStyle.SetFocusedForegroundColor(FSlateColor(InputInk));
+		InputStyle.TextStyle.SetColorAndOpacity(FSlateColor(InputInk));
+		InputBox->SetWidgetStyle(InputStyle);
 		InputBox->SetHintText(FText::FromString(TEXT("Say something...")));
 		InputBox->OnTextCommitted.AddDynamic(this, &UVillageDialogueWidget::HandleCommitted);
 		Stack->AddChildToVerticalBox(InputBox)->SetPadding(FMargin(0.0f, 8.0f));
@@ -95,7 +105,7 @@ TSharedRef<SWidget> UVillageDialogueWidget::RebuildWidget()
 		DeclineButton->SetBackgroundColor(FLinearColor(0.5f, 0.2f, 0.2f, 1.0f));
 		Stack->AddChildToVerticalBox(ActionRow)->SetPadding(FMargin(0.0f, 6.0f));
 
-		HintText = MakeText(TEXT("Hint"), FLinearColor(0.55f, 0.58f, 0.7f), 14, TEXT("Regular"));
+		HintText = MakeText(TEXT("Hint"), FLinearColor(0.72f, 0.74f, 0.83f), 15, TEXT("Regular"));
 		HintText->SetJustification(ETextJustify::Right);
 
 		UCanvasPanelSlot* CS = Root->AddChildToCanvas(Box);
@@ -118,8 +128,17 @@ TSharedRef<SWidget> UVillageDialogueWidget::RebuildWidget()
 	return Super::RebuildWidget();
 }
 
-void UVillageDialogueWidget::Begin(const FString& SpeakerName, FVillageDialogueHooks InHooks)
+void UVillageDialogueWidget::Begin(const FString& SpeakerName, FVillageDialogueHooks InHooks, const FString& SpeakerId)
 {
+	const FString AudioFile = TEXT("data/audio.json");
+	const TSharedPtr<FJsonObject> Audio = VillageData::Json(AudioFile);
+	const TSharedPtr<FJsonObject> Pitches = VillageData::Obj(Audio, TEXT("pitch"), AudioFile);
+	double Pitch = 1.0;
+	Pitches->TryGetNumberField(SpeakerId, Pitch);
+	VoicePitch = FMath::Clamp(static_cast<float>(Pitch), 0.5f, 2.0f);
+	BlipVolume = FMath::Clamp(static_cast<float>(VillageData::Num(Audio, TEXT("blip_volume"), AudioFile)), 0.0f, 1.0f);
+	BarkVolume = FMath::Clamp(static_cast<float>(VillageData::Num(Audio, TEXT("bark_volume"), AudioFile)), 0.0f, 1.0f);
+	TextBlip = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/TextBlip.TextBlip"));
 	Hooks = MoveTemp(InHooks);
 	if (!bOpen)
 	{
@@ -352,6 +371,18 @@ FString UVillageDialogueWidget::DebugState() const
 
 bool UVillageDialogueWidget::DebugPress(const FString& Key)
 {
+#if !UE_BUILD_SHIPPING
+	if (Key == TEXT("audio_fixture") && bOpen && State == EState::Input)
+	{
+		ShowLine(TEXT("The rain has eased. The path past the well is dry again. I can take the long way home before supper."), TEXT("chuckle"));
+		return true;
+	}
+	if (Key == TEXT("skip") && State == EState::Typing)
+	{
+		FinishTyping();
+		return true;
+	}
+#endif
 	const TObjectPtr<UVillageActionButton>* B = Buttons.Find(Key);
 	if (!B || !*B || (*B)->GetVisibility() == ESlateVisibility::Collapsed)
 	{
@@ -383,10 +414,11 @@ void UVillageDialogueWidget::ChangeQuantity(const FString& Item, int32 Delta)
 	}
 }
 
-void UVillageDialogueWidget::ShowLine(const FString& Text)
+void UVillageDialogueWidget::ShowLine(const FString& Text, const FString& Bark)
 {
 	Full = Text;
 	Revealed = 0.0f;
+	LastBlipGlyph = 0;
 	State = EState::Typing;
 	BodyText->SetText(FText::GetEmpty());
 	if (SentAt > 0.0)
@@ -399,6 +431,21 @@ void UVillageDialogueWidget::ShowLine(const FString& Text)
 	}
 	SentAt = 0.0;
 	HintText->SetText(FText::FromString(TEXT("[Enter] skip   [Esc] leave")));
+	if (!Bark.IsEmpty() && BarkVolume > 0.0f)
+	{
+		const FString AudioFile = TEXT("data/audio.json");
+		const TSharedPtr<FJsonObject> Barks = VillageData::Obj(VillageData::Json(AudioFile), TEXT("barks"), AudioFile);
+		FString Asset;
+		if (Barks->TryGetStringField(Bark, Asset))
+		{
+			const FString Path = FString::Printf(TEXT("/Game/Audio/%s.%s"), *Asset, *Asset);
+			if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, *Path);
+				Sound && UGameplayStatics::SpawnSound2D(this, Sound, BarkVolume, VoicePitch))
+			{
+				UE_LOG(LogTemp, Log, TEXT("[audio] bark %s"), *Bark);
+			}
+		}
+	}
 }
 
 void UVillageDialogueWidget::ShowHeardLine(const FString& Text)
@@ -443,11 +490,11 @@ void UVillageDialogueWidget::BeginFarewell()
 	SetKeyboardFocus();
 }
 
-void UVillageDialogueWidget::ShowFarewell(const FString& Text, TFunction<void()> OnDone)
+void UVillageDialogueWidget::ShowFarewell(const FString& Text, TFunction<void()> OnDone, const FString& Bark)
 {
 	bFarewell = true;
 	OnFarewellDone = MoveTemp(OnDone);
-	ShowLine(Text);
+	ShowLine(Text, Bark);
 }
 
 void UVillageDialogueWidget::Close()
@@ -531,7 +578,16 @@ void UVillageDialogueWidget::NativeTick(const FGeometry& MyGeometry, float InDel
 		}
 		else
 		{
-			BodyText->SetText(FText::FromString(Full.Left(FMath::FloorToInt(Revealed))));
+			const int32 Glyphs = FMath::FloorToInt(Revealed);
+			BodyText->SetText(FText::FromString(Full.Left(Glyphs)));
+			if (Glyphs - LastBlipGlyph >= 3)
+			{
+				LastBlipGlyph = Glyphs;
+				if (TextBlip && BlipVolume > 0.0f && UGameplayStatics::SpawnSound2D(this, TextBlip, BlipVolume, VoicePitch))
+				{
+					UE_LOG(LogTemp, Log, TEXT("[audio] blip glyph=%d"), Glyphs);
+				}
+			}
 		}
 	}
 }

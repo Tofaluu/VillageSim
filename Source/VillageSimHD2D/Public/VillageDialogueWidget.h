@@ -11,6 +11,7 @@ class UEditableTextBox;
 class UHorizontalBox;
 class UVerticalBox;
 class UBorder;
+class USoundBase;
 
 /** A button that runs a lambda (UMG's OnClicked only takes UFUNCTIONs). It never takes keyboard focus, so typing keeps working after a click. */
 UCLASS()
@@ -57,9 +58,9 @@ class VILLAGESIMHD2D_API UVillageDialogueWidget : public UUserWidget
 
 public:
 	/** Opens the box for a new conversation. */
-	void Begin(const FString& SpeakerName, FVillageDialogueHooks InHooks);
+	void Begin(const FString& SpeakerName, FVillageDialogueHooks InHooks, const FString& SpeakerId);
 	/** The NPC's answer: starts the typewriter. */
-	void ShowLine(const FString& Text);
+	void ShowLine(const FString& Text, const FString& Bark = FString());
 	/** Spec RS4: a line the player has already seen (a villager's opening bubble): shown whole, input ready, no typewriter. */
 	void ShowHeardLine(const FString& Text);
 	/** Removes the box (does not call OnClosed). */
@@ -71,7 +72,7 @@ public:
 	/** The NPC is leaving (spec C3): no more input; its goodbye is on its way. */
 	void BeginFarewell();
 	/** Types the NPC's goodbye, then calls OnDone a few seconds after it is fully shown. */
-	void ShowFarewell(const FString& Text, TFunction<void()> OnDone);
+	void ShowFarewell(const FString& Text, TFunction<void()> OnDone, const FString& Bark = FString());
 
 	bool IsOpen() const { return bOpen; }
 
@@ -158,6 +159,12 @@ private:
 	int32 FocusDelayTicks = 0;
 
 	FString Full;
+	UPROPERTY(Transient)
+	TObjectPtr<USoundBase> TextBlip;
+	float BlipVolume = 0.0f;
+	float BarkVolume = 0.0f;
+	float VoicePitch = 1.0f;
+	int32 LastBlipGlyph = 0;
 	float Revealed = 0.0f;
 	float DotTimer = 0.0f;
 	double SentAt = 0.0; // spec RS2: when the player's line was sent (real seconds), 0 = none waiting

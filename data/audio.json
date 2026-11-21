@@ -1,0 +1,14 @@
+{
+  "blip_volume": 0.20,
+  "bark_volume": 0.38,
+  "pitch": {
+    "blacksmith": 0.88,
+    "elder": 1.10
+  },
+  "barks": {
+    "grunt": "Grunt",
+    "chuckle": "Chuckle",
+    "sigh": "Sigh",
+    "gasp": "Gasp"
+  }
+}

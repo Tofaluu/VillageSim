@@ -217,6 +217,32 @@ def end_pie_and_restore():
     restore_user_save()
 
 
+def audio_checks(run):
+    run.ui("open", "blacksmith")
+    mark = len(run.new_log())
+    run.ui("press", "audio_fixture")
+    run.ui_wait("state=Input", mark=mark, log_has=r"\[audio\] bark")
+    completed = run.new_log()[mark:]
+    blips = [int(i) for i in re.findall(r"\[audio\] blip glyph=(\d+)", completed)]
+    barks = re.findall(r"\[audio\] bark (\w+)", completed)
+
+    mark = len(run.new_log())
+    run.ui("press", "audio_fixture")
+    run.wait_log(mark, r"\[audio\] blip", timeout=3)
+    state = run.ui("press", "skip")
+    after = len(run.new_log())
+    time.sleep(0.5)
+    after_skip = run.new_log()[after:]
+    run.check("AU1 typing blips are spaced and stop when the player skips",
+              len(blips) >= 2 and all(b - a >= 3 for a, b in zip(blips, blips[1:]))
+              and "state=Input" in state and "[audio] blip" not in after_skip,
+              "glyphs %s; after skip: %s" % (blips, state[:100]))
+    run.check("AU2 a displayed reply plays its requested bark once",
+              barks == ["chuckle"] and re.findall(r"\[audio\] bark (\w+)", run.new_log()[mark:]) == ["chuckle"],
+              "normal %s; skipped %s" % (barks, re.findall(r"\[audio\] bark (\w+)", run.new_log()[mark:])))
+    run.ui("close")
+
+
 @locked_suite
 def main():
     if "Unreal" not in ue("print('Unreal')"):
@@ -527,6 +553,8 @@ def main():
         run.check("U2 clicking Give again closes the list", "panel=closed" in st, st)
         st = run.ui("close")
         run.check("U2 closing the box hides the cursor", "open=0" in st and "cursor=0" in st, st)
+
+        audio_checks(run)
 
         # --- Q1: a player is never stuck behind background work ------------------------------------------------
         console("village.BgLoad 6")

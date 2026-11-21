@@ -10,7 +10,7 @@ TSharedRef<SWidget> UVillageBubbleWidget::RebuildWidget()
 	if (WidgetTree && !WidgetTree->RootWidget)
 	{
 		Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Panel"));
-		Panel->SetBrushColor(FLinearColor(0.03f, 0.03f, 0.06f, 0.78f)); // dark, slightly see-through: readable on sunny grass and at night
+		Panel->SetBrushColor(FLinearColor(0.03f, 0.03f, 0.06f, 0.92f));
 		Panel->SetPadding(FMargin(10.0f, 5.0f));
 		Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("Label"));
 		Label->SetAutoWrapText(true);

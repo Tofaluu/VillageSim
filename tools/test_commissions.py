@@ -2,7 +2,7 @@
 
 Written from the design (docs/GO_BETWEEN.md) before the code. It drives the C++ FVillageCommissions through the native
 life runner (tools/commissions_client.py; commands in docs/GO_BETWEEN.md §8.1). There is no Python mirror.
-Orders (GB8) come with part 2 (GO_BETWEEN §10).
+Part 2 (docs/INN_AND_FARM.md, T-026): orders (GB1 for orders, NV5, GB8) and send or go for goods (NV8), on fixture routes.
 
 Personality is varied through traits and values set on a villager, never by choosing a villager by name: any two
 villagers in data/life.json would do, and the tests take the first two.
@@ -48,6 +48,8 @@ def fresh(seed=1, minute=3 * DAY + 11 * 60):
     top = max(data()["trust_for"]) + 5
     c.world(trust={n: top for n in sim.v}, coins={**{n: 60 for n in sim.v}, "player": 0},
             beliefs={n: {} for n in sim.v}, last_met={pair(a, b): minute - 1 for a in sim.v for b in sim.v if a < b})
+    # No trade routes unless a test makes one (T-026): the word tests stay about words once the shipped data has routes.
+    c.world(trade={n: {"sells": [], "buys": []} for n in sim.v}, needs={n: [] for n in sim.v})
     return sim, c
 
 
@@ -341,7 +343,255 @@ def gb11():
     check("GB11 sociability", counts[1] > counts[0], "replies out of 10, unsociable vs sociable: %r" % counts)
 
 
-TESTS = {"gb1": gb1, "gb2": gb2, "gb3": gb3, "gb5": gb5, "gb7": gb7, "gb9": gb9, "gb10": gb10, "gb11": gb11}
+# --- part 2: orders (docs/INN_AND_FARM.md §3.3-§3.4a; GB1 for orders, NV5, GB8, NV8). Written before the code (T-026). ------
+# Routes come from fixture data set through `world` (trade, needs, stock), so the checks hold whatever the shipped routes are.
+
+ITEMS = json.loads((ROOT / "data/items.json").read_text(encoding="utf-8"))["items"]
+ITEM = "horseshoe"  # any catalogue item: the fixture makes the route, and no rule may care which item it is
+
+
+def orders_data():
+    return data().get("orders", {})
+
+
+def route(sim, c, buyer=A, supplier=B, keep=6, have=0, spare_stock=10, supplier_keep=None, item=ITEM):
+    """Fixture: `buyer`'s work uses `item` and it keeps `keep`, holding `have`; only `supplier` sells it, holding
+    `spare_stock`, and keeps `supplier_keep` for its own work (None: it does not use it)."""
+    trade = {v: {"sells": [], "buys": []} for v in sim.v}
+    trade[supplier] = {"sells": [item], "buys": []}
+    trade[buyer] = {"sells": [], "buys": [item]}
+    needs = {v: [] for v in sim.v}
+    needs[buyer] = [{"item": item, "keep": keep}]
+    if supplier_keep is not None:
+        needs[supplier] = [{"item": item, "keep": supplier_keep}]
+    c.world(trade=trade, needs=needs, stock={buyer: {item: have}, supplier: {item: spare_stock}})
+
+
+def ordered(sim, c, buyer=A, **kw):
+    route(sim, c, buyer=buyer, **kw)
+    rec = c.consider(buyer)["offer"]
+    return rec if rec and rec["kind"] == "order" else None
+
+
+def placed(sim, c, buyer=A, **kw):
+    """Offer, accept and pass on an order: (record, pass_on result)."""
+    route(sim, c, buyer=buyer, **kw)
+    rec = c.offer(buyer)
+    if not rec or rec["kind"] != "order":
+        return None, None
+    c.accept(rec["id"])
+    return rec, c.pass_on(rec["id"])
+
+
+def purses(c):
+    return sum(c.ledger()["coins"].values())
+
+
+def held(c, owner, item=ITEM):
+    return c.ledger()["stock"].get(owner, {}).get(item, 0)
+
+
+def gb1_orders():
+    """GB1 for orders: an order only from a real shortage of something another villager sells and has to spare."""
+    mq = orders_data().get("max_qty", 4)
+    sim, c = fresh()
+    check("GB1 order: no shortage", ordered(sim, c, keep=6, have=6) is None, "a full stock gives no order")
+    sim, c = fresh()
+    route(sim, c, keep=6, have=0)
+    c.world(trade={B: {"sells": [], "buys": []}})
+    rec = c.consider(A)["offer"]
+    check("GB1 order: nobody sells it", not rec or rec["kind"] != "order", "a shortage nobody sells gives no order: %r" % (rec,))
+    sim, c = fresh()
+    check("GB1 order: the supplier has none", ordered(sim, c, keep=6, have=0, spare_stock=0) is None,
+          "a seller with no stock gives no order")
+    sim, c = fresh()
+    rec = ordered(sim, c, keep=6, have=1)
+    want = min(6 - 1, mq)
+    check("GB1 order: traced to the shortage", rec is not None and rec["from"] == A and rec["to"] == B
+          and rec["gist"].get("item") == ITEM and rec["gist"].get("qty") == want and not mentions_player(rec)
+          and 0 <= rec["fee"] <= 60 and bool(rec.get("text")),
+          "short by 5 of %s: an order to its only seller for %d (max_qty %d): %r" % (ITEM, want, mq, rec))
+
+
+def nv5():
+    """NV5: the supplier decides by its own state: spare stock, affection for the sender, a price by affection."""
+    refuse = orders_data().get("refuse_below_affection", -0.6)
+    rec, out = placed(*fresh(), keep=6, have=2, spare_stock=10)
+    s = (out or {}).get("supply", {})
+    check("NV5 sends what was ordered", rec is not None and s.get("sent") == rec["gist"]["qty"] and not s.get("refused")
+          and (out["record"].get("carried") or {}).get(ITEM) == s.get("sent"),
+          "no use of its own, 10 in stock: sends all %s; supply %r" % (rec and rec["gist"]["qty"], s))
+
+    sim, c = fresh()
+    rec, out = placed(sim, c, keep=6, have=2, spare_stock=5, supplier_keep=3)
+    s = (out or {}).get("supply", {})
+    want = rec and min(rec["gist"]["qty"], 2)
+    check("NV5 keeps its own", rec is not None and s.get("sent") == want and held(c, "player") == want and held(c, B) == 5 - want,
+          "5 in stock, keeps 3 for its own work: sends %r of %r; supply %r" % (want, rec and rec["gist"]["qty"], s))
+
+    sim, c = fresh()
+    route(sim, c, keep=6, have=0, spare_stock=10, supplier_keep=3)
+    rec = c.offer(A)
+    if rec and rec["kind"] == "order":
+        c.accept(rec["id"])
+        c.world(stock={B: {ITEM: 3}})  # by the time the order arrives it has nothing to spare
+        out = c.pass_on(rec["id"])
+    else:
+        out = {}
+    s, reply = out.get("supply", {}), out.get("reply")
+    check("NV5 nothing to spare", s.get("sent") == 0 and s.get("refused") and out["record"]["state"] == "refused"
+          and reply is not None and reply["from"] == B and reply["to"] == A and held(c, "player") == 0,
+          "supply %r, state %r, reply %r" % (s, out.get("record", {}).get("state"), reply))
+
+    sim, c = fresh()
+    sim.v[B].r(A)["affection"] = refuse - 0.1
+    rec, out = placed(sim, c, keep=6, have=0, spare_stock=10)
+    s = (out or {}).get("supply", {})
+    check("NV5 unwilling", out is not None and s.get("sent") == 0 and s.get("refused") and out["record"]["state"] == "refused"
+          and out.get("reply") is not None, "affection %.2f below %.2f: supply %r" % (refuse - 0.1, refuse, s))
+
+    unit = []
+    for aff in (0.8, 0.0, max(refuse + 0.05, -0.3)):
+        sim, c = fresh()
+        sim.v[B].r(A)["affection"] = aff
+        rec, out = placed(sim, c, keep=6, have=2, spare_stock=10)
+        s = (out or {}).get("supply", {})
+        unit.append(s["bill"] / s["sent"] if s.get("sent") else None)
+    value = ITEMS[ITEM]["value"]
+    check("NV5 friends pay less", None not in unit and unit[0] <= unit[1] <= unit[2] and unit[0] < unit[2]
+          and all(0 < u <= 2 * value for u in unit),
+          "price per unit at the supplier's affection 0.8 / 0.0 / low (catalogue %d): %r" % (value, unit))
+
+    same = []
+    for buyer, supplier in ((A, B), (B, A)):
+        sim, c = fresh()
+        sim.v[supplier].r(buyer)["affection"] = 0.3
+        sim.v[buyer].r(supplier)["affection"] = 0.3
+        rec, out = placed(sim, c, buyer=buyer, supplier=supplier, keep=6, have=2, spare_stock=5, supplier_keep=1)
+        s = (out or {}).get("supply", {})
+        same.append((rec and rec["gist"]["qty"], s.get("sent"), s.get("bill")))
+    check("NV5 no names", same[0] == same[1] and None not in same[0], "the same state with the roles swapped: %r" % same)
+
+
+def gb8():
+    """GB8: goods complete an order only at its receiver; the bill moves receiver -> supplier; nothing is minted."""
+    sim, c = fresh()
+    total = purses(c)
+    rec, out = placed(sim, c, keep=6, have=2, spare_stock=10)
+    s = (out or {}).get("supply", {})
+    sent, bill = s.get("sent", 0), s.get("bill", 0)
+    before = c.ledger()
+    g = c.give(A, {ITEM: sent}) if rec else {}
+    fee = c.player_meets(A)["paid"] if rec else 0
+    after = c.ledger()
+    moved = (after["coins"][B] - before["coins"][B] == bill and before["coins"][A] - after["coins"][A] == bill + fee
+             and after["coins"]["player"] - before["coins"]["player"] == fee and fee == rec["fee"]
+             and after["stock"][A].get(ITEM, 0) == 2 + sent and after["stock"]["player"].get(ITEM, 0) == 0)
+    check("GB8 completed at the receiver", rec is not None and g.get("completed") and g.get("bill_paid") == bill
+          and g.get("owed", 0) == 0 and moved and purses(c) == total,
+          "sent %d, bill %d, fee %r; give %r; coins conserved %s" % (sent, bill, rec and rec["fee"], g, purses(c) == total))
+
+    sim, c = fresh()
+    rec, out = placed(sim, c, keep=6, have=2, spare_stock=10)
+    s = (out or {}).get("supply", {})
+    c.world(coins={A: 1})
+    total = purses(c)
+    g = c.give(A, {ITEM: s.get("sent", 0)}) if rec else {}
+    owed = [r.get("owed") for r in c.list() if rec and r["id"] == rec["id"]]
+    check("GB8 owed", rec is not None and g.get("bill_paid") == 1 and g.get("owed") == s.get("bill", 0) - 1
+          and owed == [s.get("bill", 0) - 1] and c.ledger()["coins"][A] == 0 and purses(c) == total,
+          "a receiver with 1 coin against a bill of %r: give %r, recorded owed %r" % (s.get("bill"), g, owed))
+
+    third = [v for v in sim.v if v not in (A, B)][0]
+    sim, c = fresh()
+    rec, out = placed(sim, c, keep=6, have=2, spare_stock=10)
+    s = (out or {}).get("supply", {})
+    total, coins_a = purses(c), c.ledger()["coins"][A]
+    g = c.give(third, {ITEM: s.get("sent", 0)}) if rec else {}
+    state = [r["state"] for r in c.list() if rec and r["id"] == rec["id"]]
+    check("GB8 astray", rec is not None and not g.get("completed") and g.get("astray") and state == ["astray"]
+          and c.ledger()["coins"][A] == coins_a and purses(c) == total,
+          "the goods given to someone else: give %r, state %r" % (g, state))
+
+    sim, c = fresh()
+    total, done, bad = purses(c), 0, []
+    for day in range(10):
+        route(sim, c, keep=6, have=0, spare_stock=10)
+        rec = c.offer(A)
+        if rec and rec["kind"] == "order":
+            steps = [lambda: c.accept(rec["id"]), lambda: c.pass_on(rec["id"])]
+            for step in steps:
+                step()
+                if purses(c) != total:
+                    bad.append((day, "after accept/pass_on", purses(c)))
+            carried = [r.get("carried") or {} for r in c.list() if r["id"] == rec["id"]][0]
+            g = c.give(A, carried)
+            c.player_meets(A)
+            done += bool(g.get("completed"))
+        elif rec:
+            c.decline(rec["id"])
+        sim.run(DAY)
+        c.tick()
+        led = c.ledger()
+        if purses(c) != total or min(led["coins"].values()) < 0:
+            bad.append((day, purses(c), led["coins"]))
+    check("GB8 nothing minted", not bad and done >= 5, "10 days of orders: %d completed; coin total %d kept: %r" % (done, total, bad))
+
+
+def nv8():
+    """NV8: send or go. Free, bold villagers fetch in person; busy, diligent or timid ones send; never both."""
+    life = LIFE["villagers"][A]
+    start, end = life["work_hours"]
+    at_work = 3 * DAY + int((start + end) / 2 * 60)
+    free = 3 * DAY + int(min(end + 1.5, life["bed"] - 2.5) * 60)
+
+    def trial(seed, minute, bravery, diligence):
+        sim, c = fresh(seed, minute)
+        sim._set("traits", bravery, A, key="bravery")
+        sim._set("traits", diligence, A, key="diligence")
+        route(sim, c, keep=6, have=0, spare_stock=10)
+        c.set_shortage(A, ITEM, 0.6, B)
+        sim.run(30)
+        went = sim.v[A].activity == "fetch"
+        rec = c.consider(A)["offer"]
+        sent = bool(rec) and rec["kind"] == "order" and rec["gist"].get("item") == ITEM
+        return went, sent, sim, c
+
+    def rates(minute, bravery, diligence):
+        go = send = both = 0
+        for seed in range(1, 21):
+            went, sent, _, _ = trial(seed, minute, bravery, diligence)
+            go, send, both = go + went, send + sent, both + (went and sent)
+        return go, send, both
+
+    bold_free, timid_free = rates(free, 0.9, 0.5), rates(free, 0.15, 0.5)
+    busy = rates(at_work, 0.5, 0.9)
+    check("NV8 go", bold_free[0] > timid_free[0] and busy[0] == 0,
+          "fetched in person /20: free and bold %d, free and timid %d, at work %d" % (bold_free[0], timid_free[0], busy[0]))
+    check("NV8 send", busy[1] > bold_free[1] and timid_free[1] > bold_free[1],
+          "sent an order /20: at work and diligent %d, free and timid %d, free and bold %d" % (busy[1], timid_free[1], bold_free[1]))
+    check("NV8 never both", bold_free[2] == timid_free[2] == busy[2] == 0,
+          "a fetch and an order for the same shortage: %r" % [bold_free[2], timid_free[2], busy[2]])
+
+    result = None
+    for seed in range(1, 21):
+        went, _, sim, c = trial(seed, free, 0.9, 0.5)
+        if went:
+            total, coins_b, stock_a = purses(c), c.ledger()["coins"][B], held(c, A)
+            sim.run(240)
+            led = c.ledger()
+            got = led["stock"][A].get(ITEM, 0) - stock_a
+            paid = led["coins"][B] - coins_b
+            orders = [r for r in c.list() if r["kind"] == "order"]
+            result = (got, paid, purses(c) == total, held(c, B), orders)
+            break
+    check("NV8 the trade in person", result is not None and result[0] > 0 and result[1] > 0 and result[2]
+          and result[3] == 10 - result[0] and not result[4],
+          "(goods bought, coins paid to the supplier, coins conserved, the supplier's stock, orders made): %r" % (result,))
+
+
+TESTS = {"gb1": gb1, "gb2": gb2, "gb3": gb3, "gb5": gb5, "gb7": gb7, "gb9": gb9, "gb10": gb10, "gb11": gb11,
+         "gb1o": gb1_orders, "nv5": nv5, "gb8": gb8, "nv8": nv8}
 
 
 def main():

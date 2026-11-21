@@ -7,6 +7,7 @@ docs/NPC_BEHAVIOR_SPEC.md). Run: python tools/test_rules.py   (about a second; e
   C6   the player's goodbye is recognised from words in data, and lines that only look like one are not
   V13  a known person set beside a role that is not theirs is caught; their real roles and plain mentions are not
 """
+import json
 import os
 import sys
 
@@ -63,7 +64,9 @@ def t14():
 
 def t15():
     # Assert state and transactions, not a particular model sentence or the production guard's verdict.
-    for item, npc in [("bread", "elder"), ("horseshoe", "blacksmith")]:
+    # Re-pointed 2026-11-21 (T-026, the owner's revision: bread and ale move to the inn): the elder's goods here are healing herbs,
+    # which she sells before and after the move. Same check: a typed quantity beyond stock, then an elliptical follow-up.
+    for item, npc, word in [("healing_herb", "elder", "healing herbs"), ("horseshoe", "blacksmith", "horseshoe")]:
         for follow in ["ill take four, how much?", "I'll take 4", "I will take four"]:
             inv = w.new_inventories()
             inv[npc][item] = 4
@@ -71,7 +74,7 @@ def t15():
             before = w.count(inv, "player", item)
             q = vq.Quests(inv)
             gift = w.make_gift([], inv)
-            first = q.handle(npc, "can I buy 5 " + item, 0, gift)
+            first = q.handle(npc, "can I buy 5 " + word, 0, gift)
             mid = q.handle(npc, follow, 0, gift)
             quoted = dict(q.pending.get(npc, {}))
             unmoved = w.count(inv, "player", item) == before and w.count(inv, "player", "coin") == 100
@@ -87,13 +90,13 @@ def t15():
     inv["player"]["coin"] = 100
     q = vq.Quests(inv)
     gift = w.make_gift([], inv)
-    q.handle("elder", "buy 3 bread", 0, gift)
+    q.handle("elder", "buy 3 healing herbs", 0, gift)
     changed = q.handle("elder", "ill take 2", 0, gift)
     pending = dict(q.pending.get("elder", {}))
     unrelated = q.handle("blacksmith", "ill take 2", 0, gift)
     no_context = vq.Quests(w.new_inventories()).handle("elder", "ill take 2", 0, gift)
     check("T15", changed["event"] == "quoted" and pending.get("qty") == 2
-          and pending.get("price") == 4 and w.count(inv, "player", "coin") == 100
+          and pending.get("price") == 2 * w.CATALOGUE["healing_herb"]["value"] and w.count(inv, "player", "coin") == 100
           and not unrelated["event"] and not no_context["event"],
           "changed quantity requires confirmation; missing/cross-villager context never guesses an item")
 
@@ -466,7 +469,161 @@ def t17():
     check("T17", not missing and not fine and not other_turn, "missed %s; wrongly %s; on a turn with no offer %s" % (missing, fine, other_turn))
 
 
+def _data(name):
+    with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", name), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def nv1_source():
+    """Spec NV1 (written before the code, T-026): a villager is data. No game code names a villager or maps an id to a name;
+    the only exception is the headless scenarios inside the village.LifeSim command (test fixtures)."""
+    import re
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    life = _data("life.json")["villagers"]
+    with open(os.path.join(root, "tools", "personas.json"), encoding="utf-8") as f:
+        names = {p["name"] for p in json.load(f).values()}
+    names |= {v["name"] for v in life.values() if v.get("name")}
+    words = sorted(set(life) | names | {n.split()[-1] for n in names})
+    literal = re.compile(r'TEXT\("(%s)"\)|"(%s)"' % ("|".join(map(re.escape, words)), "|".join(map(re.escape, words))))
+    hits = []
+    src = os.path.join(root, "Source")
+    for d, _, files in os.walk(src):
+        for fn in files:
+            if not fn.endswith((".cpp", ".h")):
+                continue
+            path = os.path.join(d, fn)
+            with open(path, encoding="utf-8", errors="replace") as f:
+                lines = f.read().splitlines()
+            in_lifesim = False
+            for i, line in enumerate(lines, 1):
+                if 'TEXT("village.LifeSim")' in line:
+                    in_lifesim = True
+                elif in_lifesim and re.match(r"^\t*\}\)\);", line):  # the command's closing '}));'
+                    in_lifesim = False
+                    continue
+                code = line.split("//", 1)[0]
+                if code.strip().startswith(("/*", "*")):  # comments only
+                    continue
+                if not in_lifesim and literal.search(code):
+                    hits.append("%s:%d: %s" % (os.path.relpath(path, root), i, code.strip()[:90]))
+    check("NV1", not hits, "villager ids or names in game code outside the LifeSim scenarios: %s" % (hits or "none"))
+
+
+def nv3():
+    """Spec NV3 (written before the code, T-026): production is a general rule beside J1's needs. During its activity a villager
+    makes goods at its rate, only below `max`, only as far as it holds the inputs (used up per unit made); time spent blocked
+    is not banked. Fixture data: the rule must not care which villager or item."""
+    npc = sorted(vq.NEEDS["villagers"])[0]
+    fixture = {"villagers": {npc: [
+        {"item": "horseshoe", "during": "work", "per_hour": 1.0, "max": 6, "inputs": {"iron_ore": 1}},
+        {"item": "healing_herb", "during": "work", "per_hour": 0.5, "max": 4, "inputs": {}}]}}
+    saved = getattr(vq, "MAKES", None)
+    try:
+        vq.MAKES = fixture
+        inv = w.new_inventories()
+        inv[npc] = {"iron_ore": 10, "coin": 5}
+        q = vq.Quests(inv)
+        q.make(npc, "work", 120)
+        two_hours = (w.count(inv, npc, "horseshoe"), w.count(inv, npc, "iron_ore"), w.count(inv, npc, "healing_herb"))
+        q.make(npc, "socialise", 600)
+        other = (w.count(inv, npc, "horseshoe"), w.count(inv, npc, "iron_ore"), w.count(inv, npc, "healing_herb"))
+        q.make(npc, "work", 30)
+        q.make(npc, "work", 30)
+        halves = (w.count(inv, npc, "horseshoe"), w.count(inv, npc, "healing_herb"))
+        q.make(npc, "work", 6000)
+        capped = (w.count(inv, npc, "horseshoe"), w.count(inv, npc, "iron_ore"), w.count(inv, npc, "healing_herb"))
+        coins = w.count(inv, npc, "coin")
+        inv2 = w.new_inventories()
+        inv2[npc] = {"iron_ore": 3}
+        q2 = vq.Quests(inv2)
+        q2.make(npc, "work", 600)
+        limited = (w.count(inv2, npc, "horseshoe"), w.count(inv2, npc, "iron_ore"))
+        inv2[npc]["iron_ore"] = 5
+        q2.make(npc, "work", 60)
+        not_banked = (w.count(inv2, npc, "horseshoe"), w.count(inv2, npc, "iron_ore"))
+    finally:
+        vq.MAKES = saved
+    shipped = _data("tasks.json").get("makes", {}).get("villagers", {})
+    ok = (two_hours == (2, 8, 1) and other == two_hours and halves == (3, 1) and capped == (6, 4, 4) and coins == 5
+          and limited == (3, 0) and not_banked == (4, 4) and bool(shipped))
+    # halves: two half hours make one horseshoe (fractions accrue as J1's use does); the herb has accrued only half of one
+    check("NV3", ok, "2 h work (made, ore, herbs) %s; other activity %s; two half hours %s; long work capped %s (coins %d); "
+                     "3 ore for 10 h %s; then 5 ore and 1 h %s; shipped makes for %s"
+          % (two_hours, other, halves, capped, coins, limited, not_banked, sorted(shipped)))
+
+
+def nv4():
+    """Spec NV4 (written before the code, T-026): the route table is intended. Every need is gathered, sold by another villager or
+    a listed known shortage; over 3 headless days from the start, at least two villagers are short (>= min_short) of something
+    another villager sells on day 1, no purse goes below zero, and no route's supplier has nothing to spare for a whole day
+    unless an input of its production ran out that day."""
+    import village_life as vl
+    tasks, gather = _data("tasks.json"), _data("gather.json")
+    villagers = list(_data("life.json")["villagers"])
+    trade, needs = tasks["trade"], tasks["needs"]["villagers"]
+    known = tasks["needs"].get("known_shortages", {})
+    gathered = {s["item"] for s in gather["spots"]}
+    table, dead = [], []
+    for npc in villagers:
+        for n in needs.get(npc, []):
+            sellers = [s for s, t in trade.items() if s != npc and n["item"] in t.get("sells", [])]
+            how = ("gathered" if n["item"] in gathered else "") + (" sold by %s" % ",".join(sellers) if sellers else "")
+            reason = known.get(npc, {}).get(n["item"], "")
+            if not how.strip() and not reason:
+                dead.append((npc, n["item"]))
+            table.append("%s needs %s: %s" % (npc, n["item"], how.strip() or "known shortage: %s" % (reason or "NONE")))
+    print("     route table: " + "; ".join(table))
+    routes = [(npc, n["item"], s) for npc in villagers for n in needs.get(npc, [])
+              for s, t in trade.items() if s != npc and n["item"] in t.get("sells", [])]
+    inv = w.new_inventories()
+    q = vq.Quests(inv)
+    short_day1 = {npc for npc, item, _ in routes
+                  if [n for n in needs[npc] if n["item"] == item][0]["keep"] - w.count(inv, npc, item) >= tasks["needs"]["min_short"]}
+    makes = tasks.get("makes", {}).get("villagers", {})
+    spare_seen = {(s, item): False for _, item, s in routes}
+    input_out = {(s, item): False for _, item, s in routes}
+    days, negative = [], []
+
+    def keep_of(npc, item):
+        return sum(n["keep"] for n in needs.get(npc, []) if n["item"] == item)
+
+    def on_minute(sim):
+        for npc in villagers:
+            act = sim.v[npc].activity
+            q.use(npc, act, 1)
+            q.make(npc, act, 1)
+            if w.count(inv, npc, "coin") < 0:
+                negative.append((sim.minute, npc))
+        for (s, item) in spare_seen:
+            if w.count(inv, s, item) - keep_of(s, item) > 0:
+                spare_seen[(s, item)] = True
+            for m in makes.get(s, []):
+                if m["item"] == item and any(w.count(inv, s, it) <= 0 for it in m.get("inputs", {})):
+                    input_out[(s, item)] = True
+        if sim.minute % 1440 == 1439:
+            days.append({k: spare_seen[k] or input_out[k] for k in spare_seen})
+            for k in spare_seen:
+                spare_seen[k] = input_out[k] = False
+
+    vl.Sim(1).run(3 * 1440, on_minute)
+    dry = sorted({k for d in days for k, ok in d.items() if not ok})
+    check("NV4", not dead and len(short_day1) >= 2 and not negative and not dry and len(days) >= 3,
+          "needs with no source and no reason %s; short on day 1 of a sold item: %s; negative purses %s; "
+          "routes dry for a whole day %s" % (dead, sorted(short_day1), negative[:3], dry))
+
+
+def _guarded(spec, fn):
+    """A check whose code does not exist yet fails as that check, not the whole suite."""
+    try:
+        fn()
+    except Exception as error:
+        check(spec, False, "raised %s: %s" % (type(error).__name__, error))
+
+
 def main():
+    _guarded("NV1", nv1_source)
+    _guarded("NV3", nv3)
+    _guarded("NV4", nv4)
     t17()
     t16()
     j1()

@@ -695,8 +695,14 @@ def gobetween_checks(run):
     cause = "helped her mend the gate"
     lines = {"twisted": "Maren says she is sick of you and your racket, and wants you to keep away from her.",
              "faithful": "Maren asked me to tell you she's grateful you helped her mend the gate."}
+    with open(os.path.join(te.ROOT, "data", "commissions.json"), encoding="utf-8") as f:
+        personal_gate = json.load(f)["trust_for"][1]
     for relay in ("twisted", "faithful"):
         scenario(run, "go-between: %s" % relay, hour=10.0)
+        # Setup corrected 2026-11-21 (T-022 found it): a feeling is a personal word, which GB3 gates at trust_for[1], and a fresh
+        # village starts at trust 0. The scenario is about the loop, not the gate (GB3 is tested headless), so the elder starts
+        # trusting the player exactly at the gate, read from data.
+        run.cmd("village.SetTrust elder %d" % personal_gate, r"\[village\.SetTrust\] elder")
         run.cmd("village.Feel elder gratitude 0.8 blacksmith village %s" % cause, r"\[village\.Feel\] elder")
         mk = len(run.new_log())
         run.cmd("village.Errand elder", r"\[errand\] (offered|none)")
@@ -760,6 +766,121 @@ def gobetween_checks(run):
         run.check("GB12 %s: finding out %s" % (relay, "costs the player her trust and her memory names what he heard"
                                                if relay == "twisted" else "never costs the player her trust"), ok,
                   "found out %s; her trust %s -> %s" % (found.group(0)[:120] if found else None, t0, t2))
+
+
+def orders_checks(run):
+    """Spec NV7 and NV8 in the game (docs/INN_AND_FARM.md; written before the code, T-026). The route is the first one in data (a
+    villager that uses an item another in-game villager sells), so the scenario follows the data, never a villager's name.
+    Run 1: at work and short, the buyer offers an order; the player accepts, passes it on (the Pass on button), the supplier sends
+    the goods and the bill by its own decision, the player gives the goods to the buyer: coins move by the bill, the fee is paid,
+    total coins and goods are conserved. Run 2: the supplier is unwilling (affection below the refusal line): a refusal, and its
+    reply carried back. Run 3 (NV8): short in its free time, the buyer goes itself, and the trade moves exactly what it says.
+    Console and log lines are T-031's and T-032's: village.SetStock, village.SetRel, village.Act <npc> pass_on;
+    [errand] order/supplied/refused/completed, [fetch] ... bought."""
+    with open(os.path.join(te.ROOT, "data", "tasks.json"), encoding="utf-8") as f:
+        tasks = json.load(f)
+    with open(os.path.join(te.ROOT, "data", "commissions.json"), encoding="utf-8") as f:
+        refuse = json.load(f).get("orders", {}).get("refuse_below_affection", -0.6)
+    routes = [(b, n["item"], s) for b, ns in tasks["needs"]["villagers"].items() if b in te.IN_GAME for n in ns
+              for s, t in tasks["trade"].items() if s != b and s in te.IN_GAME and n["item"] in t.get("sells", [])]
+    if not routes:
+        run.check("NV7 an order route exists between villagers in the game", False, "no route in data/tasks.json")
+        return
+    buyer, item, supplier = routes[0]
+    life = te.LIFE_VILLAGERS[buyer]
+    start, end = life["work_hours"]
+
+    def coins_and_stock():
+        inv = te.saved_inventories()
+        return sum(v.get("coin", 0) for v in inv.values()), inv
+
+    for case in ("filled", "refused"):
+        scenario(run, "orders: %s" % case, hour=(start + end) / 2.0)
+        te.console("village.SetStock %s %s 0" % (buyer, item))
+        te.console("village.SetStock %s %s 10" % (supplier, item))
+        if case == "refused":
+            te.console("village.SetRel %s %s affection %.2f" % (supplier, buyer, refuse - 0.2))
+        time.sleep(1.0)
+        mk = len(run.new_log())
+        run.cmd("village.Errand %s" % buyer, r"\[errand\] (offered|none)")
+        seg = run.new_log()[mk:]
+        offer = re.search(r"\[errand\] offered (\S+) %s -> %s fee (\d+): " % (buyer, supplier), seg)
+        order = offer and re.search(r"\[errand\] order %s %s x(\d+)" % (re.escape(offer.group(1)), item), seg)
+        if not (offer and order):
+            run.check("NV7 %s: short at work, %s offers an order for %s to %s" % (case, buyer, item, supplier), False, seg[-300:])
+            continue
+        cid, fee, qty = offer.group(1), int(offer.group(2)), int(order.group(1))
+        run.say(buyer, "Yes, I'll take your order.")
+        total0, inv0 = coins_and_stock()
+        dk = len(run.new_log())
+        run.act(supplier, "pass_on")
+        seg = run.new_log()[dk:]
+        if case == "filled":
+            sup = re.search(r"\[errand\] supplied %s sent=(\d+) bill=(\d+)" % re.escape(cid), seg)
+            sent, bill = (int(sup.group(1)), int(sup.group(2))) if sup else (0, 0)
+            gk = len(run.new_log())
+            run.act(buyer, "give", item, sent)
+            seg2 = run.new_log()[gk:]
+            done = re.search(r"\[errand\] completed %s bill_paid=(\d+) owed=(\d+)" % re.escape(cid), seg2)
+            paid = re.search(r"\[errand\] paid %s (\d+)" % re.escape(cid), seg2)
+            time.sleep(1.0)
+            total1, inv1 = coins_and_stock()
+            moved = (inv1[buyer].get("coin", 0) == inv0[buyer].get("coin", 0) - bill - fee
+                     and inv1[supplier].get("coin", 0) == inv0[supplier].get("coin", 0) + bill
+                     and inv1["player"].get("coin", 0) == inv0["player"].get("coin", 0) + fee
+                     and inv1[buyer].get(item, 0) >= inv0[buyer].get(item, 0) + sent - 1  # its work may use one meanwhile
+                     and inv1[supplier].get(item, 0) <= inv0[supplier].get(item, 0) - sent + 1)
+            run.check("NV7 filled: %s's order to %s: goods and bill by the supplier's decision, handed to the buyer, the bill and "
+                      "fee paid, coins conserved" % (buyer, supplier),
+                      bool(sup) and 0 < sent <= qty and bool(done) and int(done.group(1)) == bill and int(done.group(2)) == 0
+                      and bool(paid) and int(paid.group(1)) == fee and moved and total1 == total0,
+                      "ordered %d; supplied %s; completed %s; paid %s; coins %d -> %d"
+                      % (qty, sup and sup.group(0), done and done.group(0), paid and paid.group(0), total0, total1))
+        else:
+            refused = re.search(r"\[errand\] refused %s" % re.escape(cid), seg)
+            reply = re.search(r"\[errand\] offered (\S+) %s -> %s fee \d+: " % (supplier, buyer), seg)
+            _, inv1 = coins_and_stock()
+            delivered = None
+            if reply:
+                rk = len(run.new_log())
+                run.say(supplier, "All right, I'll tell %s." % te.LIFE_VILLAGERS[buyer].get("name", buyer))
+                run.act(buyer, "pass_on")
+                delivered = re.search(r"\[errand\] delivered %s relay=faithful" % re.escape(reply.group(1)), run.new_log()[rk:])
+            run.check("NV7 refused: an unwilling supplier refuses, nothing moves, and its reply is carried back",
+                      bool(refused) and inv1["player"].get(item, 0) == inv0["player"].get(item, 0) and bool(delivered),
+                      "refused %s; reply %s; delivered %s" % (bool(refused), reply and reply.group(0), delivered and delivered.group(0)))
+
+    # NV8: short in its free time, the buyer trades in person; the trade moves exactly what it says
+    scenario(run, "orders: in person", hour=life["wake"] + 0.5)
+    te.console("village.SetStock %s %s 0" % (buyer, item))
+    te.console("village.SetStock %s %s 10" % (supplier, item))
+    total0, inv0 = coins_and_stock()
+    mk = len(run.new_log())
+    t0 = time.time()
+    while time.time() - t0 < 120 and not re.search(r"\[fetch\] %s bought" % buyer, run.new_log()[mk:]):
+        time.sleep(2.0)
+    seg = run.new_log()[mk:]
+    went = re.search(r"\[life\] \d\d:\d\d %s start activity=fetch" % buyer, seg)
+    bought = re.search(r"\[fetch\] %s bought (\d+) %s from %s for (\d+)" % (buyer, item, supplier), seg)
+    time.sleep(1.0)
+    total1, inv1 = coins_and_stock()
+    n, bill = (int(bought.group(1)), int(bought.group(2))) if bought else (0, 0)
+    exact = (bool(bought) and inv1[supplier].get("coin", 0) == inv0[supplier].get("coin", 0) + bill
+             and inv1[buyer].get("coin", 0) == inv0[buyer].get("coin", 0) - bill and total1 == total0
+             and inv1[supplier].get(item, 0) == 10 - n and "[errand] offered" not in seg)
+    run.check("NV8 in the game: short in its free time, %s goes to %s itself and the trade moves exactly what it says, with no order"
+              % (buyer, supplier), bool(went) and n > 0 and exact,
+              "went %s; bought %s; coins %d -> %d" % (went and went.group(0), bought and bought.group(0), total0, total1))
+
+
+def nv6_check(run, p1):
+    """Spec NV6: P1 holds with every villager in data living in the game (rs2's measurement, taken with all of them in play)."""
+    seg = run.cmd("village.Life", r"\[village\.Life\]", count=len(te.LIFE_VILLAGERS))
+    lives = set(re.findall(r"\[village\.Life\] (\w+) \|", seg))
+    med, p95 = p1
+    run.check("NV6 with every villager living in the game, the player's line -> reply still meets P1 (median <= 1.5 s, p95 <= 3.0 s)",
+              lives == set(te.LIFE_VILLAGERS) and med is not None and med <= 1.5 and p95 <= 3.0,
+              "lives %s of %s; median %s, p95 %s" % (sorted(lives), sorted(te.LIFE_VILLAGERS), med, p95))
 
 
 LOG_STAMP = re.compile(r"^\[(\d{4})\.(\d\d)\.(\d\d)-(\d\d)\.(\d\d)\.(\d\d):(\d{3})\]", re.M)
@@ -938,6 +1059,7 @@ def rs2_checks(run):
               len(loads) >= 12 and thinks >= 1 and max(loads) <= 100,
               "%d calls with timings, %d reflection calls, slowest load %s ms; turn after the reflection %s s"
               % (len(loads), thinks, max(loads) if loads else None, None if after is None or sent is None else round(after - sent, 2)))
+    return med, p95
 
 
 @te.locked_suite
@@ -976,8 +1098,11 @@ def main():
         if "--only" in sys.argv and "rs1" in sys.argv:  # development: just the RS1 arrival lines
             rs1_checks(run)
             raise StopIteration
-        if "--only" in sys.argv and "rs2" in sys.argv:  # development: just the RS2 box timings
-            rs2_checks(run)
+        if "--only" in sys.argv and "rs2" in sys.argv:  # development: just the RS2 box timings (and NV6)
+            nv6_check(run, rs2_checks(run))
+            raise StopIteration
+        if "--only" in sys.argv and "orders" in sys.argv:  # development: just the NV7/NV8 orders
+            orders_checks(run)
             raise StopIteration
 
         # --- the day/night cycle ------------------------------------------------------------------------------
@@ -1452,8 +1577,9 @@ def main():
         v12_a6_checks(run)
         k1_j1_checks(run)
         gobetween_checks(run)
+        orders_checks(run)
         rs1_checks(run)
-        rs2_checks(run)
+        nv6_check(run, rs2_checks(run))
 
         scenario(run, "thoughts, the model off", hour=10.0)
         run.say("elder", threat)

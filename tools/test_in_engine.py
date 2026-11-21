@@ -243,6 +243,138 @@ def audio_checks(run):
     run.ui("close")
 
 
+with open(os.path.join(ROOT, "data", "tasks.json"), encoding="utf-8") as _f:
+    TRADE = json.load(_f)["trade"]
+with open(os.path.join(ROOT, "data", "life.json"), encoding="utf-8") as _f:
+    LIFE_VILLAGERS = json.load(_f)["villagers"]
+IN_GAME = [n for n, v in LIFE_VILLAGERS.items() if v.get("in_game", True)]
+WHO_FIELDS = ("name", "npc", "entity", "villager", "who", "from", "to", "owner")
+
+
+def seller_of(item):
+    """The in-game villager that sells item in data (T-026: tests follow the data, not a villager's name)."""
+    return next(n for n, t in TRADE.items() if item in t.get("sells", []) and n in IN_GAME)
+
+
+def saved_inventories():
+    with open(os.path.join(SAVE_DIR, "world_state.json"), encoding="utf-8") as f:
+        return json.load(f)["inventories"]
+
+
+def without(obj, gone):
+    """A save as it was before the villagers in `gone` joined: every key, pair key ('a|b'), record or name of theirs removed."""
+    def theirs(x):
+        return (isinstance(x, dict) and any(x.get(f) in gone for f in WHO_FIELDS)) or (isinstance(x, str) and x in gone)
+    if isinstance(obj, dict):
+        return {k: without(v, gone) for k, v in obj.items()
+                if k not in gone and not any(p in gone for p in str(k).split("|")) and not theirs(v)}
+    if isinstance(obj, list):
+        return [without(x, gone) for x in obj if not theirs(x)]
+    return obj
+
+
+def restart_pie(run):
+    """Ends PIE (the game flushes its save), lets the caller change the sandbox save, and returns a function that starts PIE again.
+    Only the test's own sandbox (SAVE_DIR after backup_user_save) is ever touched."""
+    ue("import unreal; unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).editor_request_end_play()")
+    t0 = time.time()
+    while time.time() - t0 < 40 and "PIE" in ue("import unreal; print('NOPIE' if unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world() is None else 'PIE')").replace("NOPIE", ""):
+        time.sleep(1)
+    time.sleep(3)
+
+    def start():
+        mark = len(log_text())
+        ue("import unreal\nunreal.get_editor_subsystem(unreal.LevelEditorSubsystem).editor_request_begin_play()")
+        t1 = time.time()
+        while "LLM backend" not in log_text()[mark:] and time.time() - t1 < 90:
+            time.sleep(1)
+        time.sleep(4)
+    return start
+
+
+def villager_checks(run):
+    """Spec NV1-NV3 (docs/INN_AND_FARM.md; written before the code, T-026)."""
+    import village_quests as vq
+    every = list(LIFE_VILLAGERS)
+    # --- NV1: a villager is data; with all of them in the game every system lists every one --------------------------------
+    console("village.Reset")
+    time.sleep(1)
+    seg = run.cmd(["village.Life", "village.Where"] + ["village.Inv %s" % n for n in every], r" holds: ", count=len(every))
+    lives = set(re.findall(r"\[village\.Life\] (\w+) \|", seg))
+    where = set(re.findall(r"\[village\.Where\] (\w+) \|", seg)) - {"player"}
+    held = set(re.findall(r"(\w+) holds: ", seg)) - {"player"}
+    names = {n: v.get("name", "") for n, v in LIFE_VILLAGERS.items()}
+    notes = {}
+    for n in every:
+        sold = [it for it in TRADE.get(n, {}).get("sells", [])][:1]
+        if sold:
+            asker = next(o for o in every if o != n)
+            out = run.cmd("village.Knowledge %s|%s||where can i get %s|0|0" % (asker, sold[0], sold[0]), r"\[village\.Knowledge\]")
+            notes[n] = names[n] and names[n] in out.rsplit("=>", 1)[-1]
+    run.check("NV1 every villager in data is in the game, and every system lists it by its data name (lives, where, inventories, "
+              "knowledge)", lives == where == held == set(every) and all(names.values()) and all(notes.values()),
+              "data %s; lives %s; where %s; inventories %s; names %s; knowledge names the seller %s"
+              % (every, sorted(lives), sorted(where), sorted(held), names, notes))
+
+    # --- NV3 parity: the game's production gives the mirror's stock (village.Make: no carried fractions, nothing changed) -----
+    bad = []
+    for npc, makes in vq.DATA.get("makes", {}).get("villagers", {}).items():
+        for minutes in (60, 150, 600):
+            m = re.search(r"\[village\.Make\] %s work %d before (\S*) after (\S*)" % (npc, minutes),
+                          run.cmd("village.Make %s work %d" % (npc, minutes), r"\[village\.Make\]"))
+            if not m:
+                bad.append((npc, minutes, "no log line"))
+                continue
+            before = {k: int(v) for k, v in (p.split("=") for p in m.group(1).split(",") if p)}
+            inv = {"player": {}, npc: dict(before)}
+            vq.Quests(inv).make(npc, "work", minutes)
+            game = {k: int(v) for k, v in (p.split("=") for p in m.group(2).split(",") if p)}
+            if {k: v for k, v in inv[npc].items() if v} != {k: v for k, v in game.items() if v}:
+                bad.append((npc, minutes, game, inv[npc]))
+    run.check("NV3 the game's production matches the mirror's for every villager that makes something",
+              not bad and bool(vq.DATA.get("makes")), str(bad))
+
+    # --- NV2: a save from before the newcomers joined loads with the others unchanged, and the newcomers start fresh ----------
+    old, new = every[:2], every[2:]
+    console("village.SetHour 2")  # everyone asleep: no work uses or makes anything while the snapshots are taken
+    time.sleep(1)
+    console("village.Topic %s 0.9 The player mended the well rope" % old[0])
+    console("village.Topic %s 0.8 The player brought a cart of ore" % old[1])
+
+    def snapshot():
+        seg = run.cmd(["village.Facts %s" % n for n in every] + ["village.Inv %s" % n for n in every]
+                      + ["village.Rel %s %s" % (a, b) for a in every for b in every if a != b], r"\[village\.Rel\]",
+                      count=len(every) * (len(every) - 1))
+        facts = dict(re.findall(r"\[village\.Facts\] (\w+) \| (.*)", seg))
+        inv = dict(re.findall(r"(\w+) holds: (.*)", seg))
+        rel = {(a, b): float(x) for a, b, x in re.findall(r"\[village\.Rel\] (\w+) (\w+) affection (-?[\d.]+)", seg)}
+        return facts, inv, rel
+    time.sleep(2)
+    before = snapshot()
+    start = restart_pie(run)
+    stripped = []
+    for path in glob.glob(os.path.join(SAVE_DIR, "*.json")):
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(without(data, set(new)), f)
+        stripped.append(os.path.basename(path))
+    start()
+    after = snapshot()
+    with open(os.path.join(ROOT, "data", "items.json"), encoding="utf-8") as f:
+        start_inv = json.load(f)["start_inventory"]
+    same_old = (all(before[0].get(n) == after[0].get(n) and before[1].get(n) == after[1].get(n) for n in old)
+                and all(abs(before[2].get(k, 9) - after[2].get(k, -9)) <= 0.01 for k in before[2] if k[0] in old and k[1] in old))
+    inv_now = saved_inventories()
+    fresh_new = (bool(new) and all(after[0].get(n, "").strip() == "trust 0" for n in new)
+                 and all({k: v for k, v in inv_now.get(n, {}).items() if v} == start_inv.get(n, {}) for n in new)
+                 and all(abs(after[2].get((n, o), 9)) <= 0.1 for n in new for o in every if o != n))
+    run.check("NV2 a save from before a villager joined: every record of the others unchanged, the newcomers fresh (no memories, "
+              "start inventory, neutral relationships), nothing reset", same_old and fresh_new,
+              "files stripped %s; old unchanged %s; newcomers fresh %s; before %s; after %s"
+              % (stripped, same_old, fresh_new, {n: before[0].get(n) for n in old}, {n: after[0].get(n) for n in every}))
+
+
 @locked_suite
 def main():
     if "Unreal" not in ue("print('Unreal')"):
@@ -385,14 +517,20 @@ def main():
                   hud[-1].split("] ", 2)[-1][:130] if hud else "no HUD line")
 
         # --- T3: buy ------------------------------------------------------------------------------------------
-        a1, r1 = run.say("elder", "Can I buy some bread?")
-        a2, r2 = run.say("elder", "Yes, deal.")
+        # Re-pointed 2026-11-21 (T-026, the owner's revision: bread and ale move to the inn): bread is bought from whoever sells it
+        # in data (the elder until T-029, then the innkeeper). Same checks.
+        baker = seller_of("bread")
+        a1, r1 = run.say(baker, "Can I buy some bread?")
+        a2, r2 = run.say(baker, "Yes, deal.")
         run.check("T3 quote then trade", (event_of(a1), event_of(a2)) == ("quoted", "traded"), "%s, %s" % (event_of(a1), event_of(a2)))
-        run.check("T3 the coins moved to the elder", "player -> elder: 2 coins" in run.new_log() or "player -> elder: 3 coins" in run.new_log())
+        run.check("T3 the coins moved to the seller", re.search(r"player -> %s: [23] coins" % baker, run.new_log()) is not None, baker)
 
         # --- U2: dialogue buttons: same rules as typing, no judge call -----------------------------------------------
-        rows, pend = run.listing("elder", "buy")
-        run.check("U2 Buy list shows what the elder sells and has", rows is not None and "bread" in rows and "healing_herb" in rows and "ale" not in rows, str(rows))
+        rows, pend = run.listing(baker, "buy")
+        stock = saved_inventories().get(baker, {})
+        has = {it for it in TRADE[baker]["sells"] if stock.get(it, 0) > 0}
+        run.check("U2 Buy list shows what the seller sells and has", rows is not None and set(re.findall(r"(\w+) x\d+", rows)) == has,
+                  "%s: %s, wanted %s" % (baker, rows, sorted(has)))
         rows, pend = run.listing("blacksmith", "sell")
         run.check("U2 Sell list shows what the smith buys and the player holds", rows is not None and "iron_ore" in rows, str(rows))
         rows, pend = run.listing("elder", "give")
@@ -435,12 +573,13 @@ def main():
         run.check("U2 a button turn needs no judge call (one model call)", chunk.count("llm request done") == 1 + chunk.count("retrying once") and "judged" not in chunk,
                   "%d model calls, %d guard retries" % (chunk.count("llm request done"), chunk.count("retrying once")))
 
-        a, r, chunk = run.act("elder", "buy", "bread", 1)
-        rows, pend = run.listing("elder", "buy")
+        a, r, chunk = run.act(baker, "buy", "bread", 1)
+        rows, pend = run.listing(baker, "buy")
         run.check("U2 Buy button quotes a price and the NPC waits for an answer", event_of(a) == "quoted" and pend == "buy", "%s, pending=%s" % (event_of(a), pend))
         run.check("U2 the quote reply says the price", r is not None and re.search(r"\d+|\b(one|two|three|four|five|six|seven|eight|nine|ten)\b", r.split(" | ", 4)[-1], re.I) is not None, (r or "")[-90:])
-        a, r, chunk = run.act("elder", "accept")
-        run.check("U2 Accept button completes the trade", event_of(a) == "traded" and re.search(r"player -> elder: \d+ coins?", chunk) is not None and "elder -> player: loaf of bread" in chunk, event_of(a) or "no event")
+        a, r, chunk = run.act(baker, "accept")
+        run.check("U2 Accept button completes the trade", event_of(a) == "traded" and re.search(r"player -> %s: \d+ coins?" % baker, chunk) is not None
+                  and "%s -> player: loaf of bread" % baker in chunk, event_of(a) or "no event")
 
         a, r, chunk = run.act("elder", "sell", "healing_herb", 1)
         run.check("U2 Sell button quotes", event_of(a) == "quoted", str(event_of(a)))
@@ -1091,7 +1230,7 @@ def main():
                   ok_mem and ok_inv and ok_time and ok_quests and ok_saved,
                   "facts %s | inv %s | time %s | quests ok %s | saved %s" % (facts, held.group(1) if held else None, ok_time, ok_quests, ok_saved))
         # T15: typed quantities and elliptical follow-ups, checked against persisted inventory (not guard output).
-        for npc, item in [("elder", "bread"), ("blacksmith", "horseshoe")]:
+        for npc, item in [(seller_of("bread"), "bread"), ("blacksmith", "horseshoe")]:  # re-pointed (T-026): bread's seller in data
             console("village.Reset")
             time.sleep(1)
             def inventories():
@@ -1115,6 +1254,11 @@ def main():
                       and final_inv["player"]["coin"] == start_inv["player"]["coin"] - 2 * value
                       and final_inv[npc].get(item, 0) == available - 2,
                       str([event_of(x) for x in (first, changed, accepted)]))
+        # --- NV1-NV3: four villagers (T-026). Last, because NV2 restarts PIE on an edited sandbox save. -------------------------
+        try:
+            villager_checks(run)
+        except Exception as error:  # a command that does not exist yet fails these checks, not the suite
+            run.check("NV1-NV3", False, "raised %s: %s" % (type(error).__name__, error))
     finally:
         end_pie_and_restore()
 

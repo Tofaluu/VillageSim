@@ -215,6 +215,22 @@ to that life session. The client is `tools/commissions_client.py` (`Commissions(
 | `tick` | | Expires records whose time has passed. Returns the expired ids. |
 | `list` | | All records |
 
+**Orders (part 2; T-026 defines them, T-028 and T-032 implement them; `docs/INN_AND_FARM.md` §3.3-§3.4a).**
+- `world` also takes `stock` {owner: {item: n}} (merged per item), `trade` {villager: {sells, buys}} and `needs`
+  {villager: [{item, keep}]}. Trade and needs replace that villager's entry from `data/tasks.json`, so tests make their own
+  routes. Unknown keys stay ignored.
+- An order record has `kind` `order`, `gist` `{intent: "order", item, qty}`, `carried` {item: n} once the supplier has handed
+  goods to the player, and `owed` (coins still due to the supplier). Its states add `refused` and `astray`.
+- `pass_on` / `deliver` on an order: the result also has `supply` `{sent, bill, refused}`. The goods move supplier → player,
+  and `reply` is the supplier's answer (always one when refused).
+- New `give` `{villager, items: {item: n}}`: the player hands items over. Result:
+  `{cid, completed, bill_paid, owed, astray}`. The order's goods given to its sender complete it: the bill moves sender →
+  supplier, at most what the sender has, and the rest is recorded as `owed`. Given to anyone else, they are `astray`. The fee is
+  still paid by `player_meets`.
+- New `ledger`: `{coins: {owner: n}, stock: {owner: {item: n}}}` for every villager and "player".
+- Life: a new `call` `set_shortage(villager, item, severity, supplier)`, beside `set_topic`. A fetch that arrives makes the
+  same supplier decision through the commissions core, moving coins and goods at once.
+
 **Runner additions.** `set` accepts `traits`, `values`, `emo_source`, `emo_cause` and `emo_about` by `key`. `emo_about`
 is new life state: the `about` of the line or event that last raised that emotion (`LineEvent` stores it). Sensitivity 2
 comes from it, when the sender guards that topic. Tests vary personality

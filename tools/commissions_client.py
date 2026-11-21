@@ -44,3 +44,16 @@ class Commissions:
 
     def list(self):
         return self._cmd("list")
+
+    # --- orders (part 2: docs/INN_AND_FARM.md §3.3, GO_BETWEEN §8.1 "Orders") ---------------------------------------------
+    def give(self, villager, items):
+        """The player hands items ({item: n}) to a villager: completes an order, or sends its goods astray."""
+        return self._cmd("give", villager=villager, items=items)
+
+    def ledger(self):
+        """{coins: {owner: n}, stock: {owner: {item: n}}} for every villager and "player"."""
+        return self._cmd("ledger")
+
+    def set_shortage(self, villager, item, severity, supplier):
+        """The game tells the life a villager is short (spec NV8, SetShortage beside SetTopic)."""
+        return self.sim._call("set_shortage", villager, item, severity, supplier)

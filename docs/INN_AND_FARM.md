@@ -111,8 +111,9 @@ away, and the player's errands are the ones that matter: the trips villagers can
   many seeds, diligent, timid or busy villagers send more and free, bold ones go more (NV8).
 
 **Order source score** (GO_BETWEEN §4.1, made concrete): `w_short × short/keep × diligence + w_busy while in a work activity −
-w_dislike × max(0, −affection for the supplier)`. It is offered only if a supplier exists with spare stock it would sell, and
-only when the life's `fetch` does not win (§3.4a).
+w_dislike × max(0, −affection for the supplier)`. It is offered only if a villager sells the item and has some in stock (what
+a neighbour can see of a shop), and only when the life's `fetch` does not win (§3.4a). Whether the supplier is willing, and how
+much it can spare, it decides when the order reaches it (§3.3).
 
 ### 3.4 Starting stock and rates (first values; T-027 may tune them only toward §3.4's aims)
 

@@ -236,7 +236,10 @@ combat for now).** Who: C = Claude, X = Codex/Antigravity (tickets in docs/TASKS
 2. **Packaged build and GPU memory check** (X, T-010, after RS3): does it package, run with Ollama and find its data and
    prompts (E20); measured GPU memory in play against the 8 GB target.
 3. **One implementation of the life rules** (C decides, X investigates: T-011 now, in parallel): the tests call the C++
-   `FVillageLife`, and `tools/village_life.py` is retired.
+   `FVillageLife`, and `tools/village_life.py` is retired. **Decided 2026-11-21** (docs/LIFE_RULES_ONE_IMPLEMENTATION.md,
+   "Decision"): a native runner that can be rebuilt while the editor is open, with a versioned JSON-lines interface and a
+   Python `Sim` proxy, so the tests keep their checks word for word. The two backends must give identical `test_life`
+   output before the mirror is deleted. Tickets T-014 to T-017 (X).
 4. **A village that sustains itself** (C designs each part, X takes the mechanical parts as tickets):
    the innkeeper and farmer in the game; the go-between loop (commissions from villagers' real state, relaying words as a
    conversation, fees and brokering); a home of the player's own; a closed economy (production, restocking, coins

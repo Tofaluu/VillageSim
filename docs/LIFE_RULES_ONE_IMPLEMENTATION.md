@@ -3,7 +3,68 @@
 T-011 research, 2026-11-18. The game and the tests should use the same C++ `FVillageLife`. Python can still set up scenarios,
 call models and assert outcomes. The recommendation is for Claude to review.
 
-## Recommendation
+## Decision (Claude, 2026-11-21; ROADMAP §9 Order step 3)
+
+T-011's interface recommendation is adopted: a versioned JSON interface to the C++ rules, a reused process and the
+assertions kept in Python. The host is changed to **option C, the native runner**, not the commandlet. Tickets T-014 to T-017
+in `docs/TASKS.md` carry it out.
+
+**Why the native runner.** The commandlet loads the project's editor DLL, and that DLL only changes through the editor
+build cycle with the editor closed, because live coding is not used (AGENTS §5). That has three costs:
+- Every change to a life rule would need a full editor shutdown and build before even the headless suite could test it.
+- `test_life` would stop being safe to run beside someone else's editor session (AGENTS §7).
+- The spike had to copy the DLL and patch an isolated project's config to make the commandlet exit cleanly.
+
+The native runner compiles `VillageLife.cpp` and `VillageData.cpp` unchanged against the installed Core and Json libraries.
+It builds in about 13 s with the editor open, starts in under a second, and needs no project, editor or lock. The cost is
+that it is tied to the installed engine version (its compile definitions come from the editor build's `.Shared.rsp`, and it
+loads the engine's Core and Json DLLs). The build script therefore checks the engine version and fails loudly when it
+differs. The interface does not depend on the host, so if the native build ever stops working, a commandlet host is a small
+wrapper around the same code.
+
+**The interface (`api` version 1).** It is one long-lived process with one JSON request per line on stdin and one response
+per line on stdout. Several simulations can be open at once, each with an id.
+- `new` (seed, villagers, start_day, or a named scenario: social, values, thoughts, together), `free`.
+- `run` (minutes, or until a day and hour, optionally observing fields), `step`.
+- `get` / `set` for whitelisted villager fields: the `FVillager` members the tests read today (pos, needs, emotions,
+  relations, activity, place, asleep, indoors, mood, beliefs, together, etc.). `set` is only for what tests set today
+  (teleporting, idling a villager), never as a way around a rule.
+- `call`, for the rule entry points the tests call today: event, line_event, set_source, set_topic, request,
+  request_known, apply_reflection, share_choice, sit_score, pick_news, wants_to_leave, now, compat, place_pos, and so on.
+- `fn`, for the stateless rules: memory_importance, reflection_proposal, now_text, place_display, places_here,
+  recognise_request.
+- `log` (structured events since a cursor), `canonical`.
+
+Every response carries `api`, and the client refuses a version it does not know. An error returns `{"error": ...}` and
+never crashes the process.
+
+**Observers.** `run` with `observe` returns a compact per-minute record of the named fields only, organised by column.
+The Python client replays it into the test's existing `on_minute` callback, so observers and assertions stay word for word
+as they are.
+
+**Python side.** `tools/village_life_client.py` provides a `Sim` with the same names the tests use today (`Sim(seed=...)`,
+`.v[name].emo`, `.run(minutes, obs)`, `.event(...)`, `.log`, ...). Test files change their import, not their checks. That is
+how the meaning of every check is kept.
+
+**Bridge, before anything is deleted.** `test_life.py --backend python` and `--backend cpp` must print identical results:
+the same check ids, pass or fail, and detail strings, with the known L3 (E47) failing in both. The canonical logs of
+seeds 1–5 over 30 days, and of the four scenarios, must also match. Any difference is a parity bug in today's mirror or in
+the runner. It is reported to Claude, and no test is adjusted to remove it.
+
+**After retirement.**
+- L8 determinism and the save-split equivalence keep their independent coverage.
+- The in-game parity checks (LG1, LG7, C1, F2, TH2 in `test_in_engine`) compare the game's `village.LifeSim` with the
+  runner instead of the mirror. Their intent is unchanged: the game runs the rules the tests verified.
+- Reading data files (places, names in `data/life.json`) may stay in Python as plain data access. Any rule decision goes
+  through the runner.
+- From then on, a life-rule change is written in C++ once. The runner is rebuilt (about 15 s) and the headless suite run,
+  and the editor build is needed only before the engine suites.
+
+**Out of scope for now.** The other mirrors (`village_prompts`, `village_quests`, `village_capabilities`,
+`village_knowledge`) keep their own parity tests. If this migration goes well, they can move the same way later. That is
+a separate decision.
+
+## Recommendation (T-011, 2026-11-18)
 
 Start with one batched headless commandlet using the project's compiled C++ module. The existing `village.LifeSim` is enough
 to prove execution and replay parity. For the migration, give the commandlet a versioned JSON scenario interface that can

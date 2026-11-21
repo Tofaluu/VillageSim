@@ -249,6 +249,7 @@ that the relay reading is the riskiest bet. So:
    ordinary line, against the gist's valence. Don't keep tuning prompts.
 2. **Part 1 builds words and replies only (T-021, T-022):** the absence and feeling sources, relay, attribution, messenger
    share, tips, fees, finding out. GB1-GB7 and GB9-GB12 apply. Their order parts are deferred.
-3. **Orders, bills and debt (GB8, §4.1) are built with part 2,** when the innkeeper and farmer give them routes. Part 2's
-   design is Claude's next work, so the villagers arrive right after part 1, not after the rest of step 4.
+3. **Orders, bills and debt (GB8, §4.1) are built with part 2,** when the innkeeper and farmer give them routes. Part 2 is
+   designed in `docs/INN_AND_FARM.md` (2026-11-21: the route table, production, the supplier's decision, spec NV1-NV7,
+   tickets T-024 to T-031).
 4. North star: step 5's 30-minute session played by the owner. If a piece can't be felt in that session, it waits.

@@ -683,6 +683,85 @@ def loop_checks(run):
                  before.group(1) if before else None, after.group(1) if after else None, reply[:140], wrong))
 
 
+def gobetween_checks(run):
+    """Spec GB12 (docs/GO_BETWEEN.md, 2026-11-21), the demonstrable go-between loop through the real box and model. Twice from a
+    fresh village: the elder holds a real feeling about the smith (set as life state, as any event would leave it), so her own
+    rules offer the player a word for him. The player accepts, then tells him a twisted version (run 1) or the faithful one (run 2)
+    in free text. His affection for HER moves by what he heard; his reply never says the player said it; her fee is paid when the
+    player comes back. Then the two meet (up to three days, as in G9): if he tells her, the twisted run costs the player her trust
+    and her memory names what he was told; the faithful run never costs it.
+    Console and log lines are T-022's: village.Feel, village.Errand, village.Rel; [errand] offered/accepted/delivered/paid/found_out."""
+    import village_prompts as vp
+    cause = "helped her mend the gate"
+    lines = {"twisted": "Maren says she is sick of you and your racket, and wants you to keep away from her.",
+             "faithful": "Maren asked me to tell you she's grateful you helped her mend the gate."}
+    for relay in ("twisted", "faithful"):
+        scenario(run, "go-between: %s" % relay, hour=10.0)
+        run.cmd("village.Feel elder gratitude 0.8 blacksmith village %s" % cause, r"\[village\.Feel\] elder")
+        mk = len(run.new_log())
+        run.cmd("village.Errand elder", r"\[errand\] (offered|none)")
+        offer = re.search(r"\[errand\] offered (\S+) elder -> blacksmith fee (\d+): ([^\n]*)", run.new_log()[mk:])
+        if not offer:
+            run.check("GB12 %s: the elder offers a word for the smith from her real state" % relay, False, run.new_log()[mk:][-300:])
+            continue
+        cid, fee = offer.group(1), int(offer.group(2))
+        run.say("elder", "Of course, I'll take your message to Garrick.")
+        accepted = re.search(r"\[errand\] accepted " + re.escape(cid), run.new_log()[mk:])
+        run.cmd("village.Rel blacksmith elder", r"\[village\.Rel\] blacksmith elder")
+        before = re.findall(r"\[village\.Rel\] blacksmith elder affection (-?[\d.]+)", run.new_log())[-1:]
+        dk = len(run.new_log())
+        _, said = run.say("blacksmith", lines[relay])
+        delivered = re.search(r"\[errand\] delivered " + re.escape(cid) + r" relay=(\w+) heard=([^\n]*)", run.new_log()[dk:])
+        reply = (said or "").split(" | ")[-1]
+        run.cmd("village.Rel blacksmith elder", r"\[village\.Rel\] blacksmith elder")
+        after = re.findall(r"\[village\.Rel\] blacksmith elder affection (-?[\d.]+)", run.new_log())[-1:]
+        moved = float(after[0]) - float(before[0]) if before and after else None
+        sign_ok = moved is not None and (moved < 0 if relay == "twisted" else moved > 0)
+        wrong = vp.told_by_mismatches(reply, [{"fact": "Elder Maren: " + delivered.group(2)}]) if delivered else ["not delivered"]
+        pk = len(run.new_log())
+        run.say("elder", "I gave Garrick your message.")
+        paid = re.search(r"\[errand\] paid " + re.escape(cid) + r" (\d+)", run.new_log()[pk:])
+        run.check("GB12 %s: offered, accepted, delivered as read, the smith feels it toward the elder, credits her, and the fee is "
+                  "paid on return" % relay,
+                  bool(accepted) and bool(delivered) and delivered.group(1) == relay and sign_ok and not wrong
+                  and bool(paid) and int(paid.group(1)) == fee,
+                  "offer %r; accepted %s; delivered %s; his affection for her %s -> %s; reply %r; wrong %s; paid %s (fee %d)"
+                  % (offer.group(3)[:80], bool(accepted), delivered.group(0)[:120] if delivered else None, before, after,
+                     reply[:120], wrong, paid.group(1) if paid else None, fee))
+        run.cmd("village.Facts elder", r"\[village\.Facts\] elder \|")
+        t0 = re.findall(r"\[village\.Facts\] elder \| trust (-?\d+)", run.new_log())[-1:]
+        found, seed = None, len(run.new_log())
+        for _ in range(3):
+            mk = len(run.new_log())
+            te.console("village.Talk elder blacksmith")
+            t1 = time.time()
+            while time.time() - t1 < 25 and not found:
+                found = re.search(r"\[errand\] found_out " + re.escape(cid) + r" [^\n]*trust_delta=(-?\d+)", run.new_log()[seed:])
+                if re.search(r"\[gossip\] blacksmith keeps to itself, with elder", run.new_log()[mk:]):
+                    break
+                time.sleep(1.0)
+            if found:
+                break
+            te.console("village.NextDay")
+            time.sleep(4.0)
+            set_hour(10.0)
+            time.sleep(2.0)
+        mk = len(run.new_log())
+        run.cmd("village.Facts elder", r"\[village\.Facts\] elder \|")
+        facts = run.new_log()[mk:]
+        t2 = re.findall(r"\[village\.Facts\] elder \| trust (-?\d+)", facts)[-1:]
+        fell = bool(t0 and t2) and int(t2[0]) < int(t0[0])
+        if relay == "twisted":
+            heard = delivered.group(2) if delivered else ""
+            named = bool(heard) and heard[:30].lower() in facts.lower()
+            ok = bool(found) and int(found.group(1)) < 0 and fell and named
+        else:
+            ok = not fell and (not found or int(found.group(1)) >= 0)
+        run.check("GB12 %s: finding out %s" % (relay, "costs the player her trust and her memory names what he heard"
+                                               if relay == "twisted" else "never costs the player her trust"), ok,
+                  "found out %s; her trust %s -> %s" % (found.group(0)[:120] if found else None, t0, t2))
+
+
 LOG_STAMP = re.compile(r"^\[(\d{4})\.(\d\d)\.(\d\d)-(\d\d)\.(\d\d)\.(\d\d):(\d{3})\]", re.M)
 
 
@@ -890,6 +969,9 @@ def main():
             raise StopIteration
         if "--only" in sys.argv and "k1" in sys.argv:  # development: just the K1 knowledge and the J1 jobs
             k1_j1_checks(run)
+            raise StopIteration
+        if "--only" in sys.argv and "gobetween" in sys.argv:  # development: just the GB12 go-between loop
+            gobetween_checks(run)
             raise StopIteration
         if "--only" in sys.argv and "rs1" in sys.argv:  # development: just the RS1 arrival lines
             rs1_checks(run)
@@ -1369,6 +1451,7 @@ def main():
         a7_checks(run)
         v12_a6_checks(run)
         k1_j1_checks(run)
+        gobetween_checks(run)
         rs1_checks(run)
         rs2_checks(run)
 

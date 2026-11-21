@@ -88,8 +88,9 @@ one. Orders move coins between villagers, the first piece of E30.
   gist is "misses you" or "wants you to know {its mood cause}" (its own state, never a fact about the player).
 - Never: facts about the player (gossip carries those), and anything the sender doesn't hold as state.
 
-**4.3 `reply`.** When a word with `reply_wanted` (from its intent) or an order is delivered, the receiver decides whether to
-answer: sociability, affection for the sender, and how strongly the heard message moved it (§5). The reply's gist comes
+**4.3 `reply`.** When a word or an order is delivered, the receiver decides whether to answer: sociability, affection for
+the sender, how strongly the heard message moved it (§5), plus `reply_wanted` when the intent asks for an answer (a weight,
+not a gate). The reply's gist comes
 from the receiver's resulting feeling toward the sender. For an order, it is "sends the goods" or "can't spare any".
 Replies are commissions like any other, so they can be twisted too.
 
@@ -189,6 +190,41 @@ receiver's side, and it may forgive the sender. No rule here names an outcome. E
   notes (`data/capabilities.json` notes), the offer line (`prompts/goods.json` style).
 - **Data:** `data/commissions.json`. Sources and their weights, intents (template, valence, reply_wanted, stale hours),
   sensitivity gates, fees, `max_open`, `messenger_share`, tips.
+
+### 8.1 The runner interface (T-020 defines it, T-021 implements it)
+
+**The record.** One commission is a JSON object with these fields:
+- `id`, `kind` (`word`, `reply`; `order` in part 2), `from`, `to`;
+- `gist` `{intent, about, cause}`, and `text`, the rendered gist;
+- `valence`, `sensitivity`, `fee`, `state`, `expires`, `reply_to` (the id it answers, or "");
+- `delivery`: null until delivered, then `{relay, heard, gist_text, at}`.
+
+**Requests.** Every request is `{"op": "commission", "id": <life session>, "cmd": ..., ...}`. The commission state belongs
+to that life session. The client is `tools/commissions_client.py` (`Commissions(sim)`).
+
+| cmd | Arguments | Result |
+|---|---|---|
+| `world` | any of `trust` {villager: n}, `coins` {villager or "player": n}, `beliefs` {villager: {word: strength}}, `last_met` {"a\|b": minute} | `null`. Merges in the state other game systems own (memory trust, inventory, thoughts). The core also updates `last_met` itself from the life's talk events. |
+| `consider` | `villager` | `{offer: <record or null>, scores: [{source, to, score, why}]}`. Scores only; nothing is created. |
+| `offer` | `villager` | The best record above zero, now `offered`, or null |
+| `accept`, `decline` | `cid` | The record. `accept` beyond `max_open` raises an error and changes nothing. |
+| `deliver` | `cid`, `relay`, `heard`, `sentiment`, `act`, `about`, `judgement` (the judge's reading of the heard sentence) | `{record, sender_affection_delta, player_affection_delta, player_trust_delta, tip, reply}`. `relay` `none` returns the record unchanged and zero deltas. |
+| `pass_on` | `cid` | As `deliver`, with `relay` `faithful` and `heard` = `text` (the reading is the gist's own) |
+| `player_meets` | `villager` | `{paid, tip_total}`: fees due from it are paid now |
+| `meet` | `a`, `b`, `force` (bool: tell regardless of the share rule; for tests of the appraisal only) | `[{cid, teller, learner, told, share, event_desirability, trust_delta, memory}]` |
+| `tick` | | Expires records whose time has passed. Returns the expired ids. |
+| `list` | | All records |
+
+**Runner additions.** `set` accepts `traits`, `values`, `emo_source`, `emo_cause` and `emo_about` by `key`. `emo_about`
+is new life state: the `about` of the line or event that last raised that emotion (`LineEvent` stores it). Sensitivity 2
+comes from it, when the sender guards that topic. Tests vary personality
+through these, never through a villager's name.
+
+**`data/commissions.json`.** Keys read by the tests:
+- gates: `max_open`, `trust_for` [s0, s1, s2], `belief_block`, `blocking_beliefs`;
+- relay and payment: `messenger_share`, `fee_base`, `fee_per_100m`, `sensitivity_mult`, `tip_base`;
+- absence: `out_of_touch_hours`, `min_affection`;
+- `intents` {name: {template, valence, reply_wanted, stale_hours}}, and `sources`.
 
 ## 9. Risks
 

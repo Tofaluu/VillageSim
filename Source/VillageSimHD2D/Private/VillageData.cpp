@@ -118,34 +118,34 @@ namespace VillageData
 		}
 	}
 
-	double Num(const TSharedPtr<FJsonObject>& O, const FString& Key, const FString& RelPath, double Fallback)
+	double Num(const TSharedPtr<FJsonObject>& O, FStringView Key, const FString& RelPath, double Fallback)
 	{
 		double V = Fallback;
 		if (!O.IsValid() || !O->TryGetNumberField(Key, V))
 		{
-			Missing(RelPath, Key);
+			Missing(RelPath, FString(Key));
 			return Fallback;
 		}
 		return V;
 	}
 
-	FString Str(const TSharedPtr<FJsonObject>& O, const FString& Key, const FString& RelPath, const FString& Fallback)
+	FString Str(const TSharedPtr<FJsonObject>& O, FStringView Key, const FString& RelPath, const FString& Fallback)
 	{
 		FString V;
 		if (!O.IsValid() || !O->TryGetStringField(Key, V))
 		{
-			Missing(RelPath, Key);
+			Missing(RelPath, FString(Key));
 			return Fallback;
 		}
 		return V;
 	}
 
-	TSharedPtr<FJsonObject> Obj(const TSharedPtr<FJsonObject>& O, const FString& Key, const FString& RelPath)
+	TSharedPtr<FJsonObject> Obj(const TSharedPtr<FJsonObject>& O, FStringView Key, const FString& RelPath)
 	{
 		const TSharedPtr<FJsonObject>* P = nullptr;
 		if (!O.IsValid() || !O->TryGetObjectField(Key, P) || !P->IsValid())
 		{
-			Missing(RelPath, Key);
+			Missing(RelPath, FString(Key));
 			return MakeShared<FJsonObject>();
 		}
 		return *P;

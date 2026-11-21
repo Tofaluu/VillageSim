@@ -24,8 +24,8 @@ namespace VillageData
 	VILLAGESIMHD2D_API uint32 Version(const FString& RelPath);
 
 	/** Checked reads from an object of the file RelPath: a missing key is reported once and the fallback returned. */
-	VILLAGESIMHD2D_API double Num(const TSharedPtr<FJsonObject>& O, const FString& Key, const FString& RelPath, double Fallback = 0.0);
-	VILLAGESIMHD2D_API FString Str(const TSharedPtr<FJsonObject>& O, const FString& Key, const FString& RelPath, const FString& Fallback = FString());
-	VILLAGESIMHD2D_API TSharedPtr<FJsonObject> Obj(const TSharedPtr<FJsonObject>& O, const FString& Key, const FString& RelPath);
+	VILLAGESIMHD2D_API double Num(const TSharedPtr<FJsonObject>& O, FStringView Key, const FString& RelPath, double Fallback = 0.0);
+	VILLAGESIMHD2D_API FString Str(const TSharedPtr<FJsonObject>& O, FStringView Key, const FString& RelPath, const FString& Fallback = FString());
+	VILLAGESIMHD2D_API TSharedPtr<FJsonObject> Obj(const TSharedPtr<FJsonObject>& O, FStringView Key, const FString& RelPath);
 	VILLAGESIMHD2D_API void Missing(const FString& RelPath, const FString& Key);
 }

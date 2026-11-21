@@ -175,7 +175,7 @@ namespace
 
 	FValue Last(const FString& Kind, const FString& Place, const FString& Why, bool bDone, int64 Minute)
 	{
-		return J(Obj({{TEXT("kind"), J(Kind)}, {TEXT("place"), J(Place)}, {TEXT("why"), J(Why)}, {TEXT("done"), J(bDone)}, {TEXT("minute"), J(Minute)}}));
+		return J(Obj({{TEXT("kind"), J(Kind)}, {TEXT("place"), J(Place)}, {TEXT("done"), J(bDone)}, {TEXT("why"), J(Why)}, {TEXT("minute"), J(Minute)}}));
 	}
 
 	FValue Now(const FVillageLife& Sim, const FString& Name)

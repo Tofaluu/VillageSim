@@ -245,6 +245,7 @@ combat for now).** Who: C = Claude, X = Codex/Antigravity (tickets in docs/TASKS
    conversation, fees and brokering); a home of the player's own; a closed economy (production, restocking, coins
    circulating, E30); memory that summarises old facts (E13); one or two world drivers (weather, shortages: a small D5).
    UI readability and basic sound (X, T-012, after RS3).
+   **Part 1, the go-between loop, designed 2026-11-21:** `docs/GO_BETWEEN.md`, spec GB1-GB12, tickets T-018 to T-022.
 5. **The test of it:** 10+ in-game days of continuous play without running dry or breaking (headless, then in the game), and a
    30-minute session played by the owner.
 6. Then the opening chapter (The Stranger's Verdict), and the depth stages D2-D5 as the chapters need them.

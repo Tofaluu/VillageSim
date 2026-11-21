@@ -250,6 +250,6 @@ that the relay reading is the riskiest bet. So:
 2. **Part 1 builds words and replies only (T-021, T-022):** the absence and feeling sources, relay, attribution, messenger
    share, tips, fees, finding out. GB1-GB7 and GB9-GB12 apply. Their order parts are deferred.
 3. **Orders, bills and debt (GB8, §4.1) are built with part 2,** when the innkeeper and farmer give them routes. Part 2 is
-   designed in `docs/INN_AND_FARM.md` (2026-11-21: the route table, production, the supplier's decision, spec NV1-NV7,
-   tickets T-024 to T-031).
+   designed in `docs/INN_AND_FARM.md` (2026-11-21: the route table, production, the supplier's decision, spec NV1-NV8,
+   tickets T-024 to T-032).
 4. North star: step 5's 30-minute session played by the owner. If a piece can't be felt in that session, it waits.

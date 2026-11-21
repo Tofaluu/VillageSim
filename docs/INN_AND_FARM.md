@@ -1,11 +1,10 @@
 # The innkeeper and the farmer (ROADMAP §9 step 4, second part)
 
-Status: **design, 2026-11-21 (Claude).** Spec rows NV1-NV7 in `docs/NPC_BEHAVIOR_SPEC.md` ("Four villagers"). Tickets T-024 to
-T-031 in `docs/TASKS.md`. Part 1 (the go-between loop) is `docs/GO_BETWEEN.md`; this part gives its orders a route. Points marked
+Status: **design, 2026-11-21 (Claude).** Spec rows NV1-NV8 in `docs/NPC_BEHAVIOR_SPEC.md` ("Four villagers"). Tickets T-024 to
+T-032 in `docs/TASKS.md`. Part 1 (the go-between loop) is `docs/GO_BETWEEN.md`; this part gives its orders a route. Points marked
 **(owner may revise)** are Claude's choices under the zero-interruption rule, not owner decisions.
 
-Not in this part: villagers trading among themselves without the player, coins flowing back to the innkeeper from meals, debts
-being honoured (all part 4, the closed economy, E30); the home (part 3); new places or buildings (the tavern, the farmer's
+Not in this part: coins flowing back to the innkeeper from meals, debts being honoured (all part 4, the closed economy, E30); the home (part 3); new places or buildings (the tavern, the farmer's
 cottage and the fields already exist in the level and in `data/life.json`).
 
 ---
@@ -26,20 +25,28 @@ data files, and no code names it. What the player feels in the 30-minute session
 
 Their traits, values, guards, goals, homes, workplaces and hours are in `data/life.json` since stage L1 and have run headless
 ever since (E48 notes the elder and the farmer become close in every seed). Part 2 adds a **name** to every villager entry
-(`name`, the one the reply prompt, knowledge and guards use) and two personas. **(owner may revise: names, ages, looks.)**
+(`name`, the one the reply prompt, knowledge and guards use) and two personas. Names approved by the owner (2026-11-21:
+Julia and Tobi). Ages and looks are Claude's.
 
 | | Innkeeper | Farmer |
 |---|---|---|
-| Name | **Brenna** | **Tobin** |
+| Name | **Julia** | **Tobi** |
 | Age, look (for the sprite) | about forty; stout woman, auburn hair in a bun, rolled sleeves, a long apron over a green dress | about fifty; lean, weathered man, straw hat, brown tunic, rope belt, patched trousers, boots |
 | Persona core | Runs the Thornwick tavern and hears everything first. Warm, quick, a talker; proud of her kitchen and her good name; sharp with anyone who makes trouble in her hall. Sells ale and bread; always needs grain. | Works the fields west of the village, the land his parents worked. Patient, plain-spoken, slow to anger; thinks in seasons and weather. Sells grain and garden herbs; his fences need nails. |
 
 Personas must not name people, places or kin the game does not hold (V9/V13 guards would flag them, and they would be made up).
 The farmer's family value is about his care for family as a topic, not about relatives who exist.
 
-The elder keeps selling bread and ale for now, because tests use them as hers (sim_npc S, test_in_engine U2).
-**(owner may revise:** with an inn in the village, should those goods move to the innkeeper? That changes test fixtures, so it is
-the owner's call.)
+**Bread and ale move to the inn (owner, 2026-11-21: "whatever suits best with the immersion").** When Julia joins the game
+(T-029), the elder stops selling bread and ale. She sells and buys only healing herbs, as the village's keeper of remedies, and
+her start inventory loses its bread. The move happens with Julia's arrival, so the village is never without bread. Tests that
+used the elder's bread or ale as "something she sells" are re-pointed by Claude in T-026. The checks keep their meaning (a
+villager quotes, sells and lists its own goods); only the item or the seller in the fixture changes. This is the owner's
+authorised revision, not a loosened check.
+
+**Sprite consistency (owner, 2026-11-21):** each character must look like the same person in every animation and direction.
+That means the same outfit, colours, proportions, hair, and props held or not held, across idle, walk, run and the sit, eat
+and lie poses. T-025 checks it with a contact sheet per character.
 
 ## 3. Trade routes (the reason for this part)
 
@@ -50,8 +57,8 @@ New items (`data/items.json`): `grain` ("sack of grain", value 3), `nails` ("bun
 | Villager | Sells | Buys | Needs (J1: uses during work, keeps) | Makes (§3.2) |
 |---|---|---|---|---|
 | blacksmith | horseshoe, iron_dagger, charcoal, **nails** | iron_ore, charcoal, horseshoe, iron_dagger | iron_ore, charcoal (unchanged) | **nails**, from iron ore |
-| elder | bread, healing_herb, ale (unchanged) | healing_herb, bread, ale | healing_herb (unchanged) | none |
-| innkeeper | ale, bread | grain, ale, bread | **grain** | **ale, bread**, from grain |
+| elder | healing_herb (bread and ale move to the inn) | healing_herb | healing_herb (unchanged) | none |
+| innkeeper | ale, bread | grain | **grain** | **ale, bread**, from grain |
 | farmer | grain, healing_herb | nails, grain | **nails** | **grain**, **healing_herb** (no inputs) |
 
 Routes for orders (a need of one villager, sold by another):
@@ -88,10 +95,24 @@ When an order reaches the supplier (delivered by the player, faithful or not), t
   the player says; the relay reading of the player's words still moves feelings (GB5) and counts for finding out (GB10).
   Lying about quantities is a later extension on the same records.)
 
+### 3.4a Send or go (owner, 2026-11-21: "the more immersive experience + gameplay experience")
+
+Villagers also trade **in person**, as they would. Words already work this way (GB2). A short villager with free time walks
+to the supplier and buys it: you see Tobi carry grain into the tavern in the evening. A villager whose work hours, timidity or
+dislike of the supplier keep it away sends an order through the player. So the village does not stall when the player is
+away, and the player's errands are the ones that matter: the trips villagers can't or won't make themselves.
+- **Life rules:** a new activity `fetch` (go to the supplier, trade, come back). Its utility is
+  `fetch.short × severity + company_pull − distance cost − fetch.timid × (1 − bravery) − fetch.dislike × max(0, −affection)`,
+  weighed with everything else as usual. It never runs in work hours unless the shortage is critical. The life rules hold no
+  stock: the game tells them `SetShortage(villager, item, severity, supplier)`, as it tells them topics (`SetTopic`).
+- **The trade on arrival** is the game's: the same supplier decision (§3.3) through the commissions core, with the coins and
+  goods moving at once. A refusal is a small event for the buyer, sourced to the supplier, so its feelings follow its values.
+- **Orders** compare the two: the order source scores sending, and a villager whose `fetch` would win does not send. Over
+  many seeds, diligent, timid or busy villagers send more and free, bold ones go more (NV8).
+
 **Order source score** (GO_BETWEEN §4.1, made concrete): `w_short × short/keep × diligence + w_busy while in a work activity −
-w_dislike × max(0, −affection for the supplier)`, offered only if a supplier exists with spare stock it would sell. In this part
-a villager never fetches goods itself, so an order not carried leaves the shortage standing (part 4 adds villagers trading
-in person). **(owner may revise.)**
+w_dislike × max(0, −affection for the supplier)`. It is offered only if a supplier exists with spare stock it would sell, and
+only when the life's `fetch` does not win (§3.4a).
 
 ### 3.4 Starting stock and rates (first values; T-027 may tune them only toward §3.4's aims)
 
@@ -134,5 +155,7 @@ work, max 20), healing_herb 2 (makes 0.15/h, max 6), nails 2 (keep 4, uses 0.15/
 2. Claude writes the tests from intentions (T-026): production and the route table headless, orders in `test_commissions.py`,
    the save migration in `test_in_engine.py`, and the `orders` scenario in `test_world.py`. Red runs first.
 3. Production and the route data (T-027), then orders in `FVillageCommissions` (T-028, after T-021).
-4. Into the game (T-029: actors, `in_game`, save migration), then the four-villager regression (T-030), then orders in the
-   game (T-031, after T-022).
+4. Into the game (T-029: actors, `in_game`, save migration, bread and ale to the inn), then the four-villager regression
+   (T-030), then orders in the game (T-031, after T-022).
+5. Trading in person (T-032, `fetch`, §3.4a) after T-028, in both life mirrors while `tools/village_life.py` still exists.
+   It goes into the game with T-031, so PT3 plays both.

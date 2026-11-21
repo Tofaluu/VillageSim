@@ -247,7 +247,7 @@ combat for now).** Who: C = Claude, X = Codex/Antigravity (tickets in docs/TASKS
    UI readability and basic sound (X, T-012, after RS3).
    **Part 1, the go-between loop, designed 2026-11-21:** `docs/GO_BETWEEN.md`, spec GB1-GB12, tickets T-018 to T-022.
    **Part 2, the innkeeper and farmer in the game, designed 2026-11-21:** `docs/INN_AND_FARM.md` (names as data, art, the
-   route table, production `makes`, the supplier's decision, the save migration), spec NV1-NV7, tickets T-024 to T-031.
+   route table, production `makes`, the supplier's decision, the save migration), spec NV1-NV8, tickets T-024 to T-032.
    **Owner playtest checkpoints** (owner, 2026-11-21; `docs/PLAYTESTS.md`): PT1 after part 1 in the game, PT2 with four
    villagers, PT3 with orders, PT4 the step 5 session. Work that builds on a checkpoint waits for the owner's findings.
 5. **The test of it:** 10+ in-game days of continuous play without running dry or breaking (headless, then in the game), and a

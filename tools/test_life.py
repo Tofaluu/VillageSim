@@ -862,11 +862,17 @@ def c8():
 
 
 def main():
+    global vl, LIFE, PLACES, Sim, dist
     ap = argparse.ArgumentParser()
+    ap.add_argument("--backend", choices=("python", "cpp"), default="python")
     ap.add_argument("--seeds", type=int, default=5)
     ap.add_argument("--days", type=int, default=30)
     ap.add_argument("--only", default="", help="run just these checks, e.g. --only a5,th8 (development)")
     args = ap.parse_args()
+    if args.backend == "cpp":
+        import village_life_client as vl
+
+        LIFE, PLACES, Sim, dist = vl.LIFE, vl.PLACES, vl.Sim, vl.dist
     if args.only:
         for name in args.only.split(","):
             globals()[name.strip().lower()]()

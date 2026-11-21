@@ -14,6 +14,9 @@
 
 int wmain(int ArgC, wchar_t** ArgV)
 {
+	std::ios::sync_with_stdio(false);
+	std::cin.tie(nullptr);
+
 	if (ArgC != 2)
 	{
 		std::cerr << "Usage: LifeRunner.exe <project.uproject>\n";

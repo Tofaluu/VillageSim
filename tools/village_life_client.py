@@ -256,11 +256,21 @@ class Sim:
             self._client.send("run", id=self._id, minutes=int(minutes))
             return
         fields = tuple(dict.fromkeys(("minute", *getattr(on_minute, "life_fields", OBSERVATIONS))))
-        columns = self._client.send("run", id=self._id, minutes=int(minutes), observe=fields)["columns"]
+        # Bound the native JSON tree and Python's decoded snapshots to one village day.
+        remaining = int(minutes)
+        if not 0 <= remaining <= 365 * 1440:
+            raise LifeApiError("Run duration is out of range")
+        if remaining == 0:
+            self._client.send("run", id=self._id, minutes=0, observe=fields)
+            return
         try:
-            for row in zip(*(columns[field] for field in fields), strict=True):
-                self._snapshot = dict(zip(fields, row))
-                on_minute(self)
+            while remaining:
+                batch = min(remaining, 1440)
+                columns = self._client.send("run", id=self._id, minutes=batch, observe=fields)["columns"]
+                for row in zip(*(columns[field] for field in fields), strict=True):
+                    self._snapshot = dict(zip(fields, row))
+                    on_minute(self)
+                remaining -= batch
         finally:
             self._snapshot = None
 

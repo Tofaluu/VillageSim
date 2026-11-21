@@ -8,7 +8,9 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/GameInstance.h"
+#include "Engine/World.h"
 #include "Styling/CoreStyle.h"
+#include "VillageCommissionSubsystem.h"
 #include "VillageInventorySubsystem.h"
 #include "VillageMemorySubsystem.h"
 #include "VillagePrompts.h"
@@ -76,7 +78,13 @@ void UVillageHudWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 	if (const UVillageQuestSubsystem* Q = GI->GetSubsystem<UVillageQuestSubsystem>())
 	{
 		const FString Line = Q->ActiveTaskLine();
-		TaskText->SetText(FText::FromString(Line.IsEmpty() ? FString(TEXT("No open chores. Ask around for work.")) : TEXT("Chore: ") + Line));
+		FString Tasks = Line.IsEmpty() ? FString(TEXT("No open chores. Ask around for work.")) : TEXT("Chore: ") + Line;
+		if (const auto* C = GetWorld()->GetSubsystem<UVillageCommissionSubsystem>())
+		{
+			const FString Errands = C->ActiveErrands();
+			if (!Errands.IsEmpty()) { Tasks += TEXT("\n") + Errands; }
+		}
+		TaskText->SetText(FText::FromString(Tasks));
 	}
 }
 

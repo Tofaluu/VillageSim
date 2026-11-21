@@ -1,4 +1,5 @@
 #include "VillageDialogueSubsystem.h"
+#include "VillageCommissionSubsystem.h"
 #include "VillageDialogueLog.h"
 #include "VillageData.h"
 
@@ -93,6 +94,10 @@ FString UVillageDialogueSubsystem::BuildSystemPrompt(const AVillageCharacter* Np
 		Goods = Q->GoodsSection(Npc->EntityID, Mem ? Mem->GetRelationship(Npc->EntityID, TEXT("player")).Trust : 0)
 			+ Q->WorkSection(Npc->EntityID); // and the work it really has for the player (spec T12)
 	}
+	if (const auto* Commissions = Npc->GetWorld()->GetSubsystem<UVillageCommissionSubsystem>())
+	{
+		Goods += Commissions->WorkSection(Npc->EntityID);
+	}
 	// Who else lives here, from the game's own characters: the NPC may name its neighbours, nobody else (spec V8)
 	TArray<FString> Others;
 	for (TActorIterator<AVillageCharacter> It(Npc->GetWorld()); It; ++It)
@@ -129,6 +134,10 @@ void UVillageDialogueSubsystem::RequestDialogue(const AVillageCharacter* Npc, co
 	}
 
 	const FString Id = Npc->EntityID;
+	if (auto* Commissions = Npc->GetWorld()->GetSubsystem<UVillageCommissionSubsystem>())
+	{
+		Commissions->PlayerMeets(Id);
+	}
 	UE_LOG(LogVillageLLM, Log, TEXT("[%s] player: %s"), *Id, *PlayerLine);
 	TArray<FVillageChatMessage>& Hist = History.FindOrAdd(Id);
 	Hist.Add({TEXT("user"), PlayerLine});
@@ -846,6 +855,34 @@ FString UVillageDialogueSubsystem::ActionLine(const FVillagePlayerAction& Action
 
 void UVillageDialogueSubsystem::RequestAction(const AVillageCharacter* Npc, const FVillagePlayerAction& Action, TFunction<void(const FVillageNPCResponse&)> OnDone)
 {
+	if (auto* Commissions = Npc && Npc->GetWorld() ? Npc->GetWorld()->GetSubsystem<UVillageCommissionSubsystem>() : nullptr)
+	{
+		const FString& Id = Npc->EntityID;
+		Commissions->PlayerMeets(Id);
+		const auto* Quests = GetGameInstance()->GetSubsystem<UVillageQuestSubsystem>();
+		const bool bQuestPending = Quests && !Quests->PendingKind(Id).IsEmpty();
+		FString Result;
+		if (Action.Kind == TEXT("pass_on"))
+		{
+			Result = Commissions->PassOn(Id);
+			if (Result.IsEmpty()) { Result = TEXT("You have no message to pass on here."); }
+		}
+		else if (!bQuestPending)
+		{
+			if (Action.Kind == TEXT("ask_work")) { Result = Commissions->Offer(Id); }
+			if (Action.Kind == TEXT("accept") || Action.Kind == TEXT("decline"))
+			{
+				Result = Commissions->Respond(Id, Action.Kind == TEXT("accept"));
+			}
+		}
+		if (!Result.IsEmpty())
+		{
+			FVillageNPCResponse Response;
+			Response.Dialogue = MoveTemp(Result);
+			OnDone(Response);
+			return;
+		}
+	}
 	if (!Npc || !Backend)
 	{
 		FVillageNPCResponse Fail;

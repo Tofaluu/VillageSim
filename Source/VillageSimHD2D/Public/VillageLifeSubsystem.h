@@ -80,6 +80,7 @@ public:
 	FString Describe(const FString& EntityId) const;
 	void SetDebug(bool bOn);
 	void Event(const FString& Source, const FString& Target, double Desirability, double Threat);
+	bool FeelForTest(const FString& Target, const FString& Emotion, double Amount, const FString& Source, const FString& About, const FString& Cause);
 	/** Run the rules over skipped time at once and put everyone where they end up (sleeping through the night). */
 	void CatchUp();
 	/** The player walked on after a villager spoke to them first (spec C2). */
@@ -90,6 +91,7 @@ public:
 	float AnswerRadius() const;
 
 private:
+	friend class UVillageCommissionSubsystem;
 	int64 ClockMinute() const;
 	/** New lives from 04:00 of the day; on the first start of a session the saved lives are restored instead (spec LG7). True if restored. */
 	bool Restart(int64 Target);

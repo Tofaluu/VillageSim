@@ -3,6 +3,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
+#include "VillageCommissionSubsystem.h"
 #include "VillageDialogueSubsystem.h"
 #include "VillageGatherSubsystem.h"
 #include "VillageGossipSubsystem.h"
@@ -39,6 +40,7 @@ namespace
 			{
 				return;
 			}
+			if (UVillageCommissionSubsystem* C = World->GetSubsystem<UVillageCommissionSubsystem>()) { C->ResetAll(); }
 			if (UVillageMemorySubsystem* M = GI->GetSubsystem<UVillageMemorySubsystem>()) { M->ResetAll(); }
 			if (UVillageInventorySubsystem* I = GI->GetSubsystem<UVillageInventorySubsystem>()) { I->ResetAll(); }
 			if (UVillageQuestSubsystem* Q = GI->GetSubsystem<UVillageQuestSubsystem>()) { Q->ResetAll(); }

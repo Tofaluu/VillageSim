@@ -97,6 +97,10 @@ public:
 	TArray<FFinding> Meet(const FString& A, const FString& B, bool bForce = false);
 	TArray<int32> Tick();
 	const TArray<FRecord>& List() const { return Records; }
+	/** Save the commission ledger and meeting history. Current purses and trust come from UpdateWorld. */
+	FString SaveState() const;
+	/** Load a complete ledger, leaving the current state alone if the data is invalid. */
+	bool LoadState(const FString& Json);
 
 private:
 	FVillageLife& Life;

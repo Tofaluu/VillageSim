@@ -1,4 +1,5 @@
 #include "VillageCharacter.h"
+#include "VillageCommissionSubsystem.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -932,6 +933,10 @@ void AVillageCharacter::StartConversation(AVillageCharacter* Npc)
 	{
 		Mem->BeginConversation(Npc->EntityID);
 	}
+	if (auto* Commissions = GetWorld()->GetSubsystem<UVillageCommissionSubsystem>())
+	{
+		Commissions->PlayerMeets(Npc->EntityID);
+	}
 	Npc->FaceToward(GetActorLocation());
 
 	if (!DialogueWidget)
@@ -993,8 +998,15 @@ void AVillageCharacter::StartConversation(AVillageCharacter* Npc)
 			D->RequestDialogue(N, PlayerLine, OnReply);
 		}
 	};
-	Hooks.LineFor = [WeakDialogue](const FString& Kind, const TArray<TPair<FString, int32>>& Items)
+	Hooks.PassOnLine = [WeakNpc]()
 	{
+		const AVillageCharacter* N = WeakNpc.Get();
+		const auto* C = N && N->GetWorld() ? N->GetWorld()->GetSubsystem<UVillageCommissionSubsystem>() : nullptr;
+		return C ? C->PassOnLine(N->EntityID) : FString();
+	};
+	Hooks.LineFor = [WeakDialogue, PassOnLine = Hooks.PassOnLine](const FString& Kind, const TArray<TPair<FString, int32>>& Items)
+	{
+		if (Kind == TEXT("pass_on")) { return PassOnLine(); }
 		UVillageDialogueSubsystem* D = WeakDialogue.Get();
 		FVillagePlayerAction A;
 		A.Kind = Kind;
@@ -1035,7 +1047,9 @@ void AVillageCharacter::StartConversation(AVillageCharacter* Npc)
 		AVillageCharacter* Self = WeakSelf.Get();
 		AVillageCharacter* N = WeakNpc.Get();
 		const UVillageQuestSubsystem* Q = Self && Self->GetGameInstance() ? Self->GetGameInstance()->GetSubsystem<UVillageQuestSubsystem>() : nullptr;
-		return Q && N ? Q->PendingKind(N->EntityID) : FString();
+		const auto* C = N && N->GetWorld() ? N->GetWorld()->GetSubsystem<UVillageCommissionSubsystem>() : nullptr;
+		const FString PendingQuest = Q && N ? Q->PendingKind(N->EntityID) : FString();
+		return PendingQuest.IsEmpty() && C && C->OfferedBy(N->EntityID) ? FString(TEXT("commission")) : PendingQuest;
 	};
 	Hooks.OnClosed = [WeakSelf]()
 	{

@@ -40,6 +40,7 @@ struct FVillageDialogueHooks
 	TFunction<TArray<FVillageItemRow>(const FString& Mode)> ListItems;
 	/** "" | task | buy | sell: whether the NPC is waiting for Accept / Decline. */
 	TFunction<FString()> PendingKind;
+	TFunction<FString()> PassOnLine;
 	/** The player pressed Esc. */
 	TFunction<void()> OnClosed;
 };
@@ -136,6 +137,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UVillageActionButton> DeclineButton;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UVillageActionButton> PassOnButton;
 
 	// the item list opened by Give / Buy / Sell
 	UPROPERTY(Transient)

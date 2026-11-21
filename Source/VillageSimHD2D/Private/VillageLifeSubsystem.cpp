@@ -1,4 +1,5 @@
 #include "VillageLifeSubsystem.h"
+#include "VillageCommissionSubsystem.h"
 #include "VillageData.h"
 
 #include "AIController.h"
@@ -193,6 +194,31 @@ namespace
 				L->Event(Args[0], Args[1], FCString::Atod(*Args[2]), FCString::Atod(*Args[3]));
 			}
 		}));
+
+	FAutoConsoleCommandWithWorldAndArgs GCommissionFeel(TEXT("village.Feel"), TEXT("village.Feel <npc> <emotion> <amount> <source> <about> <cause...>"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			if (auto* Life = World ? World->GetSubsystem<UVillageLifeSubsystem>() : nullptr; Life && Args.Num() >= 5
+				&& Life->FeelForTest(Args[0], Args[1], FCString::Atod(*Args[2]), Args[3], Args[4],
+					FString::Join(TArrayView<const FString>(Args).RightChop(5), TEXT(" "))))
+			{
+				UE_LOG(LogVillageLifeGame, Log, TEXT("[village.Feel] %s %s"), *Args[0], *Args[1]);
+			}
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs GCommissionRel(TEXT("village.Rel"), TEXT("village.Rel <a> <b>: print their relationship"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			if (const auto* Life = World ? World->GetSubsystem<UVillageLifeSubsystem>() : nullptr; Life && Args.Num() == 2)
+			{
+				if (const auto* Vil = Life->Find(Args[0]))
+				{
+					const auto* R = Vil->FindRel(Args[1]);
+					UE_LOG(LogVillageLifeGame, Log, TEXT("[village.Rel] %s %s affection %.6f familiarity %.6f fear %.6f"),
+						*Args[0], *Args[1], R ? R->Affection : 0.0, R ? R->Familiarity : 0.0, R ? R->Fear : 0.0);
+				}
+			}
+		}));
 }
 
 bool UVillageLifeSubsystem::ShouldCreateSubsystem(UObject* Outer) const
@@ -245,7 +271,9 @@ bool UVillageLifeSubsystem::Restart(int64 Target)
 		}
 	}
 	// the first start of a session continues the saved lives (needs, moods, fear, friendships), if they fit this clock
-	if (!bTriedSave)
+	const bool bFirstStart = !bTriedSave;
+	auto* Commissions = GetWorld()->GetSubsystem<UVillageCommissionSubsystem>();
+	if (bFirstStart)
 	{
 		bTriedSave = true;
 		VillageSave::Recover();
@@ -258,6 +286,7 @@ bool UVillageLifeSubsystem::Restart(int64 Target)
 				Sim = MoveTemp(Loaded);
 				Sim->ArriveCm = LiveArriveCm;
 				Sim->bLive = true;
+				if (Commissions) { Commissions->AttachLife(*Sim, true); }
 				UE_LOG(LogVillageLifeGame, Log, TEXT("lives restored from the save (day %d %02lld:%02lld), catching up to day %lld %02lld:%02lld"), Sim->Day(),
 					(Sim->Minute % 1440) / 60, Sim->Minute % 60, Target / 1440 + 1, (Target % 1440) / 60, Target % 60);
 				return true;
@@ -272,6 +301,7 @@ bool UVillageLifeSubsystem::Restart(int64 Target)
 	}
 	Sim->ArriveCm = LiveArriveCm;
 	Sim->bLive = true;
+	if (Commissions) { Commissions->AttachLife(*Sim, bFirstStart); }
 	UE_LOG(LogVillageLifeGame, Log, TEXT("lives started for %s (day %d 04:00), catching up to day %lld %02lld:%02lld"), *FString::Join(Names, TEXT(", ")),
 		FMath::Max(1, StartDay), Target / 1440 + 1, (Target % 1440) / 60, Target % 60);
 	return false;
@@ -610,11 +640,29 @@ void UVillageLifeSubsystem::CatchUp()
 	}
 	Sim->ArriveCm = 25.0;
 	const int32 From = Sim->Log.Num();
+	auto* Commissions = GetWorld()->GetSubsystem<UVillageCommissionSubsystem>();
 	while (Sim->Minute < Target) // the same as Sim->Run, minute by minute, so the work done in skipped time uses its materials (spec J1)
 	{
+		const int32 BeforeStep = Sim->Log.Num();
 		Sim->Step();
 		UseNeeds(1.0);
+		if (Commissions)
+		{
+			const int32 End = Sim->Log.Num();
+			for (int32 Index = BeforeStep; Index < End; ++Index)
+			{
+				const auto& E = Sim->Log[Index];
+				if (E.Kind != TEXT("talk")) { continue; }
+				const auto* Other = E.Fields.FindByPredicate([](const auto& Field) { return Field.Key == TEXT("other"); });
+				if (Other)
+				{
+					const FString A = E.Who, B = Other->Value;
+					Commissions->Meet(A, B); // can append to the life log
+				}
+			}
+		}
 	}
+	if (Commissions) { Commissions->TickLedger(); }
 	// spec G8, Z2: every meeting the life rules made in the skipped time is a chance for news, under the same rules as a talk
 	TArray<TTuple<int64, FString, FString>> Meetings;
 	for (int32 i = From; i < Sim->Log.Num(); ++i)
@@ -667,6 +715,7 @@ void UVillageLifeSubsystem::Tick(float DeltaTime)
 			ApplyToActors(false);
 			if (Sim->Minute % SaveEveryMinutes == 0)
 			{
+				if (auto* Commissions = GetWorld()->GetSubsystem<UVillageCommissionSubsystem>()) { Commissions->TickLedger(); }
 				RefreshTopics();
 				StageSave();
 			}
@@ -918,9 +967,28 @@ void UVillageLifeSubsystem::Talked(const FString& A, const FString& B, double Ou
 	{
 		const int32 From = Sim->Log.Num();
 		Sim->OnTalked(A, B, Outcome);
+		if (auto* Commissions = GetWorld()->GetSubsystem<UVillageCommissionSubsystem>()) { Commissions->Meet(A, B); }
 		HandleNewLog(From);
 		StageSave();
 	}
+}
+
+bool UVillageLifeSubsystem::FeelForTest(const FString& Target, const FString& Emotion, double Amount,
+	const FString& Source, const FString& About, const FString& Cause)
+{
+	auto* Vil = Sim ? Sim->V.Find(Target) : nullptr;
+	if (!Vil || !FMath::IsFinite(Amount)) { return false; }
+	for (int32 Index = 0; Index < FVillageLife::FVillager::NumEmo; ++Index)
+	{
+		if (Emotion != FVillageLife::EmotionName(Index)) { continue; }
+		Vil->Emo[Index] = FMath::Clamp(Amount, 0.0, 1.0);
+		Vil->EmoSource[Index] = Source;
+		Vil->EmoAbout[Index] = About;
+		Vil->EmoCause[Index] = Cause;
+		StageSave();
+		return true;
+	}
+	return false;
 }
 
 float UVillageLifeSubsystem::AnswerRadius() const

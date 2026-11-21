@@ -100,6 +100,7 @@ TSharedRef<SWidget> UVillageDialogueWidget::RebuildWidget()
 		AddAction(MakeButton(TEXT("buy"), TEXT("Buy..."), 16, [this]() { OpenItemPanel(TEXT("buy")); }));
 		AddAction(MakeButton(TEXT("sell"), TEXT("Sell..."), 16, [this]() { OpenItemPanel(TEXT("sell")); }));
 		AcceptButton = AddAction(MakeButton(TEXT("accept"), TEXT("Accept"), 16, [this]() { SubmitAction(TEXT("accept"), {}); }));
+		PassOnButton = AddAction(MakeButton(TEXT("pass_on"), TEXT("Pass on"), 16, [this]() { SubmitAction(TEXT("pass_on"), {}); }));
 		DeclineButton = AddAction(MakeButton(TEXT("decline"), TEXT("Decline"), 16, [this]() { SubmitAction(TEXT("decline"), {}); }));
 		AcceptButton->SetBackgroundColor(FLinearColor(0.2f, 0.45f, 0.25f, 1.0f));
 		DeclineButton->SetBackgroundColor(FLinearColor(0.5f, 0.2f, 0.2f, 1.0f));
@@ -196,6 +197,8 @@ void UVillageDialogueWidget::RefreshActions()
 	const bool bPending = bInput && Hooks.PendingKind && !Hooks.PendingKind().IsEmpty();
 	AcceptButton->SetVisibility(bPending ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 	DeclineButton->SetVisibility(bPending ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	const bool bCanPass = bInput && Hooks.PassOnLine && !Hooks.PassOnLine().IsEmpty();
+	PassOnButton->SetVisibility(bCanPass ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 }
 
 void UVillageDialogueWidget::StartWaiting(const FString& PlayerLine)

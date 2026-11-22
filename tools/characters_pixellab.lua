@@ -197,4 +197,14 @@ specs.blacksmith = {
   walkDur = 0.1,
 }
 
+-- PixelLab supplied the rotations. The animation quota ran out, so derive each gait from its own still.
+specs.innkeeper = {
+  name = "innkeeper", src = ROOT .. "innkeeper_src/", walkFrames = 6, runFrames = 6,
+  cutY = 37, proceduralMotion = {legRows = 7, walk = 2, run = 4},
+}
+specs.farmer = {
+  name = "farmer", src = ROOT .. "farmer_src/", walkFrames = 6, runFrames = 6,
+  cutY = 35, proceduralMotion = {legRows = 14, walk = 3, run = 5},
+}
+
 return specs

@@ -21,7 +21,8 @@ exec(compile(code, SRC, "exec"), g)
 
 if unreal.EditorLevelLibrary.get_game_world() is not None:
     raise RuntimeError("Stop Play-In-Editor first.")
-CHARS = [c for c in ("elder", "blacksmith") if os.path.exists(os.path.join(g["SRC_DIR"], c + "_poses.json"))]
+requested = globals().get("POSE_CHARACTERS", ("elder", "blacksmith", "innkeeper", "farmer"))
+CHARS = [c for c in requested if os.path.exists(os.path.join(g["SRC_DIR"], c + "_poses.json"))]
 for char in CHARS:
     sheet = char + "_poses"
     g["SHEET_FILES"][sheet] = sheet

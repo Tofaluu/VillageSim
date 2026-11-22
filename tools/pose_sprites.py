@@ -41,6 +41,8 @@ def rgb(h):
 BODY = {
     "elder": {"hip": 31, "knee": 38, "sleep_left": 13, "eyelids": ((20, 22), (26, 28))},
     "blacksmith": {"hip": 31, "knee": 38, "sleep_left": 11, "eyelids": ((21, 23), (25, 27))},
+    "innkeeper": {"hip": 29, "knee": 39, "sleep_left": 11, "eyelids": ((21, 23), (25, 27)), "eyes_y": 8},
+    "farmer": {"hip": 29, "knee": 37, "sleep_left": 11, "eyelids": ((22, 23), (25, 26)), "eyes_y": 8},
 }
 OUTLINE = rgb("181425")
 SKIN = {rgb(h) for h in ("e4a672", "d77643", "e8b796", "c28569", "ead4aa", "f77622", "be4a2f")}
@@ -148,10 +150,11 @@ def top_row(img):
 def lie(img, b, breath):
     """Draw the closed lids at sprite resolution and fit the body to the 100 cm wide bed."""
     body = img.copy()
+    eyes_y = b.get("eyes_y", 10)
     for left, right in b["eyelids"]:
         for x in range(left, right + 1):
-            body.putpixel((x, 10), rgb("733e39"))
-            body.putpixel((x, 11), rgb("c28569"))
+            body.putpixel((x, eyes_y), rgb("733e39"))
+            body.putpixel((x, eyes_y + 1), rgb("c28569"))
 
     if breath:
         # Expand the chest by a pixel while keeping the head and feet fixed.

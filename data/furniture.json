@@ -12,9 +12,9 @@
     {"id": "Forge_Stool", "x": 560, "y": 1150, "z": 61, "face": "d", "stand": [560, 1095]}
   ],
   "beds": [
-    {"id": "Elder", "x": 390, "y": -1280, "z": 66, "length": 200, "home": "elder_bed"},
+    {"id": "Elder", "x": 340, "y": -1280, "z": 66, "length": 200, "home": "elder_bed"},
     {"id": "Forge_Smith", "x": 510, "y": 1350, "z": 66, "length": 200, "home": "forge_bed"},
-    {"id": "Tavern_Innkeeper", "x": 1530, "y": 380, "z": 66, "length": 200, "home": "tavern_room"},
-    {"id": "Farmer", "x": 1340, "y": -1380, "z": 66, "length": 200, "home": "farmer_bed"}
+    {"id": "Tavern_Innkeeper", "x": 1510, "y": 380, "z": 66, "length": 200, "home": "tavern_room"},
+    {"id": "Farmer", "x": 1290, "y": -1380, "z": 66, "length": 200, "home": "farmer_bed"}
   ]
 }

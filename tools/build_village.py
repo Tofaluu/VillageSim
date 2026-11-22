@@ -39,6 +39,7 @@ FOLDER = "Village"
 ROOF_PITCH = 32.0
 WALL_H = 300.0
 WALL_T = 20.0
+BED_CLEARANCE = 20.0  # cm between a bed and any wall, so a sleeper's head is never inside one
 DOOR_W = 130.0
 DOOR_H = 230.0
 FOUND_H = 14.0        # foundation / floor height above the ground (a small step at the door)
@@ -248,11 +249,24 @@ def wall(tag, a0, a1, fixed, axis, mat, z0, gaps=(), windows=(), sub="Buildings"
 
 
 @building_shell
+ROOMS = {}  # building tag -> (x0, x1, y0, y1) of its inner wall faces, filled by building()
+
+
+def fits_in_room(name, x0, x1, y0, y1, clearance):
+    """Furniture must stand inside a room, clear of its walls: a bed pushed into a wall hides its sleeper's head (spec PO7)."""
+    for tag, (rx0, rx1, ry0, ry1) in ROOMS.items():
+        overlaps = x0 < rx1 and x1 > rx0 and y0 < ry1 and y1 > ry0
+        if overlaps and not (x0 >= rx0 + clearance and x1 <= rx1 - clearance and y0 >= ry0 + clearance and y1 <= ry1 - clearance):
+            raise ValueError("%s (x %.0f..%.0f, y %.0f..%.0f) is not %.0f cm clear of the walls of %s (x %.0f..%.0f, y %.0f..%.0f)"
+                             % (name, x0, x1, y0, y1, clearance, tag, rx0, rx1, ry0, ry1))
+
+
 def building(tag, x0, x1, y0, y1, wall_mat, door, door_at, windows=None, chimney_at=None, door_lantern=True):
     """A real room: foundation and floor, four walls (one with the doorway), a gable roof facing the camera.
     door = "S" (-X, toward the camera), "N", "W" (-Y) or "E" (+Y); door_at = the doorway's centre along that wall.
     The roof, gables, chimney and the south (camera-side) wall are tagged cut:<tag>. Returns the door's outside point."""
     windows = windows or {}
+    ROOMS[tag] = (x0 + WALL_T, x1 - WALL_T, y0 + WALL_T, y1 - WALL_T)  # the inner faces of the walls
     cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
     dx, dy = x1 - x0, y1 - y0
     zf = GROUND + FOUND_H
@@ -339,6 +353,7 @@ def bed(tag, x, y, along="x", z0=GROUND + FOUND_H):
     """A plain bed (frame, blanket, pillow); its head at the +end of `along` (away from the camera: a sleeper's head is at the top
     of the screen, spec PO1; data/furniture.json)."""
     size = (200, 100) if along == "x" else (100, 200)
+    fits_in_room(tag + " bed", x - size[0] / 2.0, x + size[0] / 2.0, y - size[1] / 2.0, y + size[1] / 2.0, BED_CLEARANCE)
     box("%s_BedFrame" % tag, (x, y), (size[0], size[1], 40), "DarkWood", z0=z0, sub="Furniture")
     box("%s_Blanket" % tag, (x - (15 if along == "x" else 0), y - (15 if along == "y" else 0)),
         (size[0] - 40 if along == "x" else size[0] - 6, size[1] - 6 if along == "x" else size[1] - 40, 10), "Shingles", z0=z0 + 40, sub="Furniture")
@@ -496,8 +511,8 @@ def build_village():
     stool("Tavern_Stool0", 1230, -250, z0=zf)   # at the table nearest the hall's middle (data/furniture.json)
     hearth("Tavern", 1610, -420)
     wall("Tavern_RoomWall", 1250, 1630, 200, "x", "Plaster", zf, gaps=[(1350, DOOR_W + 10, DOOR_H)])
-    bed("Tavern_Innkeeper", 1530, 380, along="x")
-    bed("Tavern_Guest", 1320, 420, along="x")   # the player's bed (data/player.json, spec Z1)
+    bed("Tavern_Innkeeper", 1510, 380, along="x")
+    bed("Tavern_Guest", 1300, 400, along="x")   # the player's bed (data/player.json, spec Z1)
     ceiling_lamp("Tavern_Hall", 1150, -150)
     ceiling_lamp("Tavern_Room", 1450, 350, intensity=120.0, radius=380.0)
     # terrace in front (between the plaza and the door)
@@ -525,7 +540,7 @@ def build_village():
     # --- Elder's cottage, west of the plaza, door east toward the plaza
     building("Elder", 0, 480, -1400, -840, "Plaster", door="E", door_at=240,
              windows={"S": [-1120], "N": [-1120]}, chimney_at=(390, -950))
-    bed("Elder", 390, -1280, along="x")
+    bed("Elder", 340, -1280, along="x")
     table("Elder", 120, -1150, z0=zf, mug=False)
     hearth("Elder", 440, -960)
     stool("Elder_Stool", 330, -1060, z0=zf)    # by the fire (data/furniture.json)
@@ -535,7 +550,7 @@ def build_village():
     # --- Farmer's cottage, north-west, door south
     building("Farmer", 950, 1430, -1500, -940, "BrickWall", door="S", door_at=-1220,
              windows={"W": [1190], "E": [1190]}, chimney_at=(1340, -1000))
-    bed("Farmer", 1340, -1380, along="x")
+    bed("Farmer", 1290, -1380, along="x")
     table("Farmer", 1090, -1050, z0=zf, mug=False)
     ceiling_lamp("Farmer_Room", 1190, -1220, intensity=120.0, radius=420.0)
     crate("Farmer_A", 870, -1440); barrel("Farmer_B", 880, -1370)

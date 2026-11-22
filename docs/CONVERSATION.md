@@ -101,6 +101,12 @@ true. A debug command `village.Brief <villager>` prints it.
 
 ### 4. One claim check instead of a dozen patches
 
+Revised 2026-11-22 after Antigravity's review: prevention first (sections 1-3, 5), and this check comes last, as a measured
+experiment (T-053). Most claims can be checked by code once the game holds acquaintance fields and records (familiarity
+words against `met`, names, numbers, places, "heard"). A model call is added only where code cannot check, and kept only if
+the suite shows it catches more than it costs: a 3B model may not spot its own invention, and every call adds latency
+against P1 (median <= 1.5 s).
+
 After the reply is written, one check asks: does the reply state anything about the past, about a person, about where
 someone is, or about the village, that the brief, the records and this conversation do not support? It runs only when the
 reply contains such a claim (a cheap pre-filter: past tense about "you"/"we", "again", "back", "remember", "said", "told",
@@ -148,8 +154,10 @@ An apology only counts when there is something to apologise for (S7, already the
 
 ### 8. Then try a stronger model
 
-With the suite in place, run it with the reply model at `llama3.2:3b`, `llama3.1:8b` and `qwen3.5:9b` (judge and appraisal
-stay as they are), and compare pass rates and latency. The RTX 5060 Ti has room for an 8-9B model next to the editor. Earlier
+With the suite in place, run it with the reply model at `llama3.2:3b`, a 4B-class model, `llama3.1:8b` and `qwen3.5:9b`
+(judge and appraisal stay as they are), and compare pass rates, latency and GPU memory. The 8 GB minimum spec (ROADMAP §5)
+rules out an 8-9B model as the default (3B already peaked at 6.3 GB in the packaged game, T-010): a bigger model can only be
+an optional quality tier, so the 4B-class result matters most. This separates "our system" from "the 3B model's ceiling". Earlier
 benchmarks (docs/REPLY_MODEL_BENCHMARKS.md) found no clear winner, but on suites that missed these failures.
 
 ## The test: `tools/test_conversations.py`

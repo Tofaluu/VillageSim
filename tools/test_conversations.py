@@ -259,8 +259,8 @@ class Suite:
         lats = [t["latency"] for s in self.record["scenarios"] for t in s["steps"] if t.get("latency") is not None]
         if lats:
             lats.sort()
-            med, p90 = statistics.median(lats), lats[min(len(lats) - 1, int(0.9 * len(lats)))]
-            self.check("CV15", "reply latency median <= 1.6 s, p90 <= 3.0 s", med <= 1.6 and p90 <= 3.0, "median %.2f s, p90 %.2f s (n=%d)" % (med, p90, len(lats)))
+            med, p95 = statistics.median(lats), lats[min(len(lats) - 1, int(0.95 * len(lats)))]
+            self.check("CV15", "reply latency (P1) median <= 1.5 s, p95 <= 3.0 s", med <= 1.5 and p95 <= 3.0, "median %.2f s, p95 %.2f s (n=%d)" % (med, p95, len(lats)))
 
     # ---------------------------------------------------------------- the judge
     def ask_judge(self, brief, transcript, reply, villager):

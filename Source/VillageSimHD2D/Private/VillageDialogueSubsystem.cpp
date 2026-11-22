@@ -137,7 +137,64 @@ void UVillageDialogueSubsystem::RequestDialogue(const AVillageCharacter* Npc, co
 	if (auto* Commissions = Npc->GetWorld()->GetSubsystem<UVillageCommissionSubsystem>())
 	{
 		Commissions->PlayerMeets(Id);
+		if (const auto Word = Commissions->IncomingWord(Id); Word.IsSet())
+		{
+			const FString File = TEXT("prompts/relay.json");
+			const auto Prompt = VillageData::Json(File);
+			FVillageLLMRequest Req;
+			Req.SystemPrompt = VillageData::Str(Prompt, TEXT("system"), File);
+			FJsonSerializer::Serialize(VillageData::Obj(Prompt, TEXT("schema"), File).ToSharedRef(),
+				TJsonWriterFactory<>::Create(&Req.SchemaJson));
+			const FString Sender = Commissions->DisplayName(Word->From);
+			Req.Messages.Add({TEXT("user"), FString::Printf(TEXT("Sender: %s\nRecipient: %s\nOriginal message: %s\nCourier's line: %s"),
+				*Sender, *Npc->DisplayName, *Word->Text, *PlayerLine)});
+			Req.Tag = Id;
+			Req.Temperature = 0.0f;
+			Req.MaxTokens = 192;
+			Submit(Req, [Self = TWeakObjectPtr<UVillageDialogueSubsystem>(this), Target = TWeakObjectPtr<const AVillageCharacter>(Npc),
+				Id, Cid = Word->Id, PlayerLine, OnDone](bool bOk, const FString& Content, const FString&)
+			{
+				const AVillageCharacter* N = Target.Get();
+				if (!Self.IsValid() || !N || !N->GetWorld())
+				{
+					OnDone(FVillageNPCResponse());
+					return;
+				}
+				FString Notes, OwnWords = PlayerLine;
+				TSharedPtr<FJsonObject> Read;
+				FString Relay;
+				if (bOk && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Content), Read) && Read
+					&& Read->TryGetStringField(TEXT("relay"), Relay) && Relay != TEXT("none"))
+				{
+					static const TMap<FString, FVillageCommissions::ERelay> Classes = {
+						{TEXT("faithful"), FVillageCommissions::ERelay::Faithful}, {TEXT("softened"), FVillageCommissions::ERelay::Softened},
+						{TEXT("embellished"), FVillageCommissions::ERelay::Embellished}, {TEXT("twisted"), FVillageCommissions::ERelay::Twisted}};
+					FVillageCommissions::FReading Reading;
+					FString Heard;
+					auto* C = N->GetWorld()->GetSubsystem<UVillageCommissionSubsystem>();
+					if (const auto* Class = Classes.Find(Relay); Class && C && Read->TryGetStringField(TEXT("heard"), Heard)
+						&& Read->TryGetStringField(TEXT("sentiment"), Reading.Sentiment) && Read->TryGetStringField(TEXT("act"), Reading.Act)
+						&& Read->TryGetStringField(TEXT("about"), Reading.About) && Read->TryGetStringField(TEXT("judgement"), Reading.Judgement))
+					{
+						Notes = C->DeliverWord(Id, Cid, *Class, Heard.TrimStartAndEnd().Replace(TEXT("\n"), TEXT(" ")), Reading);
+						OwnWords.Reset();
+						FString Aside;
+						if (Read->TryGetStringField(TEXT("player_aside"), Aside) && Aside != PlayerLine
+							&& PlayerLine.Contains(Aside, ESearchCase::CaseSensitive)) { OwnWords = Aside; }
+					}
+				}
+				Self->ContinueDialogue(N, PlayerLine, OwnWords, Notes, OnDone);
+			});
+			return;
+		}
 	}
+	ContinueDialogue(Npc, PlayerLine, PlayerLine, FString(), MoveTemp(OnDone));
+}
+
+void UVillageDialogueSubsystem::ContinueDialogue(const AVillageCharacter* Npc, const FString& PlayerLine, const FString& OwnWords,
+	const FString& Notes, TFunction<void(const FVillageNPCResponse&)> OnDone)
+{
+	const FString Id = Npc->EntityID;
 	UE_LOG(LogVillageLLM, Log, TEXT("[%s] player: %s"), *Id, *PlayerLine);
 	TArray<FVillageChatMessage>& Hist = History.FindOrAdd(Id);
 	Hist.Add({TEXT("user"), PlayerLine});
@@ -146,7 +203,14 @@ void UVillageDialogueSubsystem::RequestDialogue(const AVillageCharacter* Npc, co
 	// trust is, and the game can pick the emotion itself.
 	TWeakObjectPtr<UVillageDialogueSubsystem> WeakThis(this);
 	TWeakObjectPtr<const AVillageCharacter> WeakNpc(Npc);
-	Appraise(Id, Npc->DisplayName, PlayerLine, [WeakThis, WeakNpc, Id, PlayerLine, OnDone](const FVillageAppraisal& Appraisal)
+	if (OwnWords.IsEmpty())
+	{
+		FVillageAppraisal Read;
+		Read.Notes = Notes;
+		SendDialogue(WeakNpc, Id, PlayerLine, Read, MoveTemp(OnDone));
+		return;
+	}
+	Appraise(Id, Npc->DisplayName, OwnWords, [WeakThis, WeakNpc, Id, PlayerLine, OwnWords, Notes, OnDone](const FVillageAppraisal& Appraisal)
 	{
 		// what the player said is an event in the villager's life: a threat frightens or angers it, kindness cheers it (spec LG3)
 		if (const AVillageCharacter* N = WeakNpc.Get())
@@ -167,7 +231,8 @@ void UVillageDialogueSubsystem::RequestDialogue(const AVillageCharacter* Npc, co
 		if (UVillageDialogueSubsystem* Self = WeakThis.Get())
 		{
 			FVillageAppraisal Read = Appraisal;
-			Self->AfterJudged(WeakNpc.Get(), Id, PlayerLine, Read);
+			Read.Notes += Notes;
+			Self->AfterJudged(WeakNpc.Get(), Id, OwnWords, Read);
 			Self->SendDialogue(WeakNpc, Id, PlayerLine, Read, OnDone);
 		}
 	});
@@ -815,7 +880,16 @@ FVillageAppraisal UVillageDialogueSubsystem::ApplyRules(const FString& NpcId, co
 		const FVillageQuestResult Q = Action ? Quests->HandleAction(NpcId, Action->Kind, TrustBefore, Gift, Action->Items)
 			: (bAskedQuest ? Quests->HandleAction(NpcId, Asked->Kind, TrustBefore, Gift, Asked->Items)
 				: Quests->Handle(NpcId, Asked && !Asked->TradeLine.IsEmpty() ? Asked->TradeLine : PlayerLine, TrustBefore, Gift));
-		A.Notes += Q.Notes;
+		UWorld* World = GetGameInstance()->GetWorld();
+		auto* C = World ? World->GetSubsystem<UVillageCommissionSubsystem>() : nullptr;
+		if (const FString Offer = Q.Event == TEXT("no_work") && C ? C->OfferTopic(NpcId) : FString(); !Offer.IsEmpty())
+		{
+			A.Notes += TEXT("\nJUST NOW: You offered the player this errand. State the recipient, message and fee: ") + Offer;
+		}
+		else
+		{
+			A.Notes += Q.Notes;
+		}
 		if (bAskedQuest && Asked->Items.Num() == 0 && !Asked->Said.IsEmpty()) // asked to trade something that does not exist (spec A8)
 		{
 			A.Notes += VillageCapabilities::Note(TEXT("no_item")).Replace(TEXT("{said}"), *Asked->Said);

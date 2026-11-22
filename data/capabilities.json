@@ -52,6 +52,14 @@
       ],
       "can": "give the player a job from YOUR WORK FOR THE PLAYER"
     },
+    "carry": {
+      "menu": "the player offers to carry your message or errand to another villager",
+      "target": "person",
+      "handler": "commissions.carry",
+      "enabled": true,
+      "promise_verbs": ["carry", "take", "bring", "deliver"],
+      "can": "ask the player to carry a message only when YOUR ERRAND FOR THE PLAYER lists it"
+    },
     "player_sells": {
       "menu": "the player wants to sell something to {name}",
       "target": "item",

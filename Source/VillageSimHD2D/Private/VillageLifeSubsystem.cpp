@@ -206,6 +206,21 @@ namespace
 			}
 		}));
 
+#if !UE_BUILD_SHIPPING
+	FAutoConsoleCommandWithWorldAndArgs GCommissionTrust(TEXT("village.SetTrust"), TEXT("village.SetTrust <npc> <n>: set trust in the player for tests"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			if (!World || !World->IsGameWorld() || Args.Num() != 2) { return; }
+			const auto* Life = World->GetSubsystem<UVillageLifeSubsystem>();
+			auto* Memory = World->GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>();
+			int32 Trust = 0;
+			if (!Life || !Life->Manages(Args[0]) || !Memory || !LexTryParseString(Trust, *Args[1])) { return; }
+			Trust = FMath::Clamp(Trust, -100, 100);
+			Memory->AddTrust(Args[0], TEXT("player"), Trust - Memory->GetRelationship(Args[0], TEXT("player")).Trust);
+			UE_LOG(LogVillageLifeGame, Log, TEXT("[village.SetTrust] %s trust %d"), *Args[0], Trust);
+		}));
+#endif
+
 	FAutoConsoleCommandWithWorldAndArgs GCommissionRel(TEXT("village.Rel"), TEXT("village.Rel <a> <b>: print their relationship"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
@@ -957,7 +972,7 @@ void UVillageLifeSubsystem::Event(const FString& Source, const FString& Target, 
 	}
 	SyncFromActors();
 	const int32 From = Sim->Log.Num();
-	Sim->Event(Source, Target, Desirability, Threat, Source + TEXT(" -> ") + Target);
+	Sim->Event(Source, Target, Desirability, Threat, TEXT("social event"));
 	HandleNewLog(From);
 	StageSave(); // a fright or a grudge must survive a quit right after it (spec LG7)
 }
@@ -1005,6 +1020,7 @@ void UVillageLifeSubsystem::RefreshTopics()
 		return;
 	}
 	const int32 MinImp = static_cast<int32>(LifeTuning().Num(TEXT("conversation"), TEXT("topic_min_importance")));
+	auto* Commissions = GetWorld()->GetSubsystem<UVillageCommissionSubsystem>();
 	for (TPair<FString, FVillageLife::FVillager>& P : Sim->V)
 	{
 		FString Fact;
@@ -1020,6 +1036,10 @@ void UVillageLifeSubsystem::RefreshTopics()
 				UE_LOG(LogVillageLifeGame, Log, TEXT("[life] %s has something to tell the player: %s"), *P.Key, *Fact);
 			}
 			Sim->SetTopic(P.Key, FMath::Clamp(Imp / 10.0, 0.0, 1.0), Fact);
+		}
+		else if (const FString Errand = Commissions ? Commissions->OfferTopic(P.Key) : FString(); !Errand.IsEmpty())
+		{
+			Sim->SetTopic(P.Key, FMath::Clamp(MinImp / 10.0, 0.0, 1.0), Errand);
 		}
 		else
 		{

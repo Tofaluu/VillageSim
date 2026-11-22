@@ -17,6 +17,22 @@ namespace
 {
 	using ECommissionState = FVillageCommissions::EState;
 
+	const bool bRegisterCommissionCapability = []()
+	{
+		VillageCapabilities::RegisterHandler(TEXT("commissions"), [](const VillageCapabilities::FHandlerArgs& Args)
+		{
+			auto* C = Args.World ? Args.World->GetSubsystem<UVillageCommissionSubsystem>() : nullptr;
+			VillageCapabilities::FHandlerResult Result;
+			if (C)
+			{
+				const FString Outcome = C->AcceptFor(Args.NpcId, Args.Asked.Person);
+				Result.Note = TEXT("\nJUST NOW: ") + (Outcome.IsEmpty() ? FString(TEXT("The player accepted no errand.")) : Outcome);
+			}
+			return Result;
+		});
+		return true;
+	}();
+
 	FString CommissionSavePath()
 	{
 		return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Village/commissions.json"));
@@ -115,8 +131,10 @@ void UVillageCommissionSubsystem::Meet(const FString& A, const FString& B)
 			Memory->AddFact(F.Learner, F.Memory, FVillageLife::MemoryImportance(6, FMath::Abs(F.Desirability)),
 				F.TrustDelta, 0, F.Teller, FString(), TEXT("honesty"));
 		}
-		UE_LOG(LogVillageErrands, Log, TEXT("[errand] found_out %d teller=%s learner=%s trust_delta=%d"),
-			F.Commission, *F.Teller, *F.Learner, F.TrustDelta);
+		const auto* Record = Core->List().FindByPredicate([&F](const auto& R) { return R.Id == F.Commission; });
+		const TCHAR* EventName = Record && Record->From == F.Learner ? TEXT("found_out") : TEXT("learned_original");
+		UE_LOG(LogVillageErrands, Log, TEXT("[errand] %s %d teller=%s learner=%s trust_delta=%d"),
+			EventName, F.Commission, *F.Teller, *F.Learner, F.TrustDelta);
 	}
 	StageSave();
 }
@@ -146,7 +164,9 @@ FString UVillageCommissionSubsystem::Offer(const FString& Villager)
 	if (Core)
 	{
 		RefreshWorld();
-		if (const auto Offer = Core->Offer(Villager); Offer.IsSet())
+		const auto* Existing = FindByState(Villager, ECommissionState::Offered, false);
+		const auto Offer = Existing ? TOptional<FVillageCommissions::FRecord>(*Existing) : Core->Offer(Villager);
+		if (Offer.IsSet())
 		{
 			UE_LOG(LogVillageErrands, Log, TEXT("[errand] offered %d %s -> %s fee %d: %s"),
 				Offer->Id, *Offer->From, *Offer->To, Offer->Fee, *Offer->Text);
@@ -239,21 +259,67 @@ FString UVillageCommissionSubsystem::PassOn(const FString& Villager)
 	RefreshWorld();
 	const auto Result = Core->PassOn(R->Id);
 	if (!Result.IsSet()) { return FString(); }
-	const auto& Delivered = Result->Record;
+	CommitDelivery(Villager, Result.GetValue());
+	return FString::Printf(TEXT("You passed on %s's message."), *DisplayName(Result->Record.From));
+}
+
+TOptional<FVillageCommissions::FRecord> UVillageCommissionSubsystem::IncomingWord(const FString& Villager) const
+{
+	const auto* Record = FindByState(Villager, ECommissionState::Accepted, true);
+	return Record ? TOptional<FVillageCommissions::FRecord>(*Record) : TOptional<FVillageCommissions::FRecord>();
+}
+
+FString UVillageCommissionSubsystem::DeliverWord(const FString& Villager, int32 Id, FVillageCommissions::ERelay Relay,
+	const FString& Heard, const FVillageCommissions::FReading& Reading)
+{
+	const auto* Record = FindByState(Villager, ECommissionState::Accepted, true);
+	if (!Record || Record->Id != Id || Relay == FVillageCommissions::ERelay::None) { return FString(); }
+	double HeardValence = 0.0, Threat = 0.0;
+	if (!FVillageLife::JudgeToEvent(Reading.Sentiment, HeardValence, Threat)) { return FString(); }
+	// An opposite meaning cannot be a change in intensity. The game knows the original's valence.
+	if (Record->Valence * HeardValence < 0.0) { Relay = FVillageCommissions::ERelay::Twisted; }
+	RefreshWorld();
+	const auto Result = Core->Deliver(Id, Relay, Heard, Reading);
+	return Result.IsSet() ? CommitDelivery(Villager, Result.GetValue()) : FString();
+}
+
+FString UVillageCommissionSubsystem::AcceptFor(const FString& Villager, const FString& Recipient)
+{
+	const auto* Record = FindByState(Villager, ECommissionState::Offered, false);
+	return Record && Record->To == Recipient ? Respond(Villager, true) : FString();
+}
+
+FString UVillageCommissionSubsystem::OfferTopic(const FString& Villager)
+{
+	if (const auto* Record = FindByState(Villager, ECommissionState::Offered, false))
+	{
+		return DescribeOffer(*Record);
+	}
+	if (!Core || !LifeState->V.Contains(Villager) || LifeState->V[Villager].bAsleep) { return FString(); }
+	RefreshWorld();
+	return Core->Consider(Villager).Offer.IsSet() ? Offer(Villager) : FString();
+}
+
+FString UVillageCommissionSubsystem::CommitDelivery(const FString& Villager, const FVillageCommissions::FRelayResult& Result)
+{
+	const auto& Delivered = Result.Record;
 	const auto& Heard = Delivered.Delivery.GetValue();
 	UGameInstance* GI = GetWorld()->GetGameInstance();
-	if (UVillageInventorySubsystem* Inv = GI->GetSubsystem<UVillageInventorySubsystem>(); Inv && Result->Tip > 0)
+	if (UVillageInventorySubsystem* Inv = GI->GetSubsystem<UVillageInventorySubsystem>(); Inv && Result.Tip > 0)
 	{
-		Inv->Transfer(Villager, TEXT("player"), TEXT("coin"), Result->Tip);
+		Inv->Transfer(Villager, TEXT("player"), TEXT("coin"), Result.Tip);
 	}
 	if (UVillageMemorySubsystem* Memory = GI->GetSubsystem<UVillageMemorySubsystem>())
 	{
-		Memory->AddFact(Villager, Heard.ReceiverMemory, 6, 0, 0, Delivered.From, Heard.Heard, Delivered.Gist.About);
+		Memory->AddFact(Villager, DisplayName(Delivered.From) + TEXT(": ") + Heard.ReceiverMemory, 6, 0, 0,
+			Delivered.From, Heard.Heard, Delivered.Gist.About);
 	}
-	UE_LOG(LogVillageErrands, Log, TEXT("[errand] delivered %d relay=faithful heard=%s"), Delivered.Id, *Heard.Heard);
+	const TCHAR* Relays[] = {TEXT("none"), TEXT("faithful"), TEXT("softened"), TEXT("embellished"), TEXT("twisted")};
+	UE_LOG(LogVillageErrands, Log, TEXT("[errand] delivered %d relay=%s heard=%s"), Delivered.Id, Relays[static_cast<int32>(Heard.Relay)], *Heard.Heard);
 	if (auto* Life = GetWorld()->GetSubsystem<UVillageLifeSubsystem>()) { Life->StageSave(); }
 	StageSave();
-	return FString::Printf(TEXT("You passed on %s's message."), *DisplayName(Delivered.From));
+	return TEXT("\nJUST NOW: ") + DisplayName(Delivered.From) + TEXT(" sent this message through the player: ") + Heard.Heard
+		+ TEXT("\nAnswer the sender's message. Attribute its words to the sender. The player only carried it. Use only this delivery's facts.\n");
 }
 
 FString UVillageCommissionSubsystem::Describe() const

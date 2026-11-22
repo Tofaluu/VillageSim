@@ -124,6 +124,8 @@ private:
 		const VillageCapabilities::FResolved* Asked = nullptr);
 	/** First pass: judges the player's treatment (applies trust and a fact), then calls Then with the sentiment. */
 	void Appraise(const FString& NpcId, const FString& NpcName, const FString& PlayerLine, TFunction<void(const FVillageAppraisal&)> Then);
+	void ContinueDialogue(const AVillageCharacter* Npc, const FString& PlayerLine, const FString& OwnWords, const FString& Notes,
+		TFunction<void(const FVillageNPCResponse&)> OnDone);
 	/** Second pass: the in-character reply, written knowing the sentiment and the updated trust. */
 	/** After the judge: a request to do something together (spec A5) or a goodbye (spec C6) adds its note and may end the talk. */
 	void AfterJudged(const AVillageCharacter* Npc, const FString& Id, const FString& PlayerLine, FVillageAppraisal& Read);

@@ -25,11 +25,16 @@ public:
 	FString ActiveErrands() const;
 	FString PassOnLine(const FString& Villager) const;
 	FString PassOn(const FString& Villager);
+	TOptional<FVillageCommissions::FRecord> IncomingWord(const FString& Villager) const;
+	FString DeliverWord(const FString& Villager, int32 Id, FVillageCommissions::ERelay Relay, const FString& Heard, const FVillageCommissions::FReading& Reading);
+	FString AcceptFor(const FString& Villager, const FString& Recipient);
+	FString OfferTopic(const FString& Villager);
+	FString DisplayName(const FString& Id) const;
 	FString Describe() const;
 
 private:
 	FString DescribeOffer(const FVillageCommissions::FRecord& Record) const;
-	FString DisplayName(const FString& Id) const;
+	FString CommitDelivery(const FString& Villager, const FVillageCommissions::FRelayResult& Result);
 	const FVillageCommissions::FRecord* FindByState(const FString& Villager, FVillageCommissions::EState State, bool bReceiver) const;
 	void RefreshWorld();
 	void StageSave() const;

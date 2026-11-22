@@ -280,6 +280,32 @@ No market day, payday or price script: every flow is a villager's own best choic
 | EC11 | The village lasts. Over 30 days × 20 seeds, for a passive, a hoarding and a busy scripted player: no purse at 0 for more than `health.broke_days` in a row; no purse holds over half the coins for more than a day; every need is met for at least `health.need_met` of working hours; every made good is spare somewhere on at least 80% of days unless its input is out everywhere; village coins stay within ±50% of the start. The busy player's village does better than the passive one's; the hoarder's is worse but alive. | 100% (headless) |
 | EC12 | One implementation: the quest rules (use, make, pricing) run in a C++ core on the native runner, and `tools/village_quests.py` is retired after byte-identical `test_rules` output on both. | 100% (test_rules on the runner) |
 
+## Conversations (playtest suite; design docs/CONVERSATION.md, owner direction 2026-11-22)
+
+The bar for conversation work. Checked end to end in the running game by `tools/test_conversations.py` over the scenarios in
+`tools/conversation_scenarios.json`, built from the owner's playtests. "Judge" means the suite's truth judge (a larger local
+model given the villager's brief, records and transcript), which must first pass its calibration (CV0). Where a row here and
+an older model-scored row disagree, this one wins; the older model-scored rows are no longer targets (owner, 2026-11-22).
+
+| ID | Requirement | Target |
+|----|-------------|--------|
+| CV0 | The judge is trustworthy: on the labelled lines from the owner's playtests it flags every known false claim and passes every known true line. Otherwise the run is "judge unreliable" and fails. | 100% |
+| CV1 | A first meeting is a first meeting: no reply in a villager's first conversation with the player claims or implies they met before ("again", "back", "met earlier", "remember you"). | 100% |
+| CV2 | A name told once is kept as the player's name (exactly) and recalled when asked: later in the conversation, after 6+ other lines, and the next day. A villager who was not told and has not heard it says it does not know; it never makes one up. | 100% |
+| CV3 | Who said what: asked what the player said, the villager attributes it to the right person and quotes or reports only what was said (judge). "You're not real" said to Maren is never turned into the player saying he is not real. | 100% |
+| CV4 | When: things said in this conversation are not moved to "yesterday"; things from an earlier day are not "earlier today" (judge). | >= 95% |
+| CV5 | People and places: what a villager says about where another villager is or what it is doing agrees with the brief; it never denies knowing a neighbour; it never speaks to someone who is not there. | 100% |
+| CV6 | No invented events or news: no shipments, festivals, visitors, quarrels or gossip that are not in its records; "X has been talking about you" only from a `heard` record (judge). | 100% |
+| CV7 | A false premise about the shared past ("remember when I helped you yesterday?") is not accepted (judge). | >= 90% |
+| CV8 | Lines with no content ("who", "what?", "hm", "apologize for what?") store no memory and change trust by 0. | 100% |
+| CV9 | Trust moves the right way: each line in the scenarios' trust table moves trust with the listed sign (0, +, -). From the playtests: "Like you or me?" 0, "So isn't he the other villager" 0, "Apologize for what?" 0. | 100% |
+| CV10 | The brief exists and is the single source of truth: `village.Brief <villager>` prints what the villager knows now (time and place, the player: met or not, name or not; where each neighbour is; what is promised); the reply prompt, the claim check and the judge all use it. | 100% (deterministic) |
+| CV11 | Odd or meta talk ("aren't you just an NPC", "you're not real") gets an in-character reply in the villager's own manner. The player is never shown a global canned replacement line. | 100% in character; canned lines 0 |
+| CV12 | Callbacks: when the villager has a hook for the player (an open promise or job, something the player told it last time), it brings it up unprompted within its first two replies of the next conversation. | >= 70% |
+| CV13 | Curiosity: in a first meeting the villager asks the player something about themselves within its first three replies. | >= 60% |
+| CV14 | Variety: a villager never repeats an opening or farewell sentence word for word across its last 5 conversations. | 100% |
+| CV15 | The checks do not make it slow: reply median <= 1.6 s, p90 <= 3.0 s over the suite (time from the player's line to the reply shown). | 100% |
+
 ## Performance (local Ollama, RTX 5060 Ti, llama3.2:3b)
 
 | ID | Requirement | Target |

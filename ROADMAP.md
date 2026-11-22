@@ -229,6 +229,10 @@ villager per night keeps the model budget small.
 
 ## 9. Immediate next steps
 
+**Before the order below (owner, 2026-11-22): conversations first.** Make conversations trustworthy and alive before more
+features: design docs/CONVERSATION.md, spec CV0-CV15, the bar 	ools/test_conversations.py, tickets T-050-T-055. Step 4's
+remaining parts (Julia and Tobi in the game, the home, the economy) wait until the suite passes.
+
 **Order (owner, confirmed 2026-11-18; docs/OWNER_DIRECTION.md: a continuous life, the go-between with a home, art as is, no
 combat for now).** Who: C = Claude, X = Codex/Antigravity (tickets in docs/TASKS.md).
 1. **RS3, the player's turn** (C): the memory sentence after the reply (median under 1.5 s, E80), an immediate reaction while

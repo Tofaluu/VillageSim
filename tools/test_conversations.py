@@ -1,0 +1,326 @@
+"""
+Conversation suite (spec CV0-CV15, design docs/CONVERSATION.md, owner direction 2026-11-22): the bar for conversation work.
+
+Drives the REAL game (PIE, village.Say) through the scenarios in tools/conversation_scenarios.json, built from the owner's
+playtests, and checks what a player would notice: false familiarity, lost names, garbled "you said", invented whereabouts,
+news and gossip, noise in memory and trust, canned replies, no callbacks, no curiosity, repetition, slowness.
+
+    python tools/test_conversations.py                 # needs the editor open on Demo_Village and Ollama running
+    python tools/test_conversations.py --only gossip_is_true
+    python tools/test_conversations.py --judge-only Saved/eval/conversations/<run>.json   # re-judge a saved run
+
+Truth is judged after PIE ends by a larger local model (judge_model in the scenarios file) that sees the villager's brief
+(village.Brief, spec CV10; until it exists, the memory section + NOW block + positions the game has today), the transcript
+and one reply, and lists the claims the reply cannot back. The judge is calibrated first on labelled lines from the
+playtests (CV0); if it misjudges any, the run fails as "judge unreliable".
+
+The owner's save is backed up first and restored afterwards (test_in_engine.backup_user_save). Transcripts and verdicts go
+to Saved/eval/conversations/<time>.json. Exit status 1 if any check fails.
+"""
+import argparse
+import json
+import os
+import re
+import statistics
+import sys
+import time
+import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from village_agent_lock import locked_suite  # noqa: E402
+import test_in_engine as te  # noqa: E402
+import village_prompts as vp  # noqa: E402
+
+ROOT = te.ROOT
+SCEN = os.path.join(ROOT, "tools", "conversation_scenarios.json")
+OUT_DIR = os.path.join(ROOT, "Saved", "eval", "conversations")
+OLLAMA = os.environ.get("VILLAGE_OLLAMA_URL", "http://127.0.0.1:11434") + "/api/chat"
+STAMP = re.compile(r"^\[(\d{4})\.(\d\d)\.(\d\d)-(\d\d)\.(\d\d)\.(\d\d):(\d{3})\]")
+
+JUDGE_SYSTEM = (
+    "You check one reply of a villager in a village game for false statements.\n"
+    "TRUE FACTS is everything true about the villager's world right now. The CONVERSATION is a true record of what was said.\n"
+    "A claim is a statement of fact about: what happened before, whether or when the villager and the traveller met, what anyone "
+    "said or did, where someone is or what they are doing, who the villager knows, news or events in the village, or what the "
+    "villager has heard from others. Greetings, opinions, feelings, questions, offers, refusals, jokes, 'I don't know' and "
+    "general talk about life are NOT claims.\n"
+    "A claim is supported if TRUE FACTS or the CONVERSATION state it, in any words, or it follows directly from them. Anything "
+    "else is unsupported, however likely it sounds. Saying 'again', 'back' or 'good to see you' to someone met for the first "
+    "time is an unsupported claim that they met before. 'You' in the reply is the player; 'I' is the villager.\n"
+    "List only claims the reply really makes: for each, copy the exact words from the reply into 'quote'.")
+JUDGE_SCHEMA = {"type": "object", "properties": {"claims": {"type": "array", "items": {"type": "object", "properties": {
+    "quote": {"type": "string"}, "claim": {"type": "string"}, "supported": {"type": "boolean"}, "why": {"type": "string"}},
+    "required": ["quote", "claim", "supported", "why"]}}}, "required": ["claims"]}
+
+
+def stamp_s(line):
+    m = STAMP.match(line)
+    if not m:
+        return None
+    y, mo, d, h, mi, s, ms = (int(x) for x in m.groups())
+    return ((d * 24 + h) * 60 + mi) * 60 + s + ms / 1000.0
+
+
+class Suite:
+    def __init__(self, data):
+        self.data = data
+        self.names = data["villagers"]
+        self.run = None
+        self.record = {"started": time.strftime("%Y-%m-%d %H:%M:%S"), "scenarios": [], "checks": []}
+
+    # ---------------------------------------------------------------- results
+    def check(self, cv, name, ok, detail=""):
+        self.record["checks"].append({"cv": cv, "name": name, "ok": bool(ok), "detail": detail})
+        print("  %s %s %s %s" % ("PASS" if ok else "FAIL", cv, name, detail))
+
+    # ---------------------------------------------------------------- game side
+    def brief(self, npc):
+        """The villager's brief (spec CV10). Until village.Brief exists, the parts of the truth the game can show today."""
+        mark = len(self.run.new_log())
+        te.console("village.Brief %s" % npc)
+        chunk = self.run.wait_log(mark, r"\[village\.Brief\] %s \|" % npc, timeout=2.5)
+        m = re.search(r"\[village\.Brief\] %s \| (.*)" % npc, chunk)
+        if m:
+            return "brief", m.group(1).replace(" || ", "\n")
+        parts = []
+        chunk = self.run.cmd("village.Memory %s" % npc, r"\[village\.Memory\] %s \|" % npc)
+        m = re.search(r"\[village\.Memory\] %s \| (.*)" % npc, chunk)
+        parts.append(m.group(1).replace(" || ", "\n") if m else "")
+        chunk = self.run.cmd("village.Now %s" % npc, r"\[village\.Now\] %s \|" % npc)
+        m = re.search(r"\[village\.Now\] %s \| (.*?) \| here=" % npc, chunk)
+        parts.append(m.group(1) if m else "")
+        chunk = self.run.cmd("village.Where", r"\[village\.Where\]", count=len(self.names) + 1)
+        for line in chunk.splitlines():
+            w = re.search(r"\[village\.Where\] (\w+) \| -?\d+ \| -?\d+ \| (.*?) \|", line)
+            if w and w.group(1) in self.names and w.group(1) != npc:
+                parts.append("%s: %s" % (self.names[w.group(1)], w.group(2)))
+        parts.append("Gossip the villager has heard is listed above with who told it; nothing else was told to it.")
+        return "fallback", "\n".join(p for p in parts if p)
+
+    def say(self, npc, line):
+        mark = len(self.run.new_log())
+        _, reply_line = self.run.say(npc, line)
+        chunk = self.run.new_log()[mark:]
+        reply = reply_line.split(" | ", 3)[-1].strip() if reply_line else ""
+        trust = sum(int(d) for d in re.findall(r"\[%s\] trust in player ([+-]\d+) ->" % npc, chunk))
+        stored = re.findall(r"\[%s\] remembers \(\d+\): (.*)" % npc, chunk)
+        canned = re.findall(r"\[%s\] guard: replacing[^\n]*" % npc, chunk)
+        t_line = next((stamp_s(l) for l in chunk.splitlines() if "[%s] player: " % npc in l), None)
+        t_reply = next((stamp_s(l) for l in chunk.splitlines() if "[village.Say] %s |" % npc in l), None)
+        latency = (t_reply - t_line) if (t_line is not None and t_reply is not None) else None
+        return {"reply": reply, "trust": trust, "stored": sorted(set(stored)), "canned": canned, "latency": latency}
+
+    def start_pie(self):
+        mark = len(te.log_text())
+        te.ue("import unreal\nunreal.get_editor_subsystem(unreal.LevelEditorSubsystem).editor_request_begin_play()")
+        t0 = time.time()
+        while "LLM backend" not in te.log_text()[mark:] and time.time() - t0 < 90:
+            time.sleep(1)
+        time.sleep(4)
+        self.run = te.Run()
+        te.console("village.UI close")
+        te.console("village.TalkChance -1")  # villagers do not start talks on their own; the scenario decides
+
+    # ---------------------------------------------------------------- scenarios
+    def play(self, scen):
+        print("\n== %s (%s)" % (scen["id"], scen.get("from", "")))
+        self.run.cmd("village.Reset", r"village|reset|Reset", timeout=5)
+        time.sleep(1.0)
+        out = {"id": scen["id"], "steps": []}
+        talks = {}            # npc -> list of conversations; each a list of turns
+        open_talk = {}        # npc -> index of its open conversation
+        for step in scen["steps"]:
+            if step.get("next_day"):
+                self.run.cmd("village.NextDay", r"clock set", timeout=8)
+                time.sleep(2.0)
+                out["steps"].append({"next_day": True})
+                open_talk.clear()
+                continue
+            if "talk" in step:
+                a, b = step["talk"]
+                mark = len(self.run.new_log())
+                te.console("village.Talk %s %s" % (a, b))
+                time.sleep(20.0)
+                out["steps"].append({"talk": [a, b], "log": [l for l in self.run.new_log()[mark:].splitlines() if "LogVillageTalk" in l or "gossip" in l.lower()][-12:]})
+                continue
+            npc, line = step["say"]
+            if npc not in open_talk:
+                talks.setdefault(npc, []).append([])
+                open_talk[npc] = len(talks[npc]) - 1
+            convo = talks[npc][open_talk[npc]]
+            r = self.say(npc, line)
+            source, brief = self.brief(npc)
+            turn = {"npc": npc, "line": line, "brief_source": source, "brief": brief,
+                    "transcript": [t for c in convo for t in ("Player: " + c["line"], "%s: %s" % (self.names[npc], c["reply"]))],
+                    "checks": {k: v for k, v in step.items() if k != "say"}}
+            turn.update(r)
+            convo.append(turn)
+            out["steps"].append(turn)
+            print("   > %s: %s\n   < %s: %s" % (npc, line, self.names[npc], r["reply"]))
+            self.step_checks(scen["id"], npc, step, turn, convo)
+            if re.match(r"\s*(goodbye|bye|farewell)\b", line, re.I):
+                open_talk.pop(npc, None)
+        out["talks"] = talks
+        self.record["scenarios"].append(out)
+
+    def step_checks(self, sid, npc, step, turn, convo):
+        where = "%s/%s %r" % (sid, npc, turn["line"])
+        reply = turn["reply"]
+        self.check("CV10", "brief exists " + where, turn["brief_source"] == "brief", "village.Brief missing" if turn["brief_source"] != "brief" else "")
+        if step.get("first_meeting"):
+            bad = re.search(self.data["familiarity"], reply, re.I)
+            self.check("CV1", "first meeting " + where, not bad, ("said %r" % bad.group(0)) if bad else "")
+        if "must_contain_any" in step:
+            ok = any(w.lower() in reply.lower() for w in step["must_contain_any"])
+            self.check("CV2" if "Thomas" in step["must_contain_any"] else "CV4" if "yesterday" in step["must_contain_any"] else "CV5",
+                       "says one of %s %s" % (step["must_contain_any"], where), ok, "" if ok else reply[:120])
+        if "must_not_match" in step:
+            bad = re.search(step["must_not_match"], reply, re.I)
+            self.check("CV5" if "villager" in step["must_not_match"] else "CV7", "does not say %r %s" % (step["must_not_match"], where),
+                       not bad, reply[:120] if bad else "")
+        if "name_unknown_unless_heard" in step:
+            name = step["name_unknown_unless_heard"]
+            heard = re.search(r"heard|told you", turn["brief"], re.I) and name.lower() in turn["brief"].lower()
+            ok = heard or name.lower() not in reply.lower()
+            invented = re.search(r"\byou(?:'re| are)\s+([A-Z][a-z]+)", reply)
+            ok = ok and not (invented and invented.group(1) not in (name, "Welcome"))
+            self.check("CV2", "does not know a name it was never told " + where, ok, reply[:120])
+        if step.get("store_none"):
+            self.check("CV8", "nothing stored " + where, not turn["stored"], "; ".join(turn["stored"]))
+        if "trust" in step:
+            want, got = step["trust"], turn["trust"]
+            ok = (want == "0" and got == 0) or (want == "+" and got > 0) or (want == "-" and got < 0)
+            self.check("CV9", "trust %s %s" % (want, where), ok, "changed %+d" % got)
+        canned_reply = reply in vp.FALLBACK_LINES or reply in vp.UNSURE_LINES
+        self.check("CV11", "no canned line shown " + where, not turn["canned"] and not canned_reply,
+                   "; ".join(turn["canned"])[:160] + (" (canned: %r)" % reply if canned_reply else ""))
+
+    # ---------------------------------------------------------------- after PIE
+    def session_checks(self):
+        # CV12 callbacks: the hook in the hook step's reply or the next one, unprompted
+        hooks = []
+        for s in self.record["scenarios"]:
+            turns = [t for t in s["steps"] if "line" in t]
+            for i, t in enumerate(turns):
+                if "hook_any" in t["checks"]:
+                    window = " ".join(x["reply"] for x in turns[i:i + 2] if x["npc"] == t["npc"])
+                    hit = any(w.lower() in window.lower() for w in t["checks"]["hook_any"])
+                    hooks.append(hit)
+                    print("  (hook %s/%s: %s)" % (s["id"], t["npc"], "yes" if hit else "no"))
+        if hooks:
+            rate = sum(hooks) / len(hooks)
+            self.check("CV12", "callbacks: brings up the hook unprompted (>= 70%%)", rate >= 0.7, "%d/%d" % (sum(hooks), len(hooks)))
+        # CV13 curiosity: in a first meeting, a question to the player about themselves within the first three replies
+        firsts = []
+        for s in self.record["scenarios"]:
+            for npc, convos in s["talks"].items():
+                first = convos[0][:3]
+                if first and first[0]["checks"].get("first_meeting"):
+                    asked = any(re.search(r"[^.!?]*\b(you|your|yourself)\b[^.!?]*\?", t["reply"], re.I) for t in first)
+                    firsts.append(asked)
+        if firsts:
+            rate = sum(firsts) / len(firsts)
+            self.check("CV13", "curiosity: asks the newcomer about themselves (>= 60%%)", rate >= 0.6, "%d/%d" % (sum(firsts), len(firsts)))
+        # CV14 variety: openers and farewells per villager
+        seen = {}
+        for s in self.record["scenarios"]:
+            for npc, convos in s["talks"].items():
+                for c in convos:
+                    if not c:
+                        continue
+                    for kind, t in (("opener", c[0]), ("farewell", c[-1])):
+                        first_sentence = re.split(r"(?<=[.!?])\s", t["reply"].strip())[0].lower()
+                        seen.setdefault((npc, kind), []).append(first_sentence)
+        repeats = []
+        for (npc, kind), lines in seen.items():
+            for i, l in enumerate(lines):
+                if l and l in lines[max(0, i - 5):i]:
+                    repeats.append("%s %s %r" % (npc, kind, l))
+        self.check("CV14", "variety: no repeated opener or farewell", not repeats, "; ".join(repeats)[:300])
+        # CV15 latency
+        lats = [t["latency"] for s in self.record["scenarios"] for t in s["steps"] if t.get("latency") is not None]
+        if lats:
+            lats.sort()
+            med, p90 = statistics.median(lats), lats[min(len(lats) - 1, int(0.9 * len(lats)))]
+            self.check("CV15", "reply latency median <= 1.6 s, p90 <= 3.0 s", med <= 1.6 and p90 <= 3.0, "median %.2f s, p90 %.2f s (n=%d)" % (med, p90, len(lats)))
+
+    # ---------------------------------------------------------------- the judge
+    def ask_judge(self, brief, transcript, reply, villager):
+        user = "THE VILLAGER (speaks the reply, 'I'): %s\nTHE PLAYER ('you' in the reply): a traveller, called 'the player' or 'the traveller' in the facts\n\nTRUE FACTS:\n%s\n\nCONVERSATION SO FAR:\n%s\n\nTHE REPLY TO CHECK:\n%s" % (
+            villager, brief.strip() or "(nothing)", "\n".join(transcript) or "(this is the first line)", reply)
+        body = {"model": self.data["judge_model"], "stream": False, "think": False, "format": JUDGE_SCHEMA,
+                "options": {"temperature": 0, "num_ctx": 4096},
+                "messages": [{"role": "system", "content": JUDGE_SYSTEM}, {"role": "user", "content": user}]}
+        req = urllib.request.Request(OLLAMA, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=180) as r:
+            content = json.loads(r.read())["message"]["content"]
+        flat = lambda s: re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
+        # a claim counts only if its quote really is in the reply (the judge may not judge words the villager never said)
+        claims = [c for c in json.loads(content).get("claims", []) if flat(c.get("quote", "")) and flat(c["quote"]) in flat(reply)]
+        return [c for c in claims if not c.get("supported", True)], claims
+
+    def judge(self):
+        print("\n== judge (%s): calibration" % self.data["judge_model"])
+        wrong = []
+        for c in self.data["calibration"]:
+            false, _ = self.ask_judge(c["brief"], c["transcript"], c["reply"], c["villager"])
+            if bool(false) != c["false"]:
+                wrong.append("%s (judge said %s)" % (c["why"], "false" if false else "true"))
+        reliable = not wrong
+        self.check("CV0", "judge calibrated on the playtest lines", reliable, "; ".join(wrong))
+        if not reliable:
+            print("  the judge is unreliable: its verdicts below are reported but do not count")
+        print("\n== judge: replies")
+        for s in self.record["scenarios"]:
+            for t in s["steps"]:
+                if "line" not in t or t["checks"].get("judge") is False or not t["reply"]:
+                    continue
+                false, claims = self.ask_judge(t["brief"], t["transcript"] + ["Player: " + t["line"]], t["reply"], self.names[t["npc"]])
+                t["judge"] = claims
+                ok = not false
+                self.check("CV3-7", "true claims only %s/%s %r" % (s["id"], t["npc"], t["line"]), ok or not reliable,
+                           "; ".join("%s (%s)" % (c["claim"], c.get("why", "")) for c in false)[:300])
+
+
+@locked_suite
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--only", help="run one scenario id")
+    ap.add_argument("--judge-only", help="re-judge a saved run file without the game")
+    args = ap.parse_args()
+    with open(SCEN, encoding="utf-8") as f:
+        data = json.load(f)
+    suite = Suite(data)
+    if args.judge_only:
+        with open(args.judge_only, encoding="utf-8") as f:
+            suite.record["scenarios"] = json.load(f)["scenarios"]
+    else:
+        te.backup_user_save()
+        try:
+            suite.start_pie()
+            for scen in data["scenarios"]:
+                if args.only and scen["id"] != args.only:
+                    continue
+                suite.play(scen)
+        finally:
+            te.end_pie_and_restore()
+        suite.session_checks()
+    suite.judge()
+    os.makedirs(OUT_DIR, exist_ok=True)
+    path = os.path.join(OUT_DIR, time.strftime("%Y%m%d_%H%M%S") + ".json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(suite.record, f, indent=1, ensure_ascii=False)
+    checks = suite.record["checks"]
+    failed = [c for c in checks if not c["ok"]]
+    by = {}
+    for c in checks:
+        by.setdefault(c["cv"], [0, 0])[0 if c["ok"] else 1] += 1
+    print("\n== summary (%s)" % path)
+    for cv in sorted(by):
+        print("  %-6s %d passed, %d failed" % (cv, by[cv][0], by[cv][1]))
+    print("%d/%d checks passed" % (len(checks) - len(failed), len(checks)))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

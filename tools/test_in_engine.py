@@ -665,9 +665,21 @@ def main():
             time.sleep(0.2)
             st = run.ui("state")
         run.check("U2 the text box already has keyboard focus when the box opens (no click needed to type)", "input_focus=1" in st, st)
+        # LG8, revised by the owner in T-046: the numbers are a testing aid shown only while village.Debug is on
         m = re.search(r"mood=<([^>]*)>", st)
-        run.check("LG8 (testing aid) the box shows the villager's mood, trust and what pulls it away, under its name",
-                  bool(m) and "trust" in m.group(1) and "stay" in m.group(1), m.group(1) if m else st[:120])
+        hidden = bool(m) and not re.search(r"trust|fear|stay|\d", m.group(1))
+        console("village.Debug 1")
+        t0, shown = time.time(), None
+        while time.time() - t0 < 4.0:
+            m2 = re.search(r"mood=<([^>]*)>", run.ui("state"))
+            if m2 and "trust" in m2.group(1) and "stay" in m2.group(1):
+                shown = m2.group(1)
+                break
+            time.sleep(0.2)
+        console("village.Debug 0")
+        run.check("LG8 (testing aid) with village.Debug on, the box shows the villager's mood, trust and what pulls it away; "
+                  "with it off, no numbers", hidden and shown is not None,
+                  "off: %s | on: %s" % (m.group(1) if m else st[:120], shown))
         st = run.ui("press", "buy")
         m = re.search(r"rows=(\d+)", st)
         run.check("U2 clicking Buy opens the item list", "panel=buy" in st and m is not None and int(m.group(1)) >= 1, st)

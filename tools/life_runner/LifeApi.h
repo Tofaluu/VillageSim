@@ -4,10 +4,13 @@
 #include "VillageCommissions.h"
 #include "VillageLife.h"
 
+#include <string>
+
 class FLifeApi
 {
 public:
 	TSharedRef<FJsonObject> Handle(const TSharedPtr<FJsonObject>& Request);
+	bool HandleObservedRun(const TSharedPtr<FJsonObject>& Request, std::string& OutJson);
 
 private:
 	struct FSession

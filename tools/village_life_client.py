@@ -19,6 +19,69 @@ OBSERVATIONS = (
     "minute", "sources", "v.pos", "v.needs", "v.activity", "v.place",
     "v.asleep", "v.mood_label", "v.night", "v.sit",
 )
+_NEED_KEYS = ("energy", "satiety", "social")
+_NEED_INDEX = {"energy": 0, "satiety": 1, "social": 2}
+_OBS_NAME_MAP = {
+    "sources": ("sources",),
+    "pos_of": ("sources", "v.pos"),
+    "pos": ("v.pos",),
+    "needs": ("v.needs_arr",),
+    "activity": ("v.activity",),
+    "place": ("v.place",),
+    "asleep": ("v.asleep",),
+    "mood_label": ("v.mood_label",),
+    "_night": ("v.night",),
+    "night": ("v.night",),
+    "sit_score": ("v.sit",),
+    "sit": ("v.sit",),
+}
+
+
+def _collect_code_names(fn, seen):
+    target = fn if hasattr(fn, "__code__") else getattr(fn, "__call__", None)
+    code = getattr(target, "__code__", None)
+    if code is None or code in seen:
+        return None if code is None else set()
+    seen.add(code)
+    names = set(code.co_names)
+    for const in code.co_consts:
+        if hasattr(const, "co_names") and const not in seen:
+            seen.add(const)
+            names.update(const.co_names)
+    for cell in getattr(target, "__closure__", None) or ():
+        try:
+            val = cell.cell_contents
+        except ValueError:
+            continue
+        if callable(val) and hasattr(val, "__code__"):
+            sub = _collect_code_names(val, seen)
+            if sub:
+                names.update(sub)
+    globs = getattr(target, "__globals__", None) or {}
+    mod = getattr(target, "__module__", None)
+    for name in list(names):
+        val = globs.get(name)
+        if callable(val) and hasattr(val, "__code__") and getattr(val, "__module__", None) == mod:
+            sub = _collect_code_names(val, seen)
+            if sub:
+                names.update(sub)
+    return names
+
+
+def _infer_observe_fields(on_minute):
+    explicit = getattr(on_minute, "life_fields", None)
+    if explicit is not None:
+        return tuple(dict.fromkeys(("minute", *explicit)))
+    names = _collect_code_names(on_minute, set())
+    if not names or "getattr" in names:
+        return OBSERVATIONS
+    fields = ["minute"]
+    for name, cols in _OBS_NAME_MAP.items():
+        if name in names:
+            for col in cols:
+                if col not in fields:
+                    fields.append(col)
+    return tuple(fields)
 
 
 class LifeApiError(RuntimeError):
@@ -117,6 +180,10 @@ class _Fields(MutableMapping):
         return values[self.other] if self.other is not None else values
 
     def __getitem__(self, key):
+        if self.other is None and self.field == "needs":
+            snap = self.villager._sim._snapshot
+            if snap is not None and "v.needs_arr" in snap:
+                return snap["v.needs_arr"][self.villager._idx][_NEED_INDEX[key]]
         return self._snapshot()[key]
 
     def __iter__(self):
@@ -139,10 +206,13 @@ class _Fields(MutableMapping):
 
 
 class Villager:
-    def __init__(self, sim, name):
-        self._sim = sim
-        self.name = name
-        self.d = LIFE["villagers"][name]
+    def __init__(self, sim, name, idx=0):
+        object.__setattr__(self, "_sim", sim)
+        object.__setattr__(self, "name", name)
+        object.__setattr__(self, "_idx", idx)
+        object.__setattr__(self, "d", LIFE["villagers"][name])
+        object.__setattr__(self, "_needs", _Fields(self, "needs"))
+        object.__setattr__(self, "_emo", _Fields(self, "emo"))
 
     def _get(self, field):
         return self._sim._get(field, self.name)
@@ -151,14 +221,16 @@ class Villager:
         self._sim._set(field, value, self.name, **fields)
 
     def __getattr__(self, field):
-        if field in ("emo", "needs"):
-            return _Fields(self, field)
+        if field == "needs":
+            return self._needs
+        if field == "emo":
+            return self._emo
         if field.startswith("_"):
             raise AttributeError(field)
         return self._get(field)
 
     def __setattr__(self, field, value):
-        if field in ("_sim", "name", "d"):
+        if field in ("_sim", "name", "_idx", "d", "_needs", "_emo"):
             object.__setattr__(self, field, value)
         else:
             self._set(field, value)
@@ -180,7 +252,7 @@ class Sim:
         self._snapshot = None
         self._names = self._get("villagers")
         self._index = {name: i for i, name in enumerate(self._names)}
-        self.v = {name: Villager(self, name) for name in self._names}
+        self.v = {name: Villager(self, name, i) for i, name in enumerate(self._names)}
         self.seed = seed
         self.stats = {}
         self._log = []
@@ -196,6 +268,9 @@ class Sim:
             if key in self._snapshot:
                 value = self._snapshot[key]
                 return value[self._index[villager]] if villager is not None else value
+            if key == "v.needs" and "v.needs_arr" in self._snapshot:
+                arr = self._snapshot["v.needs_arr"][self._index[villager]]
+                return {"energy": arr[0], "satiety": arr[1], "social": arr[2]}
             if villager is None and field in ("day", "hour"):
                 minute = self._snapshot["minute"]
                 return minute // 1440 + 1 if field == "day" else minute % 1440 / 60.0
@@ -255,7 +330,7 @@ class Sim:
         if on_minute is None:
             self._client.send("run", id=self._id, minutes=int(minutes))
             return
-        fields = tuple(dict.fromkeys(("minute", *getattr(on_minute, "life_fields", OBSERVATIONS))))
+        fields = _infer_observe_fields(on_minute)
         # Bound the native JSON tree and Python's decoded snapshots to one village day.
         remaining = int(minutes)
         if not 0 <= remaining <= 365 * 1440:
@@ -264,11 +339,15 @@ class Sim:
             self._client.send("run", id=self._id, minutes=0, observe=fields)
             return
         try:
+            snap = {}
+            self._snapshot = snap
             while remaining:
                 batch = min(remaining, 1440)
                 columns = self._client.send("run", id=self._id, minutes=batch, observe=fields)["columns"]
-                for row in zip(*(columns[field] for field in fields), strict=True):
-                    self._snapshot = dict(zip(fields, row))
+                col_items = [(field, columns[field]) for field in fields]
+                for tick in range(batch):
+                    for field, col in col_items:
+                        snap[field] = col[tick]
                     on_minute(self)
                 remaining -= batch
         finally:

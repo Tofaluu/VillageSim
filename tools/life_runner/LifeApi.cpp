@@ -2,7 +2,9 @@
 
 #include "VillageData.h"
 
+#include <charconv>
 #include <stdexcept>
+#include <vector>
 
 namespace
 {
@@ -467,6 +469,7 @@ FValue FLifeApi::Get(const FVillageLife& Sim, const FString& Name, const FString
 	const auto& V = Villager(Sim, Name);
 	if (Field == TEXT("pos")) { return Position(V.Pos); }
 	if (Field == TEXT("needs")) { return NumericFields(NeedNames, V.Needs); }
+	if (Field == TEXT("needs_arr")) { return J(FArray{J(V.Needs[0]), J(V.Needs[1]), J(V.Needs[2])}); }
 	if (Field == TEXT("emo")) { return NumericFields(EmotionNames, V.Emo); }
 	if (Field == TEXT("rel"))
 	{
@@ -582,6 +585,300 @@ void FLifeApi::Set(FVillageLife& Sim, const FJsonObject& Request)
 		*Fields[Key] = NumberValue;
 	}
 	else { throw std::runtime_error("Field cannot be set through the fixture API"); }
+}
+
+namespace
+{
+	void AppendInt64(std::string& Out, int64 Value)
+	{
+		char Buf[32];
+		const auto Res = std::to_chars(Buf, Buf + sizeof(Buf), Value);
+		Out.append(Buf, Res.ptr);
+	}
+
+	void AppendDouble(std::string& Out, double Value)
+	{
+		char Buf[32];
+		const auto Res = std::to_chars(Buf, Buf + sizeof(Buf), Value);
+		Out.append(Buf, Res.ptr);
+	}
+
+	void AppendJsonStr(std::string& Out, const FString& Text)
+	{
+		Out.push_back('"');
+		const FTCHARToUTF8 Utf8(*Text);
+		const char* Data = Utf8.Get();
+		const int32 Len = Utf8.Length();
+		for (int32 i = 0; i < Len; ++i)
+		{
+			const unsigned char C = static_cast<unsigned char>(Data[i]);
+			if (C == '"') { Out.append("\\\""); }
+			else if (C == '\\') { Out.append("\\\\"); }
+			else if (C == '\n') { Out.append("\\n"); }
+			else if (C == '\r') { Out.append("\\r"); }
+			else if (C == '\t') { Out.append("\\t"); }
+			else if (C < 0x20)
+			{
+				char Esc[8];
+				snprintf(Esc, sizeof(Esc), "\\u%04x", C);
+				Out.append(Esc);
+			}
+			else { Out.push_back(static_cast<char>(C)); }
+		}
+		Out.push_back('"');
+	}
+
+	enum class EObsField : uint8
+	{
+		Minute, Sources, VPos, VNeeds, VNeedsArr, VActivity, VPlace, VAsleep, VMoodLabel, VNight, VSit
+	};
+
+	bool ParseObsField(const FString& Name, EObsField& Out)
+	{
+		if (Name == TEXT("minute")) { Out = EObsField::Minute; return true; }
+		if (Name == TEXT("sources")) { Out = EObsField::Sources; return true; }
+		if (Name == TEXT("v.pos")) { Out = EObsField::VPos; return true; }
+		if (Name == TEXT("v.needs")) { Out = EObsField::VNeeds; return true; }
+		if (Name == TEXT("v.needs_arr")) { Out = EObsField::VNeedsArr; return true; }
+		if (Name == TEXT("v.activity")) { Out = EObsField::VActivity; return true; }
+		if (Name == TEXT("v.place")) { Out = EObsField::VPlace; return true; }
+		if (Name == TEXT("v.asleep")) { Out = EObsField::VAsleep; return true; }
+		if (Name == TEXT("v.mood_label")) { Out = EObsField::VMoodLabel; return true; }
+		if (Name == TEXT("v.night")) { Out = EObsField::VNight; return true; }
+		if (Name == TEXT("v.sit")) { Out = EObsField::VSit; return true; }
+		return false;
+	}
+}
+
+bool FLifeApi::HandleObservedRun(const TSharedPtr<FJsonObject>& Request, std::string& OutJson)
+{
+	if (!Request.IsValid())
+	{
+		return false;
+	}
+	try
+	{
+		if (I(*Request, TEXT("api"), 0) != 1 || S(*Request, TEXT("op")) != TEXT("run"))
+		{
+			return false;
+		}
+		const FValue Observe = Request->Values.FindRef(TEXT("observe"));
+		if (!Observe || Observe->Type != EJson::Array)
+		{
+			return false;
+		}
+		const TArray<FString> Fields = Strings(Array(Observe));
+		if (Fields.IsEmpty())
+		{
+			return false;
+		}
+		TArray<EObsField> Kinds;
+		Kinds.Reserve(Fields.Num());
+		for (const FString& Field : Fields)
+		{
+			EObsField Kind;
+			if (!ParseObsField(Field, Kind))
+			{
+				return false;
+			}
+			Kinds.Add(Kind);
+		}
+		const int32 Id = I(*Request, TEXT("id"), 0);
+		const auto* Found = Sessions.Find(Id);
+		if (!Found)
+		{
+			return false;
+		}
+		FVillageLife& Sim = *Found->Life;
+		int64 Minutes = I(*Request, TEXT("minutes"), 0);
+		if (Request->HasField(TEXT("day")))
+		{
+			const int32 Day = I(*Request, TEXT("day"), 0);
+			const double Hour = Number(Request->Values.FindRef(TEXT("hour")));
+			if (Day <= 0 || Day > 100000 || Hour < 0 || Hour > 24)
+			{
+				return false;
+			}
+			Minutes = FMath::Max<int64>(0, (Day - 1) * 1440LL + FMath::RoundToInt(Hour * 60) - Sim.Minute);
+		}
+		if (Minutes < 0 || Minutes > 365 * 1440)
+		{
+			return false;
+		}
+		TArray<const FVillageLife::FVillager*> Villagers;
+		Villagers.Reserve(Sim.Order.Num());
+		for (const FString& Name : Sim.Order)
+		{
+			Villagers.Add(&Villager(Sim, Name));
+		}
+		const int32 NumCols = Fields.Num();
+		const int32 NumVil = Villagers.Num();
+		std::vector<std::string> Cols(static_cast<size_t>(NumCols));
+		for (int32 K = 0; K < NumCols; ++K)
+		{
+			Cols[K].reserve(static_cast<size_t>(Minutes) * 24);
+		}
+		for (int64 Tick = 0; Tick < Minutes; ++Tick)
+		{
+			Sim.Step();
+			for (int32 K = 0; K < NumCols; ++K)
+			{
+				std::string& Buf = Cols[K];
+				if (Tick > 0)
+				{
+					Buf.push_back(',');
+				}
+				switch (Kinds[K])
+				{
+				case EObsField::Minute:
+					AppendInt64(Buf, Sim.Minute);
+					break;
+				case EObsField::Sources:
+					Buf.push_back('{');
+					for (int32 s = 0; s < Sim.Sources.Num(); ++s)
+					{
+						if (s > 0) { Buf.push_back(','); }
+						AppendJsonStr(Buf, Sim.Sources[s].Key);
+						Buf.append(":[");
+						AppendDouble(Buf, Sim.Sources[s].Value[0]);
+						Buf.push_back(',');
+						AppendDouble(Buf, Sim.Sources[s].Value[1]);
+						Buf.push_back(']');
+					}
+					Buf.push_back('}');
+					break;
+				case EObsField::VPos:
+					Buf.push_back('[');
+					for (int32 i = 0; i < NumVil; ++i)
+					{
+						if (i > 0) { Buf.push_back(','); }
+						Buf.push_back('[');
+						AppendDouble(Buf, Villagers[i]->Pos[0]);
+						Buf.push_back(',');
+						AppendDouble(Buf, Villagers[i]->Pos[1]);
+						Buf.push_back(']');
+					}
+					Buf.push_back(']');
+					break;
+				case EObsField::VNeeds:
+					Buf.push_back('[');
+					for (int32 i = 0; i < NumVil; ++i)
+					{
+						if (i > 0) { Buf.push_back(','); }
+						Buf.append("{\"energy\":");
+						AppendDouble(Buf, Villagers[i]->Needs[0]);
+						Buf.append(",\"satiety\":");
+						AppendDouble(Buf, Villagers[i]->Needs[1]);
+						Buf.append(",\"social\":");
+						AppendDouble(Buf, Villagers[i]->Needs[2]);
+						Buf.push_back('}');
+					}
+					Buf.push_back(']');
+					break;
+				case EObsField::VNeedsArr:
+					Buf.push_back('[');
+					for (int32 i = 0; i < NumVil; ++i)
+					{
+						if (i > 0) { Buf.push_back(','); }
+						Buf.push_back('[');
+						AppendDouble(Buf, Villagers[i]->Needs[0]);
+						Buf.push_back(',');
+						AppendDouble(Buf, Villagers[i]->Needs[1]);
+						Buf.push_back(',');
+						AppendDouble(Buf, Villagers[i]->Needs[2]);
+						Buf.push_back(']');
+					}
+					Buf.push_back(']');
+					break;
+				case EObsField::VActivity:
+					Buf.push_back('[');
+					for (int32 i = 0; i < NumVil; ++i)
+					{
+						if (i > 0) { Buf.push_back(','); }
+						AppendJsonStr(Buf, Villagers[i]->Activity);
+					}
+					Buf.push_back(']');
+					break;
+				case EObsField::VPlace:
+					Buf.push_back('[');
+					for (int32 i = 0; i < NumVil; ++i)
+					{
+						if (i > 0) { Buf.push_back(','); }
+						AppendJsonStr(Buf, Villagers[i]->Place);
+					}
+					Buf.push_back(']');
+					break;
+				case EObsField::VAsleep:
+					Buf.push_back('[');
+					for (int32 i = 0; i < NumVil; ++i)
+					{
+						if (i > 0) { Buf.push_back(','); }
+						Buf.append(Villagers[i]->bAsleep ? "true" : "false");
+					}
+					Buf.push_back(']');
+					break;
+				case EObsField::VMoodLabel:
+					Buf.push_back('[');
+					for (int32 i = 0; i < NumVil; ++i)
+					{
+						if (i > 0) { Buf.push_back(','); }
+						AppendJsonStr(Buf, Villagers[i]->MoodLabel);
+					}
+					Buf.push_back(']');
+					break;
+				case EObsField::VNight:
+					Buf.push_back('[');
+					for (int32 i = 0; i < NumVil; ++i)
+					{
+						if (i > 0) { Buf.push_back(','); }
+						Buf.append(Sim.Night(*Villagers[i]) ? "true" : "false");
+					}
+					Buf.push_back(']');
+					break;
+				case EObsField::VSit:
+					Buf.push_back('[');
+					for (int32 i = 0; i < NumVil; ++i)
+					{
+						if (i > 0) { Buf.push_back(','); }
+						const FVillageLife::FSit S = Sim.SitScore(Villagers[i]->Name, Villagers[i]->Activity);
+						Buf.append("{\"score\":");
+						AppendDouble(Buf, S.Score);
+						Buf.append(",\"sit\":");
+						Buf.append(S.bSit ? "true" : "false");
+						Buf.append(",\"why\":");
+						AppendJsonStr(Buf, S.Why);
+						Buf.push_back('}');
+					}
+					Buf.push_back(']');
+					break;
+				}
+			}
+		}
+		size_t Total = 64;
+		for (int32 K = 0; K < NumCols; ++K)
+		{
+			Total += Cols[K].size() + 32;
+		}
+		OutJson.clear();
+		OutJson.reserve(Total);
+		OutJson.append("{\"api\":1,\"result\":{\"minute\":");
+		AppendInt64(OutJson, Sim.Minute);
+		OutJson.append(",\"columns\":{");
+		for (int32 K = 0; K < NumCols; ++K)
+		{
+			if (K > 0) { OutJson.push_back(','); }
+			AppendJsonStr(OutJson, Fields[K]);
+			OutJson.append(":[");
+			OutJson.append(Cols[K]);
+			OutJson.push_back(']');
+		}
+		OutJson.append("}}}");
+		return true;
+	}
+	catch (...)
+	{
+		return false;
+	}
 }
 
 FValue FLifeApi::Run(FVillageLife& Sim, const FJsonObject& Request, bool bStep)

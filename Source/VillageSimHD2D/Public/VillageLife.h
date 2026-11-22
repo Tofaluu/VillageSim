@@ -130,6 +130,7 @@ public:
 		FRel& R(const FString& Other);
 		const FRel* FindRel(const FString& Other) const;
 		double Trait(const TCHAR* K) const { const double* Val = Traits.Find(K); return Val ? *Val : 0.0; }
+		double Trait(const FString& K) const { const double* Val = Traits.Find(K); return Val ? *Val : 0.0; }
 	};
 
 	struct FLogEntry
@@ -186,7 +187,8 @@ public:
 
 	// state
 	int32 Seed = 1;
-	TArray<FString> Order; // villagers in insertion order
+	TArray<FString> Order;       // villagers in insertion order
+	TArray<FString> SortedOrder; // villagers sorted case-sensitively (cached once at load)
 	TMap<FString, FVillager> V;
 	TArray<TPair<FString, TArray<double>>> Sources; // non-villagers that can be near ("player", "wolf"), insertion order
 	TArray<FLogEntry> Log;

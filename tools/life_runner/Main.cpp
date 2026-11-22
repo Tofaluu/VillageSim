@@ -40,6 +40,12 @@ int wmain(int ArgC, wchar_t** ArgV)
 		{
 			Request.Reset();
 		}
+		std::string FastOutput;
+		if (Api.HandleObservedRun(Request, FastOutput))
+		{
+			std::cout << FastOutput << '\n' << std::flush;
+			continue;
+		}
 		const TSharedRef<FJsonObject> Response = Api.Handle(Request);
 		FString Output;
 		FJsonSerializer::Serialize(Response, TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Output));

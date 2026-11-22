@@ -255,7 +255,9 @@ def main():
     restore_placed_characters(stash)
     # feet pivots: art with empty rows under the boots would otherwise float above the ground
     import runpy
-    runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fix_sprite_pivots.py"), run_name="__main__")
+    pivots = runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fix_sprite_pivots.py"))
+    for char in CHARACTERS:
+        pivots["fix_character"](char)
 
 
 main()

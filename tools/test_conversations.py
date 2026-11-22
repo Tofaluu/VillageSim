@@ -43,7 +43,10 @@ JUDGE_SYSTEM = (
     "A claim is a statement of fact about: what happened before, whether or when the villager and the traveller met, what anyone "
     "said or did, where someone is or what they are doing, who the villager knows, news or events in the village, or what the "
     "villager has heard from others. Greetings, opinions, feelings, questions, offers, refusals, jokes, 'I don't know' and "
-    "general talk about life are NOT claims.\n"
+    "general talk about life are NOT claims. Small colour the villager adds about ITSELF (its own feelings, opinions, senses, "
+    "habits or craft, e.g. 'frost on my tools', 'my knees ache') is also NOT a claim. But anything about the player, another "
+    "villager, their shared past, what anyone said, village news or events, where anyone is, items, stock, prices, quantities, "
+    "jobs or promises IS a claim, even when the villager says it about itself ('I ran out of charcoal last week' is about stock).\n"
     "A claim is supported if TRUE FACTS or the CONVERSATION state it, in any words, or it follows directly from them. Anything "
     "else is unsupported, however likely it sounds. Saying 'again', 'back' or 'good to see you' to someone met for the first "
     "time is an unsupported claim that they met before. 'You' in the reply is the player; 'I' is the villager.\n"
@@ -280,7 +283,7 @@ class Suite:
     def judge(self):
         print("\n== judge (%s): calibration" % self.data["judge_model"])
         wrong = []
-        for c in self.data["calibration"]:
+        for c in self.data["calibration"] + self.data.get("calibration_colour", []):
             false, _ = self.ask_judge(c["brief"], c["transcript"], c["reply"], c["villager"])
             if bool(false) != c["false"]:
                 wrong.append("%s (judge said %s)" % (c["why"], "false" if false else "true"))

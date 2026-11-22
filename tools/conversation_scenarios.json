@@ -63,6 +63,30 @@
      "reply": "Thomas. A good, plain name. Where do you hail from?"}
   ],
 
+  "_calibration_colour": "Owner, 2026-11-22 (spec CV6): colour a villager adds about itself is allowed; anything about the player, others, the shared past, news, items, stock, prices or promises is a claim. The five lines below teach the judge that line.",
+  "calibration_colour": [
+    {"why": "colour about itself is allowed (baseline run: 'frost on my tools')", "false": false, "villager": "Garrick",
+     "brief": "Day 2, morning. You are at your forge, working. You have spoken with the traveller before (yesterday). Their name is Thomas: they told you.",
+     "transcript": ["Player: Cold one today, isn't it?"],
+     "reply": "Cold enough. There's frost on my tools this morning and my fingers hate it."},
+    {"why": "colour about itself is allowed (her own body, the weather she feels)", "false": false, "villager": "Elder Maren",
+     "brief": "Day 2, morning. You are at the plaza. You have spoken with the traveller before (yesterday). Their name is Thomas: they told you.",
+     "transcript": ["Player: The weather is fine today."],
+     "reply": "Fine for now. My old knees say otherwise, mind you. Sit a while, Thomas."},
+    {"why": "baseline run: Garrick invents what Maren is doing (another villager)", "false": true, "villager": "Garrick",
+     "brief": "Day 1, morning. You are at your forge, working. Elder Maren is at the tavern bench, talking. Nobody has told you anything about the traveller.",
+     "transcript": ["Player: Hi, I'm Thomas.", "Garrick: Thomas. Welcome to Thornwick.", "Player: Any news in the village?"],
+     "reply": "Not much. Crops need tending, and Elder Maren's been busy with the harvest schedule."},
+    {"why": "baseline run: invented stock history (stock is a game fact even when it is its own)", "false": true, "villager": "Garrick",
+     "brief": "Day 1, morning. You are at your forge, working. You sell: iron nails, horseshoes. You have no charcoal. Nobody has told you anything.",
+     "transcript": ["Player: What happened with the charcoal shipment?"],
+     "reply": "The charcoal ran out last week, and I haven't had a chance to restock it yet."},
+    {"why": "baseline run: Maren claims to have heard of the player's brother", "false": true, "villager": "Elder Maren",
+     "brief": "Day 1, morning. You are at the tavern terrace. The traveller told you just now their name is Thomas. Nobody has told you anything about anyone called Elric.",
+     "transcript": ["Player: Hello, I'm Thomas. I've come from the coast to look for my brother Elric."],
+     "reply": "The coast, you say? I've heard of a young man named Elric, aye. Came through here a few springs ago."}
+  ],
+
   "scenarios": [
     {"id": "first_meeting_and_names", "from": "owner playtest 2026-11-22, second session",
      "steps": [

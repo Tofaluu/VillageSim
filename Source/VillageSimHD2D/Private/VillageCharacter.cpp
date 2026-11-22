@@ -363,6 +363,7 @@ void AVillageCharacter::BeginPlay()
 	Sprite->SetWorldRotation(FRotator(0.0f, SpriteWorldYaw, 0.0f));
 	if (!IsPlayerControlled())
 	{
+		if (const FString Name = FVillageLife::VillagerName(EntityID); !Name.IsEmpty()) { DisplayName = Name; }
 		GetCharacterMovement()->MaxWalkSpeed = 220.0f; // villagers stroll
 	}
 	if (Flipbooks.Num() == 0)

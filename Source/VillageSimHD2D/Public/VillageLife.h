@@ -146,6 +146,7 @@ public:
 	static bool DataLoaded();
 	/** Every villager in data/life.json, in file order; bInGameOnly drops those marked "in_game": false. */
 	static TArray<FString> AllVillagers(bool bInGameOnly);
+	static FString VillagerName(const FString& Id);
 	static bool PlacePos(const FString& Place, double& X, double& Y);
 	static double MoodSpeed(const FString& Mood);
 	/** Spec A5: does the line ask the villager to do something with the player? Kind, the place named (or ''), and the word said

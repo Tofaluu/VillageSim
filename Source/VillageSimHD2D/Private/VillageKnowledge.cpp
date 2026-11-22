@@ -220,7 +220,11 @@ static FAutoConsoleCommandWithWorldAndArgs GKnowledgeCmd(TEXT("village.Knowledge
 		{
 			Inv = *It;
 		}
-		TMap<FString, FString> Names = {{TEXT("blacksmith"), TEXT("Garrick")}, {TEXT("elder"), TEXT("Elder Maren")}};
+		TMap<FString, FString> Names;
+		for (const FString& Id : FVillageLife::AllVillagers(true))
+		{
+			Names.Add(Id, FVillageLife::VillagerName(Id));
+		}
 		UE_LOG(LogVillageKnowledge, Log, TEXT("[village.Knowledge] %s => %s"), *FString::Join(Args, TEXT(" ")),
 			*VillageKnowledge::Note(R, P[0], Inv, Names, Pos).Replace(TEXT("\n"), TEXT(" ")));
 	}));

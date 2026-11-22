@@ -170,6 +170,7 @@
   },
   "villagers": {
     "elder": {
+      "name": "Elder Maren",
       "home": "elder_bed",
       "work": "gate",
       "work_hours": [
@@ -219,6 +220,7 @@
       ]
     },
     "blacksmith": {
+      "name": "Garrick",
       "home": "forge_bed",
       "work": "forge_anvil",
       "work_hours": [
@@ -267,6 +269,7 @@
       ]
     },
     "innkeeper": {
+      "name": "Julia",
       "home": "tavern_room",
       "work": "tavern_counter",
       "work_hours": [
@@ -318,6 +321,7 @@
       ]
     },
     "farmer": {
+      "name": "Tobi",
       "home": "farmer_bed",
       "work": "field",
       "work_hours": [

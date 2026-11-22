@@ -10,7 +10,9 @@ import os
 # Single source of truth shared with tools/eval_npc.py
 with open(os.path.join(unreal.Paths.project_dir(), "tools", "personas.json"), encoding="utf-8") as f:
     _P = json.load(f)
-PERSONAS = {k: (v["entity"], v["name"], v["persona"]) for k, v in _P.items()}
+with open(os.path.join(unreal.Paths.project_dir(), "data", "life.json"), encoding="utf-8") as f:
+    _V = json.load(f)["villagers"]
+PERSONAS = {k: (v["entity"], _V[v["entity"]]["name"], v["persona"]) for k, v in _P.items()}
 
 for a in unreal.EditorLevelLibrary.get_all_level_actors():
     label = a.get_actor_label()

@@ -896,6 +896,16 @@ const FVillageLife::FRel* FVillageLife::FVillager::FindRel(const FString& Other)
 
 bool FVillageLife::DataLoaded() { return Data().Root.IsValid(); }
 
+FString FVillageLife::VillagerName(const FString& Id)
+{
+	const TSharedPtr<FJsonObject>* Villager = nullptr;
+	if (Id.IsEmpty() || !DataLoaded() || !Data().Obj(TEXT("villagers"))->TryGetObjectField(Id, Villager))
+	{
+		return FString();
+	}
+	return VillageData::Str(*Villager, TEXT("name"), LifeFile);
+}
+
 TArray<FString> FVillageLife::AllVillagers(bool bInGameOnly)
 {
 	TArray<FString> Out;

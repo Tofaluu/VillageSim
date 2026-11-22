@@ -239,8 +239,7 @@ def memory_section(day, hour, last_day, trust, disposition, facts, conversation_
 
 with open(os.path.join(ROOT, "data", "life.json"), encoding="utf-8") as _f:
     _VILLAGERS = json.load(_f)["villagers"]
-with open(os.path.join(ROOT, "tools", "personas.json"), encoding="utf-8") as _f:
-    _NAMES = {v["entity"]: v["name"] for v in json.load(_f).values()}  # the game takes these from the characters themselves
+_NAMES = {entity: villager["name"] for entity, villager in _VILLAGERS.items() if villager.get("name")}
 
 
 def people_roles(entities):

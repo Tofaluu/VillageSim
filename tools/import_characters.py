@@ -191,30 +191,41 @@ def stash_placed_characters():
 # Characters that should exist in the level; spawned if missing so the scene is never left without them.
 DEFAULT_PLACED = [
     {"label": "Blacksmith_NPC", "loc": unreal.Vector(300.0, 200.0, 98.0), "rot": unreal.Rotator(0.0, 0.0, 0.0),
-     "sprite": "blacksmith", "entity": "blacksmith", "name": "Blacksmith"},
+     "sprite": "blacksmith", "entity": "blacksmith"},
     {"label": "Village_Elder", "loc": unreal.Vector(300.0, -200.0, 98.0), "rot": unreal.Rotator(0.0, 0.0, 0.0),
-     "sprite": "elder", "entity": "village_elder", "name": "Village Elder"},
+     "sprite": "elder", "entity": "elder"},
 ]
 
 
-# tools/personas.json (label -> persona), the same text the offline tests use; fills a persona the stash did not have
-with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "personas.json"), encoding="utf-8") as _pf:
-    PERSONAS = {k: v["persona"] for k, v in json.load(_pf).items()}
+PERSONAS = load_json(os.path.join(PROJECT_DIR, "tools", "personas.json"))
+LIFE = load_json(os.path.join(PROJECT_DIR, "data", "life.json"))
+VILLAGERS = LIFE["villagers"]
+for label in ("Innkeeper_NPC", "Farmer_NPC"):
+    entity = PERSONAS[label]["entity"]
+    home = LIFE["places"][VILLAGERS[entity]["home"]]
+    DEFAULT_PLACED.append({
+        "label": label, "entity": entity, "sprite": entity,
+        "loc": unreal.Vector(home["x"], home["y"], 98.0), "rot": unreal.Rotator(0.0, 0.0, 0.0),
+    })
 
 
 def restore_placed_characters(stash):
     have = {s["label"] for s in stash}
     for d in DEFAULT_PLACED:
+        if not VILLAGERS[d["entity"]].get("in_game", True):
+            continue
         if d["label"] not in have and not any(
                 a.get_actor_label() == d["label"] for a in unreal.EditorLevelLibrary.get_all_level_actors()):
             stash.append(d)
     for s in stash:
+        profile = PERSONAS.get(s["label"], {})
+        entity = profile.get("entity", s["entity"])
         a = unreal.EditorLevelLibrary.spawn_actor_from_class(unreal.VillageCharacter, s["loc"], s["rot"])
         a.set_actor_label(s["label"])
         a.set_editor_property("character_sprite_name", s["sprite"])
-        a.set_editor_property("entity_id", s["entity"])
-        a.set_editor_property("display_name", s["name"])
-        a.set_editor_property("persona", s.get("persona") or PERSONAS.get(s["label"], ""))
+        a.set_editor_property("entity_id", entity)
+        a.set_editor_property("display_name", VILLAGERS.get(entity, {}).get("name", s.get("name", "")))
+        a.set_editor_property("persona", s.get("persona") or profile.get("persona", ""))
         a.set_actor_location(s["loc"], False, False)  # re-runs OnConstruction with the new flipbooks
     if stash:
         log("restored %d placed VillageCharacter actor(s)" % len(stash))

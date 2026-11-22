@@ -21,8 +21,11 @@ struct FVillageQuestResult
 struct FVillageItemRow
 {
 	FString Item;
-	FString Label; // e.g. "Bread - 2 coins each (3 in stock)"
+	FString Name;  // e.g. "loaf of bread"
+	FString Label; // e.g. "loaf of bread - 2 coins each  (3 in stock)"
 	int32 Max = 0; // most the player can pick
+	bool bHasPrice = false;
+	int32 Price = 0;
 };
 
 /**

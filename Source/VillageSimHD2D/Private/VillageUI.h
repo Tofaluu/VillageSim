@@ -16,4 +16,6 @@ namespace VillageUI
 	FSlateBrush Frame();
 	FSlateFontInfo Font(int32 PixelMultiple);
 	bool SetIcon(UImage& Image, const FString& Asset, FVector2D Size = FVector2D(32, 32));
+	FString ItemIconAsset(const FString& ItemId);
+	FSlateBrush PageArrowBrush();
 }

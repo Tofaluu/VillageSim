@@ -7,10 +7,15 @@
 #include "VillageDialogueWidget.generated.h"
 
 class UTextBlock;
+class URichTextBlock;
 class UEditableTextBox;
 class UHorizontalBox;
 class UVerticalBox;
 class UBorder;
+class UOverlay;
+class USizeBox;
+class UImage;
+class UDataTable;
 class USoundBase;
 
 /** A button that runs a lambda (UMG's OnClicked only takes UFUNCTIONs). It never takes keyboard focus, so typing keeps working after a click. */
@@ -47,10 +52,9 @@ struct FVillageDialogueHooks
 
 /**
  * JRPG dialogue box along the bottom of the screen, built entirely in code (no widget blueprint).
- * Flow: Input (player types or presses a button) -> Waiting (their line shown, NPC "thinking") -> Typing (typewriter) -> Input ...
- * Enter sends, Esc leaves, Enter/Space/E skips the typewriter. While it is the player's turn a row of buttons offers
- * Give / Ask for work / Buy / Sell, plus Accept / Decline when the NPC is waiting for an answer; Give, Buy and Sell open
- * an item list with quantity pickers. Buttons call the same game rules as typing the equivalent sentence (spec T7, U2).
+ * Flow: Input (player types or presses a button) -> Waiting (their line shown, waiting dots in input) -> Typing (typewriter,
+ * pre-wrapped into fixed pages with no word hops) -> [Paging (Enter shows the next page)] -> Input ...
+ * Fixed layout height across every state; 0.12 s whole-pixel slide-and-fade on open/close and item menu.
  */
 UCLASS()
 class VILLAGESIMHD2D_API UVillageDialogueWidget : public UUserWidget
@@ -64,7 +68,7 @@ public:
 	void ShowLine(const FString& Text, const FString& Bark = FString());
 	/** Spec RS4: a line the player has already seen (a villager's opening bubble): shown whole, input ready, no typewriter. */
 	void ShowHeardLine(const FString& Text);
-	/** Removes the box (does not call OnClosed). */
+	/** Closes the box with a short slide-and-fade out (does not call OnClosed). */
 	void Close();
 	/** Testing aid (spec LG8): a small line under the name with the villager's mood, trust and what pulls it away; empty hides it. */
 	void SetDebugInfo(const FString& Text);
@@ -93,7 +97,7 @@ protected:
 	virtual FReply NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
 
 private:
-	enum class EState : uint8 { Input, Waiting, Typing };
+	enum class EState : uint8 { Input, Waiting, Typing, Paging };
 
 	UFUNCTION()
 	void HandleCommitted(const FText& Text, ETextCommit::Type Method);
@@ -101,15 +105,26 @@ private:
 	/** bFocus: put the keyboard focus in the text box now (not when opening: see Begin / NativeTick). */
 	void EnterInputState(bool bFocus = true);
 	void StartWaiting(const FString& PlayerLine);
-	void FinishTyping();
+	void FinishPage();
+	void AdvancePage();
+	void FinishAllTyping();
+
+	void LoadLayoutConfig();
+	void PaginateReply(const FString& Text);
+	void SetBodyDisplay(const FString& PageText, int32 RevealedChars);
+	void ApplyBoxTransition();
+	void ApplyMenuTransition();
 
 	UVillageActionButton* MakeButton(const FString& Key, const FString& Label, int32 FontSize, TFunction<void()> Fn);
 	void RefreshActions();
 	void SetKeyHints(const TCHAR* EnterVerb, const TCHAR* EscapeVerb);
 	void OpenItemPanel(const FString& Mode);
-	void HideItemPanel();
+	void HideItemPanel(bool bImmediate = false);
 	void SubmitAction(const FString& Kind, const TArray<TPair<FString, int32>>& Items);
 	void ChangeQuantity(const FString& Item, int32 Delta);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UOverlay> Frame;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> NameText;
@@ -121,10 +136,25 @@ private:
 	TObjectPtr<UTextBlock> PlayerText;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UTextBlock> BodyText;
+	TObjectPtr<USizeBox> BodySpace;
+
+	UPROPERTY(Transient)
+	TObjectPtr<URichTextBlock> BodyText;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UDataTable> BodyStyleTable;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UImage> PageArrow;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UEditableTextBox> InputBox;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> WaitingBox;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> WaitingText;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> EnterHint;
@@ -135,6 +165,9 @@ private:
 	// the always-visible action buttons
 	UPROPERTY(Transient)
 	TObjectPtr<UHorizontalBox> ActionRow;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UVillageActionButton>> PrimaryButtons;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UVillageActionButton> AcceptButton;
@@ -166,7 +199,25 @@ private:
 	/** Frames left before the text box takes the keyboard focus after the box opens. */
 	int32 FocusDelayTicks = 0;
 
+	/** Layout and transition settings loaded from data/ui.json. */
+	int32 BodyLines = 3;
+	float TransitionSeconds = 0.12f;
+	float SlidePixels = 24.0f;
+	float MenuSlidePixels = 16.0f;
+
+	/** Pre-wrapped pages for the active reply (no word hops during reveal). */
 	FString Full;
+	TArray<FString> Pages;
+	int32 CurrentPage = 0;
+	FString ShownBodyText;
+
+	/** Slide-and-fade state for the main box and the Buy/Sell/Give menu. */
+	float BoxAnim = 0.0f;
+	bool bClosing = false;
+	float ItemAnim = 0.0f;
+	bool bItemPanelOpen = false;
+	float ArrowTimer = 0.0f;
+
 	UPROPERTY(Transient)
 	TObjectPtr<USoundBase> TextBlip;
 	float BlipVolume = 0.0f;

@@ -280,8 +280,11 @@ TArray<FVillageItemRow> UVillageQuestSubsystem::ListItems(const FString& NpcId, 
 	{
 		FVillageItemRow Row;
 		Row.Item = R.Item;
+		Row.Name = Core->ItemName(R.Item, 1);
 		Row.Label = R.Label;
 		Row.Max = R.Max;
+		Row.bHasPrice = R.bHasPrice;
+		Row.Price = R.Price;
 		Rows.Add(Row);
 	}
 	return Rows;

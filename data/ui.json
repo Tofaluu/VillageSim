@@ -1,0 +1,9 @@
+{
+  "_comment": "Dialogue box layout and transitions (T-047). Read via VillageData so edits take effect without a restart (X1).",
+  "dialogue": {
+    "body_lines": 3,
+    "transition_seconds": 0.12,
+    "slide_pixels": 24,
+    "menu_slide_pixels": 16
+  }
+}

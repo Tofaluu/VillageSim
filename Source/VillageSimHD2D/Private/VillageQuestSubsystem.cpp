@@ -133,6 +133,10 @@ void UVillageQuestSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		const UVillageInventorySubsystem* I = Inv();
 		return I ? I->ItemsOf(Owner) : TArray<FString>();
 	};
+	Access.OnLog = [](const FString& Msg)
+	{
+		UE_LOG(LogVillageQuest, Log, TEXT("%s"), *Msg);
+	};
 
 	Core = MakeUnique<FVillageQuests>(MoveTemp(Access));
 	LoadState();
@@ -188,25 +192,17 @@ FVillageQuests::FGiftInput UVillageQuestSubsystem::ToGift(const FVillageGift& In
 
 void UVillageQuestSubsystem::Use(const FString& Npc, const FString& Activity, double Minutes)
 {
-	if (!Core || !Inv())
+	if (Core && Inv())
 	{
-		return;
-	}
-	for (const TPair<FString, int32>& Change : Core->Use(Npc, Activity, Minutes))
-	{
-		UE_LOG(LogVillageQuest, Log, TEXT("[need] %s's %s updated %s (%d left)"), *Npc, *Activity, *Change.Key, Change.Value);
+		Core->Use(Npc, Activity, Minutes);
 	}
 }
 
 void UVillageQuestSubsystem::Make(const FString& Npc, const FString& Activity, double Minutes)
 {
-	if (!Core || !Inv())
+	if (Core && Inv())
 	{
-		return;
-	}
-	for (const TPair<FString, int32>& Change : Core->Make(Npc, Activity, Minutes))
-	{
-		UE_LOG(LogVillageQuest, Log, TEXT("[make] %s's %s updated %s (%d now)"), *Npc, *Activity, *Change.Key, Change.Value);
+		Core->Make(Npc, Activity, Minutes);
 	}
 }
 

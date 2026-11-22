@@ -86,6 +86,7 @@ public:
 		TFunction<bool(const FString&)> IsGiftLine;
 		TFunction<int32(const FString&, int32)> ExplicitQuantity;
 		TFunction<TArray<FString>(const FString&)> ItemsOf;
+		TFunction<void(const FString&)> OnLog;
 	};
 
 	FVillageQuests();

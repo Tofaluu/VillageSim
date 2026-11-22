@@ -806,6 +806,10 @@ const FVillageQuests::FTaskDef* FVillageQuests::NeedJob(const FString& Npc) cons
 		Job.MinTrust = static_cast<int32>(QuestsCoreNeedNum(TEXT("min_trust")));
 		Job.bMade = true;
 		Tasks.Add(Job);
+		if (Stock.OnLog)
+		{
+			Stock.OnLog(FString::Printf(TEXT("[need] %s is short of %s (%d of %d): job %s, reward %d coin"), *Npc, *Item, StockNow, Keep, *Job.Id, Coins));
+		}
 		return &Tasks.Last();
 	}
 	return nullptr;
@@ -877,7 +881,12 @@ TArray<TPair<FString, int32>> FVillageQuests::Use(const FString& Npc, const FStr
 			if (Take > 0)
 			{
 				StockAdd(Npc, Item, -Take);
-				Changed.Add({Item, StockCount(Npc, Item)});
+				const int32 Left = StockCount(Npc, Item);
+				Changed.Add({Item, Left});
+				if (Stock.OnLog)
+				{
+					Stock.OnLog(FString::Printf(TEXT("[need] %s's %s used %d %s (%d left)"), *Npc, *Activity, Take, *Item, Left));
+				}
 			}
 			U -= Whole;
 		}
@@ -961,7 +970,12 @@ TArray<TPair<FString, int32>> FVillageQuests::Make(const FString& Npc, const FSt
 			}
 			if (MadeCount > 0)
 			{
-				Changed.Add({Item, StockCount(Npc, Item)});
+				const int32 NowCount = StockCount(Npc, Item);
+				Changed.Add({Item, NowCount});
+				if (Stock.OnLog)
+				{
+					Stock.OnLog(FString::Printf(TEXT("[make] %s's %s made %d %s (%d now)"), *Npc, *Activity, MadeCount, *Item, NowCount));
+				}
 			}
 			if (MadeCount < Whole || !CanMakeOne())
 			{

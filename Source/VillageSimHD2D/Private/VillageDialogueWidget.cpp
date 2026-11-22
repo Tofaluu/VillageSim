@@ -7,15 +7,19 @@
 #include "Components/EditableTextBox.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
+#include "Components/ScrollBox.h"
+#include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Dom/JsonObject.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
-#include "Styling/CoreStyle.h"
 #include "HAL/IConsoleManager.h"
 #include "VillageData.h"
+#include "VillageUI.h"
 
 UVillageActionButton::UVillageActionButton()
 {
@@ -33,11 +37,18 @@ void UVillageActionButton::HandleClick()
 UVillageActionButton* UVillageDialogueWidget::MakeButton(const FString& Key, const FString& Label, int32 FontSize, TFunction<void()> Fn)
 {
 	UVillageActionButton* B = WidgetTree->ConstructWidget<UVillageActionButton>(UVillageActionButton::StaticClass());
-	B->SetBackgroundColor(FLinearColor(0.22f, 0.2f, 0.36f, 1.0f));
-	UTextBlock* T = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+	const FSlateBrush Frame = VillageUI::Frame();
+	FButtonStyle Style = B->GetStyle();
+	Style.SetNormal(Frame).SetHovered(Frame).SetPressed(Frame);
+	Style.SetNormalForeground(FSlateColor(VillageUI::Text));
+	Style.SetHoveredForeground(FSlateColor(VillageUI::Gold));
+	Style.SetPressedForeground(FSlateColor(VillageUI::Muted));
+	Style.SetNormalPadding(FMargin(14, 8)).SetPressedPadding(FMargin(14, 10, 14, 6));
+	B->SetStyle(Style);
+	UTextBlock* T = WidgetTree->ConstructWidget<UTextBlock>();
 	T->SetText(FText::FromString(Label));
-	T->SetFont(FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), FontSize));
-	T->SetColorAndOpacity(FSlateColor(FLinearColor(0.97f, 0.93f, 0.8f)));
+	T->SetFont(VillageUI::Font(FontSize));
+	T->SetColorAndOpacity(FSlateColor::UseForeground());
 	B->SetContent(T);
 	B->OnPressed = MoveTemp(Fn);
 	B->OnClicked.AddDynamic(B, &UVillageActionButton::HandleClick);
@@ -54,35 +65,58 @@ TSharedRef<SWidget> UVillageDialogueWidget::RebuildWidget()
 		UCanvasPanel* Root = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("Root"));
 		WidgetTree->RootWidget = Root;
 
-		UBorder* Box = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Box"));
-		Box->SetBrushColor(FLinearColor(0.04f, 0.03f, 0.07f, 0.9f));
-		Box->SetPadding(FMargin(28.0f, 18.0f));
+		UVerticalBox* Window = WidgetTree->ConstructWidget<UVerticalBox>();
+		UOverlay* Frame = WidgetTree->ConstructWidget<UOverlay>();
+		UBorder* Box = WidgetTree->ConstructWidget<UBorder>();
+		Box->SetBrush(VillageUI::Frame());
+		Box->SetPadding(FMargin(28, 40, 28, 16));
+		UOverlaySlot* BoxSlot = Frame->AddChildToOverlay(Box);
+		BoxSlot->SetPadding(FMargin(0, 22, 0, 0));
+		BoxSlot->SetHorizontalAlignment(HAlign_Fill);
+		BoxSlot->SetVerticalAlignment(VAlign_Fill);
 
-		UVerticalBox* Stack = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("Stack"));
+		UVerticalBox* Stack = WidgetTree->ConstructWidget<UVerticalBox>();
 		Box->SetContent(Stack);
-
-		auto MakeText = [this, Stack](const TCHAR* Name, const FLinearColor& Colour, int32 Size, const TCHAR* Weight)
+		auto MakeText = [this](const TCHAR* Name, const FLinearColor& Colour, int32 Size)
 		{
 			UTextBlock* T = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), Name);
 			T->SetColorAndOpacity(FSlateColor(Colour));
-			T->SetFont(FCoreStyle::GetDefaultFontStyle(Weight, Size));
+			T->SetFont(VillageUI::Font(Size));
 			T->SetAutoWrapText(true);
-			Stack->AddChildToVerticalBox(T)->SetPadding(FMargin(0.0f, 4.0f));
 			return T;
 		};
-		NameText = MakeText(TEXT("Name"), FLinearColor(0.99f, 0.78f, 0.35f), 24, TEXT("Bold"));
-		MoodText = MakeText(TEXT("Mood"), FLinearColor(0.55f, 0.85f, 0.95f), 14, TEXT("Regular"));
+
+		UBorder* NamePlate = WidgetTree->ConstructWidget<UBorder>();
+		NamePlate->SetBrush(VillageUI::Frame());
+		NamePlate->SetPadding(FMargin(22, 8));
+		NameText = MakeText(TEXT("Name"), VillageUI::Gold, 4);
+		NameText->SetAutoWrapText(false);
+		NamePlate->SetContent(NameText);
+		UOverlaySlot* NameSlot = Frame->AddChildToOverlay(NamePlate);
+		NameSlot->SetHorizontalAlignment(HAlign_Left);
+		NameSlot->SetVerticalAlignment(VAlign_Top);
+		NameSlot->SetPadding(FMargin(24, 0, 0, 0));
+
+		MoodText = MakeText(TEXT("Mood"), VillageUI::Muted, 3);
 		MoodText->SetVisibility(ESlateVisibility::Collapsed);
-		PlayerText = MakeText(TEXT("Player"), FLinearColor(0.55f, 0.75f, 0.98f), 18, TEXT("Italic"));
-		BodyText = MakeText(TEXT("Body"), FLinearColor(0.96f, 0.95f, 0.9f), 22, TEXT("Regular"));
+		Stack->AddChildToVerticalBox(MoodText)->SetPadding(FMargin(0, 0, 0, 6));
+		PlayerText = MakeText(TEXT("Player"), VillageUI::Muted, 3);
+		Stack->AddChildToVerticalBox(PlayerText)->SetPadding(FMargin(0, 0, 0, 8));
+		BodyText = MakeText(TEXT("Body"), VillageUI::Text, 3);
+		USizeBox* BodySpace = WidgetTree->ConstructWidget<USizeBox>();
+		BodySpace->SetMinDesiredHeight(74);
+		BodySpace->SetContent(BodyText);
+		Stack->AddChildToVerticalBox(BodySpace);
 
 		InputBox = WidgetTree->ConstructWidget<UEditableTextBox>(UEditableTextBox::StaticClass(), TEXT("Input"));
 		FEditableTextBoxStyle InputStyle = InputBox->GetWidgetStyle();
-		const FLinearColor InputInk(0.96f, 0.95f, 0.90f);
-		InputStyle.SetBackgroundColor(FSlateColor(FLinearColor(0.11f, 0.09f, 0.18f)));
-		InputStyle.SetForegroundColor(FSlateColor(InputInk));
-		InputStyle.SetFocusedForegroundColor(FSlateColor(InputInk));
-		InputStyle.TextStyle.SetColorAndOpacity(FSlateColor(InputInk));
+		const FSlateBrush InputFrame = VillageUI::Frame();
+		InputStyle.SetBackgroundImageNormal(InputFrame).SetBackgroundImageHovered(InputFrame).SetBackgroundImageFocused(InputFrame);
+		InputStyle.SetPadding(FMargin(16, 8)).SetFont(VillageUI::Font(3));
+		InputStyle.SetBackgroundColor(FSlateColor(FLinearColor::White));
+		InputStyle.SetForegroundColor(FSlateColor(VillageUI::Text));
+		InputStyle.SetFocusedForegroundColor(FSlateColor(VillageUI::Text));
+		InputStyle.TextStyle.SetColorAndOpacity(FSlateColor(VillageUI::Text));
 		InputBox->SetWidgetStyle(InputStyle);
 		InputBox->SetHintText(FText::FromString(TEXT("Say something...")));
 		InputBox->OnTextCommitted.AddDynamic(this, &UVillageDialogueWidget::HandleCommitted);
@@ -95,36 +129,60 @@ TSharedRef<SWidget> UVillageDialogueWidget::RebuildWidget()
 			ActionRow->AddChildToHorizontalBox(B)->SetPadding(FMargin(0.0f, 0.0f, 10.0f, 0.0f));
 			return B;
 		};
-		AddAction(MakeButton(TEXT("give"), TEXT("Give..."), 16, [this]() { OpenItemPanel(TEXT("give")); }));
-		AddAction(MakeButton(TEXT("ask_work"), TEXT("Ask for work"), 16, [this]() { SubmitAction(TEXT("ask_work"), {}); }));
-		AddAction(MakeButton(TEXT("buy"), TEXT("Buy..."), 16, [this]() { OpenItemPanel(TEXT("buy")); }));
-		AddAction(MakeButton(TEXT("sell"), TEXT("Sell..."), 16, [this]() { OpenItemPanel(TEXT("sell")); }));
-		AcceptButton = AddAction(MakeButton(TEXT("accept"), TEXT("Accept"), 16, [this]() { SubmitAction(TEXT("accept"), {}); }));
-		PassOnButton = AddAction(MakeButton(TEXT("pass_on"), TEXT("Pass on"), 16, [this]() { SubmitAction(TEXT("pass_on"), {}); }));
-		DeclineButton = AddAction(MakeButton(TEXT("decline"), TEXT("Decline"), 16, [this]() { SubmitAction(TEXT("decline"), {}); }));
-		AcceptButton->SetBackgroundColor(FLinearColor(0.2f, 0.45f, 0.25f, 1.0f));
-		DeclineButton->SetBackgroundColor(FLinearColor(0.5f, 0.2f, 0.2f, 1.0f));
-		Stack->AddChildToVerticalBox(ActionRow)->SetPadding(FMargin(0.0f, 6.0f));
+		AddAction(MakeButton(TEXT("give"), TEXT("Give..."), 3, [this]() { OpenItemPanel(TEXT("give")); }));
+		AddAction(MakeButton(TEXT("ask_work"), TEXT("Ask for work"), 3, [this]() { SubmitAction(TEXT("ask_work"), {}); }));
+		AddAction(MakeButton(TEXT("buy"), TEXT("Buy..."), 3, [this]() { OpenItemPanel(TEXT("buy")); }));
+		AddAction(MakeButton(TEXT("sell"), TEXT("Sell..."), 3, [this]() { OpenItemPanel(TEXT("sell")); }));
+		AcceptButton = AddAction(MakeButton(TEXT("accept"), TEXT("Accept"), 3, [this]() { SubmitAction(TEXT("accept"), {}); }));
+		PassOnButton = AddAction(MakeButton(TEXT("pass_on"), TEXT("Pass on"), 3, [this]() { SubmitAction(TEXT("pass_on"), {}); }));
+		DeclineButton = AddAction(MakeButton(TEXT("decline"), TEXT("Decline"), 3, [this]() { SubmitAction(TEXT("decline"), {}); }));
+		Stack->AddChildToVerticalBox(ActionRow)->SetPadding(FMargin(0, 0, 0, 4));
 
-		HintText = MakeText(TEXT("Hint"), FLinearColor(0.72f, 0.74f, 0.83f), 15, TEXT("Regular"));
-		HintText->SetJustification(ETextJustify::Right);
+		UHorizontalBox* Hints = WidgetTree->ConstructWidget<UHorizontalBox>();
+		auto AddKey = [this, Hints, &MakeText](const TCHAR* Key, const TCHAR* Name)
+		{
+			UHorizontalBox* Hint = WidgetTree->ConstructWidget<UHorizontalBox>();
+			UBorder* Cap = WidgetTree->ConstructWidget<UBorder>();
+			Cap->SetBrush(VillageUI::Frame());
+			Cap->SetPadding(FMargin(10, 6));
+			UTextBlock* Glyph = MakeText(Key, VillageUI::Gold, 2);
+			Glyph->SetText(FText::FromString(Key));
+			Cap->SetContent(Glyph);
+			Hint->AddChildToHorizontalBox(Cap);
+			UTextBlock* Verb = MakeText(Name, VillageUI::Muted, 2);
+			UHorizontalBoxSlot* VerbSlot = Hint->AddChildToHorizontalBox(Verb);
+			VerbSlot->SetPadding(FMargin(6, 0, 0, 0));
+			VerbSlot->SetVerticalAlignment(VAlign_Center);
+			Hints->AddChildToHorizontalBox(Hint)->SetPadding(FMargin(12, 0, 0, 0));
+			return Verb;
+		};
+		EnterHint = AddKey(TEXT("Enter"), TEXT("EnterVerb"));
+		EscapeHint = AddKey(TEXT("Esc"), TEXT("EscapeVerb"));
+		Stack->AddChildToVerticalBox(Hints)->SetHorizontalAlignment(HAlign_Right);
 
-		UCanvasPanelSlot* CS = Root->AddChildToCanvas(Box);
-		CS->SetAnchors(FAnchors(0.2f, 0.66f, 0.8f, 0.96f));
-		CS->SetOffsets(FMargin(0.0f));
-
-		// the item list sits above the dialogue box, growing upward from its top-right corner
+		// The menu grows above the box, even when a long reply changes the box height.
 		ItemPanel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("ItemPanel"));
-		ItemPanel->SetBrushColor(FLinearColor(0.07f, 0.05f, 0.12f, 0.95f));
-		ItemPanel->SetPadding(FMargin(18.0f, 12.0f));
+		ItemPanel->SetBrush(VillageUI::Frame());
+		ItemPanel->SetPadding(FMargin(20, 14));
 		ItemList = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("ItemList"));
-		ItemPanel->SetContent(ItemList);
+		UScrollBox* Scroll = WidgetTree->ConstructWidget<UScrollBox>();
+		Scroll->SetScrollBarVisibility(ESlateVisibility::Collapsed);
+		Scroll->AddChild(ItemList);
+		USizeBox* MenuSize = WidgetTree->ConstructWidget<USizeBox>();
+		MenuSize->SetMaxDesiredHeight(360);
+		MenuSize->SetContent(Scroll);
+		ItemPanel->SetContent(MenuSize);
 		ItemPanel->SetVisibility(ESlateVisibility::Collapsed);
-		UCanvasPanelSlot* PS = Root->AddChildToCanvas(ItemPanel);
-		PS->SetAutoSize(true);
-		PS->SetAnchors(FAnchors(0.8f, 0.66f));
-		PS->SetAlignment(FVector2D(1.0f, 1.0f));
-		PS->SetPosition(FVector2D(0.0f, -8.0f));
+		UVerticalBoxSlot* MenuSlot = Window->AddChildToVerticalBox(ItemPanel);
+		MenuSlot->SetHorizontalAlignment(HAlign_Right);
+		MenuSlot->SetPadding(FMargin(0, 0, 0, 12));
+		Window->AddChildToVerticalBox(Frame)->SetHorizontalAlignment(HAlign_Fill);
+
+		UCanvasPanelSlot* CS = Root->AddChildToCanvas(Window);
+		CS->SetAnchors(FAnchors(0.18f, 1.0f, 0.82f, 1.0f));
+		CS->SetAlignment(FVector2D(0, 1));
+		CS->SetOffsets(FMargin(0, -30, 0, 0));
+		CS->SetAutoSize(true);
 	}
 	return Super::RebuildWidget();
 }
@@ -181,12 +239,19 @@ void UVillageDialogueWidget::EnterInputState(bool bFocus)
 	State = EState::Input;
 	InputBox->SetText(FText::GetEmpty());
 	InputBox->SetVisibility(ESlateVisibility::Visible);
-	HintText->SetText(FText::FromString(TEXT("[Enter] say   [Esc] leave   or click a button")));
+	SetKeyHints(TEXT("Say"), TEXT("Leave"));
 	RefreshActions();
 	if (bFocus)
 	{
 		InputBox->SetKeyboardFocus();
 	}
+}
+
+void UVillageDialogueWidget::SetKeyHints(const TCHAR* EnterVerb, const TCHAR* EscapeVerb)
+{
+	EnterHint->GetParent()->SetVisibility(EnterVerb ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	EnterHint->SetText(EnterVerb ? FText::FromString(EnterVerb) : FText::GetEmpty());
+	EscapeHint->SetText(FText::FromString(EscapeVerb));
 }
 
 void UVillageDialogueWidget::RefreshActions()
@@ -206,7 +271,7 @@ void UVillageDialogueWidget::StartWaiting(const FString& PlayerLine)
 	PlayerText->SetText(FText::FromString(FString::Printf(TEXT("You: %s"), *PlayerLine)));
 	PlayerText->SetVisibility(ESlateVisibility::Visible);
 	InputBox->SetVisibility(ESlateVisibility::Collapsed);
-	HintText->SetText(FText::FromString(TEXT("[Esc] leave")));
+	SetKeyHints(nullptr, TEXT("Leave"));
 	BodyText->SetText(FText::FromString(TEXT(".")));
 	State = EState::Waiting;
 	DotTimer = 0.0f;
@@ -290,45 +355,45 @@ void UVillageDialogueWidget::OpenItemPanel(const FString& Mode)
 	QuantityTexts.Reset();
 	Quantities.Reset();
 
-	auto MakeLabel = [this](const FString& Text, const FLinearColor& Colour, int32 Size, const TCHAR* Weight)
+	auto MakeLabel = [this](const FString& Text, const FLinearColor& Colour, int32 Size)
 	{
 		UTextBlock* T = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 		T->SetText(FText::FromString(Text));
 		T->SetColorAndOpacity(FSlateColor(Colour));
-		T->SetFont(FCoreStyle::GetDefaultFontStyle(Weight, Size));
+		T->SetFont(VillageUI::Font(Size));
 		return T;
 	};
 	const TCHAR* Title = Mode == TEXT("give") ? TEXT("Give what?") : Mode == TEXT("buy") ? TEXT("Buy what?") : TEXT("Sell what?");
-	ItemList->AddChildToVerticalBox(MakeLabel(Title, FLinearColor(0.99f, 0.78f, 0.35f), 20, TEXT("Bold")))->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 8.0f));
+	ItemList->AddChildToVerticalBox(MakeLabel(Title, VillageUI::Gold, 4))->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 8.0f));
 
 	if (Rows.Num() == 0)
 	{
 		const TCHAR* Empty = Mode == TEXT("give") ? TEXT("You are carrying nothing.") : TEXT("Nothing can be traded right now.");
-		ItemList->AddChildToVerticalBox(MakeLabel(Empty, FLinearColor(0.7f, 0.7f, 0.78f), 16, TEXT("Italic")));
+		ItemList->AddChildToVerticalBox(MakeLabel(Empty, VillageUI::Muted, 3));
 	}
 	for (const FVillageItemRow& Row : Rows)
 	{
 		Quantities.Add(Row.Item, 1);
 		UHorizontalBox* Line = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 
-		UTextBlock* Label = MakeLabel(Row.Label, FLinearColor(0.96f, 0.95f, 0.9f), 17, TEXT("Regular"));
+		UTextBlock* Label = MakeLabel(Row.Label, VillageUI::Text, 3);
 		UHorizontalBoxSlot* LS = Line->AddChildToHorizontalBox(Label);
 		LS->SetVerticalAlignment(VAlign_Center);
 		LS->SetPadding(FMargin(0.0f, 0.0f, 24.0f, 0.0f));
 		LS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 
 		const FString Item = Row.Item;
-		Line->AddChildToHorizontalBox(MakeButton(TEXT("minus:") + Item, TEXT("-"), 16, [this, Item]() { ChangeQuantity(Item, -1); }))->SetPadding(FMargin(2.0f));
-		UTextBlock* Qty = MakeLabel(TEXT("1"), FLinearColor(0.97f, 0.93f, 0.8f), 18, TEXT("Bold"));
+		Line->AddChildToHorizontalBox(MakeButton(TEXT("minus:") + Item, TEXT("-"), 3, [this, Item]() { ChangeQuantity(Item, -1); }))->SetPadding(FMargin(2.0f));
+		UTextBlock* Qty = MakeLabel(TEXT("1"), VillageUI::Gold, 3);
 		Qty->SetMinDesiredWidth(34.0f);
 		Qty->SetJustification(ETextJustify::Center);
 		UHorizontalBoxSlot* QS = Line->AddChildToHorizontalBox(Qty);
 		QS->SetVerticalAlignment(VAlign_Center);
 		QuantityTexts.Add(Item, Qty);
-		Line->AddChildToHorizontalBox(MakeButton(TEXT("plus:") + Item, TEXT("+"), 16, [this, Item]() { ChangeQuantity(Item, +1); }))->SetPadding(FMargin(2.0f));
+		Line->AddChildToHorizontalBox(MakeButton(TEXT("plus:") + Item, TEXT("+"), 3, [this, Item]() { ChangeQuantity(Item, +1); }))->SetPadding(FMargin(2.0f));
 
 		const FString Verb = Mode == TEXT("give") ? TEXT("Give") : Mode == TEXT("buy") ? TEXT("Buy") : TEXT("Sell");
-		UVillageActionButton* Go = MakeButton(TEXT("go:") + Item, Verb, 16, [this, Item, Mode]()
+		UVillageActionButton* Go = MakeButton(TEXT("go:") + Item, Verb, 3, [this, Item, Mode]()
 		{
 			const int32 Q = Quantities.FindRef(Item);
 			if (Q > 0)
@@ -336,7 +401,6 @@ void UVillageDialogueWidget::OpenItemPanel(const FString& Mode)
 				SubmitAction(Mode, {{Item, Q}});
 			}
 		});
-		Go->SetBackgroundColor(FLinearColor(0.2f, 0.45f, 0.25f, 1.0f));
 		Line->AddChildToHorizontalBox(Go)->SetPadding(FMargin(12.0f, 2.0f, 0.0f, 2.0f));
 
 		ItemList->AddChildToVerticalBox(Line)->SetPadding(FMargin(0.0f, 3.0f));
@@ -433,7 +497,7 @@ void UVillageDialogueWidget::ShowLine(const FString& Text, const FString& Bark)
 		UE_LOG(LogTemp, Log, TEXT("[rs] box: line shown%s"), bFarewell ? TEXT(" (goodbye)") : TEXT("")); // an opening line, or a goodbye nobody prompted
 	}
 	SentAt = 0.0;
-	HintText->SetText(FText::FromString(TEXT("[Enter] skip   [Esc] leave")));
+	SetKeyHints(TEXT("Skip"), TEXT("Leave"));
 	if (!Bark.IsEmpty() && BarkVolume > 0.0f)
 	{
 		const FString AudioFile = TEXT("data/audio.json");
@@ -472,7 +536,7 @@ void UVillageDialogueWidget::FinishTyping()
 		State = EState::Input; // done typing; input stays hidden and blocked while bFarewell
 		FarewellLeft = 3.5f; // let the goodbye be read, then the box closes (spec C3)
 		InputBox->SetVisibility(ESlateVisibility::Collapsed);
-		HintText->SetText(FText::FromString(TEXT("[Esc] close")));
+		SetKeyHints(nullptr, TEXT("Close"));
 		return;
 	}
 	EnterInputState();
@@ -484,7 +548,7 @@ void UVillageDialogueWidget::BeginFarewell()
 	FarewellLeft = -1.0f;
 	PlayerText->SetVisibility(ESlateVisibility::Collapsed);
 	InputBox->SetVisibility(ESlateVisibility::Collapsed);
-	HintText->SetText(FText::FromString(TEXT("[Esc] close")));
+	SetKeyHints(nullptr, TEXT("Close"));
 	BodyText->SetText(FText::FromString(TEXT(".")));
 	State = EState::Waiting;
 	DotTimer = 0.0f;

@@ -4,7 +4,10 @@
 #include "Blueprint/UserWidget.h"
 #include "VillageHudWidget.generated.h"
 
+class UHorizontalBox;
+class UImage;
 class UTextBlock;
+class UVillageInventorySubsystem;
 
 /**
  * Small always-on status panel in the top-left corner, built in code: day and time of day, what the player carries, and the
@@ -27,9 +30,18 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> TimeText;
 	UPROPERTY(Transient)
-	TObjectPtr<UTextBlock> ItemsText;
+	TObjectPtr<UTextBlock> CarryLabel;
+	UPROPERTY(Transient)
+	TObjectPtr<UHorizontalBox> ItemRow;
+	UPROPERTY(Transient)
+	TObjectPtr<UImage> ClockIcon;
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> TaskText;
 
+	void UpdateInventory(const UVillageInventorySubsystem& Inventory);
+	FString CarryContents;
+	bool bInventoryReady = false;
+	bool bClockReady = false;
+	bool bWasNight = false;
 	float Refresh = 0.0f;
 };

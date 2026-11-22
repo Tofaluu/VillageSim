@@ -105,6 +105,7 @@ private:
 
 	UVillageActionButton* MakeButton(const FString& Key, const FString& Label, int32 FontSize, TFunction<void()> Fn);
 	void RefreshActions();
+	void SetKeyHints(const TCHAR* EnterVerb, const TCHAR* EscapeVerb);
 	void OpenItemPanel(const FString& Mode);
 	void HideItemPanel();
 	void SubmitAction(const FString& Kind, const TArray<TPair<FString, int32>>& Items);
@@ -126,7 +127,10 @@ private:
 	TObjectPtr<UEditableTextBox> InputBox;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UTextBlock> HintText;
+	TObjectPtr<UTextBlock> EnterHint;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> EscapeHint;
 
 	// the always-visible action buttons
 	UPROPERTY(Transient)

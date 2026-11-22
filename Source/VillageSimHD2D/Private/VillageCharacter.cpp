@@ -380,7 +380,7 @@ void AVillageCharacter::ShowBubble(const FString& Text, float Seconds)
 	BubbleLine = Text; // the panel wraps it
 	if (UVillageBubbleWidget* W = BubbleWidget(Bubble))
 	{
-		W->SetLine(Text, FLinearColor(1.0f, 0.93f, 0.72f), 17);
+		W->SetLine(Text);
 	}
 	Bubble->SetVisibility(true);
 	BubbleUntil = GetWorld()->GetTimeSeconds() + Seconds;
@@ -541,7 +541,7 @@ void AVillageCharacter::SetDebugText(const FString& Text)
 	}
 	if (UVillageBubbleWidget* W = BubbleWidget(DebugText))
 	{
-		W->SetLine(Text, FLinearColor(0.65f, 0.9f, 1.0f), 11);
+		W->SetLine(Text, true);
 	}
 	DebugText->SetVisibility(true);
 }

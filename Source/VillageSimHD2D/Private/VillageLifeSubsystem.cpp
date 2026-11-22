@@ -156,7 +156,7 @@ namespace
 			}
 		}));
 
-	bool GMoodInBox = true; // testing aid, on for now (ROADMAP: switch off before others play)
+	bool GMoodInBox = true; // only displayed in village.Debug mode
 	FAutoConsoleCommand GMoodInBoxCmd(TEXT("village.MoodInBox"), TEXT("village.MoodInBox <0|1>: show the villager's mood, trust and what pulls it away in the dialogue box (testing)"),
 		FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
 		{
@@ -750,7 +750,7 @@ void UVillageLifeSubsystem::Tick(float DeltaTime)
 			const AVillageCharacter* Npc = Player->GetTalkingTo();
 			const FVillageLife::FVillager* Vil = Npc ? Find(Npc->EntityID) : nullptr;
 			FString Info;
-			if (GMoodInBox && Vil)
+			if (bDebug && GMoodInBox && Vil)
 			{
 				int32 Trust = 0;
 				if (const UVillageMemorySubsystem* M = GetWorld()->GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>())

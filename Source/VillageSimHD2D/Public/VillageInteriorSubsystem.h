@@ -22,6 +22,7 @@ class VILLAGESIMHD2D_API UVillageInteriorSubsystem : public UTickableWorldSubsys
 public:
 	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
 	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
+	virtual void Deinitialize() override;
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UVillageInteriorSubsystem, STATGROUP_Tickables); }
 
@@ -46,9 +47,14 @@ private:
 		float Opacity = 1.0f;
 	};
 
+	bool RegisterActor(AActor* Actor);
+	void OnLevelAddedToWorld(ULevel* Level, UWorld* World);
+	void OnLevelRemovedFromWorld(ULevel* Level, UWorld* World);
 	void SetCut(const FString& Name, bool bHidden);
 	void UpdateOcclusion(const class APawn* Player, float DeltaTime);
 
 	TMap<FString, FBuilding> Buildings;
 	FString Inside;
+	FDelegateHandle LevelAddedHandle;
+	FDelegateHandle LevelRemovedHandle;
 };

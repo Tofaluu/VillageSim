@@ -2,6 +2,7 @@
 
 #include "Dom/JsonObject.h"
 #include "Engine/GameInstance.h"
+#include "Engine/Level.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
@@ -97,35 +98,111 @@ void UVillageGatherSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	UE_LOG(LogVillageGather, Log, TEXT("gathering: %d spots"), Spots.Num());
 }
 
-void UVillageGatherSubsystem::OnWorldBeginPlay(UWorld& InWorld)
+bool UVillageGatherSubsystem::RegisterActor(AActor* Actor)
 {
-	Super::OnWorldBeginPlay(InWorld);
-	for (TActorIterator<AActor> It(&InWorld); It; ++It)
+	if (!Actor)
 	{
-		for (const FName& Tag : It->Tags)
+		return false;
+	}
+	bool bMatched = false;
+	for (const FName& Tag : Actor->Tags)
+	{
+		TArray<FString> Parts;
+		Tag.ToString().ParseIntoArray(Parts, TEXT(":"));
+		if (Parts.Num() == 3 && Parts[0] == TEXT("gather"))
 		{
-			TArray<FString> Parts;
-			Tag.ToString().ParseIntoArray(Parts, TEXT(":"));
-			if (Parts.Num() == 3 && Parts[0] == TEXT("gather"))
+			const int32 N = FCString::Atoi(*Parts[2]);
+			for (FSpot& S : Spots)
 			{
-				for (FSpot& S : Spots)
+				if (S.Id == Parts[1] && N >= 1)
 				{
-					const int32 N = FCString::Atoi(*Parts[2]);
-					if (S.Id == Parts[1] && N >= 1)
+					if (S.Pieces.Num() < N)
 					{
-						if (S.Pieces.Num() < N)
-						{
-							S.Pieces.SetNum(N);
-						}
-						S.Pieces[N - 1].Add(*It);
+						S.Pieces.SetNum(N);
+					}
+					if (!S.Pieces[N - 1].Contains(Actor))
+					{
+						S.Pieces[N - 1].Add(Actor);
+						bMatched = true;
 					}
 				}
 			}
 		}
 	}
+	return bMatched;
+}
+
+void UVillageGatherSubsystem::OnWorldBeginPlay(UWorld& InWorld)
+{
+	Super::OnWorldBeginPlay(InWorld);
+	int32 Pieces = 0;
+	for (TActorIterator<AActor> It(&InWorld); It; ++It)
+	{
+		if (RegisterActor(*It))
+		{
+			++Pieces;
+		}
+	}
 	for (FSpot& S : Spots)
 	{
 		UpdateVisuals(S);
+	}
+	LevelAddedHandle = FWorldDelegates::LevelAddedToWorld.AddUObject(this, &UVillageGatherSubsystem::OnLevelAddedToWorld);
+	LevelRemovedHandle = FWorldDelegates::LevelRemovedFromWorld.AddUObject(this, &UVillageGatherSubsystem::OnLevelRemovedFromWorld);
+	UE_LOG(LogVillageGather, Log, TEXT("gathering: %d pieces across %d spots"), Pieces, Spots.Num());
+}
+
+void UVillageGatherSubsystem::Deinitialize()
+{
+	if (LevelAddedHandle.IsValid())
+	{
+		FWorldDelegates::LevelAddedToWorld.Remove(LevelAddedHandle);
+		LevelAddedHandle.Reset();
+	}
+	if (LevelRemovedHandle.IsValid())
+	{
+		FWorldDelegates::LevelRemovedFromWorld.Remove(LevelRemovedHandle);
+		LevelRemovedHandle.Reset();
+	}
+	Super::Deinitialize();
+}
+
+void UVillageGatherSubsystem::OnLevelAddedToWorld(ULevel* Level, UWorld* World)
+{
+	if (!Level || World != GetWorld())
+	{
+		return;
+	}
+	int32 Added = 0;
+	for (AActor* Actor : Level->Actors)
+	{
+		if (RegisterActor(Actor))
+		{
+			++Added;
+		}
+	}
+	if (Added > 0)
+	{
+		for (FSpot& S : Spots)
+		{
+			UpdateVisuals(S);
+		}
+		UE_LOG(LogVillageGather, Log, TEXT("gathering (streamed +%d): %d spots"), Added, Spots.Num());
+	}
+}
+
+void UVillageGatherSubsystem::OnLevelRemovedFromWorld(ULevel* Level, UWorld* World)
+{
+	if (World != GetWorld())
+	{
+		return;
+	}
+	for (FSpot& S : Spots)
+	{
+		for (TArray<TWeakObjectPtr<AActor>>& Unit : S.Pieces)
+		{
+			Unit.RemoveAll([Level](const TWeakObjectPtr<AActor>& A) { return !A.IsValid() || (Level && A->GetLevel() == Level); });
+		}
 	}
 }
 

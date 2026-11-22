@@ -22,6 +22,7 @@ public:
 	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
+	virtual void Deinitialize() override;
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UVillageGatherSubsystem, STATGROUP_Tickables); }
 
@@ -44,6 +45,9 @@ private:
 		TArray<TArray<TWeakObjectPtr<AActor>>> Pieces; // index n-1: the actors that show unit n (a bush and its flowers)
 	};
 
+	bool RegisterActor(AActor* Actor);
+	void OnLevelAddedToWorld(ULevel* Level, UWorld* World);
+	void OnLevelRemovedFromWorld(ULevel* Level, UWorld* World);
 	double NowHours() const;
 	void UpdateVisuals(FSpot& S);
 	void Save() const;
@@ -52,4 +56,6 @@ private:
 	TArray<FSpot> Spots;
 	float Radius = 170.0f;
 	float Accum = 0.0f;
+	FDelegateHandle LevelAddedHandle;
+	FDelegateHandle LevelRemovedHandle;
 };

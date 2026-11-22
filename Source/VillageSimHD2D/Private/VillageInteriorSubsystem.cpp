@@ -4,17 +4,43 @@
 #include "Materials/MaterialInstanceDynamic.h"
 
 #include "Components/PrimitiveComponent.h"
+#include "Engine/Level.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
+#if WITH_EDITOR
+#include "WorldPartition/WorldPartition.h"
+#endif
 
 DEFINE_LOG_CATEGORY_STATIC(LogVillageInterior, Log, All);
 
 namespace
 {
+#if WITH_EDITOR
+	FAutoConsoleCommandWithWorldAndArgs GSetWPStreamingCmd(TEXT("village.SetWorldPartitionStreaming"),
+		TEXT("village.SetWorldPartitionStreaming <0|1>: toggle World Partition streaming on the active editor map and mark it dirty"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			UWorldPartition* WP = World ? World->GetWorldPartition() : nullptr;
+			if (!WP || Args.Num() < 1)
+			{
+				UE_LOG(LogVillageInterior, Warning, TEXT("[village.SetWorldPartitionStreaming] missing world partition or 0/1 arg"));
+				return;
+			}
+			const bool bEnable = FCString::Atoi(*Args[0]) != 0;
+			WP->SetEnableStreaming(bEnable);
+			WP->MarkPackageDirty();
+			if (World->PersistentLevel)
+			{
+				World->PersistentLevel->MarkPackageDirty();
+			}
+			UE_LOG(LogVillageInterior, Log, TEXT("[village.SetWorldPartitionStreaming] %s streaming=%d"), *World->GetName(), bEnable ? 1 : 0);
+		}));
+#endif
+
 	FAutoConsoleCommandWithWorldAndArgs GInteriorCmd(TEXT("village.Interior"), TEXT("village.Interior: log the building the player is in"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* World)
 		{
@@ -43,39 +69,128 @@ bool UVillageInteriorSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 	return Super::ShouldCreateSubsystem(Outer) && W && W->IsGameWorld();
 }
 
+bool UVillageInteriorSubsystem::RegisterActor(AActor* Actor)
+{
+	if (!Actor)
+	{
+		return false;
+	}
+	bool bMatched = false;
+	for (const FName& Tag : Actor->Tags)
+	{
+		const FString T = Tag.ToString();
+		FString Name;
+		if (T.Split(TEXT(":"), nullptr, &Name) && T.StartsWith(TEXT("interior:")))
+		{
+			FVector Origin, Extent;
+			Actor->GetActorBounds(false, Origin, Extent);
+			FBuilding& B = Buildings.FindOrAdd(Name);
+			B.Floor = FBox2D(FVector2D(Origin.X - Extent.X, Origin.Y - Extent.Y), FVector2D(Origin.X + Extent.X, Origin.Y + Extent.Y));
+			B.FloorZ = Origin.Z + Extent.Z;
+			bMatched = true;
+		}
+		else if (T.StartsWith(TEXT("cut:")) && T.Split(TEXT(":"), nullptr, &Name))
+		{
+			FBuilding& B = Buildings.FindOrAdd(Name);
+			if (!B.Cut.Contains(Actor))
+			{
+				B.Cut.Add(Actor);
+				bMatched = true;
+				if (Inside == Name)
+				{
+					TArray<UPrimitiveComponent*> Prims;
+					Actor->GetComponents<UPrimitiveComponent>(Prims);
+					for (UPrimitiveComponent* C : Prims)
+					{
+						C->SetCastHiddenShadow(true);
+						C->SetHiddenInGame(true);
+					}
+				}
+			}
+		}
+		else if (T.StartsWith(TEXT("occluder:")) && T.Split(TEXT(":"), nullptr, &Name))
+		{
+			FBuilding& B = Buildings.FindOrAdd(Name);
+			if (!B.Shell.Contains(Actor))
+			{
+				B.Shell.Add(Actor);
+				bMatched = true;
+			}
+		}
+	}
+	return bMatched;
+}
+
 void UVillageInteriorSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);
 	for (TActorIterator<AActor> It(&InWorld); It; ++It)
 	{
-		for (const FName& Tag : It->Tags)
-		{
-			const FString T = Tag.ToString();
-			FString Name;
-			if (T.Split(TEXT(":"), nullptr, &Name) && T.StartsWith(TEXT("interior:")))
-			{
-				FVector Origin, Extent;
-				It->GetActorBounds(false, Origin, Extent);
-				FBuilding& B = Buildings.FindOrAdd(Name);
-				B.Floor = FBox2D(FVector2D(Origin.X - Extent.X, Origin.Y - Extent.Y), FVector2D(Origin.X + Extent.X, Origin.Y + Extent.Y));
-				B.FloorZ = Origin.Z + Extent.Z;
-			}
-			else if (T.StartsWith(TEXT("cut:")) && T.Split(TEXT(":"), nullptr, &Name))
-			{
-				Buildings.FindOrAdd(Name).Cut.Add(*It);
-			}
-			else if (T.StartsWith(TEXT("occluder:")) && T.Split(TEXT(":"), nullptr, &Name))
-			{
-				Buildings.FindOrAdd(Name).Shell.Add(*It);
-			}
-		}
+		RegisterActor(*It);
 	}
+	LevelAddedHandle = FWorldDelegates::LevelAddedToWorld.AddUObject(this, &UVillageInteriorSubsystem::OnLevelAddedToWorld);
+	LevelRemovedHandle = FWorldDelegates::LevelRemovedFromWorld.AddUObject(this, &UVillageInteriorSubsystem::OnLevelRemovedFromWorld);
 	int32 Pieces = 0;
 	for (const TPair<FString, FBuilding>& B : Buildings)
 	{
 		Pieces += B.Value.Cut.Num();
 	}
 	UE_LOG(LogVillageInterior, Log, TEXT("interiors: %d buildings, %d cutaway pieces"), Buildings.Num(), Pieces);
+}
+
+void UVillageInteriorSubsystem::Deinitialize()
+{
+	if (LevelAddedHandle.IsValid())
+	{
+		FWorldDelegates::LevelAddedToWorld.Remove(LevelAddedHandle);
+		LevelAddedHandle.Reset();
+	}
+	if (LevelRemovedHandle.IsValid())
+	{
+		FWorldDelegates::LevelRemovedFromWorld.Remove(LevelRemovedHandle);
+		LevelRemovedHandle.Reset();
+	}
+	Super::Deinitialize();
+}
+
+void UVillageInteriorSubsystem::OnLevelAddedToWorld(ULevel* Level, UWorld* World)
+{
+	if (!Level || World != GetWorld())
+	{
+		return;
+	}
+	int32 Added = 0;
+	for (AActor* Actor : Level->Actors)
+	{
+		if (RegisterActor(Actor))
+		{
+			++Added;
+		}
+	}
+	if (Added > 0)
+	{
+		int32 Pieces = 0;
+		for (const TPair<FString, FBuilding>& B : Buildings)
+		{
+			Pieces += B.Value.Cut.Num();
+		}
+		UE_LOG(LogVillageInterior, Log, TEXT("interiors (streamed +%d): %d buildings, %d cutaway pieces"), Added, Buildings.Num(), Pieces);
+	}
+}
+
+void UVillageInteriorSubsystem::OnLevelRemovedFromWorld(ULevel* Level, UWorld* World)
+{
+	if (World != GetWorld())
+	{
+		return;
+	}
+	for (TPair<FString, FBuilding>& Pair : Buildings)
+	{
+		FBuilding& B = Pair.Value;
+		B.Cut.RemoveAll([Level](const TWeakObjectPtr<AActor>& A) { return !A.IsValid() || (Level && A->GetLevel() == Level); });
+		B.Shell.RemoveAll([Level](const TWeakObjectPtr<AActor>& A) { return !A.IsValid() || (Level && A->GetLevel() == Level); });
+		B.FadeSlots.RemoveAll([](const FFadeSlot& S) { return !S.Component.IsValid(); });
+	}
 }
 
 void UVillageInteriorSubsystem::Tick(float DeltaTime)

@@ -21,6 +21,15 @@
   "_messenger_comment": "The messenger receives messenger_share times (messenger_stability_base minus the listener's stability) of the affection change toward the sender.",
   "out_of_touch_hours": 24,
   "min_affection": 0.45,
+  "orders": {
+    "_comment": "T-028. Order score is w_short times shortage fraction and diligence, plus w_busy at work, minus w_dislike times dislike. max_qty caps the requested quantity. A supplier keeps its needs and declines below refuse_below_affection. price_by_affection is [minimum affection, percent of catalogue value], first match wins, rounded once on the total.",
+    "w_short": 1.0,
+    "w_busy": 0.4,
+    "w_dislike": 0.35,
+    "refuse_below_affection": -0.6,
+    "price_by_affection": [[0.6, 75], [0.0, 100], [-1.0, 125]],
+    "max_qty": 4
+  },
   "sources": {
     "feeling": {
       "_comment": "Send when a current directed feeling and timidity or work outweigh doing it in person. min_strength prevents fading traces from generating new errands.",
@@ -53,6 +62,8 @@
   },
   "intents": {
     "_comment": "Each intent supplies a base sentence, an optional version with the cause, desirability for the listener, a reply incentive, freshness and a trusted appraisal for Pass on.",
+    "order": {"template": "{from} asks {to} for {qty} of {item}.", "valence": 0, "reply_wanted": 0, "stale_hours": 0, "sentiment": "neutral", "act": "request", "judgement": "neither"},
+    "order_refused": {"template": "{from} cannot spare {item} for {to}.", "valence": -0.2, "reply_wanted": 0, "stale_hours": 24, "sentiment": "neutral", "act": "news", "judgement": "neither"},
     "thanks": {"template": "{from} thanks {to}.", "with_cause": "{from} thanks {to}. The reason: {cause}.", "valence": 0.55, "reply_wanted": 0.06, "stale_hours": 36, "sentiment": "kind", "act": "thanks", "judgement": "praises"},
     "glad": {"template": "{from} is pleased with {to}.", "with_cause": "{from} is pleased with {to}. The reason: {cause}.", "valence": 0.35, "reply_wanted": 0.03, "stale_hours": 30, "sentiment": "kind", "act": "compliment", "judgement": "praises"},
     "upset": {"template": "{from} is angry with {to}.", "with_cause": "{from} is angry with {to}. The reason: {cause}.", "valence": -0.55, "reply_wanted": 0.1, "stale_hours": 24, "sentiment": "rude", "act": "accusation", "judgement": "blames"},
@@ -76,6 +87,7 @@
     "twisted_memory": "The player told {to} '{heard}' when {from} had said '{gist}'.",
     "faithful_memory": "The player carried this message faithfully to {to}: {gist}",
     "expired_memory": "The player promised to tell {to} '{gist}', but never delivered it.",
+    "astray_memory": "The player took the {item} from {to}, but never brought it back.",
     "original_memory": "{from} told me the original message was '{gist}'. The player passed on '{heard}'."
   }
 }

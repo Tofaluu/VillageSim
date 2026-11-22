@@ -5,6 +5,8 @@
 namespace
 {
 	const FString CommissionFile = TEXT("data/commissions.json");
+	const FString CommissionTasksFile = TEXT("data/tasks.json");
+	const FString CommissionItemsFile = TEXT("data/items.json");
 	using FCommissionObject = TSharedPtr<FJsonObject>;
 
 	struct FCommissionRules
@@ -61,9 +63,17 @@ namespace
 
 	FString CommissionFormat(const FString& Template, const FVillageCommissions::FRecord& Record)
 	{
+		FString Item = Record.Gist.Item;
+		if (!Item.IsEmpty())
+		{
+			const auto Catalogue = VillageData::Obj(VillageData::Json(CommissionItemsFile), TEXT("items"), CommissionItemsFile);
+			const TSharedPtr<FJsonObject>* Entry = nullptr;
+			if (Catalogue->TryGetObjectField(Item, Entry)) { (*Entry)->TryGetStringField(TEXT("name"), Item); }
+		}
 		const FStringFormatNamedArguments Arguments = {
 			{TEXT("from"), Record.From}, {TEXT("to"), Record.To}, {TEXT("about"), Record.Gist.About},
-			{TEXT("cause"), Record.Gist.Cause}, {TEXT("gist"), Record.Text},
+			{TEXT("cause"), Record.Gist.Cause}, {TEXT("gist"), Record.Text}, {TEXT("item"), Item},
+			{TEXT("qty"), LexToString(Record.Gist.Quantity)},
 			{TEXT("heard"), Record.Delivery.IsSet() ? Record.Delivery->Heard : FString()}
 		};
 		return FString::Format(*Template, Arguments);
@@ -87,6 +97,13 @@ namespace
 FVillageCommissions::FVillageCommissions(FVillageLife& InLife)
 	: Life(InLife), StartMinute(InLife.Minute)
 {
+	World.Coins.Add(TEXT("player"), 0);
+	World.Stock.Add(TEXT("player"));
+	for (const FString& Villager : Life.Order)
+	{
+		World.Coins.Add(Villager, 0);
+		World.Stock.Add(Villager);
+	}
 }
 
 void FVillageCommissions::ReadMeetings()
@@ -114,13 +131,21 @@ void FVillageCommissions::UpdateWorld(const FWorld& State)
 	for (const auto& Entry : State.Coins) { World.Coins.Add(Entry.Key, FMath::Max(0, Entry.Value)); }
 	for (const auto& Entry : State.Beliefs) { World.Beliefs.Add(Entry.Key, Entry.Value); }
 	for (const auto& Entry : State.LastMet) { World.LastMet.Add(Entry.Key, Entry.Value); }
+	for (const auto& Entry : State.Needs) { World.Needs.Add(Entry.Key, Entry.Value); }
+	for (const auto& Entry : State.Sells) { World.Sells.Add(Entry.Key, Entry.Value); }
+	for (const auto& Owner : State.Stock)
+	{
+		auto& Stock = World.Stock.FindOrAdd(Owner.Key);
+		for (const auto& Item : Owner.Value) { Stock.Add(Item.Key, FMath::Max(0, Item.Value)); }
+	}
 }
 
 bool FVillageCommissions::HasOffer(const FString& Villager) const
 {
 	return Records.ContainsByPredicate([&](const FRecord& R)
 	{
-		return R.From == Villager && R.State == EState::Offered && R.Expires > Life.Minute;
+		return R.From == Villager && R.State == EState::Offered && R.TimeIsOpen(Life.Minute)
+			&& (!R.IsOrder() || StockOf(R.From, R.Gist.Item) < KeepOf(R.From, R.Gist.Item));
 	});
 }
 
@@ -152,7 +177,7 @@ int32 FVillageCommissions::AvailableCoins(const FString& Name) const
 	int64 Available = World.Coins.FindRef(Name);
 	for (const FRecord& Record : Records)
 	{
-		const bool bOpen = Record.Expires > Life.Minute && (Record.State == EState::Offered || Record.State == EState::Accepted);
+		const bool bOpen = Record.TimeIsOpen(Life.Minute) && (Record.State == EState::Offered || Record.State == EState::Accepted);
 		if (Record.From == Name && (bOpen || Record.State == EState::Delivered))
 		{
 			Available -= Record.Fee;
@@ -172,7 +197,8 @@ FVillageCommissions::FRecord FVillageCommissions::MakeRecord(const FVillageLife:
 	Record.Gist = Gist;
 	Record.Sensitivity = Sensitivity;
 	Record.Valence = Rules.Num(Intent, TEXT("valence"));
-	Record.Expires = Life.Minute + FMath::RoundToInt64(60.0 * Rules.Num(Intent, TEXT("stale_hours")));
+	const double StaleHours = Rules.Num(Intent, TEXT("stale_hours"));
+	Record.Expires = StaleHours > 0.0 ? Life.Minute + FMath::RoundToInt64(60.0 * StaleHours) : 0;
 	FString Template;
 	if (Gist.Cause.IsEmpty() || !Intent->TryGetStringField(TEXT("with_cause"), Template))
 	{
@@ -203,6 +229,7 @@ FVillageCommissions::FConsider FVillageCommissions::Consider(const FString& Vill
 	const double OutOfTouchMinutes = Rules.Num(Rules.Root, TEXT("out_of_touch_hours")) * 60.0;
 	const double StrengthFloor = Rules.Num(Feeling, TEXT("min_strength"));
 	double Best = 0.0;
+	ConsiderOrders(*Sender, Result, Best);
 	auto Score = [&](const FVillageLife::FVillager& To, FGist Gist, int32 Sensitivity, const TCHAR* Why, double Value)
 	{
 		Result.Scores.Add({TEXT("word"), To.Name, Why, Value});
@@ -265,6 +292,183 @@ FVillageCommissions::FRecord* FVillageCommissions::Find(int32 Id)
 	return Id > 0 && Records.IsValidIndex(Id - 1) ? &Records[Id - 1] : nullptr;
 }
 
+int32 FVillageCommissions::StockOf(const FString& Villager, const FString& Item) const
+{
+	const auto* Stock = World.Stock.Find(Villager);
+	return Stock ? Stock->FindRef(Item) : 0;
+}
+
+int32 FVillageCommissions::KeepOf(const FString& Villager, const FString& Item) const
+{
+	if (const auto* Needs = World.Needs.Find(Villager)) { return Needs->FindRef(Item); }
+	const auto Tasks = VillageData::Json(CommissionTasksFile);
+	const auto Needs = VillageData::Obj(VillageData::Obj(Tasks, TEXT("needs"), CommissionTasksFile), TEXT("villagers"), CommissionTasksFile);
+	const TArray<TSharedPtr<FJsonValue>>* Entries = nullptr;
+	if (Needs->TryGetArrayField(Villager, Entries))
+	{
+		for (const auto& Value : *Entries)
+		{
+			const auto Need = Value->AsObject();
+			if (VillageData::Str(Need, TEXT("item"), CommissionTasksFile) == Item)
+			{
+				return FMath::Max(0, FMath::RoundToInt(VillageData::Num(Need, TEXT("keep"), CommissionTasksFile)));
+			}
+		}
+	}
+	return 0;
+}
+
+void FVillageCommissions::ConsiderOrders(const FVillageLife::FVillager& Sender, FConsider& Result, double& Best) const
+{
+	const auto Tasks = VillageData::Json(CommissionTasksFile);
+	const auto ConfigTrade = VillageData::Obj(Tasks, TEXT("trade"), CommissionTasksFile);
+	const FCommissionRules Rules;
+	const auto Orders = Rules.Obj(Rules.Root, TEXT("orders"));
+	const int32 MaxQty = FMath::RoundToInt(Rules.Num(Orders, TEXT("max_qty")));
+	if (MaxQty <= 0) { return; }
+	for (const FString& Supplier : Life.Order)
+	{
+		const auto* Stock = World.Stock.Find(Supplier);
+		if (Supplier == Sender.Name || !Stock || Stock->IsEmpty()) { continue; }
+		TArray<FString> Sells;
+		if (const auto* Override = World.Sells.Find(Supplier))
+		{
+			Sells = *Override;
+		}
+		else
+		{
+			const TSharedPtr<FJsonObject>* Trade = nullptr;
+			if (ConfigTrade->TryGetObjectField(Supplier, Trade)) { (*Trade)->TryGetStringArrayField(TEXT("sells"), Sells); }
+		}
+		for (const FString& Item : Sells)
+		{
+			const int32 Keep = KeepOf(Sender.Name, Item);
+			const int32 Short = Keep - StockOf(Sender.Name, Item);
+			if (Short <= 0 || Stock->FindRef(Item) <= 0 || Records.ContainsByPredicate([&](const FRecord& R)
+			{
+				return R.IsOrder() && R.From == Sender.Name && R.Gist.Item == Item && R.State == EState::Accepted;
+			}))
+			{
+				continue;
+			}
+			const double Busy = Sender.Activity == TEXT("work") ? Rules.Num(Orders, TEXT("w_busy")) : 0.0;
+			const double Dislike = FMath::Max(0.0, -CommissionAffection(Sender, Supplier));
+			const double Score = Rules.Num(Orders, TEXT("w_short")) * Short / Keep * Sender.Trait(TEXT("diligence"))
+				+ Busy - Rules.Num(Orders, TEXT("w_dislike")) * Dislike;
+			Result.Scores.Add({TEXT("order"), Supplier, Item, Score});
+			if (Score > Best && CanOffer(Sender.Name, 0))
+			{
+				Best = Score;
+				const FGist Gist{TEXT("order"), FString(), FString(), Item, FMath::Min(Short, MaxQty)};
+				Result.Offer = MakeRecord(Sender, Life.V[Supplier], Gist, 0);
+			}
+		}
+	}
+}
+
+FVillageCommissions::FRelayResult::FSupply FVillageCommissions::DecideSupply(const FRecord& Record) const
+{
+	FRelayResult::FSupply Supply;
+	const FCommissionRules Rules;
+	const auto Orders = Rules.Obj(Rules.Root, TEXT("orders"));
+	const double Affection = CommissionAffection(Life.V[Record.To], Record.From);
+	const int32 Spare = StockOf(Record.To, Record.Gist.Item) - KeepOf(Record.To, Record.Gist.Item);
+	const int32 PlayerRoom = MAX_int32 - StockOf(TEXT("player"), Record.Gist.Item);
+	Supply.Sent = FMath::Clamp(Spare, 0, FMath::Min(Record.Gist.Quantity, PlayerRoom));
+	if (Supply.Sent == 0 || Affection < Rules.Num(Orders, TEXT("refuse_below_affection")))
+	{
+		return {0, 0, true};
+	}
+
+	const auto Catalogue = VillageData::Obj(VillageData::Json(CommissionItemsFile), TEXT("items"), CommissionItemsFile);
+	const auto Item = VillageData::Obj(Catalogue, *Record.Gist.Item, CommissionItemsFile);
+	const double Value = VillageData::Num(Item, TEXT("value"), CommissionItemsFile);
+	const TArray<TSharedPtr<FJsonValue>>* Tiers = nullptr;
+	double Percent = 100.0;
+	if (Orders->TryGetArrayField(TEXT("price_by_affection"), Tiers))
+	{
+		for (const auto& Tier : *Tiers)
+		{
+			const auto& Fields = Tier->AsArray();
+			if (Fields.Num() == 2 && Affection >= Fields[0]->AsNumber())
+			{
+				Percent = Fields[1]->AsNumber();
+				break;
+			}
+		}
+	}
+	else { VillageData::Missing(CommissionFile, TEXT("price_by_affection")); }
+	Supply.Bill = FMath::RoundToInt(FMath::Clamp(Value * Percent / 100.0 * Supply.Sent, 0.0, static_cast<double>(MAX_int32)));
+	return Supply;
+}
+
+void FVillageCommissions::SupplyOrder(FRecord& Record, FRelayResult& Result)
+{
+	const auto Supply = DecideSupply(Record);
+	Result.Supply = Supply;
+	if (Supply.bRefused)
+	{
+		Record.State = EState::Refused;
+		const FGist Gist{TEXT("order_refused"), FString(), FString(), Record.Gist.Item};
+		FRecord Reply = MakeRecord(Life.V[Record.To], Life.V[Record.From], Gist, 0);
+		Reply.ReplyTo = Record.Id;
+		Result.Record = Record;
+		Result.Reply = Add(MoveTemp(Reply));
+		return;
+	}
+	Record.State = EState::Accepted; // the goods are still in the player's hands
+	Record.Bill = Supply.Bill;
+	Record.Carried = Supply.Sent;
+	World.Stock.FindOrAdd(Record.To).FindOrAdd(Record.Gist.Item) -= Supply.Sent;
+	World.Stock.FindOrAdd(TEXT("player")).FindOrAdd(Record.Gist.Item) += Supply.Sent;
+	Result.Record = Record;
+}
+
+FVillageCommissions::FGive FVillageCommissions::Give(const FString& Receiver, const TMap<FString, int32>& Items)
+{
+	FGive Result;
+	if (!Life.V.Contains(Receiver)) { return Result; }
+	const FString Player = TEXT("player");
+	for (const auto& Item : Items)
+	{
+		const int32 Capacity = MAX_int32 - StockOf(Receiver, Item.Key);
+		const int32 Quantity = FMath::Clamp(Item.Value, 0, FMath::Min(Capacity, StockOf(Player, Item.Key)));
+		if (Quantity == 0) { continue; }
+		World.Stock.FindOrAdd(Player).FindOrAdd(Item.Key) -= Quantity;
+		World.Stock.FindOrAdd(Receiver).FindOrAdd(Item.Key) += Quantity;
+
+		int32 Remaining = Quantity;
+		for (FRecord& R : Records)
+		{
+			if (Remaining == 0) { break; }
+			if (R.State != EState::Accepted || R.Carried == 0 || R.Gist.Item != Item.Key) { continue; }
+			const int32 HandedOver = FMath::Min(Remaining, R.Carried);
+			Remaining -= HandedOver;
+			R.Carried -= HandedOver;
+			Result.Commission = R.Id;
+			if (Receiver != R.From)
+			{
+				R.State = EState::Astray;
+				R.Carried = 0; // any remainder is ordinary stock now
+				Result.bAstray = true;
+			}
+			else if (R.Carried == 0)
+			{
+				const int32 Room = MAX_int32 - World.Coins.FindRef(R.To);
+				const int32 Paid = FMath::Min3(R.Bill, World.Coins.FindRef(R.From), Room);
+				World.Coins.FindOrAdd(R.From) -= Paid;
+				World.Coins.FindOrAdd(R.To) += Paid;
+				R.Owed = R.Bill - Paid;
+				R.State = EState::Delivered;
+				Result.bCompleted = true;
+				Result.BillPaid += Paid;
+				Result.Owed += R.Owed;
+			}
+		}
+	}
+	return Result;
+}
+
 TOptional<FVillageCommissions::FRecord> FVillageCommissions::Offer(const FString& Villager)
 {
 	Tick();
@@ -295,7 +499,8 @@ TArray<int32> FVillageCommissions::Tick()
 	TArray<int32> Expired;
 	for (FRecord& Record : Records)
 	{
-		if (Life.Minute >= Record.Expires && (Record.State == EState::Offered || Record.State == EState::Accepted))
+		const bool bNoShortage = Record.IsOrder() && Record.Carried == 0 && StockOf(Record.From, Record.Gist.Item) >= KeepOf(Record.From, Record.Gist.Item);
+		if ((!Record.TimeIsOpen(Life.Minute) || bNoShortage) && (Record.State == EState::Offered || Record.State == EState::Accepted))
 		{
 			Record.bMissedPromise = Record.State == EState::Accepted;
 			Record.State = EState::Expired;
@@ -360,7 +565,7 @@ TOptional<FVillageCommissions::FRelayResult> FVillageCommissions::Deliver(int32 
 {
 	Tick();
 	FRecord* Record = Find(Id);
-	if (!Record || Record->State != EState::Accepted) { return {}; }
+	if (!Record || Record->State != EState::Accepted || Record->Delivery.IsSet()) { return {}; }
 
 	FRelayResult Result;
 	Result.Record = *Record;
@@ -383,6 +588,11 @@ TOptional<FVillageCommissions::FRelayResult> FVillageCommissions::Deliver(int32 
 	Record->State = EState::Delivered;
 	Record->Delivery = FDelivery{Relay, Heard, Record->Text, FString(), Life.Minute, Result.SenderAffectionDelta, Valence};
 	Record->Delivery->ReceiverMemory = CommissionFormat(Rules.Str(FindOut, TEXT("received_memory")), *Record);
+	if (Record->IsOrder())
+	{
+		SupplyOrder(*Record, Result);
+		return Result;
+	}
 
 	const double TrustScale = FMath::Max(1.0, Rules.Num(Rules.Root, TEXT("trust_scale")));
 	const double Trust = FMath::Clamp(World.Trust.FindRef(Record->To) / TrustScale, 0.0, 1.0);
@@ -449,9 +659,9 @@ void FVillageCommissions::Reveal(FRecord& Record, FFinding& Finding)
 	const FVillageLife::FVillager& Sender = Life.V[Record.From];
 	const double Honesty = Sender.Values.FindRef(HonestyTopic);
 	const TCHAR* Memory = TEXT("twisted_memory");
-	if (!Record.Delivery.IsSet())
+	if (!Record.Delivery.IsSet() || Record.State == EState::Astray)
 	{
-		Memory = TEXT("expired_memory");
+		Memory = Record.State == EState::Astray ? TEXT("astray_memory") : TEXT("expired_memory");
 		Finding.Desirability = -Rules.Num(Config, TEXT("broken_promise")) - Record.Sensitivity * Rules.Num(Config, TEXT("broken_per_sensitivity"));
 	}
 	else

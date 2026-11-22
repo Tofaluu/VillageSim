@@ -8,7 +8,8 @@
 
 namespace
 {
-	const TCHAR* const LedgerStates[] = {TEXT("offered"), TEXT("accepted"), TEXT("delivered"), TEXT("paid"), TEXT("declined"), TEXT("expired")};
+	const TCHAR* const LedgerStates[] = {TEXT("offered"), TEXT("accepted"), TEXT("delivered"), TEXT("paid"), TEXT("declined"), TEXT("expired"),
+		TEXT("refused"), TEXT("astray")};
 	const TCHAR* const LedgerRelays[] = {TEXT("none"), TEXT("faithful"), TEXT("softened"), TEXT("embellished"), TEXT("twisted")};
 
 	template <typename Enum, SIZE_T Count>
@@ -39,6 +40,11 @@ namespace
 		Gist->SetStringField(TEXT("intent"), Record.Gist.Intent);
 		Gist->SetStringField(TEXT("about"), Record.Gist.About);
 		Gist->SetStringField(TEXT("cause"), Record.Gist.Cause);
+		if (!Record.Gist.Item.IsEmpty())
+		{
+			Gist->SetStringField(TEXT("item"), Record.Gist.Item);
+			Gist->SetNumberField(TEXT("qty"), Record.Gist.Quantity);
+		}
 		Object->SetObjectField(TEXT("gist"), Gist);
 		Object->SetNumberField(TEXT("valence"), Record.Valence);
 		Object->SetNumberField(TEXT("sensitivity"), Record.Sensitivity);
@@ -48,6 +54,12 @@ namespace
 		Object->SetBoolField(TEXT("missed_promise"), Record.bMissedPromise);
 		Object->SetBoolField(TEXT("sender_knows"), Record.bSenderKnows);
 		Object->SetBoolField(TEXT("receiver_knows"), Record.bReceiverKnows);
+		if (Record.IsOrder())
+		{
+			Object->SetNumberField(TEXT("carried"), Record.Carried);
+			Object->SetNumberField(TEXT("bill"), Record.Bill);
+			Object->SetNumberField(TEXT("owed"), Record.Owed);
+		}
 		if (Record.Delivery.IsSet())
 		{
 			const auto& Delivery = Record.Delivery.GetValue();
@@ -87,8 +99,18 @@ namespace
 			return false;
 		}
 
+		(*Gist)->TryGetStringField(TEXT("item"), Record.Gist.Item);
+		(*Gist)->TryGetNumberField(TEXT("qty"), Record.Gist.Quantity);
+		if (Record.IsOrder() && (Record.Gist.Item.IsEmpty() || Record.Gist.Quantity <= 0
+			|| !Object.TryGetNumberField(TEXT("carried"), Record.Carried) || Record.Carried < 0 || Record.Carried > Record.Gist.Quantity
+			|| !Object.TryGetNumberField(TEXT("bill"), Record.Bill) || Record.Bill < 0
+			|| !Object.TryGetNumberField(TEXT("owed"), Record.Owed) || Record.Owed < 0 || Record.Owed > Record.Bill))
+		{
+			return false;
+		}
 		const TSharedPtr<FJsonObject>* Heard = nullptr;
-		const bool bDelivered = Record.State == EState::Delivered || Record.State == EState::Paid;
+		const bool bDelivered = Record.State == EState::Delivered || Record.State == EState::Paid
+			|| (Record.IsOrder() && (Record.Carried > 0 || Record.State == EState::Refused || Record.State == EState::Astray));
 		if (!Object.TryGetObjectField(TEXT("delivery"), Heard))
 		{
 			return !bDelivered && !Object.HasField(TEXT("delivery"));

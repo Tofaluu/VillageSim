@@ -184,7 +184,7 @@ const FVillageCommissions::FRecord* UVillageCommissionSubsystem::FindByState(
 	return Core ? Core->List().FindByPredicate([&](const FVillageCommissions::FRecord& R)
 	{
 		return R.State == State && (bReceiver ? R.To : R.From) == Villager
-			&& ((State != ECommissionState::Offered && State != ECommissionState::Accepted) || R.Expires > LifeState->Minute);
+			&& ((State != ECommissionState::Offered && State != ECommissionState::Accepted) || R.TimeIsOpen(LifeState->Minute));
 	}) : nullptr;
 }
 
@@ -233,7 +233,7 @@ FString UVillageCommissionSubsystem::ActiveErrands() const
 	{
 		for (const auto& R : Core->List())
 		{
-			if (R.State == ECommissionState::Accepted && R.Expires > LifeState->Minute)
+			if (R.State == ECommissionState::Accepted && R.TimeIsOpen(LifeState->Minute))
 			{
 				Lines.Add(DescribeOffer(R));
 			}

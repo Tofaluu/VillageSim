@@ -212,7 +212,8 @@ namespace
 	}
 
 	using FCommission = FVillageCommissions;
-	const TCHAR* CommissionStates[] = {TEXT("offered"), TEXT("accepted"), TEXT("delivered"), TEXT("paid"), TEXT("declined"), TEXT("expired")};
+	const TCHAR* CommissionStates[] = {TEXT("offered"), TEXT("accepted"), TEXT("delivered"), TEXT("paid"), TEXT("declined"), TEXT("expired"),
+		TEXT("refused"), TEXT("astray")};
 	const TCHAR* CommissionRelays[] = {TEXT("none"), TEXT("faithful"), TEXT("softened"), TEXT("embellished"), TEXT("twisted")};
 
 	FValue CommissionRecord(const FCommission::FRecord& R)
@@ -224,17 +225,42 @@ namespace
 			Delivery = J(Obj({{TEXT("relay"), J(CommissionRelays[static_cast<int32>(D.Relay)])},
 				{TEXT("heard"), J(D.Heard)}, {TEXT("gist_text"), J(D.GistText)}, {TEXT("at"), J(D.At)}}));
 		}
-		return J(Obj({{TEXT("id"), J(R.Id)}, {TEXT("kind"), J(R.ReplyTo == 0 ? TEXT("word") : TEXT("reply"))},
+		FObject Gist = Obj({{TEXT("intent"), J(R.Gist.Intent)}, {TEXT("about"), J(R.Gist.About)}, {TEXT("cause"), J(R.Gist.Cause)}});
+		if (!R.Gist.Item.IsEmpty()) { Gist->SetStringField(TEXT("item"), R.Gist.Item); }
+		if (R.IsOrder()) { Gist->SetNumberField(TEXT("qty"), R.Gist.Quantity); }
+		FObject Record = Obj({{TEXT("id"), J(R.Id)}, {TEXT("kind"), J(R.IsOrder() ? TEXT("order") : (R.ReplyTo == 0 ? TEXT("word") : TEXT("reply")))},
 			{TEXT("from"), J(R.From)}, {TEXT("to"), J(R.To)}, {TEXT("text"), J(R.Text)},
-			{TEXT("gist"), J(Obj({{TEXT("intent"), J(R.Gist.Intent)}, {TEXT("about"), J(R.Gist.About)}, {TEXT("cause"), J(R.Gist.Cause)}}))},
+			{TEXT("gist"), J(Gist)},
 			{TEXT("valence"), J(R.Valence)}, {TEXT("sensitivity"), J(R.Sensitivity)}, {TEXT("fee"), J(R.Fee)},
 			{TEXT("state"), J(CommissionStates[static_cast<int32>(R.State)])}, {TEXT("expires"), J(R.Expires)},
-			{TEXT("reply_to"), R.ReplyTo == 0 ? J(TEXT("")) : J(R.ReplyTo)}, {TEXT("delivery"), Delivery}}));
+			{TEXT("reply_to"), R.ReplyTo == 0 ? J(TEXT("")) : J(R.ReplyTo)}, {TEXT("delivery"), Delivery}});
+		if (R.IsOrder())
+		{
+			const FObject Carried = MakeShared<FJsonObject>();
+			if (R.Carried > 0) { Carried->SetNumberField(R.Gist.Item, R.Carried); }
+			Record->SetObjectField(TEXT("carried"), Carried);
+			Record->SetNumberField(TEXT("owed"), R.Owed);
+		}
+		return J(Record);
 	}
 
 	FValue CommissionRecord(const TOptional<FCommission::FRecord>& Record)
 	{
 		return Record.IsSet() ? CommissionRecord(Record.GetValue()) : Null();
+	}
+
+	TMap<FString, int32> CommissionQuantities(const FValue& Value)
+	{
+		TMap<FString, int32> Out;
+		for (const auto& Entry : Object(Value)->Values) { Out.Add(FString(Entry.Key), Integer(Entry.Value)); }
+		return Out;
+	}
+
+	FObject CommissionQuantities(const TMap<FString, int32>& Quantities)
+	{
+		FObject Out = MakeShared<FJsonObject>();
+		for (const auto& Entry : Quantities) { Out->SetNumberField(Entry.Key, Entry.Value); }
+		return Out;
 	}
 
 	FCommission::FWorld CommissionWorld(const FJsonObject& Request)
@@ -258,6 +284,33 @@ namespace
 			{
 				auto& Beliefs = World.Beliefs.FindOrAdd(FString(Entry.Key));
 				for (const auto& Belief : Object(Entry.Value)->Values) { Beliefs.Add(FString(Belief.Key), Number(Belief.Value)); }
+			}
+		}
+		if (const FValue Value = Request.Values.FindRef(TEXT("stock")))
+		{
+			for (const auto& Owner : Object(Value)->Values)
+			{
+				World.Stock.Add(FString(Owner.Key), CommissionQuantities(Owner.Value));
+			}
+		}
+		if (const FValue Value = Request.Values.FindRef(TEXT("trade")))
+		{
+			for (const auto& Entry : Object(Value)->Values)
+			{
+				const FValue Sells = Object(Entry.Value)->Values.FindRef(TEXT("sells"));
+				World.Sells.Add(FString(Entry.Key), Sells ? Strings(Array(Sells)) : TArray<FString>());
+			}
+		}
+		if (const FValue Value = Request.Values.FindRef(TEXT("needs")))
+		{
+			for (const auto& Entry : Object(Value)->Values)
+			{
+				auto& Needs = World.Needs.FindOrAdd(FString(Entry.Key));
+				for (const auto& Need : Array(Entry.Value))
+				{
+					const auto Data = Object(Need);
+					Needs.Add(S(*Data, TEXT("item")), FMath::Max(0, I(*Data, TEXT("keep"), 0)));
+				}
 			}
 		}
 		return World;
@@ -284,6 +337,19 @@ namespace
 			return J(Obj({{TEXT("offer"), CommissionRecord(Considered.Offer)}, {TEXT("scores"), J(MoveTemp(Scores))}}));
 		}
 		if (Cmd == TEXT("offer")) { return CommissionRecord(Commissions.Offer(Name)); }
+		if (Cmd == TEXT("ledger"))
+		{
+			const auto& Ledger = Commissions.Ledger();
+			FObject Stock = MakeShared<FJsonObject>();
+			for (const auto& Owner : Ledger.Stock) { Stock->SetObjectField(Owner.Key, CommissionQuantities(Owner.Value)); }
+			return J(Obj({{TEXT("coins"), J(CommissionQuantities(Ledger.Coins))}, {TEXT("stock"), J(Stock)}}));
+		}
+		if (Cmd == TEXT("give"))
+		{
+			const auto Given = Commissions.Give(Name, CommissionQuantities(Request.Values.FindRef(TEXT("items"))));
+			return J(Obj({{TEXT("cid"), J(Given.Commission)}, {TEXT("completed"), J(Given.bCompleted)},
+				{TEXT("bill_paid"), J(Given.BillPaid)}, {TEXT("owed"), J(Given.Owed)}, {TEXT("astray"), J(Given.bAstray)}}));
+		}
 		if (Cmd == TEXT("accept") || Cmd == TEXT("decline"))
 		{
 			const auto Record = Commissions.Respond(I(Request, TEXT("cid"), 0), Cmd == TEXT("accept"));
@@ -305,10 +371,17 @@ namespace
 					S(Request, TEXT("act")), S(Request, TEXT("about")), S(Request, TEXT("judgement"))});
 			}
 			Require(Delivered.IsSet(), "Cannot deliver this commission");
-			return J(Obj({{TEXT("record"), CommissionRecord(Delivered->Record)},
+			FObject Result = Obj({{TEXT("record"), CommissionRecord(Delivered->Record)},
 				{TEXT("sender_affection_delta"), J(Delivered->SenderAffectionDelta)},
 				{TEXT("player_affection_delta"), J(Delivered->PlayerAffectionDelta)}, {TEXT("player_trust_delta"), J(0)},
-				{TEXT("tip"), J(Delivered->Tip)}, {TEXT("reply"), CommissionRecord(Delivered->Reply)}}));
+				{TEXT("tip"), J(Delivered->Tip)}, {TEXT("reply"), CommissionRecord(Delivered->Reply)}});
+			if (Delivered->Supply.IsSet())
+			{
+				const auto& Supply = Delivered->Supply.GetValue();
+				Result->SetObjectField(TEXT("supply"), Obj({{TEXT("sent"), J(Supply.Sent)}, {TEXT("bill"), J(Supply.Bill)},
+					{TEXT("refused"), J(Supply.bRefused)}}));
+			}
+			return J(Result);
 		}
 		if (Cmd == TEXT("player_meets"))
 		{

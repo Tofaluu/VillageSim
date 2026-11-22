@@ -7,12 +7,13 @@
 class VILLAGESIMHD2D_API FVillageCommissions
 {
 public:
-	enum class EState { Offered, Accepted, Delivered, Paid, Declined, Expired };
+	enum class EState { Offered, Accepted, Delivered, Paid, Declined, Expired, Refused, Astray };
 	enum class ERelay { None, Faithful, Softened, Embellished, Twisted };
 
 	struct FGist
 	{
-		FString Intent, About, Cause;
+		FString Intent, About, Cause, Item;
+		int32 Quantity = 0;
 	};
 
 	struct FReading
@@ -41,6 +42,9 @@ public:
 		TOptional<FDelivery> Delivery;
 		bool bMissedPromise = false;
 		bool bSenderKnows = false, bReceiverKnows = false;
+		int32 Carried = 0, Bill = 0, Owed = 0;
+		bool IsOrder() const { return Gist.Intent == TEXT("order"); }
+		bool TimeIsOpen(int64 Minute) const { return Expires == 0 || Minute < Expires; }
 	};
 
 	struct FScore
@@ -61,6 +65,19 @@ public:
 		double SenderAffectionDelta = 0.0, PlayerAffectionDelta = 0.0;
 		int32 Tip = 0;
 		TOptional<FRecord> Reply;
+		struct FSupply
+		{
+			int32 Sent = 0, Bill = 0;
+			bool bRefused = false;
+		};
+		TOptional<FSupply> Supply;
+	};
+
+	struct FGive
+	{
+		int32 Commission = 0;
+		int64 BillPaid = 0, Owed = 0;
+		bool bCompleted = false, bAstray = false;
 	};
 
 	struct FPayment
@@ -83,6 +100,8 @@ public:
 		TMap<FString, int32> Trust, Coins;
 		TMap<FString, TMap<FString, double>> Beliefs;
 		TMap<FString, int64> LastMet;
+		TMap<FString, TMap<FString, int32>> Stock, Needs;
+		TMap<FString, TArray<FString>> Sells;
 	};
 
 	explicit FVillageCommissions(FVillageLife& InLife);
@@ -96,6 +115,8 @@ public:
 	FPayment PlayerMeets(const FString& Villager);
 	TArray<FFinding> Meet(const FString& A, const FString& B, bool bForce = false);
 	TArray<int32> Tick();
+	FGive Give(const FString& Receiver, const TMap<FString, int32>& Items);
+	const FWorld& Ledger() const { return World; }
 	const TArray<FRecord>& List() const { return Records; }
 	/** Save the commission ledger and meeting history. Current purses and trust come from UpdateWorld. */
 	FString SaveState() const;
@@ -117,5 +138,10 @@ private:
 	FRecord Add(FRecord Record);
 	FRecord* Find(int32 Id);
 	TOptional<FRecord> MakeReply(const FRecord& Record, double Moved);
+	void ConsiderOrders(const FVillageLife::FVillager& Sender, FConsider& Result, double& Best) const;
+	int32 StockOf(const FString& Villager, const FString& Item) const;
+	int32 KeepOf(const FString& Villager, const FString& Item) const;
+	FRelayResult::FSupply DecideSupply(const FRecord& Record) const;
+	void SupplyOrder(FRecord& Record, FRelayResult& Result);
 	void Reveal(FRecord& Record, FFinding& Finding);
 };

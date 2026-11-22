@@ -1,0 +1,29 @@
+{
+  "_comment": "How memory records are shown to a villager (design docs/CONVERSATION.md section 1, ticket T-051). The game writes records; the model never paraphrases what the player said into memory. Wording by Claude (2026-11-22). {when} comes from prompts/memory_section.json 'when' (just now / earlier today / yesterday / N days ago), capitalised at the start of a line. {who} is the player's name when known, otherwise 'the traveller'; a villager's display name otherwise. Quotes are the player's exact words (at most 120 characters, see T-051).",
+
+  "header": "YOUR MEMORIES (most important first; these happened, nothing else did):",
+
+  "said_to_you": "- {When}, {who} said to you: \"{quote}\"",
+  "did_to_you": "- {When}, {who} {event}.",
+  "you_did": "- {When}, you {event}.",
+  "saw": "- {When}, you saw {who} {event}.",
+  "heard": "- {When}, {teller} told you that {who} {event}. You did not see it yourself.",
+  "heard_said": "- {When}, {teller} told you that {who} said: \"{quote}\". You did not hear it yourself.",
+  "legacy": "- {When}: {fact}",
+
+  "events": {
+    "_comment": "Game events in plain words, filled by code ({qty} {item} use the item's display name).",
+    "gave": "gave you {qty} {item}",
+    "bought": "bought {qty} {item} from you for {price}",
+    "sold": "sold you {qty} {item} for {price}",
+    "took_job": "agreed to bring you {qty} {item}",
+    "finished_job": "brought you the {qty} {item} you asked for, and you paid {reward}",
+    "insulted": "insulted you",
+    "threatened": "threatened you",
+    "apologised": "apologised to you",
+    "thanked": "thanked you",
+    "praised": "praised you",
+    "ignored": "walked away when you came to speak with them",
+    "broke_promise": "did not bring the {item} they promised"
+  }
+}

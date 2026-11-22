@@ -1,0 +1,42 @@
+{
+  "_comment": "The brief (design docs/CONVERSATION.md section 3, spec CV10, ticket T-050): what a villager truly knows right now, written by the game from its state, at the top of every reply prompt. Facts, not rules. The same text is logged by village.Brief <villager> and used by the claim checks and the suite's judge. Wording by Claude (2026-11-22); placeholders in {braces} are filled by code. A line whose value is unknown or empty is left out unless a template for the unknown case is given here. Keep each line short: a 3B model weighs the first lines most.",
+
+  "header": "WHAT YOU KNOW RIGHT NOW. All of it is true. If something is not here, in your memories or in this conversation, you do not know it: say so in your own way, or ask.",
+
+  "now": "- It is day {day}, {period}. You are {place}, {doing}.",
+
+  "player_first": "- The person in front of you is a traveller you have never spoken with before. This is your first conversation: you have not met.",
+  "player_met": "- The person in front of you is {player}. You first spoke {first_when}; this is your conversation number {count} with them, and the last one was {last_when}.",
+  "player_this_talk": "- The person in front of you is {player}. You have been talking since {since}.",
+
+  "name_unknown": "- You do not know their name.",
+  "name_told": "- Their name is {name}. They told you {when}.",
+  "name_heard": "- They are called {name}: {teller} told you {when}. They have not told you themselves.",
+
+  "origin_told": "- They come from {origin}. They told you {when}.",
+  "origin_heard": "- They come from {origin}: {teller} told you {when}.",
+  "purpose_told": "- They are here {purpose}. They told you {when}.",
+  "purpose_heard": "- They are here {purpose}: {teller} told you {when}.",
+  "both_unknown": "- You do not know where they come from or why they are here.",
+
+  "neighbour": "- {name}, {role}, is {place}, {doing}.",
+  "neighbour_unseen": "- {name}, {role}: you do not know where they are just now.",
+  "nobody_else": "- Nobody else lives in Thornwick.",
+
+  "heard_none": "- Nobody has told you anything about {player}.",
+  "heard_some": "- What others told you about {player} is in your memories, each marked with who told you. Nothing else has been said to you about them.",
+
+  "between_none": "- Nothing is promised between you, and you have no job for them.",
+  "between_item": "- Between you: {what}.",
+  "between_job_open": "you asked them to bring {qty} {item} for {reward}; they agreed {when} and have not brought it yet",
+  "between_job_offer": "you have a job you could offer them: {qty} {item} for {reward}",
+  "between_activity": "you agreed {when} to {activity} with them",
+  "between_message": "{sender} asked them to bring you word; it has not reached you yet",
+
+  "on_your_mind": "- On your mind about them: {hook}.",
+
+  "_period_names": "from prompts/memory_section.json periods.",
+  "_player": "{player} is their name when the villager knows it (told or heard), otherwise 'the traveller'.",
+  "_place_doing": "{place} and {doing} come from the life state (data/life.json places' 'names'[0] with 'at the', activities' present participle: 'at the forge', 'working'). An unknown place for a neighbour uses neighbour_unseen; never guess.",
+  "_order": "header, now, the player lines (player_*, then name, then origin/purpose or both_unknown), heard_*, between_*, on_your_mind, then neighbours, then nobody_else."
+}

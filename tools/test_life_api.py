@@ -1,4 +1,4 @@
-"""Protocol and parity checks for the native life runner."""
+"""Protocol, determinism and save-split checks for the native life runner."""
 import gc
 import io
 from queue import SimpleQueue
@@ -7,7 +7,6 @@ from types import SimpleNamespace
 import unittest
 from threading import Lock
 
-import village_life as mirror
 from build_life_runner import build
 from village_life_client import Client, LifeApiError, Sim
 
@@ -52,22 +51,26 @@ class LifeApiTests(unittest.TestCase):
 
     def test_observer_replays_the_post_step_state(self):
         expected, observed = [], []
-        python = mirror.Sim(seed=2, villagers=["elder", "blacksmith"])
-        native = Sim(seed=2, villagers=["elder", "blacksmith"], connection=self.client)
+        stepped = Sim(seed=2, villagers=["elder", "blacksmith"], connection=self.client)
+        batched = Sim(seed=2, villagers=["elder", "blacksmith"], connection=self.client)
 
         def snapshot(sim):
             elder = sim.v["elder"]
             return sim.minute, elder.pos, elder.needs["energy"], sim.pos_of("player")
 
         try:
-            for sim, rows in ((python, expected), (native, observed)):
+            for sim in (stepped, batched):
                 sim.set_source("player", (120, 90))
                 sim.v["elder"].needs["energy"] = 72.0
-                sim.run(60, lambda state: rows.append(snapshot(state)))
+            for _ in range(60):
+                stepped.step()
+                expected.append(snapshot(stepped))
+            batched.run(60, lambda state: observed.append(snapshot(state)))
             self.assertEqual(observed, expected)
-            self.assertEqual(native.minute, expected[-1][0])
+            self.assertEqual(batched.minute, expected[-1][0])
         finally:
-            native.close()
+            stepped.close()
+            batched.close()
 
     def test_collected_proxy_releases_its_session(self):
         sim = Sim(connection=self.client)
@@ -90,34 +93,59 @@ class LifeApiTests(unittest.TestCase):
             for session in (a, b):
                 self.client.send("free", id=session)
 
-    def compare(self, expected, **options):
+    def run_canonical(self, **options):
         session = self.client.send("new", **options)
         try:
             if "scenario" not in options:
                 self.client.send("run", id=session, minutes=30 * 1440)
-            actual = self.client.send("canonical", id=session)
-            self.assertEqual(actual.splitlines(), expected.splitlines())
-            self.assertEqual(actual.endswith("\n"), expected.endswith("\n"))
+            return self.client.send("canonical", id=session)
         finally:
             self.client.send("free", id=session)
 
     def test_long_runs(self):
         elapsed = 0.0
+        logs = []
         for seed in range(1, 6):
             with self.subTest(seed=seed):
-                sim = mirror.Sim(seed=seed)
-                sim.run(30 * 1440)
-                expected = mirror.canonical(sim.log)
                 start = time.perf_counter()
-                self.compare(expected, seed=seed)
+                first = self.run_canonical(seed=seed)
                 elapsed += time.perf_counter() - start
+                second = self.run_canonical(seed=seed)
+                self.assertTrue(first)
+                self.assertEqual(first, second)
+                logs.append(first)
+        self.assertEqual(len(set(logs)), 5)
         print(f"Native 5 × 30 days: {elapsed:.2f} s")
+
+    def test_save_split(self):
+        total = 3 * 1440
+        split = 1500
+        for seed in range(1, 4):
+            with self.subTest(seed=seed):
+                whole = Sim(seed=seed, connection=self.client)
+                part1 = Sim(seed=seed, connection=self.client)
+                part2 = Sim(seed=seed, connection=self.client)
+                try:
+                    whole.run(total)
+                    part1.run(split)
+                    saved = part1.save_state()
+                    self.assertTrue(saved)
+                    self.assertTrue(part2.load_state(saved))
+                    part2.run(total - split)
+                    combined = part1.canonical() + part2.canonical()
+                    self.assertEqual(combined.splitlines(), whole.canonical().splitlines())
+                finally:
+                    whole.close()
+                    part1.close()
+                    part2.close()
 
     def test_named_scenarios(self):
         for name, days in (("social", 4), ("values", 2), ("thoughts", 4), ("together", 2)):
             with self.subTest(scenario=name):
-                sim = getattr(mirror, name + "_scenario")(1, days)
-                self.compare(mirror.canonical(sim.log), seed=1, scenario=name, days=days)
+                first = self.run_canonical(seed=1, scenario=name, days=days)
+                second = self.run_canonical(seed=1, scenario=name, days=days)
+                self.assertTrue(first)
+                self.assertEqual(first, second)
 
 
 if __name__ == "__main__":

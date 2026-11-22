@@ -1125,6 +1125,8 @@ FValue FLifeApi::Call(FVillageLife& Sim, const FString& Method, const FArray& Ar
 		Sim.ApplyReflection(Name, Plan, Memories, Names, A.Has(4) ? A.Int(4) : -1);
 	}
 	else if (Method == TEXT("relation")) { return Relation(Villager(Sim, Name).R(A.Str(1))); }
+	else if (Method == TEXT("save_state")) { return J(Sim.SaveState()); }
+	else if (Method == TEXT("load_state")) { return J(Sim.LoadState(Name)); }
 	else { throw std::runtime_error("Unknown simulation method"); }
 	return Null();
 }

@@ -425,6 +425,12 @@ class Sim:
     def spoke_with_player(self, name):
         return self._call("spoke_with_player", name)
 
+    def save_state(self):
+        return self._call("save_state")
+
+    def load_state(self, state):
+        return self._call("load_state", state)
+
 
 def _fn(name, *args):
     return client().send("fn", name=name, args=args)

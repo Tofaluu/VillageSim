@@ -76,9 +76,10 @@ def build():
     shared = matches[0]
     libraries = [required(engine / EDITOR / name / f"UnrealEditor-{name}.lib") for name in ("Core", "Json")]
     sources = [*sorted(SOURCE.glob("*.cpp")), *(MODULE / "Private" / f"{name}.cpp"
-               for name in ("VillageLife", "VillageData", "VillageCommissions"))]
+               for name in ("VillageLife", "VillageData", "VillageCommissions", "VillageQuests"))]
     inputs = [*sources, *SOURCE.glob("*.h"), MODULE / "Public/VillageLife.h", MODULE / "Public/VillageData.h",
-              MODULE / "Public/VillageCommissions.h", response, mapping, shared, *modules, *libraries, Path(__file__)]
+              MODULE / "Public/VillageCommissions.h", MODULE / "Public/VillageQuests.h",
+              response, mapping, shared, *modules, *libraries, Path(__file__)]
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     with (OUTPUT.parent / "build.lock").open("a+b", buffering=0) as lock:
         lock.seek(0)

@@ -398,6 +398,10 @@ TSharedRef<FJsonObject> FLifeApi::Handle(const TSharedPtr<FJsonObject>& Request)
 			const FValue Args = Request->Values.FindRef(TEXT("args"));
 			Result = Function(S(*Request, TEXT("name")), Args ? Array(Args) : FArray{});
 		}
+		else if (Op == TEXT("quest"))
+		{
+			Result = QuestCommand(*Request);
+		}
 		else if (Op != TEXT("ping"))
 		{
 			const int32 Id = I(*Request, TEXT("id"), 0);
@@ -1135,6 +1139,7 @@ FValue FLifeApi::Function(const FString& Method, const FArray& Args)
 		FVillageLife::RecogniseRequest(A.Str(0), Kind, Place, Said);
 		return J(FArray{J(Kind), J(Place), J(Said)});
 	}
+	if (Method == TEXT("place_in")) { return J(FVillageLife::PlaceIn(A.Str(0), A.Bool(1))); }
 	if (Method == TEXT("reflection_proposal"))
 	{
 		TArray<FString> Readings;
@@ -1154,4 +1159,374 @@ FValue FLifeApi::Function(const FString& Method, const FArray& Args)
 	}
 	if (Method == TEXT("now_text")) { return J(FormatNow(*Object(A.At(0)), *Object(A.At(1)))); }
 	throw std::runtime_error("Unknown stateless function");
+}
+
+namespace
+{
+	FValue QuestItemsToJson(const TArray<TPair<FString, int32>>& Items)
+	{
+		FArray Out;
+		Out.Reserve(Items.Num());
+		for (const auto& P : Items)
+		{
+			Out.Add(J(FArray{J(P.Key), J(P.Value)}));
+		}
+		return J(MoveTemp(Out));
+	}
+
+	TArray<TPair<FString, int32>> QuestItemsFromJson(const FValue& Val)
+	{
+		TArray<TPair<FString, int32>> Out;
+		if (!Val || Val->Type == EJson::Null)
+		{
+			return Out;
+		}
+		for (const FValue& Row : Array(Val))
+		{
+			const FArray Pair = Array(Row);
+			Require(Pair.Num() == 2, "Expected [item, qty] pair");
+			Out.Add({String(Pair[0]), Integer(Pair[1])});
+		}
+		return Out;
+	}
+
+	FValue QuestTaskToJson(const FVillageQuests::FTaskDef* T)
+	{
+		if (!T)
+		{
+			return Null();
+		}
+		FObject Req = MakeShared<FJsonObject>();
+		for (const auto& P : T->Requires) { Req->SetNumberField(P.Key, P.Value); }
+		FObject Rew = MakeShared<FJsonObject>();
+		for (const auto& P : T->Reward) { Rew->SetNumberField(P.Key, P.Value); }
+		return J(Obj({
+			{TEXT("id"), J(T->Id)},
+			{TEXT("giver"), J(T->Giver)},
+			{TEXT("title"), J(T->Title)},
+			{TEXT("offer"), J(T->Offer)},
+			{TEXT("requires"), J(Req)},
+			{TEXT("reward"), J(Rew)},
+			{TEXT("trust"), J(T->Trust)},
+			{TEXT("min_trust"), J(T->MinTrust)}
+		}));
+	}
+
+	FValue QuestMadeToJson(const FVillageQuests& Q)
+	{
+		FArray Out;
+		for (const auto& T : Q.Tasks)
+		{
+			if (T.bMade)
+			{
+				Out.Add(QuestTaskToJson(&T));
+			}
+		}
+		return J(MoveTemp(Out));
+	}
+
+	FValue QuestStateToJson(const FVillageQuests& Q)
+	{
+		FObject StockObj = MakeShared<FJsonObject>();
+		for (const auto& Owner : Q.StandaloneStock())
+		{
+			FObject ItemsObj = MakeShared<FJsonObject>();
+			for (const auto& It : Owner.Value)
+			{
+				if (It.Value > 0) { ItemsObj->SetNumberField(It.Key, It.Value); }
+			}
+			StockObj->SetObjectField(Owner.Key, ItemsObj);
+		}
+		FObject StatusObj = MakeShared<FJsonObject>();
+		for (const auto& P : Q.Status) { StatusObj->SetStringField(P.Key, P.Value); }
+		FObject ProgObj = MakeShared<FJsonObject>();
+		for (const auto& T : Q.Progress)
+		{
+			FObject ItemsObj = MakeShared<FJsonObject>();
+			for (const auto& It : T.Value) { ItemsObj->SetNumberField(It.Key, It.Value); }
+			ProgObj->SetObjectField(T.Key, ItemsObj);
+		}
+		FObject PendObj = MakeShared<FJsonObject>();
+		for (const auto& P : Q.Pending)
+		{
+			if (P.Value.Kind == TEXT("task"))
+			{
+				PendObj->SetField(P.Key, J(Obj({{TEXT("kind"), J(P.Value.Kind)}, {TEXT("id"), J(P.Value.TaskId)}})));
+			}
+			else
+			{
+				PendObj->SetField(P.Key, J(Obj({
+					{TEXT("kind"), J(P.Value.Kind)},
+					{TEXT("item"), J(P.Value.Item)},
+					{TEXT("qty"), J(P.Value.Qty)},
+					{TEXT("price"), J(P.Value.Price)}
+				})));
+			}
+		}
+		return J(Obj({
+			{TEXT("stock"), J(StockObj)},
+			{TEXT("status"), J(StatusObj)},
+			{TEXT("progress"), J(ProgObj)},
+			{TEXT("pending"), J(PendObj)},
+			{TEXT("made"), QuestMadeToJson(Q)}
+		}));
+	}
+
+	void SyncQuestFromJson(FVillageQuests& Q, const FJsonObject& Request)
+	{
+		if (const FValue Val = Request.Values.FindRef(TEXT("stock")); Val && Val->Type != EJson::Null)
+		{
+			auto& Stock = Q.StandaloneStock();
+			Stock.Empty();
+			for (const auto& Owner : Object(Val)->Values)
+			{
+				TMap<FString, int32>& Bag = Stock.FindOrAdd(FString(Owner.Key));
+				for (const auto& It : Object(Owner.Value)->Values)
+				{
+					const int32 Count = Integer(It.Value);
+					if (Count > 0) { Bag.Add(FString(It.Key), Count); }
+				}
+			}
+		}
+		if (const FValue Val = Request.Values.FindRef(TEXT("status")); Val && Val->Type != EJson::Null)
+		{
+			Q.Status.Empty();
+			for (const auto& P : Object(Val)->Values) { Q.Status.Add(FString(P.Key), String(P.Value)); }
+		}
+		if (const FValue Val = Request.Values.FindRef(TEXT("progress")); Val && Val->Type != EJson::Null)
+		{
+			Q.Progress.Empty();
+			for (const auto& T : Object(Val)->Values)
+			{
+				TMap<FString, int32>& Items = Q.Progress.FindOrAdd(FString(T.Key));
+				for (const auto& It : Object(T.Value)->Values) { Items.Add(FString(It.Key), Integer(It.Value)); }
+			}
+		}
+		if (const FValue Val = Request.Values.FindRef(TEXT("pending")); Val && Val->Type != EJson::Null)
+		{
+			Q.Pending.Empty();
+			for (const auto& P : Object(Val)->Values)
+			{
+				const FObject O = Object(P.Value);
+				FVillageQuests::FPending Pend;
+				Pend.Kind = S(*O, TEXT("kind"));
+				Pend.TaskId = S(*O, TEXT("id"));
+				Pend.Item = S(*O, TEXT("item"));
+				Pend.Qty = I(*O, TEXT("qty"), 0);
+				Pend.Price = I(*O, TEXT("price"), 0);
+				if (!Pend.Kind.IsEmpty()) { Q.Pending.Add(FString(P.Key), Pend); }
+			}
+		}
+		if (const FValue Val = Request.Values.FindRef(TEXT("made")); Val && Val->Type != EJson::Null)
+		{
+			Q.Tasks.RemoveAll([](const FVillageQuests::FTaskDef& T) { return T.bMade; });
+			for (const FValue& Item : Array(Val))
+			{
+				const FObject O = Object(Item);
+				FVillageQuests::FTaskDef T;
+				T.Id = S(*O, TEXT("id"));
+				T.Giver = S(*O, TEXT("giver"));
+				T.Title = S(*O, TEXT("title"));
+				T.Offer = S(*O, TEXT("offer"));
+				if (const FValue Req = O->Values.FindRef(TEXT("requires")); Req && Req->Type != EJson::Null)
+				{
+					for (const auto& P : Object(Req)->Values) { T.Requires.Add({FString(P.Key), Integer(P.Value)}); }
+				}
+				if (const FValue Rew = O->Values.FindRef(TEXT("reward")); Rew && Rew->Type != EJson::Null)
+				{
+					for (const auto& P : Object(Rew)->Values) { T.Reward.Add({FString(P.Key), Integer(P.Value)}); }
+				}
+				T.Trust = I(*O, TEXT("trust"), 0);
+				T.MinTrust = I(*O, TEXT("min_trust"), 0);
+				T.bMade = true;
+				Q.Tasks.Add(T);
+			}
+		}
+		if (Request.HasField(TEXT("makes_override")))
+		{
+			const FValue Val = Request.Values.FindRef(TEXT("makes_override"));
+			if (!Val || Val->Type == EJson::Null)
+			{
+				Q.SetMakesOverride(nullptr);
+			}
+			else
+			{
+				Q.SetMakesOverride(Object(Val));
+			}
+		}
+	}
+
+	FVillageQuests::FGiftInput QuestGiftFromJson(const FValue& Val)
+	{
+		FVillageQuests::FGiftInput Out;
+		if (!Val || Val->Type == EJson::Null)
+		{
+			return Out;
+		}
+		const FObject O = Object(Val);
+		Out.Items = QuestItemsFromJson(O->Values.FindRef(TEXT("items")));
+		const FValue Verified = O->Values.FindRef(TEXT("verified"));
+		Out.bVerified = Verified && Boolean(Verified);
+		return Out;
+	}
+
+	FValue QuestResultToJson(const FVillageQuests::FResult& R, const FVillageQuests& Q)
+	{
+		FArray Facts;
+		for (const auto& F : R.Facts)
+		{
+			Facts.Add(J(FArray{J(F.Key), J(F.Value)}));
+		}
+		return J(Obj({
+			{TEXT("notes"), J(R.Notes)},
+			{TEXT("event"), J(R.Event)},
+			{TEXT("trust_delta"), R.bTrustOverride ? J(R.TrustDelta) : Null()},
+			{TEXT("facts"), J(MoveTemp(Facts))},
+			{TEXT("price"), R.bHasPrice ? J(R.Price) : Null()},
+			{TEXT("state"), QuestStateToJson(Q)}
+		}));
+	}
+}
+
+FValue FLifeApi::QuestCommand(const FJsonObject& Request)
+{
+	const FString Cmd = S(Request, TEXT("cmd"));
+
+	// Stateless commands
+	if (Cmd == TEXT("sell_price") || Cmd == TEXT("buy_price") || Cmd == TEXT("is_farewell")
+		|| Cmd == TEXT("has") || Cmd == TEXT("reads") || Cmd == TEXT("read_intent") || Cmd == TEXT("action_line"))
+	{
+		if (!StatelessQuests)
+		{
+			StatelessQuests = MakeUnique<FVillageQuests>();
+		}
+		const FVillageQuests& Q = *StatelessQuests;
+		if (Cmd == TEXT("sell_price")) { return J(Q.SellPrice(S(Request, TEXT("item")), I(Request, TEXT("qty"), 1), I(Request, TEXT("trust"), 0))); }
+		if (Cmd == TEXT("buy_price")) { return J(Q.BuyPrice(S(Request, TEXT("item")), I(Request, TEXT("qty"), 1))); }
+		if (Cmd == TEXT("is_farewell")) { return J(Q.IsFarewell(S(Request, TEXT("line")))); }
+		if (Cmd == TEXT("has")) { return J(Q.Has(S(Request, TEXT("line")), *S(Request, TEXT("intent")))); }
+		if (Cmd == TEXT("reads")) { return J(Q.ReadsIntent(S(Request, TEXT("line")))); }
+		if (Cmd == TEXT("read_intent"))
+		{
+			const auto R = Q.ReadIntent(S(Request, TEXT("line")));
+			return J(Obj({
+				{TEXT("ask_work"), J(R.bAskWork)},
+				{TEXT("sell"), J(R.bSell)},
+				{TEXT("buy"), J(R.bBuy)},
+				{TEXT("ask_price"), J(R.bAskPrice)},
+				{TEXT("items"), QuestItemsToJson(R.Items)}
+			}));
+		}
+		if (Cmd == TEXT("action_line"))
+		{
+			return J(Q.ActionLine(S(Request, TEXT("kind")), QuestItemsFromJson(Request.Values.FindRef(TEXT("items")))));
+		}
+	}
+
+	if (Cmd == TEXT("new"))
+	{
+		auto Q = MakeUnique<FVillageQuests>();
+		SyncQuestFromJson(*Q, Request);
+		const int32 Qid = NextQuestId++;
+		QuestSessions.Add(Qid, MoveTemp(Q));
+		return J(Qid);
+	}
+	if (Cmd == TEXT("free"))
+	{
+		QuestSessions.Remove(I(Request, TEXT("qid"), 0));
+		return Null();
+	}
+
+	const int32 Qid = I(Request, TEXT("qid"), 0);
+	TUniquePtr<FVillageQuests>* Found = QuestSessions.Find(Qid);
+	Require(Found != nullptr && Found->IsValid(), "Unknown quest session id");
+	FVillageQuests& Q = **Found;
+
+	if (Cmd == TEXT("sync"))
+	{
+		SyncQuestFromJson(Q, Request);
+		return Null();
+	}
+	if (Cmd == TEXT("use"))
+	{
+		const auto Changes = Q.Use(S(Request, TEXT("npc")), S(Request, TEXT("activity")), Number(Request.Values.FindRef(TEXT("minutes"))));
+		FObject Out = MakeShared<FJsonObject>();
+		for (const auto& P : Changes) { Out->SetNumberField(P.Key, P.Value); }
+		return J(Out);
+	}
+	if (Cmd == TEXT("make"))
+	{
+		const auto Changes = Q.Make(S(Request, TEXT("npc")), S(Request, TEXT("activity")), Number(Request.Values.FindRef(TEXT("minutes"))));
+		FObject Out = MakeShared<FJsonObject>();
+		for (const auto& P : Changes) { Out->SetNumberField(P.Key, P.Value); }
+		return J(Out);
+	}
+	if (Cmd == TEXT("obtainable")) { return J(Q.Obtainable(S(Request, TEXT("item")), S(Request, TEXT("npc")))); }
+	if (Cmd == TEXT("need_job"))
+	{
+		const auto* T = Q.NeedJob(S(Request, TEXT("npc")));
+		return J(Obj({{TEXT("task"), QuestTaskToJson(T)}, {TEXT("made"), QuestMadeToJson(Q)}}));
+	}
+	if (Cmd == TEXT("task_for"))
+	{
+		const auto* T = Q.TaskFor(S(Request, TEXT("npc")));
+		return J(Obj({{TEXT("task"), QuestTaskToJson(T)}, {TEXT("made"), QuestMadeToJson(Q)}}));
+	}
+	if (Cmd == TEXT("active_task")) { return QuestTaskToJson(Q.ActiveTask(S(Request, TEXT("npc")))); }
+	if (Cmd == TEXT("stock_line")) { return J(Q.StockLine(S(Request, TEXT("npc")))); }
+	if (Cmd == TEXT("work_section"))
+	{
+		const FString Text = Q.WorkSection(S(Request, TEXT("npc")));
+		return J(Obj({{TEXT("text"), J(Text)}, {TEXT("made"), QuestMadeToJson(Q)}}));
+	}
+	if (Cmd == TEXT("goods_section")) { return J(Q.GoodsSection(S(Request, TEXT("npc")), I(Request, TEXT("trust"), 0))); }
+	if (Cmd == TEXT("pending_kind")) { return J(Q.PendingKind(S(Request, TEXT("npc")))); }
+	if (Cmd == TEXT("list_items"))
+	{
+		FArray Out;
+		for (const auto& R : Q.ListItems(S(Request, TEXT("npc")), S(Request, TEXT("mode")), I(Request, TEXT("trust"), 0)))
+		{
+			Out.Add(J(FArray{J(R.Item), J(R.Max), R.bHasPrice ? J(R.Price) : Null()}));
+		}
+		return J(MoveTemp(Out));
+	}
+	if (Cmd == TEXT("offer_omissions"))
+	{
+		FArray Out;
+		for (const FString& Note : Q.OfferOmissions(S(Request, TEXT("reply")), S(Request, TEXT("npc")), S(Request, TEXT("event"))))
+		{
+			Out.Add(J(Note));
+		}
+		return J(MoveTemp(Out));
+	}
+	if (Cmd == TEXT("handle"))
+	{
+		const auto R = Q.Handle(S(Request, TEXT("npc")), S(Request, TEXT("line")), I(Request, TEXT("trust"), 0),
+			QuestGiftFromJson(Request.Values.FindRef(TEXT("gift"))));
+		return QuestResultToJson(R, Q);
+	}
+	if (Cmd == TEXT("handle_action"))
+	{
+		const auto R = Q.HandleAction(S(Request, TEXT("npc")), S(Request, TEXT("kind")), I(Request, TEXT("trust"), 0),
+			QuestGiftFromJson(Request.Values.FindRef(TEXT("gift"))), QuestItemsFromJson(Request.Values.FindRef(TEXT("items"))));
+		return QuestResultToJson(R, Q);
+	}
+	if (Cmd == TEXT("resolve"))
+	{
+		const FObject IO = Object(Request.Values.FindRef(TEXT("intent")));
+		FVillageQuests::FIntent Intent;
+		auto B = [&IO](const TCHAR* K) { const FValue V = IO->Values.FindRef(K); return V && Boolean(V); };
+		Intent.bDecline = B(TEXT("decline"));
+		Intent.bAccept = B(TEXT("accept"));
+		Intent.bAskWork = B(TEXT("ask_work"));
+		Intent.bSell = B(TEXT("sell"));
+		Intent.bBuy = B(TEXT("buy"));
+		Intent.bAskPrice = B(TEXT("ask_price"));
+		Intent.bPricePays = B(TEXT("price_pays"));
+		Intent.Items = QuestItemsFromJson(IO->Values.FindRef(TEXT("items")));
+		const auto R = Q.Resolve(S(Request, TEXT("npc")), I(Request, TEXT("trust"), 0),
+			QuestGiftFromJson(Request.Values.FindRef(TEXT("gift"))), Intent);
+		return QuestResultToJson(R, Q);
+	}
+	throw std::runtime_error("Unknown quest command");
 }

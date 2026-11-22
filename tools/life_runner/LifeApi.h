@@ -3,6 +3,7 @@
 #include "Dom/JsonObject.h"
 #include "VillageCommissions.h"
 #include "VillageLife.h"
+#include "VillageQuests.h"
 
 #include <string>
 
@@ -20,6 +21,11 @@ private:
 	};
 	TMap<int32, FSession> Sessions;
 	int32 NextId = 1;
+	TMap<int32, TUniquePtr<FVillageQuests>> QuestSessions;
+	int32 NextQuestId = 1;
+	TUniquePtr<FVillageQuests> StatelessQuests;
+
+	TSharedPtr<FJsonValue> QuestCommand(const FJsonObject& Request);
 
 	static TSharedPtr<FJsonValue> Get(const FVillageLife& Sim, const FString& Villager, const FString& Field);
 	static void Set(FVillageLife& Sim, const FJsonObject& Request);

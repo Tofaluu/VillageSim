@@ -4,6 +4,7 @@ the game. The game detects intents (asking for work, accepting, declining, buyin
 decides every outcome against the inventory, trust and task state; the model only phrases what happened.
 """
 import json
+import math
 import re
 import os
 
@@ -20,6 +21,7 @@ PRICING = DATA["pricing"]
 INTENTS = DATA["intents"]
 NOTES = DATA["notes"]
 NEEDS = DATA["needs"]  # spec J1: what villagers' work uses, and when a shortage becomes a job
+MAKES = DATA.get("makes", {"villagers": {}})  # spec NV3: what villagers' work makes from inputs while below max
 with open(os.path.join(w.ROOT, "data", "gather.json"), encoding="utf-8") as _gf:
     GATHER_ITEMS = {s["item"] for s in json.load(_gf)["spots"]}
 
@@ -209,6 +211,8 @@ class Quests:
         self.pending = {}  # npc entity -> proposal dict
         self.made = []     # spec J1: jobs made from villagers' shortages (kept in the save with the rest)
         self.used = {}     # (npc, item) -> what its work used and has not yet taken from the stock (a fraction of one)
+        self.made_acc = {}     # spec NV3: (npc, item) -> production fraction accrued
+        self.made_inputs = {}  # spec NV3: (npc, input) -> fractional input consumed by production
 
     def all_tasks(self):
         """The fixed story jobs, then the jobs made from shortages (spec J1)."""
@@ -266,6 +270,51 @@ class Quests:
                 if take:
                     self.inv[npc][n["item"]] = w.count(self.inv, npc, n["item"]) - take
                 self.used[key] -= whole
+
+    def make(self, npc, activity, minutes):
+        """Spec NV3: npc spent `minutes` at `activity`: makes goods at per_hour while stock < max and inputs are held.
+        Time spent blocked is not banked. Mirrors UVillageQuestSubsystem::Make."""
+        for m in MAKES.get("villagers", {}).get(npc, []):
+            if m["during"] != activity:
+                continue
+            item, cap = m["item"], int(m["max"])
+            inputs = m.get("inputs", {})
+            key = (npc, item)
+
+            def can_make_one():
+                if w.count(self.inv, npc, item) >= cap:
+                    return False
+                for inp, per in inputs.items():
+                    if per > 0:
+                        acc = self.made_inputs.get((npc, inp), 0.0)
+                        if w.count(self.inv, npc, inp) < math.ceil(acc + per - 1e-9):
+                            return False
+                return True
+
+            if not can_make_one():
+                self.made_acc[key] = 0.0
+                continue
+            self.made_acc[key] = self.made_acc.get(key, 0.0) + m["per_hour"] * minutes / 60.0
+            whole = int(self.made_acc[key])
+            if whole > 0:
+                made_count = 0
+                for _ in range(whole):
+                    if not can_make_one():
+                        break
+                    for inp, per in inputs.items():
+                        if per > 0:
+                            ikey = (npc, inp)
+                            self.made_inputs[ikey] = self.made_inputs.get(ikey, 0.0) + per
+                            take = int(self.made_inputs[ikey] + 1e-9)
+                            if take > 0:
+                                self.inv.setdefault(npc, {})[inp] = w.count(self.inv, npc, inp) - take
+                                self.made_inputs[ikey] = max(0.0, self.made_inputs[ikey] - take)
+                    self.inv.setdefault(npc, {})[item] = w.count(self.inv, npc, item) + 1
+                    made_count += 1
+                if made_count < whole or not can_make_one():
+                    self.made_acc[key] = 0.0
+                else:
+                    self.made_acc[key] -= whole
 
     def stock_line(self, npc):
         """Spec J1: what npc's work uses, its stock, and whether anyone here can supply it ('' if its work uses nothing)."""

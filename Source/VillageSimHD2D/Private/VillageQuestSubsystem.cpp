@@ -309,6 +309,18 @@ void UVillageQuestSubsystem::Save() const
 		U->SetNumberField(P.Key, P.Value);
 	}
 	Root->SetObjectField(TEXT("used"), U);
+	TSharedRef<FJsonObject> MA = MakeShared<FJsonObject>();
+	for (const TPair<FString, double>& P : MadeAcc)
+	{
+		MA->SetNumberField(P.Key, P.Value);
+	}
+	Root->SetObjectField(TEXT("made_acc"), MA);
+	TSharedRef<FJsonObject> MI = MakeShared<FJsonObject>();
+	for (const TPair<FString, double>& P : MadeInputs)
+	{
+		MI->SetNumberField(P.Key, P.Value);
+	}
+	Root->SetObjectField(TEXT("made_inputs"), MI);
 	FString Text;
 	FJsonSerializer::Serialize(Root, TJsonWriterFactory<>::Create(&Text));
 	VillageSave::Stage(QuestStatePath(), Text); // written with the other files at the end of the frame (spec W1)
@@ -359,6 +371,22 @@ void UVillageQuestSubsystem::LoadState()
 		for (const auto& P : (*UsedObj)->Values)
 		{
 			Used.Add(FString(P.Key), P.Value->AsNumber());
+		}
+	}
+	const TSharedPtr<FJsonObject>* MadeAccObj = nullptr;
+	if (Root->TryGetObjectField(TEXT("made_acc"), MadeAccObj))
+	{
+		for (const auto& P : (*MadeAccObj)->Values)
+		{
+			MadeAcc.Add(FString(P.Key), P.Value->AsNumber());
+		}
+	}
+	const TSharedPtr<FJsonObject>* MadeInputsObj = nullptr;
+	if (Root->TryGetObjectField(TEXT("made_inputs"), MadeInputsObj))
+	{
+		for (const auto& P : (*MadeInputsObj)->Values)
+		{
+			MadeInputs.Add(FString(P.Key), P.Value->AsNumber());
 		}
 	}
 	const TSharedPtr<FJsonObject>* Pr = nullptr;
@@ -588,6 +616,19 @@ namespace
 		const TArray<TSharedPtr<FJsonValue>>* L = nullptr;
 		return V.IsValid() && V->TryGetArrayField(Npc, L) ? *L : TArray<TSharedPtr<FJsonValue>>();
 	}
+	TArray<TSharedPtr<FJsonValue>> QuestMakesOf(const FString& Npc)
+	{
+		const TSharedPtr<FJsonObject> Root = VillageData::Json(TEXT("data/tasks.json"));
+		const TSharedPtr<FJsonObject>* MakesObj = nullptr;
+		const TSharedPtr<FJsonObject>* V = nullptr;
+		const TArray<TSharedPtr<FJsonValue>>* L = nullptr;
+		if (Root.IsValid() && Root->TryGetObjectField(TEXT("makes"), MakesObj) && (*MakesObj)->TryGetObjectField(TEXT("villagers"), V)
+			&& (*V)->TryGetArrayField(Npc, L))
+		{
+			return *L;
+		}
+		return TArray<TSharedPtr<FJsonValue>>();
+	}
 	FString FillIn(FString T, std::initializer_list<TPair<const TCHAR*, FString>> Values)
 	{
 		for (const TPair<const TCHAR*, FString>& V : Values)
@@ -700,6 +741,99 @@ void UVillageQuestSubsystem::Use(const FString& Npc, const FString& Activity, do
 				UE_LOG(LogVillageQuest, Log, TEXT("[need] %s's %s used %d %s (%d left)"), *Npc, *Activity, Take, *Item, I->Count(Npc, Item));
 			}
 			U -= Whole;
+		}
+	}
+}
+
+void UVillageQuestSubsystem::Make(const FString& Npc, const FString& Activity, double Minutes)
+{
+	UVillageInventorySubsystem* I = Inv();
+	if (!I)
+	{
+		return;
+	}
+	for (const TSharedPtr<FJsonValue>& V : QuestMakesOf(Npc))
+	{
+		const TSharedPtr<FJsonObject> M = V->AsObject();
+		if (!M.IsValid() || M->GetStringField(TEXT("during")) != Activity)
+		{
+			continue;
+		}
+		const FString Item = M->GetStringField(TEXT("item"));
+		const int32 Max = static_cast<int32>(M->GetNumberField(TEXT("max")));
+		const TSharedPtr<FJsonObject>* InputsPtr = nullptr;
+		M->TryGetObjectField(TEXT("inputs"), InputsPtr);
+		const FString Key = Npc + TEXT("|") + Item;
+		auto CanMakeOne = [&]() -> bool
+		{
+			if (I->Count(Npc, Item) >= Max)
+			{
+				return false;
+			}
+			if (InputsPtr && (*InputsPtr).IsValid())
+			{
+				for (const TPair<FString, TSharedPtr<FJsonValue>>& Inp : (*InputsPtr)->Values)
+				{
+					const double Per = Inp.Value->AsNumber();
+					if (Per > 0.0)
+					{
+						const double InpAccVal = MadeInputs.FindRef(Npc + TEXT("|") + Inp.Key);
+						const int32 Need = static_cast<int32>(FMath::CeilToDouble(InpAccVal + Per - 1e-9));
+						if (I->Count(Npc, Inp.Key) < Need)
+						{
+							return false;
+						}
+					}
+				}
+			}
+			return true;
+		};
+		if (!CanMakeOne())
+		{
+			MadeAcc.Add(Key, 0.0);
+			continue;
+		}
+		double& Acc = MadeAcc.FindOrAdd(Key);
+		Acc += M->GetNumberField(TEXT("per_hour")) * Minutes / 60.0;
+		const int32 Whole = static_cast<int32>(Acc);
+		if (Whole > 0)
+		{
+			int32 MadeCount = 0;
+			for (int32 Step = 0; Step < Whole && CanMakeOne(); ++Step)
+			{
+				if (InputsPtr && (*InputsPtr).IsValid())
+				{
+					for (const TPair<FString, TSharedPtr<FJsonValue>>& Inp : (*InputsPtr)->Values)
+					{
+						const double Per = Inp.Value->AsNumber();
+						if (Per > 0.0)
+						{
+							double& InpAcc = MadeInputs.FindOrAdd(Npc + TEXT("|") + Inp.Key);
+							InpAcc += Per;
+							const int32 Take = static_cast<int32>(InpAcc + 1e-9);
+							if (Take > 0)
+							{
+								I->Add(Npc, Inp.Key, -Take);
+								InpAcc = FMath::Max(0.0, InpAcc - Take);
+							}
+						}
+					}
+				}
+				I->Add(Npc, Item, 1);
+				++MadeCount;
+			}
+			if (MadeCount > 0)
+			{
+				UE_LOG(LogVillageQuest, Log, TEXT("[make] %s's %s made %d %s (%d now)"), *Npc, *Activity, MadeCount, *Item, I->Count(Npc, Item));
+			}
+			if (MadeCount < Whole || !CanMakeOne())
+			{
+				Acc = 0.0;
+			}
+			else
+			{
+				Acc -= Whole;
+			}
 		}
 	}
 }

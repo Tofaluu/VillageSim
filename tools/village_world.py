@@ -36,7 +36,8 @@ def name_of(item, qty=1):
     n = CATALOGUE[item]["name"]
     if qty == 1:
         return n
-    return "%d %s" % (qty, {"loaf of bread": "loaves of bread", "mug of ale": "mugs of ale"}.get(n, n if n.endswith(("ore", "charcoal", "coin")) and n != "coin" else n + "s"))
+    return "%d %s" % (qty, {"loaf of bread": "loaves of bread", "mug of ale": "mugs of ale", "sack of grain": "sacks of grain",
+                            "bundle of nails": "bundles of nails"}.get(n, n if n.endswith(("ore", "charcoal", "coin")) and n != "coin" else n + "s"))
 
 
 def _quantity(toks, start):

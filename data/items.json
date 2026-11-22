@@ -67,6 +67,25 @@
         "dagger"
       ]
     },
+    "grain": {
+      "name": "sack of grain",
+      "value": 3,
+      "aliases": [
+        "sacks of grain",
+        "sack of grain",
+        "grain"
+      ]
+    },
+    "nails": {
+      "name": "bundle of nails",
+      "value": 2,
+      "aliases": [
+        "bundles of nails",
+        "bundle of nails",
+        "nails",
+        "nail"
+      ]
+    },
     "coin": {
       "name": "coin",
       "value": 1,
@@ -90,11 +109,24 @@
       "horseshoe": 5,
       "iron_dagger": 2,
       "coin": 50,
-      "charcoal": 1
+      "charcoal": 1,
+      "nails": 6
     },
     "elder": {
       "bread": 4,
       "healing_herb": 3,
+      "coin": 30
+    },
+    "innkeeper": {
+      "grain": 4,
+      "ale": 8,
+      "bread": 6,
+      "coin": 60
+    },
+    "farmer": {
+      "grain": 12,
+      "healing_herb": 2,
+      "nails": 2,
       "coin": 30
     }
   },

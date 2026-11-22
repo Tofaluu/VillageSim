@@ -396,6 +396,8 @@ FString UVillageInventorySubsystem::ItemName(const FString& Item, int32 Qty) con
 	FString Plural;
 	if (N == TEXT("loaf of bread")) Plural = TEXT("loaves of bread");
 	else if (N == TEXT("mug of ale")) Plural = TEXT("mugs of ale");
+	else if (N == TEXT("sack of grain")) Plural = TEXT("sacks of grain");
+	else if (N == TEXT("bundle of nails")) Plural = TEXT("bundles of nails");
 	else if (N.EndsWith(TEXT("ore")) || N.EndsWith(TEXT("charcoal"))) Plural = N;
 	else Plural = N + TEXT("s");
 	return FString::Printf(TEXT("%d %s"), Qty, *Plural);

@@ -38,9 +38,11 @@ class VILLAGESIMHD2D_API UVillageQuestSubsystem : public UGameInstanceSubsystem
 
 public:
 	/** village.Reset: no chore taken or done, no open offer; saved at once. */
-	void ResetAll() { Status.Empty(); Progress.Empty(); Pending.Empty(); Tasks.RemoveAll([](const FTaskDef& T) { return T.bMade; }); Used.Empty(); Save(); }
+	void ResetAll() { Status.Empty(); Progress.Empty(); Pending.Empty(); Tasks.RemoveAll([](const FTaskDef& T) { return T.bMade; }); Used.Empty(); MadeAcc.Empty(); MadeInputs.Empty(); Save(); }
 	/** Spec J1: Npc spent Minutes at Activity (its life's activity): its work uses up what it needs (data/tasks.json needs). */
 	void Use(const FString& Npc, const FString& Activity, double Minutes);
+	/** Spec NV3: Npc spent Minutes at Activity: its work makes goods from inputs while below max (data/tasks.json makes). */
+	void Make(const FString& Npc, const FString& Activity, double Minutes);
 	/** Spec J1: what Npc's work uses, its stock, and whether anyone here can supply it ("" if its work uses nothing). */
 	FString StockLine(const FString& Npc) const;
 	/** Spec J1: the village can supply Item to Npc (gathered somewhere, or sold by another villager with stock). */
@@ -140,6 +142,8 @@ private:
 
 	mutable TArray<FTaskDef> Tasks;     // the fixed jobs, then the ones made from shortages (spec J1)
 	TMap<FString, double> Used;         // spec J1: "npc|item" -> used by its work, not yet taken from the stock (a fraction)
+	TMap<FString, double> MadeAcc;      // spec NV3: "npc|item" -> production fraction accrued
+	TMap<FString, double> MadeInputs;   // spec NV3: "npc|input" -> fractional input consumed by production
 	TMap<FString, FTradeRules> Trade;
 	TArray<TPair<int32, int32>> Multipliers; // (min trust, percent)
 	int32 RefuseBelow = -49;

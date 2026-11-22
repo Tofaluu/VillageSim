@@ -35,7 +35,8 @@
       "sells": [
         "horseshoe",
         "iron_dagger",
-        "charcoal"
+        "charcoal",
+        "nails"
       ],
       "buys": [
         "iron_ore",
@@ -54,6 +55,25 @@
         "healing_herb",
         "bread",
         "ale"
+      ]
+    },
+    "innkeeper": {
+      "sells": [
+        "ale",
+        "bread"
+      ],
+      "buys": [
+        "grain"
+      ]
+    },
+    "farmer": {
+      "sells": [
+        "grain",
+        "healing_herb"
+      ],
+      "buys": [
+        "nails",
+        "grain"
       ]
     }
   },
@@ -426,6 +446,11 @@
     "min_trust": -9,
     "title": "Bring {items}",
     "offer": "You are running short of {item} for your work ({stock} left; you like to keep {keep}); you want the player to bring you {items}.",
+    "known_shortages": {
+      "blacksmith": {
+        "charcoal": "no charcoal burner or gathering spot in the village; only Garrick sells his own stock (J1/K1)"
+      }
+    },
     "villagers": {
       "blacksmith": [
         {
@@ -447,6 +472,74 @@
           "keep": 4,
           "during": "work",
           "per_hour": 0.25
+        }
+      ],
+      "innkeeper": [
+        {
+          "item": "grain",
+          "keep": 6,
+          "during": "work",
+          "per_hour": 0.4
+        }
+      ],
+      "farmer": [
+        {
+          "item": "nails",
+          "keep": 4,
+          "during": "work",
+          "per_hour": 0.15
+        }
+      ]
+    }
+  },
+  "makes": {
+    "_comment": "Spec NV3: what each villager's work makes (per game hour while its life's activity is `during`), while stock is below `max` and only as far as it holds the `inputs` (used up per unit made). Fractions accrue as J1's needs do; blocked time is not banked.",
+    "villagers": {
+      "blacksmith": [
+        {
+          "item": "nails",
+          "during": "work",
+          "per_hour": 0.3,
+          "max": 10,
+          "inputs": {
+            "iron_ore": 0.5
+          }
+        }
+      ],
+      "innkeeper": [
+        {
+          "item": "ale",
+          "during": "work",
+          "per_hour": 0.3,
+          "max": 12,
+          "inputs": {
+            "grain": 0.5
+          }
+        },
+        {
+          "item": "bread",
+          "during": "work",
+          "per_hour": 0.3,
+          "max": 12,
+          "inputs": {
+            "grain": 0.5
+          }
+        }
+      ],
+      "farmer": [
+        {
+          "item": "grain",
+          "during": "work",
+          "per_hour": 0.8,
+          "max": 20,
+          "inputs": {}
+        },
+        {
+          "item": "healing_herb",
+          "during": "work",
+          "per_hour": 0.15,
+          "max": 6,
+          "inputs": {}
         }
       ]
     }

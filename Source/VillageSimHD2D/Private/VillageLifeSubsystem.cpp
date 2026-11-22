@@ -879,6 +879,7 @@ void UVillageLifeSubsystem::UseNeeds(double Minutes)
 		if (!P.Value.bAsleep)
 		{
 			Q->Use(P.Key, P.Value.Activity, Minutes);
+			Q->Make(P.Key, P.Value.Activity, Minutes);
 		}
 	}
 }

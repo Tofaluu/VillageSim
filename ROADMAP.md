@@ -248,9 +248,9 @@ combat for now).** Who: C = Claude, X = Codex/Antigravity (tickets in docs/TASKS
    **Part 1, the go-between loop, designed 2026-11-21:** `docs/GO_BETWEEN.md`, spec GB1-GB12, tickets T-018 to T-022.
    **Part 2, the innkeeper and farmer in the game, designed 2026-11-21:** `docs/INN_AND_FARM.md` (names as data, art, the
    route table, production `makes`, the supplier's decision, the save migration), spec NV1-NV8, tickets T-024 to T-032.
-   **Part 3, the home, designed 2026-11-21:** `docs/HOME.md` (lodging at the inn, the cottage offered by trust, fixtures
-   repaired by hand or by a villager's craft, deliveries, unasked visits and invitations), spec HM1-HM12, tickets T-033 to
-   T-038, playtest PT5.
+   **Part 3, the home, designed 2026-11-21 and revised with the owner the same day (no triggered beats):** `docs/HOME.md`
+   (the cottage free to take, judged by each villager's values; qualities raised by hand, craft or gift; the innkeeper's own
+   lodging decisions; the inn's draw is social; visits and invitations), spec HM1-HM13, tickets T-033 to T-038, playtest PT5.
    **Owner playtest checkpoints** (owner, 2026-11-21; `docs/PLAYTESTS.md`): PT1 after part 1 in the game, PT2 with four
    villagers, PT3 with orders, PT4 the step 5 session. Work that builds on a checkpoint waits for the owner's findings.
 5. **The test of it:** 10+ in-game days of continuous play without running dry or breaking (headless, then in the game), and a

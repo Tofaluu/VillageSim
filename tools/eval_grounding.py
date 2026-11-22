@@ -22,7 +22,7 @@ from village_agent_lock import locked_suite
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import eval_npc  # noqa: E402
-import village_life as vl  # noqa: E402
+import village_life_client as vl  # noqa: E402
 import village_prompts as vp  # noqa: E402
 
 ROOT = vl.ROOT

@@ -12,7 +12,8 @@ import json
 import math
 import os
 
-import village_life as vl
+import village_life_client as vlc
+import village_life_data as vld
 import village_world as vw
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -32,7 +33,7 @@ def direction(dx, dy):
 
 def _nearest_named(x, y):
     best, bd = "", None
-    for k, p in vl.PLACES.items():
+    for k, p in vld.PLACES.items():
         if not p.get("names"):
             continue
         d = math.hypot(p["x"] - x, p["y"] - y)
@@ -49,11 +50,11 @@ def sources(item, npc, inv, names, trade=None):
         if s["item"] != item:
             continue
         place, d = _nearest_named(s["x"], s["y"])
-        shown = vl.place_display(place)
+        shown = vlc.place_display(place)
         if d <= K["at_cm"]:
             out.append(K["source_gather"].replace("{label}", s["label"]).replace("{place}", shown))
         else:
-            p = vl.PLACES[place]
+            p = vld.PLACES[place]
             out.append(K["source_gather_dir"].replace("{label}", s["label"]).replace("{place}", shown)
                        .replace("{direction}", direction(s["x"] - p["x"], s["y"] - p["y"])))
     for who, t in trade.items():
@@ -77,9 +78,9 @@ def where_item_note(item, npc, inv, names, trade=None):
 
 
 def where_place_note(place, pos):
-    p = vl.PLACES[place]
+    p = vld.PLACES[place]
     d = math.hypot(p["x"] - pos[0], p["y"] - pos[1])
-    shown = vl.place_display(place)
+    shown = vlc.place_display(place)
     if d <= K["distance"][0][0]:
         return K["where_place_here"].replace("{place}", shown)
     words = next(w for cm, w in K["distance"] if d <= cm)

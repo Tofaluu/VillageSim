@@ -885,8 +885,8 @@ def main():
         run.check("V9 every number in the replies was given by the game (goods list or the player's line)", all(not x[3] for x in replies),
                   " | ".join("%s: %s %s" % (x[0], x[2][:60], x[3]) for x in replies))
 
-        # --- LG1: the game's life rules are the mirror's, line for line (seeds 1-3, 3 days) -----------------------------
-        import village_life as vl
+        # --- LG1: the game's life rules are the runner's, line for line (seeds 1-3, 3 days) -----------------------------
+        import village_life_client as vl
         bad = []
         for seed in (1, 2, 3):
             out = os.path.join(ROOT, "Saved", "life_cpp_%d.txt" % seed)
@@ -899,12 +899,12 @@ def main():
             cpp = open(out, encoding="utf-8").read().splitlines() if os.path.exists(out) else []
             sim = vl.Sim(seed=seed)
             sim.run(3 * 1440)
-            py = vl.canonical(sim.log).splitlines()
+            py = sim.canonical().splitlines()
             diff = next((i for i, (a, b) in enumerate(zip(py, cpp)) if a != b), None)
             if diff is not None or len(py) != len(cpp):
                 bad.append("seed %d: %d vs %d lines, first difference %s" % (seed, len(py), len(cpp),
                            ("%r / %r" % (py[diff], cpp[diff])) if diff is not None else "(one is longer)"))
-        run.check("LG1 the game's life rules write the same day log as tools/village_life.py (3 seeds x 3 days)", not bad, "; ".join(bad))
+        run.check("LG1 the game's life rules write the same day log as the headless runner (3 seeds x 3 days)", not bad, "; ".join(bad))
         # --- LG7: saving and loading the lives part-way changes nothing (exact numbers) -----------------------------------------
         bad = []
         for seed, split in ((1, 777), (2, 2000), (3, 3901)):
@@ -918,11 +918,11 @@ def main():
             cpp = open(out, encoding="utf-8").read().splitlines() if os.path.exists(out) else []
             sim = vl.Sim(seed=seed)
             sim.run(3 * 1440)
-            py = vl.canonical(sim.log).splitlines()
+            py = sim.canonical().splitlines()
             if py != cpp:
                 diff = next((i for i, (a, b) in enumerate(zip(py, cpp)) if a != b), min(len(py), len(cpp)))
                 bad.append("seed %d split %d: first difference at line %d of %d/%d" % (seed, split, diff, len(py), len(cpp)))
-        # --- C1/C3: speaking first and leaving: the game's rules are the mirror's (scenario: a player with news, 3 seeds x 4 days) ---
+        # --- C1/C3: speaking first and leaving: the game's rules are the runner's (scenario: a player with news, 3 seeds x 4 days) ---
         bad2 = []
         approaches = 0
         for seed in (1, 2, 3):
@@ -934,14 +934,14 @@ def main():
             while not os.path.exists(out) and time.time() - t0 < 20:
                 time.sleep(0.5)
             cpp = open(out, encoding="utf-8").read().splitlines() if os.path.exists(out) else []
-            py = vl.canonical(vl.social_scenario(seed, 4).log).splitlines()
+            py = vl.social_scenario(seed, 4).canonical().splitlines()
             approaches += sum(" approaches " in l for l in py)
             if py != cpp:
                 diff = next((i for i, (a, b) in enumerate(zip(py, cpp)) if a != b), min(len(py), len(cpp)))
                 bad2.append("seed %d: first difference at line %d of %d/%d" % (seed, diff, len(py), len(cpp)))
         run.check("C1 speaking first and leaving a conversation: the game's choices are the mirror's, line for line (3 seeds x 4 days)",
                   not bad2 and approaches > 0, "%s; %d approaches" % ("; ".join(bad2) or "identical", approaches))
-        # --- F2: lines read by values: the game's rules are the mirror's (scripted lines to both villagers, 3 seeds x 2 days) ---
+        # --- F2: lines read by values: the game's rules are the runner's (scripted lines to both villagers, 3 seeds x 2 days) ---
         bad3 = []
         for seed in (1, 2, 3):
             out = os.path.join(ROOT, "Saved", "life_values_%d.txt" % seed)
@@ -952,12 +952,12 @@ def main():
             while not os.path.exists(out) and time.time() - t0 < 20:
                 time.sleep(0.5)
             cpp = open(out, encoding="utf-8").read().splitlines() if os.path.exists(out) else []
-            py = vl.canonical(vl.values_scenario(seed, 2).log).splitlines() if hasattr(vl, "values_scenario") else []
+            py = vl.values_scenario(seed, 2).canonical().splitlines() if hasattr(vl, "values_scenario") else []
             if not py or py != cpp:
                 diff = next((i for i, (a, b) in enumerate(zip(py, cpp)) if a != b), min(len(py), len(cpp)))
                 bad3.append("seed %d: first difference at line %d of %d/%d" % (seed, diff, len(py), len(cpp)))
         run.check("F2 lines read by the villagers' values: the game's rules are the mirror's, line for line (3 seeds x 2 days)", not bad3, "; ".join(bad3))
-        # --- TH2/TH3: beliefs and plans: the game's rules are the mirror's (scripted reflections each night, 3 seeds x 4 days) ---
+        # --- TH2/TH3: beliefs and plans: the game's rules are the runner's (scripted reflections each night, 3 seeds x 4 days) ---
         bad4 = []
         kinds = set()
         for seed in (1, 2, 3):
@@ -969,7 +969,7 @@ def main():
             while not os.path.exists(out) and time.time() - t0 < 20:
                 time.sleep(0.5)
             cpp = open(out, encoding="utf-8").read().splitlines() if os.path.exists(out) else []
-            py = vl.canonical(vl.thoughts_scenario(seed, 4).log).splitlines() if hasattr(vl, "thoughts_scenario") else []
+            py = vl.thoughts_scenario(seed, 4).canonical().splitlines() if hasattr(vl, "thoughts_scenario") else []
             kinds |= {l.split(" ")[2] for l in cpp if len(l.split(" ")) > 2}
             if not py or py != cpp:
                 diff = next((i for i, (a, b) in enumerate(zip(py, cpp)) if a != b), min(len(py), len(cpp)))
@@ -978,7 +978,7 @@ def main():
         run.check("TH2 beliefs and plans: the game's rules are the mirror's, line for line, warnings and seeking the player included (3 seeds x 4 days)",
                   not bad4 and {"belief", "intention", "warns", "approaches"} <= kinds, "; ".join(bad4) or "identical; kinds %s" % sorted(kinds & {"belief", "intention", "warns", "approaches"}))
         run.check("LG7 lives saved and reloaded part-way write the same day log as one run straight through (3 seeds)", not bad and "NOT restored" not in run.new_log(), "; ".join(bad))
-        # --- A5: doing things with the player: the game's rules are the mirror's (requests, promises kept, refused and given up) ---
+        # --- A5: doing things with the player: the game's rules are the runner's (requests, promises kept, refused and given up) ---
         bad5, kinds5 = [], set()
         for seed in (1, 2, 3):
             out = os.path.join(ROOT, "Saved", "life_together_%d.txt" % seed)
@@ -989,7 +989,7 @@ def main():
             while not os.path.exists(out) and time.time() - t0 < 20:
                 time.sleep(0.5)
             cpp = open(out, encoding="utf-8").read().splitlines() if os.path.exists(out) else []
-            py = vl.canonical(vl.together_scenario(seed, 2).log).splitlines() if hasattr(vl, "together_scenario") else []
+            py = vl.together_scenario(seed, 2).canonical().splitlines() if hasattr(vl, "together_scenario") else []
             kinds5 |= {l.split(" ")[2] for l in cpp if len(l.split(" ")) > 2}
             if not py or py != cpp:
                 diff = next((i for i, (a, b) in enumerate(zip(py, cpp)) if a != b), min(len(py), len(cpp)))
@@ -1022,7 +1022,7 @@ def main():
             if game != vq6.is_farewell(text):
                 bad7.append("%r: game %s, mirror %s" % (text, game, vq6.is_farewell(text)))
         run.check("C6 the game's goodbye words give the mirror's verdicts", not bad7, "; ".join(bad7))
-        import village_life as vl6
+        import village_life_client as vl6
         bad8 = []
         for place, text in [("tavern_bench", "We're still in the square, dear."), ("tavern_bench", "Ah, we are at the well now, aren't we?"),
                             ("tavern_bench", "We're at the tavern, sit down and eat."), ("tavern_bench", "I'm at the forge most days."),
@@ -1046,7 +1046,7 @@ def main():
                 bad9.append("%r: game %r, mirror %r" % (text[:40], game, mirror))
         run.check("G7 the game's 'you told me' check gives the mirror's verdicts", not bad9, "; ".join(bad9))
         # spec PO2: the game's sit rule gives the mirror's numbers, for both villagers over activities, tiredness and moods
-        import village_life as vl10
+        import village_life_client as vl10
         cases = [(w, a, e, m) for w in ("elder", "blacksmith") for a in ("socialise", "eat", "eat_with", "wait", "work")
                  for e in (5, 50, 78, 95) for m in ("content", "scared", "tired")]
         mk = len(run.new_log())

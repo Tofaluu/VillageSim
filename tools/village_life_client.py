@@ -10,11 +10,10 @@ from threading import Lock
 import weakref
 
 from build_life_runner import ROOT, build, engine_root
+from village_life_data import LIFE, PLACES, REFLECT, TOGETHER
 
 
 API = 1
-LIFE = json.loads((ROOT / "data/life.json").read_text(encoding="utf-8"))
-PLACES = LIFE["places"]
 OBSERVATIONS = (
     "minute", "sources", "v.pos", "v.needs", "v.activity", "v.place",
     "v.asleep", "v.mood_label", "v.night", "v.sit",
@@ -453,6 +452,55 @@ def place_display(place):
 
 def recognise_request(line):
     return tuple(_fn("recognise_request", line))
+
+
+def place_in(text, food=False):
+    return _fn("place_in", text, bool(food))
+
+
+def reading_prompt(persona, memory):
+    """Spec TH1: the call that reads one memory about the player: (system prompt, user line, schema)."""
+    words = [REFLECT["nothing"]] + REFLECT["claims"]
+    listed = "; ".join("%s (%s)" % (w, REFLECT["meanings"][w]) for w in words)
+    system = REFLECT["read_prompt"].replace("{persona}", persona).replace("{memory}", memory).replace("{words}", listed)
+    schema = {"type": "object", "required": ["shows"], "properties": {"shows": {"type": "string", "enum": words}}}
+    return system, REFLECT["read_user"], schema
+
+
+def strength_word(s):
+    return next(w for lim, w in REFLECT["strength_words"] if s >= lim)
+
+
+def beliefs_text(vil):
+    """What a villager thinks of the player, with what each belief rests on (prompts/reflect.json belief_item)."""
+    return "; ".join(REFLECT["belief_item"].replace("{claim}", c).replace("{how}", strength_word(b["strength"])).replace("{evidence}", b["evidence"])
+                     for c, b in sorted(vil.beliefs.items(), key=lambda kv: -kv[1]["strength"])) or REFLECT["no_beliefs"]
+
+
+def plan_prompt(sim, entity, persona, names):
+    """Spec TH1: the call that picks tomorrow's intention from the villager's goals and beliefs: (system, user line, schema)."""
+    vil = sim.v[entity]
+    others = ", ".join("%s (%s)" % (names.get(n, n), n) for n in sim.v if n != entity)
+    system = (REFLECT["plan_prompt"].replace("{persona}", persona).replace("{goals}", "; ".join(vil.d.get("goals", [])))
+              .replace("{beliefs}", beliefs_text(vil)).replace("{others}", others)
+              .replace("{verbs}", ", ".join(REFLECT["verb_words"][v] for v in REFLECT["verbs"])))
+    return system, REFLECT["plan_user"], REFLECT["plan_schema"]
+
+
+def social_scenario(seed, days):
+    return Sim(seed=seed, scenario="social", days=days)
+
+
+def values_scenario(seed, days):
+    return Sim(seed=seed, scenario="values", days=days)
+
+
+def thoughts_scenario(seed, days):
+    return Sim(seed=seed, scenario="thoughts", days=days)
+
+
+def together_scenario(seed, days):
+    return Sim(seed=seed, scenario="together", days=days)
 
 
 def dist(a, b):

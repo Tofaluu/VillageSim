@@ -173,7 +173,7 @@ def v13():
 
 def v14():
     # Written from the spec (V14) before the code. Where the villager really is decides which place claims are wrong.
-    import village_life as vl
+    import village_life_client as vl
     bench = vl.PLACES["tavern_bench"]
     at_tavern = vl.places_here([bench["x"], bench["y"]])          # eating with the player at the bench outside the tavern
     sq = vl.PLACES["plaza_south"]
@@ -557,7 +557,7 @@ def nv4():
     a listed known shortage; over 3 headless days from the start, at least two villagers are short (>= min_short) of something
     another villager sells on day 1, no purse goes below zero, and no route's supplier has nothing to spare for a whole day
     unless an input of its production ran out that day."""
-    import village_life as vl
+    import village_life_client as vl
     tasks, gather = _data("tasks.json"), _data("gather.json")
     villagers = list(_data("life.json")["villagers"])
     trade, needs = tasks["trade"], tasks["needs"]["villagers"]

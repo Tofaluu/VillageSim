@@ -408,7 +408,7 @@ def together_checks(run):
                   "meal at %s, seats in reach %s, her pose %s" % (place, near_seats, seen_pose))
     # V14 (E72): mid-meal, asked where they are, the game tells her truthfully, and her reply does not put them anywhere else
     if meal:
-        import village_life as vl
+        import village_life_client as vl
         import village_prompts as vp
         open_beside("elder")
         mk = len(run.new_log())

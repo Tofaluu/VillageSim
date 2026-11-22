@@ -19,7 +19,8 @@ import json
 import os
 import re
 
-import village_life as vl
+import village_life_client as vlc
+import village_life_data as vld
 import village_world as vw
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -47,7 +48,7 @@ def _person_in(text, people):
     """The villager a text names (by a word of its name, or a role word), or ''. people: [(id, display name, role words)]."""
     toks = _TOKEN.findall(text.lower())
     for pid, name, roles in people:
-        words = [w for w in _TOKEN.findall(name.lower()) if w not in vl.TOGETHER["skip_words"]] + [r.lower() for r in roles]
+        words = [w for w in _TOKEN.findall(name.lower()) if w not in vld.TOGETHER["skip_words"]] + [r.lower() for r in roles]
         if any(w in toks for w in words):
             return pid
     return ""
@@ -74,7 +75,7 @@ def _phrase_person(line, cap, people):
     then a word of a villager's name or role (a typo of one counts); or {pronoun} (him/her/them) with a villager named anywhere."""
     c = CAPS["capabilities"][cap]
     toks = _TOKEN.findall(correct_people_line(line, people))
-    skip = vl.TOGETHER["skip_words"]
+    skip = vld.TOGETHER["skip_words"]
     for phrase in c.get("phrases", []):
         p = phrase.split()
         for i in range(len(toks)):
@@ -128,7 +129,7 @@ def correct_people_line(line, people):
 
 def _vocab():
     words = set()
-    for name, _ in vl.PLACE_NAMES:
+    for name, _ in vld.PLACE_NAMES:
         words.update(name)
     for alias, _ in vw._ALIASES:
         words.update(alias)
@@ -172,17 +173,12 @@ def correct(text):
 
 
 def _place_in(text, food=False):
-    toks = _TOKEN.findall(text.lower())
-    for i in range(len(toks)):
-        p = vl._place_at(toks, i)
-        if p and (not food or "food" in vl.PLACES[p]["kinds"]):
-            return p
-    return ""
+    return vlc.place_in(text, food)
 
 
 def _said(target):
     """The word a target names when it names nothing known: its last word that is not a skip word ('the old mill' -> 'mill')."""
-    toks = [t for t in _TOKEN.findall(target.lower()) if t not in vl.TOGETHER["skip_words"]]
+    toks = [t for t in _TOKEN.findall(target.lower()) if t not in vld.TOGETHER["skip_words"]]
     return toks[-1] if toks else ""
 
 
@@ -222,7 +218,7 @@ def resolve(request, target, line, pending=False, people=()):
     caps = CAPS["capabilities"]
     target = target or ""
     # 1. the life together requests in the words ('take me to the old well')
-    kind, place, said = vl.recognise_request(line)
+    kind, place, said = vlc.recognise_request(line)
     cap = next((k for k in enabled() if caps[k]["handler"] == "life." + kind), "") if kind else ""
     if cap:
         out.update(cap=cap, handler="life." + kind, kind=kind, place=place, said=said, source="phrases")

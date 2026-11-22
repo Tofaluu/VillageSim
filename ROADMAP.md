@@ -251,6 +251,10 @@ combat for now).** Who: C = Claude, X = Codex/Antigravity (tickets in docs/TASKS
    **Part 3, the home, designed 2026-11-21 and revised with the owner the same day (no triggered beats):** `docs/HOME.md`
    (the cottage free to take, judged by each villager's values; qualities raised by hand, craft or gift; the innkeeper's own
    lodging decisions; the inn's draw is social; visits and invitations), spec HM1-HM13, tickets T-033 to T-038, playtest PT5.
+   **Part 4, the economy (E30), designed 2026-11-21:** `docs/ECONOMY.md` (meals paid at the inn, prices that follow stock,
+   quantities and haggling, brokering from price gaps, debts by honesty and patience, the road to town as the one boundary,
+   villagers' trips and gathering, a 30-day health check for three kinds of player; the quest rules move to the runner),
+   spec EC1-EC12, tickets T-039 to T-045, playtest PT6.
    **Owner playtest checkpoints** (owner, 2026-11-21; `docs/PLAYTESTS.md`): PT1 after part 1 in the game, PT2 with four
    villagers, PT3 with orders, PT4 the step 5 session. Work that builds on a checkpoint waits for the owner's findings.
 5. **The test of it:** 10+ in-game days of continuous play without running dry or breaking (headless, then in the game), and a

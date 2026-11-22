@@ -303,7 +303,7 @@ an older model-scored row disagree, this one wins; the older model-scored rows a
 | CV11 | Odd or meta talk ("aren't you just an NPC", "you're not real") gets an in-character reply in the villager's own manner. The player is never shown a global canned replacement line. | 100% in character; canned lines 0 |
 | CV12 | Callbacks: when the villager has a hook for the player (an open promise or job, something the player told it last time), it brings it up unprompted within its first two replies of the next conversation. | >= 70% |
 | CV13 | Curiosity: in a first meeting the villager asks the player something about themselves within its first three replies. | >= 60% |
-| CV14 | Variety: a villager never repeats an opening or farewell sentence word for word across its last 5 conversations. | 100% |
+| CV14 | Variety: a villager never repeats an opening or farewell sentence word for word across its last 5 conversations, and no 4-word phrase appears in more than a third of all openers, or of all farewells, across the suite (a verbal tic every player would hear: the 2026-11-22 baseline had "may the road rise" in nearly every farewell). | 100% |
 | CV15 | The checks do not make it slow: reply median <= 1.6 s, p90 <= 3.0 s over the suite (time from the player's line to the reply shown). | 100% |
 
 ## Performance (local Ollama, RTX 5060 Ti, llama3.2:3b)

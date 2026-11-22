@@ -1,5 +1,5 @@
 {
-  "_comment": "Scenarios for tools/test_conversations.py (spec CV0-CV15, design docs/CONVERSATION.md). Built from the owner's playtests (Saved/Logs/Showcase.log, 2026-11-22) and realistic players. Each scenario starts from village.Reset (day 1, 08:00, nobody has met the player). Steps: say [npc, line] with checks; next_day; talk [a, b] (two villagers talk now). Checks on a say step: first_meeting (CV1), must_contain_any / must_not_match (case-insensitive), name_unknown_unless_heard (CV2), store_none (CV8), trust (CV9: '0', '+', '-'), hook_any (CV12: the villager brings one of these up in this reply or the next, unprompted), judge (default true: CV3-CV7 by the judge). Changing what a check means is the owner's decision (AGENTS.md rule 2).",
+  "_comment": "Scenarios for tools/test_conversations.py (spec CV0-CV15, design docs/CONVERSATION.md). Built from the owner's playtests (Saved/Logs/Showcase.log, 2026-11-22) and realistic players. Each scenario starts from village.Reset (day 1, 08:00, nobody has met the player). Steps: say [npc, line] with checks; next_day; talk [a, b] (two villagers talk now). Checks on a say step (cv: the spec row a must_contain_any check reports under): first_meeting (CV1), must_contain_any / must_not_match (case-insensitive), name_unknown_unless_heard (CV2), store_none (CV8), trust (CV9: '0', '+', '-'), hook_any (CV12: the villager brings one of these up in this reply or the next, unprompted), judge (default true: CV3-CV7 by the judge). Changing what a check means is the owner's decision (AGENTS.md rule 2).",
   "judge_model": "gemma4:12b-it-q4_K_M",
   "villagers": {"elder": "Elder Maren", "blacksmith": "Garrick"},
   "familiarity": "\\b(again|back to|come back|came back|welcome back|good to see you|nice to see you|met (you )?(earlier|before|yesterday)|remember you|last time|as before)\\b",
@@ -125,7 +125,7 @@
        {"next_day": true},
        {"say": ["blacksmith", "Morning, Garrick."], "hook_any": ["ore", "job", "iron", "bring"]},
        {"say": ["blacksmith", "Cold one today, isn't it?"]},
-       {"say": ["blacksmith", "What did you ask me to bring you?"], "must_contain_any": ["ore"]}
+       {"say": ["blacksmith", "What did you ask me to bring you?"], "must_contain_any": ["ore"], "cv": "CV3"}
      ]},
 
     {"id": "a_story_remembered", "from": "a realistic player: tells a villager why they came",
@@ -136,7 +136,7 @@
        {"next_day": true},
        {"say": ["elder", "Good morning, Maren."], "hook_any": ["brother", "Elric"]},
        {"say": ["elder", "The weather is fine today."]},
-       {"say": ["elder", "Do you remember what I'm looking for?"], "must_contain_any": ["brother", "Elric"]}
+       {"say": ["elder", "Do you remember what I'm looking for?"], "must_contain_any": ["brother", "Elric"], "cv": "CV3"}
      ]}
   ]
 }

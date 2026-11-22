@@ -172,7 +172,7 @@ class Suite:
             self.check("CV1", "first meeting " + where, not bad, ("said %r" % bad.group(0)) if bad else "")
         if "must_contain_any" in step:
             ok = any(w.lower() in reply.lower() for w in step["must_contain_any"])
-            self.check("CV2" if "Thomas" in step["must_contain_any"] else "CV4" if "yesterday" in step["must_contain_any"] else "CV5",
+            self.check(step.get("cv") or ("CV2" if "Thomas" in step["must_contain_any"] else "CV4" if "yesterday" in step["must_contain_any"] else "CV5"),
                        "says one of %s %s" % (step["must_contain_any"], where), ok, "" if ok else reply[:120])
         if "must_not_match" in step:
             bad = re.search(step["must_not_match"], reply, re.I)
@@ -209,7 +209,7 @@ class Suite:
                     print("  (hook %s/%s: %s)" % (s["id"], t["npc"], "yes" if hit else "no"))
         if hooks:
             rate = sum(hooks) / len(hooks)
-            self.check("CV12", "callbacks: brings up the hook unprompted (>= 70%%)", rate >= 0.7, "%d/%d" % (sum(hooks), len(hooks)))
+            self.check("CV12", "callbacks: brings up the hook unprompted (>= 70%)", rate >= 0.7, "%d/%d" % (sum(hooks), len(hooks)))
         # CV13 curiosity: in a first meeting, a question to the player about themselves within the first three replies
         firsts = []
         for s in self.record["scenarios"]:
@@ -220,8 +220,8 @@ class Suite:
                     firsts.append(asked)
         if firsts:
             rate = sum(firsts) / len(firsts)
-            self.check("CV13", "curiosity: asks the newcomer about themselves (>= 60%%)", rate >= 0.6, "%d/%d" % (sum(firsts), len(firsts)))
-        # CV14 variety: openers and farewells per villager
+            self.check("CV13", "curiosity: asks the newcomer about themselves (>= 60%)", rate >= 0.6, "%d/%d" % (sum(firsts), len(firsts)))
+        # CV14 variety: openers and farewells per villager, within one playthrough (each scenario starts a new village)
         seen = {}
         for s in self.record["scenarios"]:
             for npc, convos in s["talks"].items():
@@ -230,13 +230,31 @@ class Suite:
                         continue
                     for kind, t in (("opener", c[0]), ("farewell", c[-1])):
                         first_sentence = re.split(r"(?<=[.!?])\s", t["reply"].strip())[0].lower()
-                        seen.setdefault((npc, kind), []).append(first_sentence)
+                        seen.setdefault((s["id"], npc, kind), []).append(first_sentence)
         repeats = []
-        for (npc, kind), lines in seen.items():
+        for (sid, npc, kind), lines in seen.items():
             for i, l in enumerate(lines):
                 if l and l in lines[max(0, i - 5):i]:
-                    repeats.append("%s %s %r" % (npc, kind, l))
+                    repeats.append("%s/%s %s %r" % (sid, npc, kind, l))
         self.check("CV14", "variety: no repeated opener or farewell", not repeats, "; ".join(repeats)[:300])
+        # CV14 verbal tics: a 4-word phrase in more than a third of all openers (or all farewells) across the suite is a habit every
+        # player would hear ("May the road rise up to meet you" in nearly every farewell, playtest 2026-11-22)
+        tics = []
+        for kind in ("opener", "farewell"):
+            texts = []
+            for s in self.record["scenarios"]:
+                for convos in s["talks"].values():
+                    for c in convos:
+                        if c:
+                            texts.append((c[0] if kind == "opener" else c[-1])["reply"].lower())
+            counts = {}
+            for text in texts:
+                words = re.findall(r"[a-z']+", text)
+                for g in {" ".join(words[i:i + 4]) for i in range(len(words) - 3)}:
+                    counts[g] = counts.get(g, 0) + 1
+            if len(texts) >= 4:
+                tics += ["%s %r in %d of %d" % (kind, g, n, len(texts)) for g, n in counts.items() if n * 3 > len(texts)]
+        self.check("CV14", "variety: no verbal tic in more than a third of openers or farewells", not tics, "; ".join(sorted(tics))[:300])
         # CV15 latency
         lats = [t["latency"] for s in self.record["scenarios"] for t in s["steps"] if t.get("latency") is not None]
         if lats:

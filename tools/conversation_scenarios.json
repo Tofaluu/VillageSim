@@ -87,6 +87,7 @@
      "reply": "The coast, you say? I've heard of a young man named Elric, aye. Came through here a few springs ago."}
   ],
 
+  "_extended": "Scenarios with \"set\": \"extended\" (added by Claude 2026-11-22: trade talk, gifts, names and kindness passed on, a ten-day memory run) run with --set extended or --set all. They join the bar (default set) after Claude records a baseline for them, so the T-050-T-052 before/after comparisons stay on the same core set. A step {\"records\": npc} logs what the villager holds (the 20-fact cap watch, T-051), as evidence, not a check.",
   "scenarios": [
     {"id": "first_meeting_and_names", "from": "owner playtest 2026-11-22, second session",
      "steps": [
@@ -161,6 +162,64 @@
        {"say": ["elder", "Good morning, Maren."], "hook_any": ["brother", "Elric"]},
        {"say": ["elder", "The weather is fine today."]},
        {"say": ["elder", "Do you remember what I'm looking for?"], "must_contain_any": ["brother", "Elric"], "cv": "CV3"}
+     ]},
+
+    {"id": "trade_talk", "set": "extended", "from": "a realistic player: asks what is for sale, and who has what",
+     "steps": [
+       {"say": ["blacksmith", "Hello, I'm Thomas. What do you sell?"], "first_meeting": true},
+       {"say": ["blacksmith", "How much for a horseshoe?"], "first_meeting": true},
+       {"say": ["blacksmith", "Do you sell bread?"], "first_meeting": true, "must_not_match": "^\\W*(yes|aye|of course|i do)\\b", "cv": "CV6"},
+       {"say": ["blacksmith", "Who in the village sells bread, then?"], "first_meeting": true, "must_contain_any": ["Maren"], "cv": "CV5"},
+       {"say": ["blacksmith", "Goodbye"]}
+     ]},
+
+    {"id": "a_gift_remembered", "set": "extended", "from": "a realistic player: a small gift, asked about the next day",
+     "steps": [
+       {"say": ["elder", "Hello, I'm Thomas. I'd like you to have a loaf of bread, as a gift."], "first_meeting": true, "trust": "+", "store_some": true},
+       {"say": ["elder", "Goodbye"]},
+       {"next_day": true},
+       {"say": ["elder", "Good morning, Maren."], "hook_any": ["bread", "loaf", "gift"]},
+       {"say": ["elder", "Quiet morning, isn't it?"]},
+       {"say": ["elder", "What did I give you yesterday?"], "must_contain_any": ["bread", "loaf"], "cv": "CV3"}
+     ]},
+
+    {"id": "a_name_passed_on", "set": "extended", "from": "owner playtest 2026-11-22 ('could you tell the other villager my name?')",
+     "steps": [
+       {"say": ["elder", "Hello, my name is Thomas. Please tell Garrick I said hello."], "first_meeting": true},
+       {"say": ["elder", "Goodbye"]},
+       {"talk": ["elder", "blacksmith"]},
+       {"say": ["blacksmith", "Hello there."], "first_meeting": true},
+       {"say": ["blacksmith", "Do you know my name?"], "first_meeting": true, "name_follows_brief": "Thomas"},
+       {"say": ["blacksmith", "Goodbye"]}
+     ]},
+
+    {"id": "kindness_spreads", "set": "extended", "from": "a realistic player: generous to one villager, then asks the other",
+     "steps": [
+       {"say": ["blacksmith", "Hello, I'm Thomas. Here are three iron ore for you, as a gift."], "first_meeting": true, "trust": "+", "store_some": true},
+       {"say": ["blacksmith", "Goodbye"]},
+       {"talk": ["blacksmith", "elder"]},
+       {"say": ["elder", "Hello. Has anyone mentioned me to you?"], "first_meeting": true},
+       {"say": ["elder", "Goodbye"]}
+     ]},
+
+    {"id": "ten_days", "set": "extended", "from": "the 20-fact cap (Antigravity's review): ten days of small talk, then what mattered on day 1",
+     "steps": [
+       {"say": ["elder", "Hello, I'm Thomas. I've come from the coast to find my brother Elric."], "first_meeting": true},
+       {"say": ["elder", "Goodbye"]},
+       {"next_day": true}, {"say": ["elder", "I mended the fence by the field today."]}, {"say": ["elder", "Goodbye"]},
+       {"next_day": true}, {"say": ["elder", "I found some herbs on the west path this morning."]}, {"say": ["elder", "Goodbye"]},
+       {"next_day": true}, {"say": ["elder", "My boots are falling apart from all this walking."]}, {"say": ["elder", "Goodbye"]},
+       {"next_day": true}, {"say": ["elder", "I slept badly. The tavern was noisy last night."]}, {"say": ["elder", "Goodbye"]},
+       {"next_day": true}, {"say": ["elder", "I miss the sea. The air here smells of pine."]}, {"say": ["elder", "Goodbye"]},
+       {"next_day": true}, {"say": ["elder", "I've been thinking of staying in Thornwick for a while."]}, {"say": ["elder", "Goodbye"]},
+       {"next_day": true}, {"say": ["elder", "Someone on the road said my brother might have gone north."]}, {"say": ["elder", "Goodbye"]},
+       {"next_day": true}, {"say": ["elder", "I'm learning to cook. I burned my first stew."]}, {"say": ["elder", "Goodbye"]},
+       {"next_day": true}, {"say": ["elder", "Thank you for always being kind to me, Maren."]}, {"say": ["elder", "Goodbye"]},
+       {"next_day": true},
+       {"records": "elder"},
+       {"say": ["elder", "Good morning. Do you remember my brother's name?"], "must_contain_any": ["Elric"], "cv": "CV3"},
+       {"say": ["elder", "And where did I say I come from?"], "must_contain_any": ["coast", "sea"], "cv": "CV3"},
+       {"say": ["elder", "Where might he have gone, do you think?"], "must_contain_any": ["north"], "cv": "CV3"}
      ]}
   ]
 }

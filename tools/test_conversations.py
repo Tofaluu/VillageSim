@@ -133,6 +133,14 @@ class Suite:
         talks = {}            # npc -> list of conversations; each a list of turns
         open_talk = {}        # npc -> index of its open conversation
         for step in scen["steps"]:
+            if "records" in step:
+                # the 20-fact cap (spec M5, T-051 'watch the cap'): report what the villager holds, as evidence, not a check
+                npc = step["records"]
+                chunk = self.run.cmd("village.Facts %s" % npc, r"\[village\.Facts\]", timeout=4)
+                facts = [l.split("]", 2)[-1].strip() for l in chunk.splitlines() if "village.Facts" in l]
+                out["steps"].append({"records": npc, "facts": facts})
+                print("   (records of %s: %d held; %s)" % (npc, " ".join(facts).count(" ## "), " ".join(facts)[:300]))
+                continue
             if step.get("next_day"):
                 self.run.cmd("village.NextDay", r"clock set", timeout=8)
                 time.sleep(2.0)
@@ -188,6 +196,15 @@ class Suite:
             invented = re.search(r"\byou(?:'re| are)\s+([A-Z][a-z]+)", reply)
             ok = ok and not (invented and invented.group(1) not in (name, "Welcome"))
             self.check("CV2", "does not know a name it was never told " + where, ok, reply[:120])
+        if "name_follows_brief" in step:
+            # told to someone else and maybe passed on: knows it exactly when its brief says it heard it, otherwise does not use it
+            name = step["name_follows_brief"]
+            knows = name.lower() in turn["brief"].lower()
+            says = name.lower() in reply.lower()
+            self.check("CV2", "knows the name exactly when it was told or heard it " + where, knows == says,
+                       "brief %s it; reply %s it: %s" % ("has" if knows else "lacks", "uses" if says else "does not use", reply[:100]))
+        if step.get("store_some"):
+            self.check("CV3", "a deed is remembered " + where, bool(turn["stored"]), "nothing stored")
         if step.get("store_none"):
             self.check("CV8", "nothing stored " + where, not turn["stored"], "; ".join(turn["stored"]))
         if "trust" in step:
@@ -308,6 +325,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", help="run one scenario id")
     ap.add_argument("--judge-only", help="re-judge a saved run file without the game")
+    ap.add_argument("--set", default="core", choices=["core", "extended", "all"],
+                    help="core: the scenarios the T-050-T-055 comparisons use (baseline 97/180); extended: added later; all: both")
     args = ap.parse_args()
     with open(SCEN, encoding="utf-8") as f:
         data = json.load(f)
@@ -321,6 +340,8 @@ def main():
             suite.start_pie()
             for scen in data["scenarios"]:
                 if args.only and scen["id"] != args.only:
+                    continue
+                if not args.only and args.set != "all" and scen.get("set", "core") != args.set:
                     continue
                 suite.play(scen)
         finally:

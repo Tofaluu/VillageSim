@@ -16,9 +16,9 @@ namespace VillagePrompts
 	VILLAGESIMHD2D_API FString Rules(const FString& NpcName);
 
 	/** System prompt of the appraisal (judge) call and the JSON schema for its reply. */
-	VILLAGESIMHD2D_API FString AppraisalPrompt(const FString& NpcName);
+	VILLAGESIMHD2D_API FString AppraisalPrompt(const FString& NpcName, const TSet<FString>& Excluded = {});
 	/** The judge's schema; its request field may only name an enabled capability or none (spec A7, data/capabilities.json). */
-	VILLAGESIMHD2D_API FString AppraisalSchema();
+	VILLAGESIMHD2D_API FString AppraisalSchema(const TSet<FString>& Excluded = {});
 
 	/** Spec F7: what the game counts from the judge's reply, consistent with its own reading (prompts/appraisal.json consistency):
 	 *  sarcasm stays hostile without its praise; rudeness needs an insult, accusation, threat or mockery; a threat needs blame. */

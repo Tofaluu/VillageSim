@@ -731,10 +731,14 @@ void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& Np
 	// (tools/eval_npc.py: 0-25% action rate) but classify well (tools/eval_reflect.py: 13-14 of 14).
 	// The prompt, schema and trust table live in prompts/appraisal.json (shared with tools/village_prompts.py).
 	FVillageLLMRequest Req;
-	Req.SystemPrompt = VillagePrompts::AppraisalPrompt(NpcName);
+	TSet<FString> Excluded;
+	const UWorld* World = GetGameInstance()->GetWorld();
+	const auto* Commissions = World ? World->GetSubsystem<UVillageCommissionSubsystem>() : nullptr;
+	if (!Commissions || !Commissions->OfferedBy(NpcId)) { Excluded.Add(TEXT("carry")); }
+	Req.SystemPrompt = VillagePrompts::AppraisalPrompt(NpcName, Excluded);
 	// Only the player's words: showing the NPC's (often suspicious) reply biased the judgement towards "rude".
 	Req.Messages.Add({TEXT("user"), FString::Printf(TEXT("Player said: \"%s\""), *PlayerLine)});
-	Req.SchemaJson = VillagePrompts::AppraisalSchema();
+	Req.SchemaJson = VillagePrompts::AppraisalSchema(Excluded);
 	Req.Temperature = 0.0f;
 	Req.MaxTokens = 160; // the reading includes request and target (spec A7)
 	Req.Tag = NpcId;

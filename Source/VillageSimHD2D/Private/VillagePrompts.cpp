@@ -519,11 +519,11 @@ namespace VillagePrompts
 
 	FString Rules(const FString& NpcName) { return Fill(PromptData().Rules, {{TEXT("name"), NpcName}}); }
 	// the menu of what the player may ask (spec A7), with the villager's name already in it
-	FString AppraisalPrompt(const FString& NpcName)
+	FString AppraisalPrompt(const FString& NpcName, const TSet<FString>& Excluded)
 	{
-		return Fill(PromptData().AppraisalPrompt, {{TEXT("requests"), VillageCapabilities::Menu(NpcName)}, {TEXT("name"), NpcName}});
+		return Fill(PromptData().AppraisalPrompt, {{TEXT("requests"), VillageCapabilities::Menu(NpcName, Excluded)}, {TEXT("name"), NpcName}});
 	}
-	FString AppraisalSchema()
+	FString AppraisalSchema(const TSet<FString>& Excluded)
 	{
 		const TSharedPtr<FJsonObject> Src = PromptData().AppraisalSchemaObj;
 		const TSharedPtr<FJsonObject>* Props = nullptr;
@@ -539,7 +539,7 @@ namespace VillagePrompts
 		TArray<TSharedPtr<FJsonValue>> Enum = {MakeShared<FJsonValueString>(TEXT("none"))};
 		for (const FString& Id : VillageCapabilities::Enabled())
 		{
-			Enum.Add(MakeShared<FJsonValueString>(Id));
+			if (!Excluded.Contains(Id)) { Enum.Add(MakeShared<FJsonValueString>(Id)); }
 		}
 		const TSharedPtr<FJsonObject> Req = MakeShared<FJsonObject>();
 		Req->SetStringField(TEXT("type"), TEXT("string"));

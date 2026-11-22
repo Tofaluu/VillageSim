@@ -62,7 +62,7 @@ namespace VillageCapabilities
 	/** Ids of the enabled capabilities, in file order. */
 	VILLAGESIMHD2D_API TArray<FString> Enabled();
 	/** The judge's menu: "lead (take the player to a place in the village); ..." with {name} filled in. */
-	VILLAGESIMHD2D_API FString Menu(const FString& Name);
+	VILLAGESIMHD2D_API FString Menu(const FString& Name, const TSet<FString>& Excluded = {});
 	/** Edits from A to B: insertions, deletions, changes, swaps of neighbouring letters (optimal string alignment). */
 	VILLAGESIMHD2D_API int32 Edits(const FString& A, const FString& B);
 	/** Word is a typo of Known: within 1 edit, or 2 when Known has typo.two_from letters or more (not when equal). */

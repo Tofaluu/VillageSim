@@ -208,12 +208,13 @@ TArray<FString> VillageCapabilities::Enabled()
 	return Out;
 }
 
-FString VillageCapabilities::Menu(const FString& Name)
+FString VillageCapabilities::Menu(const FString& Name, const TSet<FString>& Excluded)
 {
 	const FString Line = VillageData::Str(VillageData::Json(CapsFile), TEXT("menu_line"), CapsFile, TEXT("{id} ({menu})"));
 	TArray<FString> Parts;
 	for (const FString& Id : Enabled())
 	{
+		if (Excluded.Contains(Id)) { continue; }
 		const FString M = VillageData::Str(Caps()->GetObjectField(Id), TEXT("menu"), CapsFile);
 		Parts.Add(Line.Replace(TEXT("{id}"), *Id).Replace(TEXT("{menu}"), *M));
 	}

@@ -82,6 +82,12 @@ public:
 		bool bSit = false;
 		FString Why;
 	};
+	/** Spec NV8: a reported stock shortage the villager may walk to a supplier to buy in person. */
+	struct FShortage
+	{
+		FString Item, Supplier;
+		double Severity = 0.0;
+	};
 	/** Spec A5: the game's answer to a request (Kind empty: the line asked for nothing it knows). */
 	struct FRequestResult
 	{
@@ -116,6 +122,9 @@ public:
 		double Topic = 0.0;      // something to tell the player (0..1), set by the game from memory (spec C1)
 		FString TopicText;
 		int64 ApproachUntil = 0; // no approaching the player again before this minute
+		TArray<TPair<FString, FShortage>> Shortages; // spec NV8: item -> reported shortage (insertion order)
+		FString FetchItem;        // item being fetched when Activity == "fetch"
+		bool bFetchTrading = false; // arrived at supplier and spending trade_minutes before handover
 		TArray<TPair<FString, FBelief>> Beliefs; // claim about the player -> belief, in insertion order (as the Python dict)
 		bool bHasIntention = false;
 		FIntention Intention;
@@ -235,6 +244,10 @@ public:
 	FString ApproachTopic(const FVillager& Vil) const;
 	/** The game tells a villager it has something to say to the player (spec C1); 0 clears it. */
 	void SetTopic(const FString& Name, double Weight, const FString& Text);
+	/** Spec NV8: the game tells a villager it is short of an item sold by Supplier (severity 0..1; <= 0 clears it). */
+	void SetShortage(const FString& Name, const FString& Item, double Severity, const FString& Supplier);
+	/** Spec NV8: true while the life rules would choose (or are already carrying out) fetch for this shortage. */
+	bool FetchWins(const FString& Name, const FString& Item, const FString& Supplier) const;
 	/** Spec C3: would this villager, talking with the player after Turns player lines, leave now, and why. */
 	bool WantsToLeave(const FVillager& Vil, int32 Turns, FString& OutWhy) const;
 	/** Testing aid: "stay 0.92 vs eat 0.40 (mealtime)", the numbers WantsToLeave compares. */
@@ -281,7 +294,7 @@ private:
 	struct FOption
 	{
 		double Score = 0.0;
-		FString Activity, Place, Target, Reason;
+		FString Activity, Place, Target, Reason, Item;
 	};
 	TArray<FOption> Options(const FVillager& Vil) const;
 	void Decide(FVillager& Vil);

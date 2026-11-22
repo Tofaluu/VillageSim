@@ -534,6 +534,19 @@
       "max_fear": 0.15,
       "_approach": "walk up to the player and speak first (spec C1): pulled by something to tell them (topic 0..1, set by the game from what the villager remembers about the player and has not raised with them) and by fondness; never while afraid of them, never twice within the cooldown; after speaking it waits await_minutes for an answer"
     },
+    "fetch": {
+      "_comment": "Spec NV8 (docs/INN_AND_FARM.md §3.4a): walk to a supplier to buy a needed item in person instead of sending an order. Utility = short * severity + company_pull - distance_cost - timid * (1 - bravery) - dislike * max(0, -affection). Never runs in work hours unless severity >= critical.",
+      "short": 1.05,
+      "_short": "pull per unit of shortage severity (0..1) to go buy the missing stock in person",
+      "timid": 0.8,
+      "_timid": "reluctance of a timid villager (1 - bravery) to make the trip themselves",
+      "dislike": 0.6,
+      "_dislike": "reluctance per unit of negative affection toward the supplier",
+      "critical": 0.95,
+      "_critical": "shortage severity (0..1) at or above which fetch may still be weighed during work hours (subject to work leisure discount)",
+      "trade_minutes": 10,
+      "_trade_minutes": "game minutes spent trading with the supplier on arrival before goods and coins change hands"
+    },
     "place_dislike_penalty": 1.4,
     "dislike_tolerance": 0.15,
     "company_pull": 0.12,
@@ -582,6 +595,7 @@
       ]
     },
     "approach": {},
+    "fetch": {},
     "lead": {},
     "eat_with": {},
     "wait": {}

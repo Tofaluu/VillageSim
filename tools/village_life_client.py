@@ -378,6 +378,9 @@ class Sim:
     def set_topic(self, name, weight, text=""):
         return self._call("set_topic", name, weight, text)
 
+    def set_shortage(self, name, item, severity, supplier):
+        return self._call("set_shortage", name, item, severity, supplier)
+
     def teleport(self, name, pos):
         return self._call("teleport", name, pos)
 

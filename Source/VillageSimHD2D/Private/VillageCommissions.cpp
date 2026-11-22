@@ -109,19 +109,46 @@ FVillageCommissions::FVillageCommissions(FVillageLife& InLife)
 void FVillageCommissions::ReadMeetings()
 {
 	if (TalkCursor > Life.Log.Num()) { TalkCursor = 0; }
-	for (; TalkCursor < Life.Log.Num(); ++TalkCursor)
+	while (TalkCursor < Life.Log.Num())
 	{
-		const FVillageLife::FLogEntry& Event = Life.Log[TalkCursor];
-		if (Event.Kind != TEXT("talk")) { continue; }
-		for (const auto& Field : Event.Fields)
+		const FVillageLife::FLogEntry Event = Life.Log[TalkCursor++];
+		if (Event.Kind == TEXT("talk"))
 		{
-			if (Field.Key == TEXT("other") && Life.V.Contains(Event.Who) && Life.V.Contains(Field.Value))
+			for (const auto& Field : Event.Fields)
 			{
-				int64& Last = World.LastMet.FindOrAdd(CommissionPair(Event.Who, Field.Value), StartMinute);
-				Last = FMath::Max(Last, Event.Minute);
+				if (Field.Key == TEXT("other") && Life.V.Contains(Event.Who) && Life.V.Contains(Field.Value))
+				{
+					int64& Last = World.LastMet.FindOrAdd(CommissionPair(Event.Who, Field.Value), StartMinute);
+					Last = FMath::Max(Last, Event.Minute);
+				}
+			}
+		}
+		else if (Event.Kind == TEXT("fetch_arrived"))
+		{
+			FString Item, Supplier;
+			for (const auto& Field : Event.Fields)
+			{
+				if (Field.Key == TEXT("item")) { Item = Field.Value; }
+				else if (Field.Key == TEXT("supplier")) { Supplier = Field.Value; }
+			}
+			if (!Item.IsEmpty() && !Supplier.IsEmpty())
+			{
+				CompletedFetches.Add(CompleteFetch(Event.Who, Supplier, Item));
 			}
 		}
 	}
+}
+
+const FVillageCommissions::FWorld& FVillageCommissions::Ledger()
+{
+	ReadMeetings();
+	return World;
+}
+
+TArray<FVillageCommissions::FFetchResult> FVillageCommissions::DrainFetches()
+{
+	ReadMeetings();
+	return MoveTemp(CompletedFetches);
 }
 
 void FVillageCommissions::UpdateWorld(const FWorld& State)
@@ -344,7 +371,7 @@ void FVillageCommissions::ConsiderOrders(const FVillageLife::FVillager& Sender, 
 		{
 			const int32 Keep = KeepOf(Sender.Name, Item);
 			const int32 Short = Keep - StockOf(Sender.Name, Item);
-			if (Short <= 0 || Stock->FindRef(Item) <= 0 || Records.ContainsByPredicate([&](const FRecord& R)
+			if (Short <= 0 || Stock->FindRef(Item) <= 0 || Life.FetchWins(Sender.Name, Item, Supplier) || Records.ContainsByPredicate([&](const FRecord& R)
 			{
 				return R.IsOrder() && R.From == Sender.Name && R.Gist.Item == Item && R.State == EState::Accepted;
 			}))
@@ -366,22 +393,27 @@ void FVillageCommissions::ConsiderOrders(const FVillageLife::FVillager& Sender, 
 	}
 }
 
-FVillageCommissions::FRelayResult::FSupply FVillageCommissions::DecideSupply(const FRecord& Record) const
+FVillageCommissions::FRelayResult::FSupply FVillageCommissions::DecideSupply(const FString& Buyer, const FString& Supplier,
+	const FString& ItemName, int32 Quantity, const FString& Holder) const
 {
 	FRelayResult::FSupply Supply;
+	if (Quantity <= 0 || !Life.V.Contains(Buyer) || !Life.V.Contains(Supplier))
+	{
+		return {0, 0, true};
+	}
 	const FCommissionRules Rules;
 	const auto Orders = Rules.Obj(Rules.Root, TEXT("orders"));
-	const double Affection = CommissionAffection(Life.V[Record.To], Record.From);
-	const int32 Spare = StockOf(Record.To, Record.Gist.Item) - KeepOf(Record.To, Record.Gist.Item);
-	const int32 PlayerRoom = MAX_int32 - StockOf(TEXT("player"), Record.Gist.Item);
-	Supply.Sent = FMath::Clamp(Spare, 0, FMath::Min(Record.Gist.Quantity, PlayerRoom));
+	const double Affection = CommissionAffection(Life.V[Supplier], Buyer);
+	const int32 Spare = StockOf(Supplier, ItemName) - KeepOf(Supplier, ItemName);
+	const int32 HolderRoom = MAX_int32 - StockOf(Holder, ItemName);
+	Supply.Sent = FMath::Clamp(Spare, 0, FMath::Min(Quantity, HolderRoom));
 	if (Supply.Sent == 0 || Affection < Rules.Num(Orders, TEXT("refuse_below_affection")))
 	{
 		return {0, 0, true};
 	}
 
 	const auto Catalogue = VillageData::Obj(VillageData::Json(CommissionItemsFile), TEXT("items"), CommissionItemsFile);
-	const auto Item = VillageData::Obj(Catalogue, *Record.Gist.Item, CommissionItemsFile);
+	const auto Item = VillageData::Obj(Catalogue, *ItemName, CommissionItemsFile);
 	const double Value = VillageData::Num(Item, TEXT("value"), CommissionItemsFile);
 	const TArray<TSharedPtr<FJsonValue>>* Tiers = nullptr;
 	double Percent = 100.0;
@@ -400,6 +432,51 @@ FVillageCommissions::FRelayResult::FSupply FVillageCommissions::DecideSupply(con
 	else { VillageData::Missing(CommissionFile, TEXT("price_by_affection")); }
 	Supply.Bill = FMath::RoundToInt(FMath::Clamp(Value * Percent / 100.0 * Supply.Sent, 0.0, static_cast<double>(MAX_int32)));
 	return Supply;
+}
+
+FVillageCommissions::FRelayResult::FSupply FVillageCommissions::DecideSupply(const FRecord& Record) const
+{
+	return DecideSupply(Record.From, Record.To, Record.Gist.Item, Record.Gist.Quantity, TEXT("player"));
+}
+
+FVillageCommissions::FFetchResult FVillageCommissions::CompleteFetch(const FString& Buyer, const FString& Supplier, const FString& Item)
+{
+	FFetchResult Result{Buyer, Supplier, Item, 0, 0, false};
+	if (Buyer == Supplier || !Life.V.Contains(Buyer) || !Life.V.Contains(Supplier) || Item.IsEmpty())
+	{
+		return Result;
+	}
+	const FCommissionRules Rules;
+	const auto Orders = Rules.Obj(Rules.Root, TEXT("orders"));
+	const int32 MaxQty = FMath::RoundToInt(Rules.Num(Orders, TEXT("max_qty")));
+	const int32 Short = KeepOf(Buyer, Item) - StockOf(Buyer, Item);
+	const int32 Want = FMath::Min(Short, MaxQty);
+	if (Want <= 0)
+	{
+		return Result;
+	}
+	FRelayResult::FSupply Supply = DecideSupply(Buyer, Supplier, Item, Want, Buyer);
+	const int32 BuyerCoins = World.Coins.FindRef(Buyer);
+	const int32 SupplierCoinRoom = MAX_int32 - World.Coins.FindRef(Supplier);
+	while (!Supply.bRefused && Supply.Sent > 0 && (Supply.Bill > BuyerCoins || Supply.Bill > SupplierCoinRoom))
+	{
+		const int32 Less = Supply.Sent - 1;
+		Supply = Less > 0 ? DecideSupply(Buyer, Supplier, Item, Less, Buyer) : FRelayResult::FSupply{0, 0, true};
+	}
+	if (Supply.bRefused || Supply.Sent <= 0)
+	{
+		Result.bRefused = true;
+		const double Desirability = Rules.Num(Rules.Intent(TEXT("order_refused")), TEXT("valence"));
+		Life.Event(Supplier, Buyer, Desirability, 0.0, TEXT("refused to sell ") + Item, TEXT("wealth"));
+		return Result;
+	}
+	World.Stock.FindOrAdd(Supplier).FindOrAdd(Item) -= Supply.Sent;
+	World.Stock.FindOrAdd(Buyer).FindOrAdd(Item) += Supply.Sent;
+	World.Coins.FindOrAdd(Buyer) -= Supply.Bill;
+	World.Coins.FindOrAdd(Supplier) += Supply.Bill;
+	Result.Sent = Supply.Sent;
+	Result.Bill = Supply.Bill;
+	return Result;
 }
 
 void FVillageCommissions::SupplyOrder(FRecord& Record, FRelayResult& Result)

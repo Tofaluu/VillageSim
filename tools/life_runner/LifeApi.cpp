@@ -1036,6 +1036,11 @@ FValue FLifeApi::Call(FVillageLife& Sim, const FString& Method, const FArray& Ar
 		Villager(Sim, Name);
 		Sim.SetTopic(Name, A.Num(1), A.Str(2));
 	}
+	else if (Method == TEXT("set_shortage"))
+	{
+		Villager(Sim, Name);
+		Sim.SetShortage(Name, A.Str(1), A.Num(2), A.Str(3));
+	}
 	else if (Method == TEXT("set_talking"))
 	{
 		Sim.SetTalking(Name, A.Str(1));
@@ -1168,7 +1173,7 @@ namespace
 		{
 			const FString Activity = S(N, TEXT("doing"));
 			if (Heading.IsEmpty() || Activity == TEXT("visit") || Activity == TEXT("confront") || Activity == TEXT("flee")
-				|| Activity == TEXT("approach") || Activity == TEXT("talk"))
+				|| Activity == TEXT("approach") || Activity == TEXT("talk") || Activity == TEXT("fetch"))
 			{
 				const FString Other = S(N, TEXT("other"));
 				const FString Who = Other == TEXT("player") ? TEXT("the player") : S(Names, *Other, *Other);

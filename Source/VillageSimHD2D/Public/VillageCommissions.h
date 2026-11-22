@@ -95,6 +95,13 @@ public:
 		int32 TrustDelta = 0;
 	};
 
+	struct FFetchResult
+	{
+		FString Buyer, Supplier, Item;
+		int32 Sent = 0, Bill = 0;
+		bool bRefused = false;
+	};
+
 	struct FWorld
 	{
 		TMap<FString, int32> Trust, Coins;
@@ -116,7 +123,11 @@ public:
 	TArray<FFinding> Meet(const FString& A, const FString& B, bool bForce = false);
 	TArray<int32> Tick();
 	FGive Give(const FString& Receiver, const TMap<FString, int32>& Items);
-	const FWorld& Ledger() const { return World; }
+	/** Spec NV8: settle an in-person fetch on arrival using the same supplier decision, moving coins and goods at once. */
+	FFetchResult CompleteFetch(const FString& Buyer, const FString& Supplier, const FString& Item);
+	/** Spec NV8: sync life events and return any in-person fetches settled since the last drain. */
+	TArray<FFetchResult> DrainFetches();
+	const FWorld& Ledger();
 	const TArray<FRecord>& List() const { return Records; }
 	/** Save the commission ledger and meeting history. Current purses and trust come from UpdateWorld. */
 	FString SaveState() const;
@@ -127,6 +138,7 @@ private:
 	FVillageLife& Life;
 	FWorld World;
 	TArray<FRecord> Records;
+	TArray<FFetchResult> CompletedFetches;
 	int64 StartMinute = 0;
 	int32 NextId = 1, TalkCursor = 0, TipTotal = 0;
 
@@ -141,6 +153,7 @@ private:
 	void ConsiderOrders(const FVillageLife::FVillager& Sender, FConsider& Result, double& Best) const;
 	int32 StockOf(const FString& Villager, const FString& Item) const;
 	int32 KeepOf(const FString& Villager, const FString& Item) const;
+	FRelayResult::FSupply DecideSupply(const FString& Buyer, const FString& Supplier, const FString& Item, int32 Quantity, const FString& Holder) const;
 	FRelayResult::FSupply DecideSupply(const FRecord& Record) const;
 	void SupplyOrder(FRecord& Record, FRelayResult& Result);
 	void Reveal(FRecord& Record, FFinding& Finding);

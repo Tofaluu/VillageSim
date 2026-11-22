@@ -56,6 +56,7 @@
       "approach": " You came over to talk to the player.",
       "flee": " You are getting away from {other}.",
       "confront": " You are confronting {other}.",
+      "fetch": " You are going to trade with {other}.",
       "sleep": " You were asleep."
     },
     "together": {

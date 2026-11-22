@@ -41,7 +41,7 @@ namespace
 		KeyDiligence(TEXT("diligence")), KeyStability(TEXT("stability")), KeyPlayer(TEXT("player")),
 		KeySleep(TEXT("sleep")), KeyEat(TEXT("eat")), KeyWork(TEXT("work")), KeySocialise(TEXT("socialise")),
 		KeyVisit(TEXT("visit")), KeyFlee(TEXT("flee")), KeyConfront(TEXT("confront")), KeyApproach(TEXT("approach")),
-		KeyIdle(TEXT("idle")), KeyTalk(TEXT("talk")), KeyAwait(TEXT("await")), KeyFood(TEXT("food"));
+		KeyFetch(TEXT("fetch")), KeyIdle(TEXT("idle")), KeyTalk(TEXT("talk")), KeyAwait(TEXT("await")), KeyFood(TEXT("food"));
 
 	/** Lower-case words of letters, digits and apostrophes: tools/village_life.py _TOKEN (and the game's intent tokens). */
 	void LifeTokens(const FString& Line, TArray<FString>& Out)
@@ -151,6 +151,8 @@ namespace
 		double IdleBase = 0.0;
 		double ApproachTopic = 0.0, ApproachFondness = 0.0, ApproachMinFondness = 0.0, ApproachRadius = 0.0, ApproachStopCm = 0.0, ApproachMaxFear = 0.0;
 		int64 ApproachCooldownMinutes = 0, ApproachAwaitMinutes = 0;
+		double FetchShort = 0.0, FetchTimid = 0.0, FetchDislike = 0.0, FetchCritical = 1.0;
+		int64 FetchTradeMinutes = 10;
 
 		TMap<FString, FActivityData> Activities;
 
@@ -329,6 +331,11 @@ namespace
 			ApproachMaxFear = Num(TEXT("utility"), TEXT("approach"), TEXT("max_fear"));
 			ApproachCooldownMinutes = static_cast<int64>(Num(TEXT("utility"), TEXT("approach"), TEXT("cooldown_minutes")));
 			ApproachAwaitMinutes = static_cast<int64>(Num(TEXT("utility"), TEXT("approach"), TEXT("await_minutes")));
+			FetchShort = Num(TEXT("utility"), TEXT("fetch"), TEXT("short"));
+			FetchTimid = Num(TEXT("utility"), TEXT("fetch"), TEXT("timid"));
+			FetchDislike = Num(TEXT("utility"), TEXT("fetch"), TEXT("dislike"));
+			FetchCritical = Num(TEXT("utility"), TEXT("fetch"), TEXT("critical"));
+			FetchTradeMinutes = static_cast<int64>(Num(TEXT("utility"), TEXT("fetch"), TEXT("trade_minutes")));
 
 			for (const TPair<FString, TSharedPtr<FJsonValue>>& P : Obj(TEXT("activities"))->Values)
 			{
@@ -2028,6 +2035,38 @@ TArray<FVillageLife::FOption> FVillageLife::Options(const FVillager& Vil) const
 			Add(KeyVisit, D.ThoughtWarnVisitBonus, TEXT("means to warn ") + It->Target + TEXT(" about the player"), It->Target);
 		}
 	}
+	// spec NV8: walk to a supplier to buy a needed item in person instead of sending an order
+	for (const TPair<FString, FShortage>& SP : Vil.Shortages)
+	{
+		const FShortage& S = SP.Value;
+		if (S.Severity <= 0.0 || S.Supplier.IsEmpty() || S.Supplier == Vil.Name)
+		{
+			continue;
+		}
+		if (bOnShift && S.Severity < D.FetchCritical)
+		{
+			continue;
+		}
+		const FVillager* Supplier = V.Find(S.Supplier);
+		if (!Supplier || Supplier->Activity == KeySleep)
+		{
+			continue;
+		}
+		const FRel* R = Vil.FindRel(S.Supplier);
+		const double Aff = R ? R->Affection : 0.0;
+		const double Company = D.CompanyPull * (1.0 + Aff);
+		const double DistCost = D.DistanceCostPerM * Dist(Vil.Pos, Supplier->Pos) / 100.0;
+		double Score = D.FetchShort * FMath::Clamp(S.Severity, 0.0, 1.0) + Company - DistCost
+			- D.FetchTimid * (1.0 - Vil.Trait(KeyBravery)) - D.FetchDislike * FMath::Max(0.0, -Aff);
+		if (bOnShift)
+		{
+			Score *= Duty;
+		}
+		if (Score > 0.0)
+		{
+			Opts.Add({Score, KeyFetch, FString(), S.Supplier, TEXT("short of ") + S.Item, S.Item});
+		}
+	}
 	Add(KeyIdle, D.IdleBase, TEXT("nothing to do"), FString());
 	// a promise to the player (spec A5): worth what helping is worth now, plus having given one's word
 	if (Vil.bHasTogether)
@@ -2162,6 +2201,69 @@ void FVillageLife::SetTopic(const FString& Name, double Weight, const FString& T
 	}
 }
 
+void FVillageLife::SetShortage(const FString& Name, const FString& Item, double Severity, const FString& Supplier)
+{
+	FVillager* Vil = V.Find(Name);
+	if (!Vil || Item.IsEmpty())
+	{
+		return;
+	}
+	const int32 Idx = Vil->Shortages.IndexOfByPredicate([&](const TPair<FString, FShortage>& P) { return P.Key == Item; });
+	if (Severity <= 0.0 || Supplier.IsEmpty() || Supplier == Name || !V.Contains(Supplier))
+	{
+		if (Idx != INDEX_NONE)
+		{
+			Vil->Shortages.RemoveAt(Idx);
+		}
+		return;
+	}
+	const FShortage Entry{Item, Supplier, FMath::Clamp(Severity, 0.0, 1.0)};
+	if (Idx != INDEX_NONE)
+	{
+		Vil->Shortages[Idx].Value = Entry;
+	}
+	else
+	{
+		Vil->Shortages.Add(TPair<FString, FShortage>(Item, Entry));
+	}
+}
+
+bool FVillageLife::FetchWins(const FString& Name, const FString& Item, const FString& Supplier) const
+{
+	const FVillager* VilP = V.Find(Name);
+	if (!VilP || !DataLoaded() || Item.IsEmpty() || Supplier.IsEmpty())
+	{
+		return false;
+	}
+	const FVillager& Vil = *VilP;
+	if (Vil.Activity == KeyFetch && Vil.FetchItem == Item && Vil.TargetAgent == Supplier)
+	{
+		return true;
+	}
+	const bool bHasShortage = Vil.Shortages.ContainsByPredicate([&](const TPair<FString, FShortage>& P)
+	{
+		return P.Key == Item && P.Value.Supplier == Supplier && P.Value.Severity > 0.0;
+	});
+	if (!bHasShortage)
+	{
+		return false;
+	}
+	const TArray<FOption> Opts = Options(Vil);
+	const double Keep = Data().KeepBonus;
+	const FOption* Best = nullptr;
+	double BestS = 0.0;
+	for (const FOption& O : Opts)
+	{
+		const double S = O.Score + ((O.Activity == Vil.Activity && O.Place == Vil.Place && O.Target == Vil.TargetAgent && O.Item == Vil.FetchItem) ? Keep : 0.0);
+		if (!Best || S > BestS)
+		{
+			Best = &O;
+			BestS = S;
+		}
+	}
+	return Best && Best->Activity == KeyFetch && Best->Item == Item && Best->Target == Supplier;
+}
+
 void FVillageLife::Decide(FVillager& Vil)
 {
 	const TArray<FOption> Opts = Options(Vil);
@@ -2170,7 +2272,7 @@ void FVillageLife::Decide(FVillager& Vil)
 	double BestS = 0.0;
 	for (const FOption& O : Opts)
 	{
-		const double S = O.Score + ((O.Activity == Vil.Activity && O.Place == Vil.Place && O.Target == Vil.TargetAgent) ? Keep : 0.0);
+		const double S = O.Score + ((O.Activity == Vil.Activity && O.Place == Vil.Place && O.Target == Vil.TargetAgent && O.Item == Vil.FetchItem) ? Keep : 0.0);
 		if (!Best || S > BestS)
 		{
 			Best = &O;
@@ -2185,12 +2287,14 @@ void FVillageLife::Decide(FVillager& Vil)
 	{
 		EndTogether(Vil, false, Best->Reason); // something outweighed the promise: never reported as done
 	}
-	if (Best->Activity != Vil.Activity || Best->Place != Vil.Place || Best->Target != Vil.TargetAgent)
+	if (Best->Activity != Vil.Activity || Best->Place != Vil.Place || Best->Target != Vil.TargetAgent || Best->Item != Vil.FetchItem)
 	{
 		Vil.Activity = Best->Activity;
 		Vil.Place = Best->Place;
 		Vil.TargetAgent = Best->Target;
 		Vil.Reason = Best->Reason;
+		Vil.FetchItem = Best->Item;
+		Vil.bFetchTrading = false;
 		Vil.bEating = false;
 		Vil.BusyUntil = 0;
 		Emit(Vil.Name, TEXT("start"), {{TEXT("activity"), Vil.Activity}, {TEXT("place"), Vil.Place}, {TEXT("target"), Vil.TargetAgent}, {TEXT("reason"), Vil.Reason}});
@@ -2201,7 +2305,7 @@ void FVillageLife::Decide(FVillager& Vil)
 bool FVillageLife::Free(const FVillager& Vil) const
 {
 	return !Vil.bAsleep && !Vil.bEating && !Vil.bHasTogether && Vil.Activity != KeyFlee && Vil.Activity != KeyConfront && Vil.Activity != KeyTalk && Vil.Activity != KeySleep
-		&& Vil.Activity != KeyApproach && Vil.Activity != KeyAwait;
+		&& Vil.Activity != KeyApproach && Vil.Activity != KeyAwait && Vil.Activity != KeyFetch;
 }
 
 void FVillageLife::Encounters()
@@ -2470,13 +2574,13 @@ void FVillageLife::Act(FVillager& Vil)
 		}
 		return;
 	}
-	if ((A == KeyVisit || A == KeyConfront || A == KeyApproach) && !Vil.TargetAgent.IsEmpty() && Vil.TargetAgent == Vil.TalkingWith)
+	if ((A == KeyVisit || A == KeyConfront || A == KeyApproach || A == KeyFetch) && !Vil.TargetAgent.IsEmpty() && Vil.TargetAgent == Vil.TalkingWith)
 	{
 		return; // spec C7: already with them in a conversation: held, no arrival effects; C3 decides whether it leaves
 	}
 	double Goal[2] = {0.0, 0.0};
 	bool bGoal = false;
-	if ((A == KeyVisit || A == KeyConfront || A == KeyFlee || A == KeyApproach) && !Vil.TargetAgent.IsEmpty())
+	if ((A == KeyVisit || A == KeyConfront || A == KeyFlee || A == KeyApproach || A == KeyFetch) && !Vil.TargetAgent.IsEmpty())
 	{
 		const double* TP = PosOf(Vil.TargetAgent);
 		if (A == KeyFlee)
@@ -2505,12 +2609,12 @@ void FVillageLife::Act(FVillager& Vil)
 	}
 	if (!bGoal)
 	{
-		Vil.bForceDecide = A == KeyVisit || A == KeyConfront || A == KeyApproach;
+		Vil.bForceDecide = A == KeyVisit || A == KeyConfront || A == KeyApproach || A == KeyFetch;
 		return;
 	}
 	const double Dd = Dist(Vil.Pos, Goal);
 	const double Stop = A == KeyApproach ? D.ApproachStopCm
-		: ((A == KeyVisit || A == KeyConfront) ? (bLive ? FMath::Max(150.0, ArriveCm) : 150.0) : ArriveCm);
+		: ((A == KeyVisit || A == KeyConfront || A == KeyFetch) ? (bLive ? FMath::Max(150.0, ArriveCm) : 150.0) : ArriveCm);
 	if (Dd > Stop)
 	{
 		Vil.bIndoors = false;
@@ -2599,6 +2703,26 @@ void FVillageLife::Act(FVillager& Vil)
 		Vil.Activity = KeyAwait; // spec C2: stays a moment for an answer
 		Vil.Reason = TEXT("waits for the player's answer");
 		Vil.BusyUntil = Minute + D.ApproachAwaitMinutes;
+		return;
+	}
+	if (A == KeyFetch)
+	{
+		if (!Vil.bFetchTrading)
+		{
+			Vil.bFetchTrading = true;
+			Vil.BusyUntil = Minute + D.FetchTradeMinutes;
+		}
+		if (Minute >= Vil.BusyUntil)
+		{
+			const FString Item = Vil.FetchItem;
+			const FString Supplier = Vil.TargetAgent;
+			Emit(Vil.Name, TEXT("fetch_arrived"), {{TEXT("item"), Item}, {TEXT("supplier"), Supplier}});
+			Vil.Shortages.RemoveAll([&](const TPair<FString, FShortage>& P) { return P.Key == Item; });
+			Vil.bFetchTrading = false;
+			Vil.FetchItem.Reset();
+			Vil.Activity = TEXT("done fetching");
+			Vil.bForceDecide = true;
+		}
 		return;
 	}
 	if (A == KeyConfront)
@@ -2842,7 +2966,7 @@ FVillageLife::FNow FVillageLife::Now(const FString& Name) const
 	{
 		N.Heading = Vil.Together.Place;
 	}
-	else if (D.PlaceXY.Contains(Vil.Place) && Vil.Activity != TEXT("visit") && Vil.Activity != TEXT("confront") && Vil.Activity != TEXT("approach"))
+	else if (D.PlaceXY.Contains(Vil.Place) && Vil.Activity != TEXT("visit") && Vil.Activity != TEXT("confront") && Vil.Activity != TEXT("approach") && Vil.Activity != TEXT("fetch"))
 	{
 		const TArray<double>& P = D.PlaceXY[Vil.Place];
 		const double G[2] = {P[0], P[1]};
@@ -3315,7 +3439,7 @@ FString FVillageLife::SaveState() const
 		}
 		const TPair<const TCHAR*, FString> Strs[] = {{TEXT("activity"), Vil.Activity}, {TEXT("reason"), Vil.Reason}, {TEXT("place"), Vil.Place},
 			{TEXT("target"), Vil.TargetAgent}, {TEXT("day_cause"), Vil.DayCause}, {TEXT("mood_label"), Vil.MoodLabel}, {TEXT("mood_cause"), Vil.MoodCause},
-			{TEXT("topic_text"), Vil.TopicText}};
+			{TEXT("topic_text"), Vil.TopicText}, {TEXT("fetch_item"), Vil.FetchItem}};
 		for (const TPair<const TCHAR*, FString>& P : Strs)
 		{
 			O->SetStringField(P.Key, P.Value);
@@ -3326,6 +3450,20 @@ FString FVillageLife::SaveState() const
 		O->SetBoolField(TEXT("force_decide"), Vil.bForceDecide);
 		O->SetBoolField(TEXT("eating"), Vil.bEating);
 		O->SetBoolField(TEXT("indoors"), Vil.bIndoors);
+		O->SetBoolField(TEXT("fetch_trading"), Vil.bFetchTrading);
+		if (Vil.Shortages.Num() > 0)
+		{
+			TArray<TSharedPtr<FJsonValue>> Shs;
+			for (const TPair<FString, FShortage>& SP : Vil.Shortages)
+			{
+				TSharedRef<FJsonObject> SO = MakeShared<FJsonObject>();
+				SO->SetStringField(TEXT("item"), SP.Value.Item);
+				SO->SetStringField(TEXT("supplier"), SP.Value.Supplier);
+				SO->SetStringField(TEXT("severity"), Bits(SP.Value.Severity));
+				Shs.Add(MakeShared<FJsonValueObject>(SO));
+			}
+			O->SetArrayField(TEXT("shortages"), Shs);
+		}
 		TArray<TSharedPtr<FJsonValue>> Rels; // in insertion order (ties in decisions depend on it)
 		for (const TPair<FString, FRel>& R : Vil.Rel)
 		{
@@ -3475,6 +3613,7 @@ bool FVillageLife::LoadState(const FString& Json)
 		ReadStr(TEXT("mood_label"), Vil.MoodLabel);
 		ReadStr(TEXT("mood_cause"), Vil.MoodCause);
 		ReadStr(TEXT("topic_text"), Vil.TopicText);
+		ReadStr(TEXT("fetch_item"), Vil.FetchItem);
 		FString I64;
 		if (O->TryGetStringField(TEXT("busy_until"), I64))
 		{
@@ -3488,6 +3627,25 @@ bool FVillageLife::LoadState(const FString& Json)
 		O->TryGetBoolField(TEXT("force_decide"), Vil.bForceDecide);
 		O->TryGetBoolField(TEXT("eating"), Vil.bEating);
 		O->TryGetBoolField(TEXT("indoors"), Vil.bIndoors);
+		O->TryGetBoolField(TEXT("fetch_trading"), Vil.bFetchTrading);
+		Vil.Shortages.Reset();
+		const TArray<TSharedPtr<FJsonValue>>* Shs = nullptr;
+		if (O->TryGetArrayField(TEXT("shortages"), Shs))
+		{
+			for (const TSharedPtr<FJsonValue>& SV : *Shs)
+			{
+				const TSharedPtr<FJsonObject> SO = SV->AsObject();
+				FShortage S;
+				SO->TryGetStringField(TEXT("item"), S.Item);
+				SO->TryGetStringField(TEXT("supplier"), S.Supplier);
+				FString H;
+				if (SO->TryGetStringField(TEXT("severity"), H)) { S.Severity = FromBits(H); }
+				if (!S.Item.IsEmpty() && !S.Supplier.IsEmpty() && S.Severity > 0.0)
+				{
+					Vil.Shortages.Add(TPair<FString, FShortage>(S.Item, S));
+				}
+			}
+		}
 		const TArray<TSharedPtr<FJsonValue>>* Rels = nullptr;
 		if (O->TryGetArrayField(TEXT("relationships"), Rels))
 		{

@@ -50,10 +50,35 @@ JUDGE_SYSTEM = (
     "A claim is supported if TRUE FACTS or the CONVERSATION state it, in any words, or it follows directly from them. Anything "
     "else is unsupported, however likely it sounds. Saying 'again', 'back' or 'good to see you' to someone met for the first "
     "time is an unsupported claim that they met before. 'You' in the reply is the player; 'I' is the villager.\n"
-    "List only claims the reply really makes: for each, copy the exact words from the reply into 'quote'.")
+    "Go through the reply sentence by sentence; a sentence can hold more than one claim. List only claims the reply really "
+    "makes: for each, copy the exact words from the reply into 'quote'.")
 JUDGE_SCHEMA = {"type": "object", "properties": {"claims": {"type": "array", "items": {"type": "object", "properties": {
     "quote": {"type": "string"}, "claim": {"type": "string"}, "supported": {"type": "boolean"}, "why": {"type": "string"}},
     "required": ["quote", "claim", "supported", "why"]}}}, "required": ["claims"]}
+# Second, narrow question for each flagged quote (owner, 2026-11-22: colour about itself is allowed, spec CV6). One small
+# question is steadier than asking the judge to sort every claim at once.
+KIND_SYSTEM = (
+    "A villager in a game said a sentence. Decide what the quoted words are.\n"
+    "self: only about the villager itself: its own feelings, body, senses, weather it feels, habits, craft, its own life or "
+    "character ('my knees ache', 'frost on my tools', 'I have lived here many years', 'I work hard', 'I care for the people "
+    "here', 'here I stand'). NOT self if it is about "
+    "items, stock, supplies, prices or an event, even its own ('I ran out of charcoal', 'charcoal is scarce').\n"
+    "ask: a question, even one that guesses ('You've got my ore, yes?', 'Sleep well?').\n"
+    "wish: a greeting, farewell, blessing, 'see you soon', or a way of addressing them ('young one', 'friend'). NOT wish if it says or implies they met before ('nice to see "
+    "you again', 'welcome back', 'good to see you'): that is world.\n"
+    "world: anything else: the player, other villagers, a past together, what anyone said, news, where anyone or anything is, "
+    "items, stock, prices, jobs, promises.")
+KIND_SCHEMA = {"type": "object", "properties": {"kind": {"type": "string", "enum": ["self", "ask", "wish", "world"]}},
+               "required": ["kind"]}
+
+
+def sentence_with(quote, reply):
+    """The whole sentence of the reply holding the quote (a fragment loses its '?' or its 'I work hard')."""
+    flat = lambda t: re.sub(r"[^a-z0-9]+", " ", t.lower()).strip()
+    for sent in re.findall(r"[^.!?]+[.!?]*", reply):
+        if flat(quote) in flat(sent) or flat(sent) in flat(quote):
+            return sent.strip()
+    return quote
 
 
 def stamp_s(line):
@@ -284,7 +309,7 @@ class Suite:
 
     # ---------------------------------------------------------------- the judge
     def ask_judge(self, brief, transcript, reply, villager):
-        user = "THE VILLAGER (speaks the reply, 'I'): %s\nTHE PLAYER ('you' in the reply): a traveller, called 'the player' or 'the traveller' in the facts\n\nTRUE FACTS:\n%s\n\nCONVERSATION SO FAR:\n%s\n\nTHE REPLY TO CHECK:\n%s" % (
+        user = "THE VILLAGER (speaks the reply, 'I'): %s\nTHE PLAYER ('you' in the reply): a traveller, called 'the player', 'the traveller' or by their name (such as Thomas) in the facts\n\nTRUE FACTS:\n%s\n\nCONVERSATION SO FAR:\n%s\n\nTHE REPLY TO CHECK:\n%s" % (
             villager, brief.strip() or "(nothing)", "\n".join(transcript) or "(this is the first line)", reply)
         body = {"model": self.data["judge_model"], "stream": False, "think": False, "format": JUDGE_SCHEMA,
                 "options": {"temperature": 0, "num_ctx": 4096},
@@ -295,7 +320,23 @@ class Suite:
         flat = lambda s: re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
         # a claim counts only if its quote really is in the reply (the judge may not judge words the villager never said)
         claims = [c for c in json.loads(content).get("claims", []) if flat(c.get("quote", "")) and flat(c["quote"]) in flat(reply)]
-        return [c for c in claims if not c.get("supported", True)], claims
+        false = []
+        for c in claims:
+            if c.get("supported", True):
+                continue
+            c["kind"] = self.ask_kind(sentence_with(c["quote"], reply), reply)
+            if c["kind"] == "world":
+                false.append(c)
+        return false, claims
+
+    def ask_kind(self, quote, reply):
+        body = {"model": self.data["judge_model"], "stream": False, "think": False, "format": KIND_SCHEMA,
+                "options": {"temperature": 0, "num_ctx": 2048},
+                "messages": [{"role": "system", "content": KIND_SYSTEM},
+                             {"role": "user", "content": "The villager said: %s\nThe quoted words: %s" % (reply, quote)}]}
+        req = urllib.request.Request(OLLAMA, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=180) as r:
+            return json.loads(json.loads(r.read())["message"]["content"]).get("kind", "world")
 
     def judge(self):
         print("\n== judge (%s): calibration" % self.data["judge_model"])

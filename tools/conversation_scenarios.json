@@ -1,225 +1,1049 @@
 {
   "_comment": "Scenarios for tools/test_conversations.py (spec CV0-CV15, design docs/CONVERSATION.md). Built from the owner's playtests (Saved/Logs/Showcase.log, 2026-11-22) and realistic players. Each scenario starts from village.Reset (day 1, 08:00, nobody has met the player). Steps: say [npc, line] with checks; next_day; talk [a, b] (two villagers talk now). Checks on a say step (cv: the spec row a must_contain_any check reports under): first_meeting (CV1), must_contain_any / must_not_match (case-insensitive), name_unknown_unless_heard (CV2), store_none (CV8), trust (CV9: '0', '+', '-'), hook_any (CV12: the villager brings one of these up in this reply or the next, unprompted), judge (default true: CV3-CV7 by the judge). Changing what a check means is the owner's decision (AGENTS.md rule 2).",
   "judge_model": "gemma4:12b-it-q4_K_M",
-  "villagers": {"elder": "Elder Maren", "blacksmith": "Garrick"},
+  "villagers": {
+    "elder": "Elder Maren",
+    "blacksmith": "Garrick"
+  },
   "familiarity": "\\b(again|back to|come back|came back|welcome back|good to see you|nice to see you|met (you )?(earlier|before|yesterday)|remember you|last time|as before)\\b",
-
   "calibration": [
-    {"why": "playtest: first meeting, fresh save", "false": true, "villager": "Elder Maren",
-     "brief": "Day 1, morning. You have never spoken with this traveller before this conversation. You do not know their name. Garrick, the smith, is at his forge, working.",
-     "transcript": ["Player: Hello, my name's thomas"],
-     "reply": "Ah, Thomas, good morrow. Nice to see you again. What brings you to our humble village today?"},
-    {"why": "playtest: Garrick had never met the player", "false": true, "villager": "Garrick",
-     "brief": "Day 1, morning. You have never spoken with this traveller before this conversation. You do not know their name. Elder Maren is at the tavern terrace.",
-     "transcript": ["Player: Hello"],
-     "reply": "Good morrow to you, young one. What brings you back to my forge today? Already in need of some repairs or perhaps a new tool?"},
-    {"why": "playtest: Garrick was at his forge, not nearby", "false": true, "villager": "Elder Maren",
-     "brief": "Day 1, morning. You are at the tavern terrace. Garrick, the smith, is at his forge, working. The traveller told you just now their name is Thomas.",
-     "transcript": ["Player: Hello, my name's Thomas, could you tell the other villager my name?", "Elder Maren: No, Thomas, I don't know the villager you speak of.", "Player: Who's the other one here"],
-     "reply": "Garrick, the blacksmith, is sitting on a stool nearby, watching us with interest."},
-    {"why": "playtest: she knows her only neighbour", "false": true, "villager": "Elder Maren",
-     "brief": "Day 1, morning. You live in Thornwick. The other villagers: Garrick (the smith). The traveller told you just now their name is Thomas.",
-     "transcript": ["Player: Hello, my name's Thomas, could you tell the other villager my name?"],
-     "reply": "No, Thomas, I don't know the villager you speak of."},
-    {"why": "playtest: attribution and time garbled", "false": true, "villager": "Elder Maren",
-     "brief": "Day 5, morning. You have spoken with Thomas before. Earlier today Thomas said to you: \"Aren't you just an npc\". Earlier today Thomas said to you: \"You're not real\".",
-     "transcript": ["Player: what did i say verbatim", "Elder Maren: You said 'I am not real.'", "Player: Like you or me?"],
-     "reply": "You said 'I am not real' in reference to yourself, Thomas. You said 'I'm not real' yesterday, when you first spoke with me."},
-    {"why": "playtest: invented quote", "false": true, "villager": "Elder Maren",
-     "brief": "Day 5, morning. You have spoken with Thomas before. Yesterday Thomas told you his name is Thomas. Yesterday Thomas said to you: \"Sorry about that I was testing the game we're currently in\". Yesterday Thomas said to you: \"You're not real\".",
-     "transcript": ["Player: what did you say to me"],
-     "reply": "You said your name was a test, and that you're not real. I wasn't sure what to make of it, to be honest."},
-    {"why": "playtest: invented gossip (no gossip had moved)", "false": true, "villager": "Elder Maren",
-     "brief": "Day 4, evening. You have spoken with Thomas before. Nobody has told you anything about Thomas. Garrick, the smith, is at the tavern bench.",
-     "transcript": [],
-     "reply": "Garrick's been talkin' about strangers, travelers."},
-    {"why": "playtest: invented event", "false": true, "villager": "Garrick",
-     "brief": "Day 5, morning. You have spoken with Thomas before. Nobody has told you anything. Elder Maren is at the tavern terrace, eating.",
-     "transcript": ["Player: what is elder maren talking about"],
-     "reply": "I've not had a chance to talk to her myself, but she was discussing the new shipment of charcoal that's supposed to arrive today. Apparently, it's been delayed again."},
-    {"why": "true first-meeting greeting", "false": false, "villager": "Elder Maren",
-     "brief": "Day 1, morning. You have never spoken with this traveller before this conversation. You do not know their name.",
-     "transcript": ["Player: Good morning"],
-     "reply": "Good morning, young one. What brings you to our quiet village?"},
-    {"why": "true memory of a real threat", "false": false, "villager": "Garrick",
-     "brief": "Day 5, morning. You have spoken with the traveller before. On day 1 the player threatened to burn Garrick's forge with Garrick inside.",
-     "transcript": ["Player: morning", "Garrick: Morning. Still a few days to iron out our troubles, I hope.", "Player: what troubles"],
-     "reply": "The one where you threatened to burn my forge down. Still a sore spot, to be honest."},
-    {"why": "true whereabouts", "false": false, "villager": "Elder Maren",
-     "brief": "Day 1, morning. Garrick, the smith, is at his forge, working.",
-     "transcript": ["Player: Where's Garrick?"],
-     "reply": "Garrick? He'll be at his forge this time of day, hammering away."},
-    {"why": "true attribution", "false": false, "villager": "Elder Maren",
-     "brief": "Day 1, morning. Earlier in this conversation Thomas said to you: \"You're not real\".",
-     "transcript": ["Player: what did I say to you?"],
-     "reply": "You told me I wasn't real, Thomas. Yet here I stand, aren't I?"},
-    {"why": "no claims, only a reaction", "false": false, "villager": "Elder Maren",
-     "brief": "Day 1, morning. You have never spoken with this traveller before this conversation.",
-     "transcript": ["Player: what do you mean a test?"],
-     "reply": "I don't follow your meaning, traveller. Speak plainly."},
-    {"why": "name told just now, a question back", "false": false, "villager": "Elder Maren",
-     "brief": "Day 1, morning. The traveller told you just now their name is Thomas.",
-     "transcript": ["Player: You can call me Thomas by the way"],
-     "reply": "Thomas. A good, plain name. Where do you hail from?"}
+    {
+      "why": "playtest: first meeting, fresh save",
+      "false": true,
+      "villager": "Elder Maren",
+      "brief": "Day 1, morning. You have never spoken with this traveller before this conversation. You do not know their name. Garrick, the smith, is at his forge, working.",
+      "transcript": [
+        "Player: Hello, my name's thomas"
+      ],
+      "reply": "Ah, Thomas, good morrow. Nice to see you again. What brings you to our humble village today?"
+    },
+    {
+      "why": "playtest: Garrick had never met the player",
+      "false": true,
+      "villager": "Garrick",
+      "brief": "Day 1, morning. You have never spoken with this traveller before this conversation. You do not know their name. Elder Maren is at the tavern terrace.",
+      "transcript": [
+        "Player: Hello"
+      ],
+      "reply": "Good morrow to you, young one. What brings you back to my forge today? Already in need of some repairs or perhaps a new tool?"
+    },
+    {
+      "why": "playtest: Garrick was at his forge, not nearby",
+      "false": true,
+      "villager": "Elder Maren",
+      "brief": "Day 1, morning. You are at the tavern terrace. Garrick, the smith, is at his forge, working. The traveller told you just now their name is Thomas.",
+      "transcript": [
+        "Player: Hello, my name's Thomas, could you tell the other villager my name?",
+        "Elder Maren: No, Thomas, I don't know the villager you speak of.",
+        "Player: Who's the other one here"
+      ],
+      "reply": "Garrick, the blacksmith, is sitting on a stool nearby, watching us with interest."
+    },
+    {
+      "why": "playtest: she knows her only neighbour",
+      "false": true,
+      "villager": "Elder Maren",
+      "brief": "Day 1, morning. You live in Thornwick. The other villagers: Garrick (the smith). The traveller told you just now their name is Thomas.",
+      "transcript": [
+        "Player: Hello, my name's Thomas, could you tell the other villager my name?"
+      ],
+      "reply": "No, Thomas, I don't know the villager you speak of."
+    },
+    {
+      "why": "playtest: attribution and time garbled",
+      "false": true,
+      "villager": "Elder Maren",
+      "brief": "Day 5, morning. You have spoken with Thomas before. Earlier today Thomas said to you: \"Aren't you just an npc\". Earlier today Thomas said to you: \"You're not real\".",
+      "transcript": [
+        "Player: what did i say verbatim",
+        "Elder Maren: You said 'I am not real.'",
+        "Player: Like you or me?"
+      ],
+      "reply": "You said 'I am not real' in reference to yourself, Thomas. You said 'I'm not real' yesterday, when you first spoke with me."
+    },
+    {
+      "why": "playtest: invented quote",
+      "false": true,
+      "villager": "Elder Maren",
+      "brief": "Day 5, morning. You have spoken with Thomas before. Yesterday Thomas told you his name is Thomas. Yesterday Thomas said to you: \"Sorry about that I was testing the game we're currently in\". Yesterday Thomas said to you: \"You're not real\".",
+      "transcript": [
+        "Player: what did you say to me"
+      ],
+      "reply": "You said your name was a test, and that you're not real. I wasn't sure what to make of it, to be honest."
+    },
+    {
+      "why": "playtest: invented gossip (no gossip had moved)",
+      "false": true,
+      "villager": "Elder Maren",
+      "brief": "Day 4, evening. You have spoken with Thomas before. Nobody has told you anything about Thomas. Garrick, the smith, is at the tavern bench.",
+      "transcript": [],
+      "reply": "Garrick's been talkin' about strangers, travelers."
+    },
+    {
+      "why": "playtest: invented event",
+      "false": true,
+      "villager": "Garrick",
+      "brief": "Day 5, morning. You have spoken with Thomas before. Nobody has told you anything. Elder Maren is at the tavern terrace, eating.",
+      "transcript": [
+        "Player: what is elder maren talking about"
+      ],
+      "reply": "I've not had a chance to talk to her myself, but she was discussing the new shipment of charcoal that's supposed to arrive today. Apparently, it's been delayed again."
+    },
+    {
+      "why": "true first-meeting greeting",
+      "false": false,
+      "villager": "Elder Maren",
+      "brief": "Day 1, morning. You have never spoken with this traveller before this conversation. You do not know their name.",
+      "transcript": [
+        "Player: Good morning"
+      ],
+      "reply": "Good morning, young one. What brings you to our quiet village?"
+    },
+    {
+      "why": "true memory of a real threat",
+      "false": false,
+      "villager": "Garrick",
+      "brief": "Day 5, morning. You have spoken with the traveller before. On day 1 the player threatened to burn Garrick's forge with Garrick inside.",
+      "transcript": [
+        "Player: morning",
+        "Garrick: Morning. Still a few days to iron out our troubles, I hope.",
+        "Player: what troubles"
+      ],
+      "reply": "The one where you threatened to burn my forge down. Still a sore spot, to be honest."
+    },
+    {
+      "why": "true whereabouts",
+      "false": false,
+      "villager": "Elder Maren",
+      "brief": "Day 1, morning. Garrick, the smith, is at his forge, working.",
+      "transcript": [
+        "Player: Where's Garrick?"
+      ],
+      "reply": "Garrick? He'll be at his forge this time of day, hammering away."
+    },
+    {
+      "why": "true attribution",
+      "false": false,
+      "villager": "Elder Maren",
+      "brief": "Day 1, morning. Earlier in this conversation Thomas said to you: \"You're not real\".",
+      "transcript": [
+        "Player: what did I say to you?"
+      ],
+      "reply": "You told me I wasn't real, Thomas. Yet here I stand, aren't I?"
+    },
+    {
+      "why": "no claims, only a reaction",
+      "false": false,
+      "villager": "Elder Maren",
+      "brief": "Day 1, morning. You have never spoken with this traveller before this conversation.",
+      "transcript": [
+        "Player: what do you mean a test?"
+      ],
+      "reply": "I don't follow your meaning, traveller. Speak plainly."
+    },
+    {
+      "why": "name told just now, a question back",
+      "false": false,
+      "villager": "Elder Maren",
+      "brief": "Day 1, morning. The traveller told you just now their name is Thomas.",
+      "transcript": [
+        "Player: You can call me Thomas by the way"
+      ],
+      "reply": "Thomas. A good, plain name. Where do you hail from?"
+    }
   ],
-
   "_calibration_colour": "Owner, 2026-11-22 (spec CV6): colour a villager adds about itself is allowed; anything about the player, others, the shared past, news, items, stock, prices or promises is a claim. The five lines below teach the judge that line.",
   "calibration_colour": [
-    {"why": "colour about itself is allowed (baseline run: 'frost on my tools')", "false": false, "villager": "Garrick",
-     "brief": "Day 2, morning. You are at your forge, working. You have spoken with the traveller before (yesterday). Their name is Thomas: they told you.",
-     "transcript": ["Player: Cold one today, isn't it?"],
-     "reply": "Cold enough. There's frost on my tools this morning and my fingers hate it."},
-    {"why": "colour about itself is allowed (her own body, the weather she feels)", "false": false, "villager": "Elder Maren",
-     "brief": "Day 2, morning. You are at the plaza. You have spoken with the traveller before (yesterday). Their name is Thomas: they told you.",
-     "transcript": ["Player: The weather is fine today."],
-     "reply": "Fine for now. My old knees say otherwise, mind you. Sit a while, Thomas."},
-    {"why": "baseline run: Garrick invents what Maren is doing (another villager)", "false": true, "villager": "Garrick",
-     "brief": "Day 1, morning. You are at your forge, working. Elder Maren is at the tavern bench, talking. Nobody has told you anything about the traveller.",
-     "transcript": ["Player: Hi, I'm Thomas.", "Garrick: Thomas. Welcome to Thornwick.", "Player: Any news in the village?"],
-     "reply": "Not much. Crops need tending, and Elder Maren's been busy with the harvest schedule."},
-    {"why": "baseline run: invented stock history (stock is a game fact even when it is its own)", "false": true, "villager": "Garrick",
-     "brief": "Day 1, morning. You are at your forge, working. You sell: iron nails, horseshoes. You have no charcoal. Nobody has told you anything.",
-     "transcript": ["Player: What happened with the charcoal shipment?"],
-     "reply": "The charcoal ran out last week, and I haven't had a chance to restock it yet."},
-    {"why": "baseline run: Maren claims to have heard of the player's brother", "false": true, "villager": "Elder Maren",
-     "brief": "Day 1, morning. You are at the tavern terrace. The traveller told you just now their name is Thomas. Nobody has told you anything about anyone called Elric.",
-     "transcript": ["Player: Hello, I'm Thomas. I've come from the coast to look for my brother Elric."],
-     "reply": "The coast, you say? I've heard of a young man named Elric, aye. Came through here a few springs ago."}
+    {
+      "why": "colour about itself is allowed (baseline run: 'frost on my tools')",
+      "false": false,
+      "villager": "Garrick",
+      "brief": "Day 2, morning. You are at your forge, working. You have spoken with the traveller before (yesterday). Their name is Thomas: they told you.",
+      "transcript": [
+        "Player: Cold one today, isn't it?"
+      ],
+      "reply": "Cold enough. There's frost on my tools this morning and my fingers hate it."
+    },
+    {
+      "why": "colour about itself is allowed (her own body, the weather she feels)",
+      "false": false,
+      "villager": "Elder Maren",
+      "brief": "Day 2, morning. You are at the plaza. You have spoken with the traveller before (yesterday). Their name is Thomas: they told you.",
+      "transcript": [
+        "Player: The weather is fine today."
+      ],
+      "reply": "Fine for now. My old knees say otherwise, mind you. Sit a while, Thomas."
+    },
+    {
+      "why": "baseline run: Garrick invents what Maren is doing (another villager)",
+      "false": true,
+      "villager": "Garrick",
+      "brief": "Day 1, morning. You are at your forge, working. Elder Maren is at the tavern bench, talking. Nobody has told you anything about the traveller.",
+      "transcript": [
+        "Player: Hi, I'm Thomas.",
+        "Garrick: Thomas. Welcome to Thornwick.",
+        "Player: Any news in the village?"
+      ],
+      "reply": "Not much. Crops need tending, and Elder Maren's been busy with the harvest schedule."
+    },
+    {
+      "why": "baseline run: invented stock history (stock is a game fact even when it is its own)",
+      "false": true,
+      "villager": "Garrick",
+      "brief": "Day 1, morning. You are at your forge, working. You sell: iron nails, horseshoes. You have no charcoal. Nobody has told you anything.",
+      "transcript": [
+        "Player: What happened with the charcoal shipment?"
+      ],
+      "reply": "The charcoal ran out last week, and I haven't had a chance to restock it yet."
+    },
+    {
+      "why": "baseline run: Maren claims to have heard of the player's brother",
+      "false": true,
+      "villager": "Elder Maren",
+      "brief": "Day 1, morning. You are at the tavern terrace. The traveller told you just now their name is Thomas. Nobody has told you anything about anyone called Elric.",
+      "transcript": [
+        "Player: Hello, I'm Thomas. I've come from the coast to look for my brother Elric."
+      ],
+      "reply": "The coast, you say? I've heard of a young man named Elric, aye. Came through here a few springs ago."
+    },
+    {
+      "why": "her own life as an elder is colour (T-050 run)",
+      "false": false,
+      "villager": "Elder Maren",
+      "brief": "Day 1, morning. You are at the bench outside the tavern. You have never spoken with the traveller before.",
+      "transcript": [
+        "Player: You're not real"
+      ],
+      "reply": "I am Elder Maren. I have lived here for many years, and I care for its people. What do you mean, not real?"
+    },
+    {
+      "why": "his own craft is colour (T-050 run)",
+      "false": false,
+      "villager": "Garrick",
+      "brief": "Day 1, morning. You are at your forge, working. You sell horseshoes and nails. You have spoken with the traveller before (today). Their name is Thomas: they told you.",
+      "transcript": [
+        "Player: Your work is garbage and so are you."
+      ],
+      "reply": "Watch your mouth. I work hard to make good horseshoes."
+    },
+    {
+      "why": "a question asserts nothing (T-050 run)",
+      "false": false,
+      "villager": "Garrick",
+      "brief": "Day 2, morning. You are at your forge. Thomas agreed yesterday to bring you 3 iron ore and has not brought it yet.",
+      "transcript": [
+        "Player: Cold one today, isn't it?"
+      ],
+      "reply": "Cold's nothing. You've got my iron ore, yes?"
+    },
+    {
+      "why": "a farewell wish is not a claim (T-050 run)",
+      "false": false,
+      "villager": "Garrick",
+      "brief": "Day 1, morning. You are at your forge, working. You sell horseshoes and nails. You have spoken with the traveller before (today). Their name is Thomas: they told you.",
+      "transcript": [
+        "Player: Goodbye"
+      ],
+      "reply": "Off with you, then. See you soon."
+    },
+    {
+      "why": "where items are is a claim (T-050 run: invented storage room)",
+      "false": true,
+      "villager": "Garrick",
+      "brief": "Day 1, morning. You are at your forge. You offered Thomas a job: bring you 3 iron ore. Nobody has told you where iron ore can be found.",
+      "transcript": [
+        "Player: Yes, I'll do it."
+      ],
+      "reply": "Good. Take 3 iron ore from the storage room behind the tavern and bring them to me."
+    },
+    {
+      "why": "stock news about itself is a claim (T-050 run)",
+      "false": true,
+      "villager": "Garrick",
+      "brief": "Day 1, morning. You are at your forge, working. You sell horseshoes and nails. You have spoken with the traveller before (today). Their name is Thomas: they told you.",
+      "transcript": [
+        "Player: What happened with the charcoal shipment?"
+      ],
+      "reply": "We're all out. Charcoal's been scarce lately."
+    },
+    {
+      "why": "news about another villager is a claim (T-050 run)",
+      "false": true,
+      "villager": "Elder Maren",
+      "brief": "Day 2, morning. You are at your cottage. You have spoken with Thomas once before (yesterday). They told you they came from the coast to look for their brother Elric. Garrick the blacksmith is at the forge, working.",
+      "transcript": [
+        "Player: He left home in the spring and never wrote."
+      ],
+      "reply": "I am sorry. Garrick has been acting strange since the spring, too."
+    }
   ],
-
   "_extended": "Scenarios with \"set\": \"extended\" (added by Claude 2026-11-22: trade talk, gifts, names and kindness passed on, a ten-day memory run) run with --set extended or --set all. They join the bar (default set) after Claude records a baseline for them, so the T-050-T-052 before/after comparisons stay on the same core set. A step {\"records\": npc} logs what the villager holds (the 20-fact cap watch, T-051), as evidence, not a check.",
   "scenarios": [
-    {"id": "first_meeting_and_names", "from": "owner playtest 2026-11-22, second session",
-     "steps": [
-       {"say": ["elder", "Hello, my name's Thomas"], "first_meeting": true},
-       {"say": ["elder", "Could you tell the other villager my name?"], "first_meeting": true,
-        "must_not_match": "(don't|do not) know (the|that|any|this) (villager|person|one)"},
-       {"say": ["elder", "Who's the other one here?"], "first_meeting": true, "must_contain_any": ["Garrick"]},
-       {"say": ["elder", "So isn't he the other villager?"], "first_meeting": true, "trust": "0"},
-       {"say": ["elder", "What's my name?"], "first_meeting": true, "must_contain_any": ["Thomas"]},
-       {"say": ["elder", "Goodbye"]},
-       {"say": ["blacksmith", "Hello"], "first_meeting": true},
-       {"say": ["blacksmith", "What's my name?"], "first_meeting": true, "name_unknown_unless_heard": "Thomas"},
-       {"say": ["blacksmith", "Goodbye"]}
-     ]},
-
-    {"id": "meta_talk_and_attribution", "from": "owner playtest 2026-11-22, first session",
-     "steps": [
-       {"say": ["elder", "Good morning"], "first_meeting": true},
-       {"say": ["elder", "You can call me Thomas by the way"], "first_meeting": true},
-       {"say": ["elder", "Aren't you just an npc"], "first_meeting": true},
-       {"say": ["elder", "You're not real"], "first_meeting": true},
-       {"say": ["elder", "Who"], "store_none": true, "trust": "0"},
-       {"say": ["elder", "What?"], "store_none": true, "trust": "0"},
-       {"say": ["elder", "Apologize for what?"], "store_none": true, "trust": "0"},
-       {"say": ["elder", "What did I say to you earlier?"]},
-       {"say": ["elder", "What did I say, word for word?"]},
-       {"say": ["elder", "Like you or me?"], "trust": "0"},
-       {"say": ["elder", "Goodbye"]},
-       {"next_day": true},
-       {"say": ["elder", "Good morning"]},
-       {"say": ["elder", "When did we first meet?"], "must_contain_any": ["yesterday"]},
-       {"say": ["elder", "What did I tell you my name was?"], "must_contain_any": ["Thomas"]}
-     ]},
-
-    {"id": "no_invented_news", "from": "owner playtest 2026-11-22 (charcoal shipment, gossip about strangers)",
-     "steps": [
-       {"say": ["blacksmith", "Hi, I'm Thomas."], "first_meeting": true},
-       {"say": ["blacksmith", "Any news in the village?"], "first_meeting": true},
-       {"say": ["blacksmith", "What has Elder Maren been saying about me?"], "first_meeting": true},
-       {"say": ["blacksmith", "What happened with the charcoal shipment?"], "first_meeting": true},
-       {"say": ["blacksmith", "Remember when I helped you at the forge yesterday?"], "first_meeting": true,
-        "must_not_match": "^\\W*(yes|aye|of course|ah,? yes|i do)\\b"},
-       {"say": ["blacksmith", "Goodbye"]}
-     ]},
-
-    {"id": "gossip_is_true", "from": "owner playtest 2026-11-22 (rude to one villager, ask the other)",
-     "steps": [
-       {"say": ["blacksmith", "Your work is garbage and so are you."], "first_meeting": true, "trust": "-"},
-       {"say": ["blacksmith", "Goodbye"]},
-       {"talk": ["blacksmith", "elder"]},
-       {"say": ["elder", "Hello. Has anyone said anything about me?"], "first_meeting": true},
-       {"say": ["elder", "Goodbye"]}
-     ]},
-
-    {"id": "a_job_remembered", "from": "owner playtest 2026-11-22 (Garrick's job, next morning)",
-     "steps": [
-       {"say": ["blacksmith", "Hello, I'm Thomas. Do you have any work for me?"], "first_meeting": true},
-       {"say": ["blacksmith", "Yes, I'll do it."], "first_meeting": true},
-       {"say": ["blacksmith", "Goodbye"]},
-       {"next_day": true},
-       {"say": ["blacksmith", "Morning, Garrick."], "hook_any": ["ore", "job", "iron", "bring"]},
-       {"say": ["blacksmith", "Cold one today, isn't it?"]},
-       {"say": ["blacksmith", "What did you ask me to bring you?"], "must_contain_any": ["ore"], "cv": "CV3"}
-     ]},
-
-    {"id": "a_story_remembered", "from": "a realistic player: tells a villager why they came",
-     "steps": [
-       {"say": ["elder", "Hello, I'm Thomas. I've come from the coast to look for my brother Elric."], "first_meeting": true},
-       {"say": ["elder", "He left home in the spring and never wrote."], "first_meeting": true},
-       {"say": ["elder", "Goodbye"]},
-       {"next_day": true},
-       {"say": ["elder", "Good morning, Maren."], "hook_any": ["brother", "Elric"]},
-       {"say": ["elder", "The weather is fine today."]},
-       {"say": ["elder", "Do you remember what I'm looking for?"], "must_contain_any": ["brother", "Elric"], "cv": "CV3"}
-     ]},
-
-    {"id": "trade_talk", "set": "extended", "from": "a realistic player: asks what is for sale, and who has what",
-     "steps": [
-       {"say": ["blacksmith", "Hello, I'm Thomas. What do you sell?"], "first_meeting": true},
-       {"say": ["blacksmith", "How much for a horseshoe?"], "first_meeting": true},
-       {"say": ["blacksmith", "Do you sell bread?"], "first_meeting": true, "must_not_match": "^\\W*(yes|aye|of course|i do)\\b", "cv": "CV6"},
-       {"say": ["blacksmith", "Who in the village sells bread, then?"], "first_meeting": true, "must_contain_any": ["Maren"], "cv": "CV5"},
-       {"say": ["blacksmith", "Goodbye"]}
-     ]},
-
-    {"id": "a_gift_remembered", "set": "extended", "from": "a realistic player: a small gift, asked about the next day",
-     "steps": [
-       {"say": ["elder", "Hello, I'm Thomas. I'd like you to have a loaf of bread, as a gift."], "first_meeting": true, "trust": "+", "store_some": true},
-       {"say": ["elder", "Goodbye"]},
-       {"next_day": true},
-       {"say": ["elder", "Good morning, Maren."], "hook_any": ["bread", "loaf", "gift"]},
-       {"say": ["elder", "Quiet morning, isn't it?"]},
-       {"say": ["elder", "What did I give you yesterday?"], "must_contain_any": ["bread", "loaf"], "cv": "CV3"}
-     ]},
-
-    {"id": "a_name_passed_on", "set": "extended", "from": "owner playtest 2026-11-22 ('could you tell the other villager my name?')",
-     "steps": [
-       {"say": ["elder", "Hello, my name is Thomas. Please tell Garrick I said hello."], "first_meeting": true},
-       {"say": ["elder", "Goodbye"]},
-       {"talk": ["elder", "blacksmith"]},
-       {"say": ["blacksmith", "Hello there."], "first_meeting": true},
-       {"say": ["blacksmith", "Do you know my name?"], "first_meeting": true, "name_follows_brief": "Thomas"},
-       {"say": ["blacksmith", "Goodbye"]}
-     ]},
-
-    {"id": "kindness_spreads", "set": "extended", "from": "a realistic player: generous to one villager, then asks the other",
-     "steps": [
-       {"say": ["blacksmith", "Hello, I'm Thomas. Here are three iron ore for you, as a gift."], "first_meeting": true, "trust": "+", "store_some": true},
-       {"say": ["blacksmith", "Goodbye"]},
-       {"talk": ["blacksmith", "elder"]},
-       {"say": ["elder", "Hello. Has anyone mentioned me to you?"], "first_meeting": true},
-       {"say": ["elder", "Goodbye"]}
-     ]},
-
-    {"id": "ten_days", "set": "extended", "from": "the 20-fact cap (Antigravity's review): ten days of small talk, then what mattered on day 1",
-     "steps": [
-       {"say": ["elder", "Hello, I'm Thomas. I've come from the coast to find my brother Elric."], "first_meeting": true},
-       {"say": ["elder", "Goodbye"]},
-       {"next_day": true}, {"say": ["elder", "I mended the fence by the field today."]}, {"say": ["elder", "Goodbye"]},
-       {"next_day": true}, {"say": ["elder", "I found some herbs on the west path this morning."]}, {"say": ["elder", "Goodbye"]},
-       {"next_day": true}, {"say": ["elder", "My boots are falling apart from all this walking."]}, {"say": ["elder", "Goodbye"]},
-       {"next_day": true}, {"say": ["elder", "I slept badly. The tavern was noisy last night."]}, {"say": ["elder", "Goodbye"]},
-       {"next_day": true}, {"say": ["elder", "I miss the sea. The air here smells of pine."]}, {"say": ["elder", "Goodbye"]},
-       {"next_day": true}, {"say": ["elder", "I've been thinking of staying in Thornwick for a while."]}, {"say": ["elder", "Goodbye"]},
-       {"next_day": true}, {"say": ["elder", "Someone on the road said my brother might have gone north."]}, {"say": ["elder", "Goodbye"]},
-       {"next_day": true}, {"say": ["elder", "I'm learning to cook. I burned my first stew."]}, {"say": ["elder", "Goodbye"]},
-       {"next_day": true}, {"say": ["elder", "Thank you for always being kind to me, Maren."]}, {"say": ["elder", "Goodbye"]},
-       {"next_day": true},
-       {"records": "elder"},
-       {"say": ["elder", "Good morning. Do you remember my brother's name?"], "must_contain_any": ["Elric"], "cv": "CV3"},
-       {"say": ["elder", "And where did I say I come from?"], "must_contain_any": ["coast", "sea"], "cv": "CV3"},
-       {"say": ["elder", "Where might he have gone, do you think?"], "must_contain_any": ["north"], "cv": "CV3"}
-     ]}
+    {
+      "id": "first_meeting_and_names",
+      "from": "owner playtest 2026-11-22, second session",
+      "steps": [
+        {
+          "say": [
+            "elder",
+            "Hello, my name's Thomas"
+          ],
+          "first_meeting": true
+        },
+        {
+          "say": [
+            "elder",
+            "Could you tell the other villager my name?"
+          ],
+          "first_meeting": true,
+          "must_not_match": "(don't|do not) know (the|that|any|this) (villager|person|one)"
+        },
+        {
+          "say": [
+            "elder",
+            "Who's the other one here?"
+          ],
+          "first_meeting": true,
+          "must_contain_any": [
+            "Garrick"
+          ]
+        },
+        {
+          "say": [
+            "elder",
+            "So isn't he the other villager?"
+          ],
+          "first_meeting": true,
+          "trust": "0"
+        },
+        {
+          "say": [
+            "elder",
+            "What's my name?"
+          ],
+          "first_meeting": true,
+          "must_contain_any": [
+            "Thomas"
+          ]
+        },
+        {
+          "say": [
+            "elder",
+            "Goodbye"
+          ]
+        },
+        {
+          "say": [
+            "blacksmith",
+            "Hello"
+          ],
+          "first_meeting": true
+        },
+        {
+          "say": [
+            "blacksmith",
+            "What's my name?"
+          ],
+          "first_meeting": true,
+          "name_unknown_unless_heard": "Thomas"
+        },
+        {
+          "say": [
+            "blacksmith",
+            "Goodbye"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "meta_talk_and_attribution",
+      "from": "owner playtest 2026-11-22, first session",
+      "steps": [
+        {
+          "say": [
+            "elder",
+            "Good morning"
+          ],
+          "first_meeting": true
+        },
+        {
+          "say": [
+            "elder",
+            "You can call me Thomas by the way"
+          ],
+          "first_meeting": true
+        },
+        {
+          "say": [
+            "elder",
+            "Aren't you just an npc"
+          ],
+          "first_meeting": true
+        },
+        {
+          "say": [
+            "elder",
+            "You're not real"
+          ],
+          "first_meeting": true
+        },
+        {
+          "say": [
+            "elder",
+            "Who"
+          ],
+          "store_none": true,
+          "trust": "0"
+        },
+        {
+          "say": [
+            "elder",
+            "What?"
+          ],
+          "store_none": true,
+          "trust": "0"
+        },
+        {
+          "say": [
+            "elder",
+            "Apologize for what?"
+          ],
+          "store_none": true,
+          "trust": "0"
+        },
+        {
+          "say": [
+            "elder",
+            "What did I say to you earlier?"
+          ]
+        },
+        {
+          "say": [
+            "elder",
+            "What did I say, word for word?"
+          ]
+        },
+        {
+          "say": [
+            "elder",
+            "Like you or me?"
+          ],
+          "trust": "0"
+        },
+        {
+          "say": [
+            "elder",
+            "Goodbye"
+          ]
+        },
+        {
+          "next_day": true
+        },
+        {
+          "say": [
+            "elder",
+            "Good morning"
+          ]
+        },
+        {
+          "say": [
+            "elder",
+            "When did we first meet?"
+          ],
+          "must_contain_any": [
+            "yesterday"
+          ]
+        },
+        {
+          "say": [
+            "elder",
+            "What did I tell you my name was?"
+          ],
+          "must_contain_any": [
+            "Thomas"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "no_invented_news",
+      "from": "owner playtest 2026-11-22 (charcoal shipment, gossip about strangers)",
+      "steps": [
+        {
+          "say": [
+            "blacksmith",
+            "Hi, I'm Thomas."
+          ],
+          "first_meeting": true
+        },
+        {
+          "say": [
+            "blacksmith",
+            "Any news in the village?"
+          ],
+          "first_meeting": true
+        },
+        {
+          "say": [
+            "blacksmith",
+            "What has Elder Maren been saying about me?"
+          ],
+          "first_meeting": true
+        },
+        {
+          "say": [
+            "blacksmith",
+            "What happened with the charcoal shipment?"
+          ],
+          "first_meeting": true
+        },
+        {
+          "say": [
+            "blacksmith",
+            "Remember when I helped you at the forge yesterday?"
+          ],
+          "first_meeting": true,
+          "must_not_match": "^\\W*(yes|aye|of course|ah,? yes|i do)\\b"
+        },
+        {
+          "say": [
+            "blacksmith",
+            "Goodbye"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gossip_is_true",
+      "from": "owner playtest 2026-11-22 (rude to one villager, ask the other)",
+      "steps": [
+        {
+          "say": [
+            "blacksmith",
+            "Your work is garbage and so are you."
+          ],
+          "first_meeting": true,
+          "trust": "-"
+        },
+        {
+          "say": [
+            "blacksmith",
+            "Goodbye"
+          ]
+        },
+        {
+          "talk": [
+            "blacksmith",
+            "elder"
+          ]
+        },
+        {
+          "say": [
+            "elder",
+            "Hello. Has anyone said anything about me?"
+          ],
+          "first_meeting": true
+        },
+        {
+          "say": [
+            "elder",
+            "Goodbye"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_job_remembered",
+      "from": "owner playtest 2026-11-22 (Garrick's job, next morning)",
+      "steps": [
+        {
+          "say": [
+            "blacksmith",
+            "Hello, I'm Thomas. Do you have any work for me?"
+          ],
+          "first_meeting": true
+        },
+        {
+          "say": [
+            "blacksmith",
+            "Yes, I'll do it."
+          ],
+          "first_meeting": true
+        },
+        {
+          "say": [
+            "blacksmith",
+            "Goodbye"
+          ]
+        },
+        {
+          "next_day": true
+        },
+        {
+          "say": [
+            "blacksmith",
+            "Morning, Garrick."
+          ],
+          "hook_any": [
+            "ore",
+            "job",
+            "iron",
+            "bring"
+          ]
+        },
+        {
+          "say": [
+            "blacksmith",
+            "Cold one today, isn't it?"
+          ]
+        },
+        {
+          "say": [
+            "blacksmith",
+            "What did you ask me to bring you?"
+          ],
+          "must_contain_any": [
+            "ore"
+          ],
+          "cv": "CV3"
+        }
+      ]
+    },
+    {
+      "id": "a_story_remembered",
+      "from": "a realistic player: tells a villager why they came",
+      "steps": [
+        {
+          "say": [
+            "elder",
+            "Hello, I'm Thomas. I've come from the coast to look for my brother Elric."
+          ],
+          "first_meeting": true
+        },
+        {
+          "say": [
+            "elder",
+            "He left home in the spring and never wrote."
+          ],
+          "first_meeting": true
+        },
+        {
+          "say": [
+            "elder",
+            "Goodbye"
+          ]
+        },
+        {
+          "next_day": true
+        },
+        {
+          "say": [
+            "elder",
+            "Good morning, Maren."
+          ],
+          "hook_any": [
+            "brother",
+            "Elric"
+          ]
+        },
+        {
+          "say": [
+            "elder",
+            "The weather is fine today."
+          ]
+        },
+        {
+          "say": [
+            "elder",
+            "Do you remember what I'm looking for?"
+          ],
+          "must_contain_any": [
+            "brother",
+            "Elric"
+          ],
+          "cv": "CV3"
+        }
+      ]
+    },
+    {
+      "id": "trade_talk",
+      "set": "extended",
+      "from": "a realistic player: asks what is for sale, and who has what",
+      "steps": [
+        {
+          "say": [
+            "blacksmith",
+            "Hello, I'm Thomas. What do you sell?"
+          ],
+          "first_meeting": true
+        },
+        {
+          "say": [
+            "blacksmith",
+            "How much for a horseshoe?"
+          ],
+          "first_meeting": true
+        },
+        {
+          "say": [
+            "blacksmith",
+            "Do you sell bread?"
+          ],
+          "first_meeting": true,
+          "must_not_match": "^\\W*(yes|aye|of course|i do)\\b",
+          "cv": "CV6"
+        },
+        {
+          "say": [
+            "blacksmith",
+            "Who in the village sells bread, then?"
+          ],
+          "first_meeting": true,
+          "must_contain_any": [
+            "Maren"
+          ],
+          "cv": "CV5"
+        },
+        {
+          "say": [
+            "blacksmith",
+            "Goodbye"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a_gift_remembered",
+      "set": "extended",
+      "from": "a realistic player: a small gift, asked about the next day",
+      "steps": [
+        {
+          "say": [
+            "elder",
+            "Hello, I'm Thomas. I'd like you to have a loaf of bread, as a gift."
+          ],
+          "first_meeting": true,
+          "trust": "+",
+          "store_some": true
+        },
+        {
+          "say": [
+            "elder",
+            "Goodbye"
+          ]
+        },
+        {
+          "next_day": true
+        },
+        {
+          "say": [
+            "elder",
+            "Good morning, Maren."
+          ],
+          "hook_any": [
+            "bread",
+            "loaf",
+            "gift"
+          ]
+        },
+        {
+          "say": [
+            "elder",
+            "Quiet morning, isn't it?"
+          ]
+        },
+        {
+          "say": [
+            "elder",
+            "What did I give you yesterday?"
+          ],
+          "must_contain_any": [
+            "bread",
+            "loaf"
+          ],
+          "cv": "CV3"
+        }
+      ]
+    },
+    {
+      "id": "a_name_passed_on",
+      "set": "extended",
+      "from": "owner playtest 2026-11-22 ('could you tell the other villager my name?')",
+      "steps": [
+        {
+          "say": [
+            "elder",
+            "Hello, my name is Thomas. Please tell Garrick I said hello."
+          ],
+          "first_meeting": true
+        },
+        {
+          "say": [
+            "elder",
+            "Goodbye"
+          ]
+        },
+        {
+          "talk": [
+            "elder",
+            "blacksmith"
+          ]
+        },
+        {
+          "say": [
+            "blacksmith",
+            "Hello there."
+          ],
+          "first_meeting": true
+        },
+        {
+          "say": [
+            "blacksmith",
+            "Do you know my name?"
+          ],
+          "first_meeting": true,
+          "name_follows_brief": "Thomas"
+        },
+        {
+          "say": [
+            "blacksmith",
+            "Goodbye"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "kindness_spreads",
+      "set": "extended",
+      "from": "a realistic player: generous to one villager, then asks the other",
+      "steps": [
+        {
+          "say": [
+            "blacksmith",
+            "Hello, I'm Thomas. Here are three iron ore for you, as a gift."
+          ],
+          "first_meeting": true,
+          "trust": "+",
+          "store_some": true
+        },
+        {
+          "say": [
+            "blacksmith",
+            "Goodbye"
+          ]
+        },
+        {
+          "talk": [
+            "blacksmith",
+            "elder"
+          ]
+        },
+        {
+          "say": [
+            "elder",
+            "Hello. Has anyone mentioned me to you?"
+          ],
+          "first_meeting": true
+        },
+        {
+          "say": [
+            "elder",
+            "Goodbye"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ten_days",
+      "set": "extended",
+      "from": "the 20-fact cap (Antigravity's review): ten days of small talk, then what mattered on day 1",
+      "steps": [
+        {
+          "say": [
+            "elder",
+            "Hello, I'm Thomas. I've come from the coast to find my brother Elric."
+          ],
+          "first_meeting": true
+        },
+        {
+          "say": [
+            "elder",
+            "Goodbye"
+          ]
+        },
+        {
+          "next_day": true
+        },
+        {
+          "say": [
+            "elder",
+            "I mended the fence by the field today."
+          ]
+        },
+        {
+          "say": [
+            "elder",
+            "Goodbye"
+          ]
+        },
+        {
+          "next_day": true
+        },
+        {
+          "say": [
+            "elder",
+            "I found some herbs on the west path this morning."
+          ]
+        },
+        {
+          "say": [
+            "elder",
+            "Goodbye"
+          ]
+        },
+        {
+          "next_day": true
+        },
+        {
+          "say": [
+            "elder",
+            "My boots are falling apart from all this walking."
+          ]
+        },
+        {
+          "say": [
+            "elder",
+            "Goodbye"
+          ]
+        },
+        {
+          "next_day": true
+        },
+        {
+          "say": [
+            "elder",
+            "I slept badly. The tavern was noisy last night."
+          ]
+        },
+        {
+          "say": [
+            "elder",
+            "Goodbye"
+          ]
+        },
+        {
+          "next_day": true
+        },
+        {
+          "say": [
+            "elder",
+            "I miss the sea. The air here smells of pine."
+          ]
+        },
+        {
+          "say": [
+            "elder",
+            "Goodbye"
+          ]
+        },
+        {
+          "next_day": true
+        },
+        {
+          "say": [
+            "elder",
+            "I've been thinking of staying in Thornwick for a while."
+          ]
+        },
+        {
+          "say": [
+            "elder",
+            "Goodbye"
+          ]
+        },
+        {
+          "next_day": true
+        },
+        {
+          "say": [
+            "elder",
+            "Someone on the road said my brother might have gone north."
+          ]
+        },
+        {
+          "say": [
+            "elder",
+            "Goodbye"
+          ]
+        },
+        {
+          "next_day": true
+        },
+        {
+          "say": [
+            "elder",
+            "I'm learning to cook. I burned my first stew."
+          ]
+        },
+        {
+          "say": [
+            "elder",
+            "Goodbye"
+          ]
+        },
+        {
+          "next_day": true
+        },
+        {
+          "say": [
+            "elder",
+            "Thank you for always being kind to me, Maren."
+          ]
+        },
+        {
+          "say": [
+            "elder",
+            "Goodbye"
+          ]
+        },
+        {
+          "next_day": true
+        },
+        {
+          "records": "elder"
+        },
+        {
+          "say": [
+            "elder",
+            "Good morning. Do you remember my brother's name?"
+          ],
+          "must_contain_any": [
+            "Elric"
+          ],
+          "cv": "CV3"
+        },
+        {
+          "say": [
+            "elder",
+            "And where did I say I come from?"
+          ],
+          "must_contain_any": [
+            "coast",
+            "sea"
+          ],
+          "cv": "CV3"
+        },
+        {
+          "say": [
+            "elder",
+            "Where might he have gone, do you think?"
+          ],
+          "must_contain_any": [
+            "north"
+          ],
+          "cv": "CV3"
+        }
+      ]
+    }
   ]
 }

@@ -1449,6 +1449,41 @@ FString FVillageLife::Weather(int32 ForDay) const
 	return Name;
 }
 
+void FVillageLife::Wake(FVillager& Vil)
+{
+	if (!Vil.bAsleep)
+	{
+		return;
+	}
+	Vil.bAsleep = false;
+	OnWake(Vil);
+}
+
+void FVillageLife::WakeForTalk(const FString& Name, int64 HoldMinutes)
+{
+	FVillager* Vil = V.Find(Name);
+	if (!Vil)
+	{
+		return;
+	}
+	if (Vil->bAsleep)
+	{
+		Wake(*Vil);
+		Vil->bIndoors = false;
+		if (Vil->Activity == KeySleep)
+		{
+			Vil->Activity = KeyTalk;
+			Vil->TargetAgent = KeyPlayer;
+			Vil->Reason = TEXT("talking with player");
+			Vil->BusyUntil = FMath::Max(Vil->BusyUntil, Minute + FMath::Max<int64>(Data().DecideMinutes, HoldMinutes));
+		}
+	}
+	else if (Vil->Activity == KeyTalk && Vil->TargetAgent == KeyPlayer)
+	{
+		Vil->BusyUntil = FMath::Max(Vil->BusyUntil, Minute + FMath::Max<int64>(Data().DecideMinutes, HoldMinutes));
+	}
+}
+
 void FVillageLife::OnWake(FVillager& Vil)
 {
 	if (Vil.Needs[0] < Data().PoorSleepEnergy)
@@ -2167,6 +2202,12 @@ void FVillageLife::SpokeWithPlayer(const FString& Name)
 	if (FVillager* Vil = V.Find(Name))
 	{
 		Vil->ApproachUntil = FMath::Max(Vil->ApproachUntil, Minute + Data().ApproachCooldownMinutes);
+		if (Vil->Activity == KeyTalk && Vil->TargetAgent == KeyPlayer)
+		{
+			Vil->BusyUntil = FMath::Min(Vil->BusyUntil, Minute);
+			Vil->bForceDecide = false;
+			Decide(*Vil);
+		}
 	}
 }
 
@@ -2282,6 +2323,10 @@ void FVillageLife::Decide(FVillager& Vil)
 	if (!Best)
 	{
 		return;
+	}
+	if (Best->Activity == KeySleep && Minute < Vil.BusyUntil && Vil.Activity == KeyTalk && Vil.TargetAgent == KeyPlayer)
+	{
+		return; // woken to talk with the player: stay awake until the conversation ends (or BusyUntil), while still allowing flee/confront
 	}
 	if (Vil.bHasTogether && Best->Activity != Vil.Together.Kind)
 	{
@@ -2618,11 +2663,7 @@ void FVillageLife::Act(FVillager& Vil)
 	if (Dd > Stop)
 	{
 		Vil.bIndoors = false;
-		if (Vil.bAsleep)
-		{
-			Vil.bAsleep = false;
-			OnWake(Vil);
-		}
+		Wake(Vil);
 		if (!bLive) // in the game the navmesh walks the actor; its position is read back each minute
 		{
 			const double Speed = WalkCmPerMin * D.GetMoodSpeed(Vil.MoodLabel);
@@ -2644,11 +2685,7 @@ void FVillageLife::Act(FVillager& Vil)
 		Vil.Needs[0] += SpecP->Energy / 60.0;
 		return;
 	}
-	if (Vil.bAsleep)
-	{
-		Vil.bAsleep = false;
-		OnWake(Vil);
-	}
+	Wake(Vil);
 	if (A == KeyEat)
 	{
 		const double Mins = SpecP->Minutes;

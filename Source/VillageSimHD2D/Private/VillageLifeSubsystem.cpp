@@ -855,6 +855,24 @@ double UVillageLifeSubsystem::PlayerLine(const FString& NpcId, const FString& Se
 	return Moved;
 }
 
+void UVillageLifeSubsystem::ConversationStarted(const FString& NpcId)
+{
+	if (Sim.IsValid() && Sim->V.Contains(NpcId))
+	{
+		const int32 From = Sim->Log.Num();
+		for (const TPair<FString, FVillageLife::FVillager>& P : Sim->V)
+		{
+			if (P.Key != NpcId && P.Value.Activity == TEXT("talk") && P.Value.TargetAgent == TEXT("player"))
+			{
+				Sim->SpokeWithPlayer(P.Key);
+			}
+		}
+		Sim->WakeForTalk(NpcId);
+		HandleNewLog(From);
+		StageSave();
+	}
+}
+
 void UVillageLifeSubsystem::ConversationEnded(const FString& NpcId)
 {
 	if (Sim.IsValid())
@@ -1178,7 +1196,7 @@ FString UVillageLifeSubsystem::NowLine(const FString& EntityId) const
 	return W->GetStringField(TEXT("line")).Replace(TEXT("{where}"), *WhereText).Replace(TEXT("{doing}"), *Doing).Replace(TEXT("{together}"), *Together).Replace(TEXT("{last}"), *Last);
 }
 
-void UVillageLifeSubsystem::BriefPlaceAndDoing(const FString& EntityId, FString& OutPlace, FString& OutDoing) const
+void UVillageLifeSubsystem::BriefPlaceAndDoing(const FString& EntityId, FString& OutPlace, FString& OutDoing, bool bAllowMemConversation) const
 {
 	OutPlace.Reset();
 	OutDoing = TEXT("resting");
@@ -1188,11 +1206,17 @@ void UVillageLifeSubsystem::BriefPlaceAndDoing(const FString& EntityId, FString&
 	}
 	const FVillageLife::FVillager* Vil = Find(EntityId);
 	const FVillageLife::FNow N = Sim->Now(EntityId);
+	const UVillageMemorySubsystem* Mem = bAllowMemConversation && GetWorld() && GetWorld()->GetGameInstance()
+		? GetWorld()->GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>() : nullptr;
+	const AVillageCharacter* NpcActor = Actor(EntityId);
+	const bool bTalkingToPlayer = (Vil && Vil->TalkingWith == TEXT("player"))
+		|| (NpcActor && NpcActor->bInConversation)
+		|| (Mem && Mem->IsInConversation(EntityId));
 	const TMap<FString, FString> Names = VillagerNames();
 	auto Who = [&Names](const FString& E) { return E == TEXT("player") ? FString(TEXT("the traveller")) : (Names.Contains(E) ? Names[E] : E); };
 	auto P = [](const FString& Place) { return FVillageLife::PlaceDisplay(Place); };
 
-	if (Vil && Vil->bAsleep)
+	if (Vil && Vil->bAsleep && !bTalkingToPlayer)
 	{
 		OutPlace = !Vil->Home.IsEmpty() ? FString::Printf(TEXT("at %s"), *P(Vil->Home)) : FString(TEXT("at home"));
 		OutDoing = TEXT("sleeping");
@@ -1214,6 +1238,10 @@ void UVillageLifeSubsystem::BriefPlaceAndDoing(const FString& EntityId, FString&
 	{
 		OutPlace = FString::Printf(TEXT("near %s"), *P(N.Near));
 	}
+	else if (Vil && !Vil->Place.IsEmpty())
+	{
+		OutPlace = FString::Printf(TEXT("at %s"), *P(Vil->Place));
+	}
 
 	if (N.bTogether)
 	{
@@ -1233,6 +1261,23 @@ void UVillageLifeSubsystem::BriefPlaceAndDoing(const FString& EntityId, FString&
 		{
 			OutDoing = FString::Printf(TEXT("with the traveller at %s"), *P(N.TPlace));
 		}
+		return;
+	}
+	if (bTalkingToPlayer && N.Doing != TEXT("flee"))
+	{
+		if (!N.Here.IsEmpty())
+		{
+			OutPlace = FString::Printf(TEXT("at %s"), *P(N.Here));
+		}
+		else if (!N.Near.IsEmpty())
+		{
+			OutPlace = FString::Printf(TEXT("near %s"), *P(N.Near));
+		}
+		else if (Vil && !Vil->Place.IsEmpty())
+		{
+			OutPlace = FString::Printf(TEXT("at %s"), *P(Vil->Place));
+		}
+		OutDoing = FString::Printf(TEXT("talking with %s"), *Who(TEXT("player")));
 		return;
 	}
 	if (N.Doing == TEXT("work")) OutDoing = TEXT("working");
@@ -1279,7 +1324,7 @@ FString UVillageLifeSubsystem::BriefNeighboursLines(const FString& SelfId) const
 	{
 		const VillagePrompts::FPersonRole Role = VillagePrompts::PersonRole(O.Id, O.Name);
 		FString NPlace, NDoing;
-		BriefPlaceAndDoing(O.Id, NPlace, NDoing);
+		BriefPlaceAndDoing(O.Id, NPlace, NDoing, false);
 		if (NPlace.IsEmpty())
 		{
 			Lines.Add(UnseenT.Replace(TEXT("{name}"), *O.Name).Replace(TEXT("{role}"), *Role.Role));

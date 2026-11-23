@@ -327,6 +327,10 @@ void UVillageDialogueSubsystem::RequestDialogue(const AVillageCharacter* Npc, co
 	{
 		Mem->NoteConversationLine(Id, PlayerLine);
 	}
+	if (UVillageLifeSubsystem* Life = Npc->GetWorld() ? Npc->GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr)
+	{
+		Life->ConversationStarted(Id);
+	}
 	if (auto* Commissions = Npc->GetWorld()->GetSubsystem<UVillageCommissionSubsystem>())
 	{
 		Commissions->PlayerMeets(Id);
@@ -1191,6 +1195,10 @@ void UVillageDialogueSubsystem::RequestAction(const AVillageCharacter* Npc, cons
 	if (UVillageMemorySubsystem* Mem = GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>())
 	{
 		Mem->NoteConversationLine(Id, Line);
+	}
+	if (UVillageLifeSubsystem* Life = Npc->GetWorld() ? Npc->GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr)
+	{
+		Life->ConversationStarted(Id);
 	}
 	UE_LOG(LogVillageLLM, Log, TEXT("[%s] player (button %s): %s"), *Id, *Action.Kind, *Line);
 	History.FindOrAdd(Id).Add({TEXT("user"), Line});

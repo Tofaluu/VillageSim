@@ -258,6 +258,8 @@ public:
 	/** Spec A5/A7: as Request, when the game already knows what is asked (the judge's reading, resolved by VillageCapabilities).
 	 *  Kind empty asks nothing. Mirrors Sim.request_known. */
 	FRequestResult RequestKnown(const FString& Name, const FString& Kind, const FString& Place, const FString& Said);
+	/** A conversation with the player just started: wake the villager if asleep, using the life system's wake state, and hold them awake during the talk. */
+	void WakeForTalk(const FString& Name, int64 HoldMinutes = 15);
 	/** A conversation with the player just ended: no walking up to them again before the approach cooldown (spec C1, C6).
 	 *  Mirrors Sim.spoke_with_player. */
 	void SpokeWithPlayer(const FString& Name);
@@ -280,6 +282,7 @@ private:
 	friend class FLifeApi;
 
 	void StartDay(FVillager& Vil);
+	void Wake(FVillager& Vil);
 	void OnWake(FVillager& Vil);
 	void Appraise(FVillager& Vil, const FString& Source, double Desirability, double Threat, const FString& Cause, const FString& About = FString());
 	void Feel(FVillager& Vil, int32 Emo, double Amount, const FString& Source, const FString& Cause = FString(), const FString& About = FString());

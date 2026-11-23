@@ -88,6 +88,7 @@ public:
 	/** A conversation with this NPC starts / ends: what is stored in between is "just now, in this conversation" (spec M7). */
 	void BeginConversation(const FString& NpcId);
 	void EndConversation(const FString& NpcId);
+	bool IsInConversation(const FString& NpcId) const { return ConversationStart.Contains(NpcId); }
 	/** Marks that NpcId's conversation just ended with a farewell reply (finalized on box close, next line, or time advance). */
 	void MarkConversationEnding(const FString& NpcId) { PendingConversationEnd.Add(NpcId); }
 	/** Notes a line spoken in a conversation with NpcId (starts or continues the conversation after checking 2-hour timeout, and extracts acquaintance fields). */

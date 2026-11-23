@@ -934,6 +934,10 @@ void AVillageCharacter::StartConversation(AVillageCharacter* Npc)
 	{
 		Mem->BeginConversation(Npc->EntityID);
 	}
+	if (UVillageLifeSubsystem* Life = GetWorld() ? GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr)
+	{
+		Life->ConversationStarted(Npc->EntityID);
+	}
 	if (auto* Commissions = GetWorld()->GetSubsystem<UVillageCommissionSubsystem>())
 	{
 		Commissions->PlayerMeets(Npc->EntityID);

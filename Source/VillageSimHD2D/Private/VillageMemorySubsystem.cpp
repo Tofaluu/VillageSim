@@ -8,6 +8,7 @@
 #include "Misc/FileHelper.h"
 #include "VillageData.h"
 #include "VillageDialogueSubsystem.h"
+#include "VillageLifeSubsystem.h"
 #include "VillageSave.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
@@ -443,6 +444,13 @@ void UVillageMemorySubsystem::EndConversation(const FString& NpcId)
 			if (UVillageDialogueSubsystem* D = GI->GetSubsystem<UVillageDialogueSubsystem>())
 			{
 				D->ClearHistory(NpcId);
+			}
+			if (UWorld* W = GI->GetWorld())
+			{
+				if (UVillageLifeSubsystem* Life = W->GetSubsystem<UVillageLifeSubsystem>())
+				{
+					Life->ConversationEnded(NpcId);
+				}
 			}
 		}
 		Save();

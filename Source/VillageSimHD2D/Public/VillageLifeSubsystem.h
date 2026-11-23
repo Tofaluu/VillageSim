@@ -54,6 +54,8 @@ public:
 	void UseNeeds(double Minutes);
 	/** Spec A7: the same, when the game already knows what is asked (the judge's reading, resolved by VillageCapabilities). */
 	FString RequestKnown(const FString& NpcId, const FString& Kind, const FString& Place, const FString& Said, bool& bOutSetsOff);
+	/** A conversation with the player just started: wake the villager if asleep using the life system's wake state. */
+	void ConversationStarted(const FString& NpcId);
 	/** The player's conversation with it just ended (spec C6): it does not walk straight back up to them. */
 	void ConversationEnded(const FString& NpcId);
 	/** Two villagers talked (the talk system, spec N1-N4): their need for company and their regard. */
@@ -63,7 +65,7 @@ public:
 	/** Spec V14 (E72): where the villager is, what it is doing, where a shared activity with the player stands (the NOW block). */
 	FString NowLine(const FString& EntityId) const;
 	/** T-050 (spec CV5, CV10): {place} ('at the forge') and {doing} ('working') for EntityId from the life state. */
-	void BriefPlaceAndDoing(const FString& EntityId, FString& OutPlace, FString& OutDoing) const;
+	void BriefPlaceAndDoing(const FString& EntityId, FString& OutPlace, FString& OutDoing, bool bAllowMemConversation = true) const;
 	/** T-050 (spec CV5, CV10): neighbour lines plus nobody_else from prompts/brief.json. */
 	FString BriefNeighboursLines(const FString& SelfId) const;
 	/** T-050 (spec CV10): between_activity text when EntityId has an agreed shared activity with the player (empty if none). */

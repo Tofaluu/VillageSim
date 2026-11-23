@@ -62,6 +62,12 @@ public:
 	FString MoodLine(const FString& EntityId) const;
 	/** Spec V14 (E72): where the villager is, what it is doing, where a shared activity with the player stands (the NOW block). */
 	FString NowLine(const FString& EntityId) const;
+	/** T-050 (spec CV5, CV10): {place} ('at the forge') and {doing} ('working') for EntityId from the life state. */
+	void BriefPlaceAndDoing(const FString& EntityId, FString& OutPlace, FString& OutDoing) const;
+	/** T-050 (spec CV5, CV10): neighbour lines plus nobody_else from prompts/brief.json. */
+	FString BriefNeighboursLines(const FString& SelfId) const;
+	/** T-050 (spec CV10): between_activity text when EntityId has an agreed shared activity with the player (empty if none). */
+	FString BriefTogetherPromise(const FString& EntityId) const;
 	/** Spec PO2: whether the villager, arrived for Activity, wants to sit (FVillageLife::SitScore). */
 	FVillageLife::FSit SitScore(const FString& EntityId, const FString& Activity) const;
 	/** Spec PO2: how far from its goal a seat may be (data/life.json poses.reach_cm). */

@@ -106,6 +106,11 @@ int32 UVillageGossipSubsystem::MeetPair(AVillageCharacter* A, AVillageCharacter*
 	FString CoreAB, CoreBA;
 	const bool bAB = Exchange(A, B, bPhrase, &CoreAB);
 	const bool bBA = Exchange(B, A, bPhrase, &CoreBA);
+	if (UVillageMemorySubsystem* Mem = GetWorld()->GetGameInstance() ? GetWorld()->GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>() : nullptr)
+	{
+		Mem->ShareAcquaintance(A->EntityID, B->EntityID);
+		Mem->ShareAcquaintance(B->EntityID, A->EntityID);
+	}
 	if (OutTold)
 	{
 		if (bAB) { OutTold->Add({A, CoreAB}); }
@@ -173,6 +178,7 @@ int32 UVillageGossipSubsystem::DeliverMessages(AVillageCharacter* Teller, AVilla
 		Mem->AddFact(Listener->EntityID, FString::Printf(TEXT("%s passed on a message from the player: \"%s\""), *Teller->DisplayName, *P.Value), 7, 0, 1,
 			Teller->EntityID);
 		Mem->MarkPassedOn(Teller->EntityID, P.Key, FString::Printf(TEXT("I passed the player's words on to %s: \"%s\""), *Listener->DisplayName, *P.Value));
+		Mem->ShareAcquaintance(Teller->EntityID, Listener->EntityID);
 		UE_LOG(LogVillageGossip, Log, TEXT("[gossip] %s passes on the player's message to %s: %s"), *Teller->EntityID, *Listener->EntityID, *P.Value);
 	}
 	return Pending.Num();

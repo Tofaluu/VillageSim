@@ -1,4 +1,5 @@
 #include "VillageQuestSubsystem.h"
+#include "VillageData.h"
 #include "VillagePrompts.h"
 #include "VillageMemorySubsystem.h"
 #include "VillageSave.h"
@@ -308,6 +309,44 @@ FString UVillageQuestSubsystem::GoodsSection(const FString& Npc, int32 Trust) co
 FString UVillageQuestSubsystem::WorkSection(const FString& Npc) const
 {
 	return Core ? Core->WorkSection(Npc) : FString();
+}
+
+FString UVillageQuestSubsystem::BriefJobLine(const FString& Npc) const
+{
+	if (!Core)
+	{
+		return FString();
+	}
+	const FString File = TEXT("prompts/brief.json");
+	const TSharedPtr<FJsonObject> B = VillageData::Json(File);
+	auto FillTask = [&](const FVillageQuests::FTaskDef& T, const TCHAR* Key) -> FString
+	{
+		const int32 Qty = T.Requires.Num() > 0 ? T.Requires[0].Value : 1;
+		const FString Item = T.Requires.Num() > 0 ? Core->ItemName(T.Requires[0].Key, 1) : T.Title;
+		const FString Reward = T.Reward.Num() > 0 ? FString::Printf(TEXT("%d coins"), T.Reward[0].Value) : FString(TEXT("0 coins"));
+		if (B.IsValid())
+		{
+			const FString Tmpl = VillageData::Str(B, Key, File);
+			if (!Tmpl.IsEmpty())
+			{
+				return Tmpl.Replace(TEXT("{qty}"), *FString::FromInt(Qty)).Replace(TEXT("{item}"), *Item)
+					.Replace(TEXT("{reward}"), *Reward).Replace(TEXT("{when}"), TEXT("earlier"));
+			}
+		}
+		return T.Offer;
+	};
+	if (const FVillageQuests::FTaskDef* Active = Core->ActiveTask(Npc))
+	{
+		return FillTask(*Active, TEXT("between_job_open"));
+	}
+	if (Core->PendingKind(Npc) == TEXT("task"))
+	{
+		if (const FVillageQuests::FTaskDef* T = Core->TaskFor(Npc))
+		{
+			return FillTask(*T, TEXT("between_job_offer"));
+		}
+	}
+	return FString();
 }
 
 int32 UVillageQuestSubsystem::SellPrice(const FString& Item, int32 Qty, int32 Trust) const

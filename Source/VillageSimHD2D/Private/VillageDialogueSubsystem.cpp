@@ -76,49 +76,238 @@ FString UVillageDialogueSubsystem::EmotionFor(const FString& Sentiment, int32 Tr
 	return ModelEmotion == TEXT("scheming") || ModelEmotion == TEXT("happy") ? ModelEmotion : TEXT("neutral");
 }
 
+FString UVillageDialogueSubsystem::BuildBrief(const AVillageCharacter* Npc) const
+{
+	if (!Npc)
+	{
+		return FString();
+	}
+	const FString File = TEXT("prompts/brief.json");
+	const TSharedPtr<FJsonObject> B = VillageData::Json(File);
+	if (!B.IsValid())
+	{
+		return FString();
+	}
+	auto Str = [&B, &File](const TCHAR* K) { return VillageData::Str(B, K, File); };
+	const UVillageMemorySubsystem* Mem = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>() : nullptr;
+	const UVillageLifeSubsystem* Life = Npc->GetWorld() ? Npc->GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr;
+	const UVillageQuestSubsystem* Quests = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVillageQuestSubsystem>() : nullptr;
+	const UVillageCommissionSubsystem* Commissions = Npc->GetWorld() ? Npc->GetWorld()->GetSubsystem<UVillageCommissionSubsystem>() : nullptr;
+
+	auto DisplayNameOf = [Npc](const FString& EntityId) -> FString
+	{
+		if (EntityId.IsEmpty() || !Npc->GetWorld())
+		{
+			return EntityId;
+		}
+		for (TActorIterator<AVillageCharacter> It(Npc->GetWorld()); It; ++It)
+		{
+			if (!It->IsPlayerControlled() && It->EntityID == EntityId && !It->DisplayName.IsEmpty())
+			{
+				return It->DisplayName;
+			}
+		}
+		return EntityId;
+	};
+
+	const int32 Day = Mem ? Mem->GetDay() : 1;
+	const float Hour = Mem ? Mem->GetHour() : 8.0f;
+	const FVillageAcquaintance Acq = Mem ? Mem->GetAcquaintance(Npc->EntityID, TEXT("player")) : FVillageAcquaintance();
+	const FVillageRelationship Rel = Mem ? Mem->GetRelationship(Npc->EntityID, TEXT("player")) : FVillageRelationship();
+	const FString Who = Acq.Name.IsKnown() ? Acq.Name.Value : FString(TEXT("the traveller"));
+
+	TArray<FString> Lines;
+	Lines.Add(Str(TEXT("header")));
+
+	FString SelfPlace, SelfDoing;
+	if (Life)
+	{
+		Life->BriefPlaceAndDoing(Npc->EntityID, SelfPlace, SelfDoing);
+	}
+	if (SelfPlace.IsEmpty())
+	{
+		SelfPlace = TEXT("in the village");
+	}
+	Lines.Add(Str(TEXT("now")).Replace(TEXT("{day}"), *FString::FromInt(Day))
+		.Replace(TEXT("{period}"), *VillagePrompts::PeriodName(Hour))
+		.Replace(TEXT("{place}"), *SelfPlace)
+		.Replace(TEXT("{doing}"), *SelfDoing));
+
+	if (Acq.Conversations <= 0)
+	{
+		Lines.Add(Str(TEXT("player_first")));
+	}
+	else
+	{
+		const FString FirstWhen = VillagePrompts::When(Acq.FirstMetDay > 0 ? Acq.FirstMetDay : Day, Day, false);
+		const FString LastWhen = VillagePrompts::When(Acq.LastMetDay > 0 ? Acq.LastMetDay : Day, Day, false);
+		Lines.Add(Str(TEXT("player_met"))
+			.Replace(TEXT("{player}"), *Who)
+			.Replace(TEXT("{first_when}"), *FirstWhen)
+			.Replace(TEXT("{count}"), *FString::FromInt(Acq.Conversations + 1))
+			.Replace(TEXT("{last_when}"), *LastWhen));
+	}
+
+	if (!Acq.Name.IsKnown())
+	{
+		Lines.Add(Str(TEXT("name_unknown")));
+	}
+	else if (Acq.Name.IsTold())
+	{
+		Lines.Add(Str(TEXT("name_told"))
+			.Replace(TEXT("{name}"), *Acq.Name.Value)
+			.Replace(TEXT("{when}"), *(Mem ? Mem->FieldWhen(Npc->EntityID, Acq.Name) : TEXT("earlier today"))));
+	}
+	else
+	{
+		Lines.Add(Str(TEXT("name_heard"))
+			.Replace(TEXT("{name}"), *Acq.Name.Value)
+			.Replace(TEXT("{teller}"), *DisplayNameOf(Acq.Name.Source))
+			.Replace(TEXT("{when}"), *(Mem ? Mem->FieldWhen(Npc->EntityID, Acq.Name) : TEXT("earlier today"))));
+	}
+
+	if (!Acq.Origin.IsKnown() && !Acq.Purpose.IsKnown())
+	{
+		Lines.Add(Str(TEXT("both_unknown")));
+	}
+	else
+	{
+		if (Acq.Origin.IsTold())
+		{
+			Lines.Add(Str(TEXT("origin_told"))
+				.Replace(TEXT("{origin}"), *Acq.Origin.Value)
+				.Replace(TEXT("{when}"), *(Mem ? Mem->FieldWhen(Npc->EntityID, Acq.Origin) : TEXT("earlier today"))));
+		}
+		else if (Acq.Origin.IsHeard())
+		{
+			Lines.Add(Str(TEXT("origin_heard"))
+				.Replace(TEXT("{origin}"), *Acq.Origin.Value)
+				.Replace(TEXT("{teller}"), *DisplayNameOf(Acq.Origin.Source))
+				.Replace(TEXT("{when}"), *(Mem ? Mem->FieldWhen(Npc->EntityID, Acq.Origin) : TEXT("earlier today"))));
+		}
+		if (Acq.Purpose.IsTold())
+		{
+			Lines.Add(Str(TEXT("purpose_told"))
+				.Replace(TEXT("{purpose}"), *Acq.Purpose.Value)
+				.Replace(TEXT("{when}"), *(Mem ? Mem->FieldWhen(Npc->EntityID, Acq.Purpose) : TEXT("earlier today"))));
+		}
+		else if (Acq.Purpose.IsHeard())
+		{
+			Lines.Add(Str(TEXT("purpose_heard"))
+				.Replace(TEXT("{purpose}"), *Acq.Purpose.Value)
+				.Replace(TEXT("{teller}"), *DisplayNameOf(Acq.Purpose.Source))
+				.Replace(TEXT("{when}"), *(Mem ? Mem->FieldWhen(Npc->EntityID, Acq.Purpose) : TEXT("earlier today"))));
+		}
+	}
+
+	bool bHasHeard = Acq.Name.IsHeard() || Acq.Origin.IsHeard() || Acq.Purpose.IsHeard();
+	TArray<FString> Between;
+	if (Quests)
+	{
+		const FString Job = Quests->BriefJobLine(Npc->EntityID);
+		if (!Job.IsEmpty())
+		{
+			Between.Add(Job);
+		}
+	}
+	if (Commissions)
+	{
+		if (const auto Word = Commissions->IncomingWord(Npc->EntityID); Word.IsSet())
+		{
+			Between.Add(Str(TEXT("between_message")).Replace(TEXT("{sender}"), *Commissions->DisplayName(Word->From)));
+		}
+		const FString CWork = Commissions->WorkSection(Npc->EntityID).TrimStartAndEnd();
+		if (!CWork.IsEmpty())
+		{
+			Between.Add(CWork);
+		}
+	}
+	if (Life)
+	{
+		const FString TPromise = Life->BriefTogetherPromise(Npc->EntityID);
+		if (!TPromise.IsEmpty())
+		{
+			Between.Add(TPromise);
+		}
+	}
+	if (Mem)
+	{
+		if (const TArray<FVillageMemoryFact>* Facts = Mem->GetFacts(Npc->EntityID))
+		{
+			for (const FVillageMemoryFact& F : *Facts)
+			{
+				if (!F.To.IsEmpty())
+				{
+					Between.Add(F.Fact);
+				}
+				else if (F.Hops > 0 || !F.Source.IsEmpty() || !VillagePrompts::HeardParts(F.Fact).Key.IsEmpty())
+				{
+					bHasHeard = true;
+				}
+			}
+		}
+	}
+
+	Lines.Add(Str(bHasHeard ? TEXT("heard_some") : TEXT("heard_none")).Replace(TEXT("{player}"), *Who));
+
+	if (Between.Num() == 0)
+	{
+		Lines.Add(Str(TEXT("between_none")));
+	}
+	else
+	{
+		const FString ItemT = Str(TEXT("between_item"));
+		for (const FString& W : Between)
+		{
+			Lines.Add(ItemT.Replace(TEXT("{what}"), *W));
+		}
+	}
+
+	if (Life)
+	{
+		const FString Neigh = Life->BriefNeighboursLines(Npc->EntityID);
+		if (!Neigh.IsEmpty())
+		{
+			Lines.Add(Neigh);
+		}
+	}
+
+	FString Out = FString::Join(Lines, TEXT("\n")) + TEXT("\n");
+	// What the villager sells and buys, with stock and the game's prices (moved into the brief, T-050).
+	if (Quests)
+	{
+		Out += Quests->GoodsSection(Npc->EntityID, Rel.Trust);
+	}
+	if (Mem)
+	{
+		Out += Mem->BuildFactsOnlySection(Npc->EntityID);
+	}
+	return Out;
+}
+
 FString UVillageDialogueSubsystem::BuildSystemPrompt(const AVillageCharacter* Npc, const FVillageAppraisal& Appraisal) const
 {
 	const FString Persona = Npc->Persona.IsEmpty()
 		? FString::Printf(TEXT("You are %s, a villager."), *Npc->DisplayName)
 		: Npc->Persona;
-	FString Memory;
-	if (const UVillageMemorySubsystem* Mem = GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>())
-	{
-		Memory = Mem->BuildPromptSection(Npc->EntityID, TEXT("player"));
-	}
-	// What it really trades, from the game (spec T8): the model never has to make up stock or prices.
-	FString Goods;
+	const FString Brief = BuildBrief(Npc);
+	FString Work;
 	if (const UVillageQuestSubsystem* Q = GetGameInstance()->GetSubsystem<UVillageQuestSubsystem>())
 	{
-		const UVillageMemorySubsystem* Mem = GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>();
-		Goods = Q->GoodsSection(Npc->EntityID, Mem ? Mem->GetRelationship(Npc->EntityID, TEXT("player")).Trust : 0)
-			+ Q->WorkSection(Npc->EntityID); // and the work it really has for the player (spec T12)
+		Work = Q->WorkSection(Npc->EntityID); // the work it really has for the player (spec T12)
 	}
 	if (const auto* Commissions = Npc->GetWorld()->GetSubsystem<UVillageCommissionSubsystem>())
 	{
-		Goods += Commissions->WorkSection(Npc->EntityID);
+		Work += Commissions->WorkSection(Npc->EntityID);
 	}
-	// Who else lives here, from the game's own characters: the NPC may name its neighbours, nobody else (spec V8)
-	TArray<FString> Others;
-	for (TActorIterator<AVillageCharacter> It(Npc->GetWorld()); It; ++It)
-	{
-		if (*It != Npc && !It->IsPlayerControlled() && !It->DisplayName.IsEmpty())
-		{
-			Others.AddUnique(VillagePrompts::PersonLabel(It->DisplayName, VillagePrompts::PersonRole(It->EntityID, It->DisplayName).Role)); // and what they do (spec V13)
-		}
-	}
-	Others.Sort();
-	const FString Neighbours = VillagePrompts::Neighbours(FString::Join(Others, TEXT(", ")));
-	// The wording lives in prompts/ (shared with tools/village_prompts.py), not here.
 	// how the villager feels right now, from its life (spec LG4): empty when content
 	FString Mood;
 	if (const UVillageLifeSubsystem* Life = Npc->GetWorld() ? Npc->GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr)
 	{
 		Mood = Life->MoodLine(Npc->EntityID) + Life->BeliefLine(Npc->EntityID); // and what it thinks of the player, and why (spec TH4)
-		Mood += Life->NowLine(Npc->EntityID); // where it is, what it is doing, where anything it does with the player stands (spec V14)
 	}
-	// what it can do with or for the player, and that it promises only what it has agreed to (spec V12)
-	return Persona + TEXT("\n\n") + Neighbours + Memory + Goods + VillageCapabilities::AbilitiesLine() + Mood + VillagePrompts::JustNow(Appraisal.Sentiment, Appraisal.bApologised)
+	// The reply prompt starts with the brief (T-050, design §3), replacing the separate never_met/met_before, neighbours, goods and NOW lines it duplicates.
+	return Brief + TEXT("\n") + Persona + TEXT("\n\n") + Work + VillageCapabilities::AbilitiesLine() + Mood + VillagePrompts::JustNow(Appraisal.Sentiment, Appraisal.bApologised)
 		+ Appraisal.Notes + TEXT("\n") + VillagePrompts::Rules(Npc->DisplayName);
 }
 
@@ -134,6 +323,10 @@ void UVillageDialogueSubsystem::RequestDialogue(const AVillageCharacter* Npc, co
 	}
 
 	const FString Id = Npc->EntityID;
+	if (UVillageMemorySubsystem* Mem = GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>())
+	{
+		Mem->NoteConversationLine(Id, PlayerLine);
+	}
 	if (auto* Commissions = Npc->GetWorld()->GetSubsystem<UVillageCommissionSubsystem>())
 	{
 		Commissions->PlayerMeets(Id);
@@ -367,9 +560,14 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 	// a where-question the game answered: the reply may not add places, ways or creatures the answer does not have (spec K1)
 	const FString WhereKnown = Appraisal.Asked.Kind == TEXT("where") ? Appraisal.Notes + TEXT(" ") + PlayerLine : FString();
 	const FString QuestEventNow = Appraisal.QuestEvent; // a job offered this turn must be stated (spec T17)
-	auto MadeUp = [WeakQuests, Id, TrustNow, Notes, Asked, People, Speaker, Here, bKnowsWhere, PlaceForms, Facts, Backed, WhereKnown, QuestEventNow](const FString& Text, const FString& Ctx)
+	const bool bFirstMeeting = !MemNow || MemNow->GetAcquaintance(Id, TEXT("player")).Conversations <= 0;
+	auto MadeUp = [WeakQuests, Id, TrustNow, Notes, Asked, People, Speaker, Here, bKnowsWhere, PlaceForms, Facts, Backed, WhereKnown, QuestEventNow, bFirstMeeting](const FString& Text, const FString& Ctx)
 	{
 		TArray<FString> Made = VillageCapabilities::PromiseMismatches(Text, Backed); // a promise the game does not back (spec V12)
+		if (bFirstMeeting)
+		{
+			Made.Append(VillagePrompts::FirstMeetingMismatches(Text)); // familiarity in a first meeting (spec CV1)
+		}
 		Made.Append(VillagePrompts::PlayerMentions(Text)); // 'the player' for the person it talks to (spec V15)
 		if (!WhereKnown.IsEmpty())
 		{
@@ -400,7 +598,7 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 	}
 
 	TWeakObjectPtr<UVillageDialogueSubsystem> WeakThis(this);
-	const FVillageLLMCallback FinishFinal = [WeakThis, WeakNpc, Id, Sentiment, bEnds, OnDone, Context, MadeUp](bool bOk, const FString& Content, const FString& Error)
+	const FVillageLLMCallback FinishFinal = [WeakThis, WeakNpc, Id, Sentiment, bEnds, OnDone, Context, MadeUp, bFirstMeeting](bool bOk, const FString& Content, const FString& Error)
 	{
 		FVillageNPCResponse R;
 		R.bEndsConversation = bEnds;
@@ -438,6 +636,14 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 					Kept += (Kept.IsEmpty() ? TEXT("") : TEXT(" ")) + S;
 				}
 			}
+			if (Kept.IsEmpty() && bFirstMeeting)
+			{
+				const FString Scrubbed = VillagePrompts::ScrubFirstMeeting(R.Dialogue);
+				if (MadeUp(Scrubbed, Context).Num() == 0)
+				{
+					Kept = Scrubbed;
+				}
+			}
 			UE_LOG(LogVillageLLM, Warning, TEXT("[%s] guard: removed made-up numbers, names, prices, jobs or promises from: %s"), *Id, *R.Dialogue);
 			R.Dialogue = Kept.IsEmpty() ? VillagePrompts::UnsureLine(Id.Len() + R.Dialogue.Len()) : Kept;
 		}
@@ -470,6 +676,16 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 		}
 		UE_LOG(LogVillageLLM, Log, TEXT("[%s] %s (%s/%s) actions=%d"), *Id, *R.Dialogue, *R.Emotion, *R.AudioBark, R.Actions.Num());
 		OnDone(R);
+		if (R.bEndsConversation)
+		{
+			if (UVillageDialogueSubsystem* Self = WeakThis.Get())
+			{
+				if (UVillageMemorySubsystem* MemMut = Self->GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>())
+				{
+					MemMut->MarkConversationEnding(Id);
+				}
+			}
+		}
 	};
 
 	// spec V16: when every sentence of the retried reply made something up, removing them would leave nothing that fits the moment
@@ -865,7 +1081,8 @@ FVillageAppraisal UVillageDialogueSubsystem::ApplyRules(const FString& NpcId, co
 		// Memorable by meaning (spec M3, M6): how the player treated the NPC is always remembered, however short the line
 		// ("die!"); a neutral line only when it says something substantial (a name, an origin), so "hi" and small talk are
 		// not memories, and neither are questions or unverified claims.
-		const bool bQuestion = Fact.StartsWith(TEXT("The player asked"), ESearchCase::IgnoreCase) || Fact.Contains(TEXT("?"));
+		const bool bQuestion = Fact.StartsWith(TEXT("The player asked"), ESearchCase::IgnoreCase)
+			|| Fact.StartsWith(TEXT("The player asks"), ESearchCase::IgnoreCase) || Fact.Contains(TEXT("?"));
 		const bool bTreatment = A.Sentiment != TEXT("neutral");
 		if (bJudged && !Fact.TrimStartAndEnd().IsEmpty() && (bTreatment || Words.Num() > 3) && !bQuestion && Gift.Items.Num() == 0)
 		{
@@ -971,6 +1188,10 @@ void UVillageDialogueSubsystem::RequestAction(const AVillageCharacter* Npc, cons
 	}
 	const FString Id = Npc->EntityID;
 	const FString Line = ActionLine(Action);
+	if (UVillageMemorySubsystem* Mem = GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>())
+	{
+		Mem->NoteConversationLine(Id, Line);
+	}
 	UE_LOG(LogVillageLLM, Log, TEXT("[%s] player (button %s): %s"), *Id, *Action.Kind, *Line);
 	History.FindOrAdd(Id).Add({TEXT("user"), Line});
 

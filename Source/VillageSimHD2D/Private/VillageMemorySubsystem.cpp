@@ -4,7 +4,10 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
+#include "Internationalization/Regex.h"
 #include "Misc/FileHelper.h"
+#include "VillageData.h"
+#include "VillageDialogueSubsystem.h"
 #include "VillageSave.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
@@ -168,7 +171,6 @@ void UVillageMemorySubsystem::AddTrust(const FString& NpcId, const FString& Targ
 	}
 	FVillageRelationship& Rel = Records.FindOrAdd(NpcId).Relationships.FindOrAdd(TargetId);
 	Rel.Trust = FMath::Clamp(Rel.Trust + Delta, -100, 100);
-	Rel.LastInteractionDay = CurrentDay;
 	if (Delta != 0)
 	{
 		UE_LOG(LogVillageMemory, Log, TEXT("[%s] trust in %s %+d -> %d (%s)"), *NpcId, *TargetId, Delta, Rel.Trust, *DispositionFor(Rel.Trust));
@@ -242,10 +244,11 @@ const TArray<FVillageMemoryFact>* UVillageMemorySubsystem::GetFacts(const FStrin
 FString UVillageMemorySubsystem::BuildPromptSection(const FString& NpcId, const FString& TargetId) const
 {
 	const FVillageRelationship Rel = GetRelationship(NpcId, TargetId);
+	const FVillageAcquaintance Acq = GetAcquaintance(NpcId, TargetId);
 	FString Out = VillagePrompts::Today(CurrentDay, Hour);
-	Out += Rel.LastInteractionDay == 0
+	Out += Acq.Conversations <= 0
 		? VillagePrompts::NeverMet()
-		: VillagePrompts::MetBefore(VillagePrompts::When(Rel.LastInteractionDay, CurrentDay, false), Rel.Trust, DispositionFor(Rel.Trust));
+		: VillagePrompts::MetBefore(VillagePrompts::When(Acq.LastMetDay > 0 ? Acq.LastMetDay : Rel.LastInteractionDay, CurrentDay, false), Rel.Trust, DispositionFor(Rel.Trust));
 
 	if (const TArray<FVillageMemoryFact>* Facts = GetFacts(NpcId))
 	{
@@ -262,6 +265,30 @@ FString UVillageMemorySubsystem::BuildPromptSection(const FString& NpcId, const 
 				const double* Since = ConversationStart.Find(NpcId);
 				const bool bNow = Since && F.Hour >= 0.0f && TimeKey(F.Day, F.Hour) >= *Since - 1e-3;
 				Out += VillagePrompts::FactLine(VillagePrompts::When(F.Day, CurrentDay, bNow), F.Fact); // told by another villager: says by whom (spec G7)
+			}
+		}
+	}
+	return Out;
+}
+
+FString UVillageMemorySubsystem::BuildFactsOnlySection(const FString& NpcId) const
+{
+	FString Out;
+	if (const TArray<FVillageMemoryFact>* Facts = GetFacts(NpcId))
+	{
+		if (Facts->Num() > 0)
+		{
+			TArray<FVillageMemoryFact> Sorted = *Facts;
+			Sorted.StableSort([](const FVillageMemoryFact& A, const FVillageMemoryFact& B)
+			{
+				return A.Importance != B.Importance ? A.Importance > B.Importance : A.Day > B.Day;
+			});
+			Out += VillagePrompts::RememberHeader();
+			for (const FVillageMemoryFact& F : Sorted)
+			{
+				const double* Since = ConversationStart.Find(NpcId);
+				const bool bNow = Since && F.Hour >= 0.0f && TimeKey(F.Day, F.Hour) >= *Since - 1e-3;
+				Out += VillagePrompts::FactLine(VillagePrompts::When(F.Day, CurrentDay, bNow), F.Fact);
 			}
 		}
 	}
@@ -316,6 +343,28 @@ void UVillageMemorySubsystem::Save() const
 			Rels->SetObjectField(R.Key, O);
 		}
 		N->SetObjectField(TEXT("relationships"), Rels);
+		TSharedRef<FJsonObject> Acqs = MakeShared<FJsonObject>();
+		auto PutField = [](const FVillageAcquaintanceField& F) -> TSharedRef<FJsonObject>
+		{
+			TSharedRef<FJsonObject> FO = MakeShared<FJsonObject>();
+			FO->SetStringField(TEXT("value"), F.Value);
+			FO->SetStringField(TEXT("source"), F.Source);
+			FO->SetNumberField(TEXT("day"), F.Day);
+			FO->SetNumberField(TEXT("hour"), F.Hour);
+			return FO;
+		};
+		for (const TPair<FString, FVillageAcquaintance>& A : P.Value.Acquaintances)
+		{
+			TSharedRef<FJsonObject> AO = MakeShared<FJsonObject>();
+			AO->SetNumberField(TEXT("first_met_day"), A.Value.FirstMetDay);
+			AO->SetNumberField(TEXT("last_met_day"), A.Value.LastMetDay);
+			AO->SetNumberField(TEXT("conversations"), A.Value.Conversations);
+			AO->SetObjectField(TEXT("name"), PutField(A.Value.Name));
+			AO->SetObjectField(TEXT("origin"), PutField(A.Value.Origin));
+			AO->SetObjectField(TEXT("purpose"), PutField(A.Value.Purpose));
+			Acqs->SetObjectField(A.Key, AO);
+		}
+		N->SetObjectField(TEXT("acquaintances"), Acqs);
 		N->SetNumberField(TEXT("last_spoke_with_player"), P.Value.LastSpoke);
 		Npcs->SetObjectField(P.Key, N);
 	}
@@ -325,6 +374,237 @@ void UVillageMemorySubsystem::Save() const
 	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Text);
 	FJsonSerializer::Serialize(Root, Writer);
 	VillageSave::Stage(SavePath(), Text); // written with the other files at the end of the frame (spec W1)
+}
+
+void UVillageMemorySubsystem::SetTime(int32 Day, float InHour)
+{
+	CurrentDay = FMath::Max(1, Day);
+	Hour = FMath::Fmod(InHour, 24.0f);
+	CheckConversationTimeouts();
+}
+
+void UVillageMemorySubsystem::CheckConversationTimeouts()
+{
+	const double Now = TimeKey(CurrentDay, Hour);
+	TArray<FString> TimedOut;
+	for (const TPair<FString, double>& P : LastConversationLine)
+	{
+		const double Limit = PendingConversationEnd.Contains(P.Key) ? 0.05 : 2.0;
+		if (Now - P.Value >= Limit)
+		{
+			TimedOut.Add(P.Key);
+		}
+	}
+	for (const FString& NpcId : TimedOut)
+	{
+		EndConversation(NpcId);
+	}
+}
+
+void UVillageMemorySubsystem::BeginConversation(const FString& NpcId)
+{
+	for (const FString& PendingId : TArray<FString>(PendingConversationEnd.Array()))
+	{
+		EndConversation(PendingId);
+	}
+	CheckConversationTimeouts();
+	const double Now = TimeKey(CurrentDay, Hour);
+	if (!ConversationStart.Contains(NpcId))
+	{
+		ConversationStart.Add(NpcId, Now);
+	}
+	LastConversationLine.Add(NpcId, Now);
+}
+
+void UVillageMemorySubsystem::EndConversation(const FString& NpcId)
+{
+	PendingConversationEnd.Remove(NpcId);
+	const bool bActive = ConversationStart.Contains(NpcId) || LastConversationLine.Contains(NpcId);
+	const double* Last = LastConversationLine.Find(NpcId);
+	const double EndKey = Last ? *Last : TimeKey(CurrentDay, Hour);
+	const int32 MetDay = FMath::Max(1, static_cast<int32>(FMath::FloorToDouble(EndKey / 24.0)));
+	ConversationStart.Remove(NpcId);
+	LastConversationLine.Remove(NpcId);
+	if (bActive)
+	{
+		FVillageNPCRecord& Rec = Records.FindOrAdd(NpcId);
+		FVillageAcquaintance& Acq = Rec.Acquaintances.FindOrAdd(TEXT("player"));
+		if (Acq.FirstMetDay <= 0)
+		{
+			Acq.FirstMetDay = MetDay;
+		}
+		Acq.LastMetDay = MetDay;
+		Acq.Conversations += 1;
+		FVillageRelationship& Rel = Rec.Relationships.FindOrAdd(TEXT("player"));
+		Rel.LastInteractionDay = MetDay;
+		Rec.LastSpoke = EndKey;
+		if (UGameInstance* GI = GetGameInstance())
+		{
+			if (UVillageDialogueSubsystem* D = GI->GetSubsystem<UVillageDialogueSubsystem>())
+			{
+				D->ClearHistory(NpcId);
+			}
+		}
+		Save();
+		return;
+	}
+	MarkSpokeWithPlayer(NpcId);
+}
+
+void UVillageMemorySubsystem::NoteConversationLine(const FString& NpcId, const FString& PlayerLine)
+{
+	if (NpcId.IsEmpty())
+	{
+		return;
+	}
+	for (const FString& PendingId : TArray<FString>(PendingConversationEnd.Array()))
+	{
+		EndConversation(PendingId);
+	}
+	CheckConversationTimeouts();
+	const double Now = TimeKey(CurrentDay, Hour);
+	if (!ConversationStart.Contains(NpcId))
+	{
+		ConversationStart.Add(NpcId, Now);
+	}
+	LastConversationLine.Add(NpcId, Now);
+
+	static const TArray<FString> NotNames = {
+		TEXT("here"), TEXT("back"), TEXT("new"), TEXT("looking"), TEXT("searching"), TEXT("seeking"), TEXT("trying"), TEXT("going"), TEXT("coming"),
+		TEXT("asking"), TEXT("wondering"), TEXT("just"), TEXT("only"), TEXT("sorry"), TEXT("afraid"), TEXT("glad"), TEXT("pleased"), TEXT("happy"),
+		TEXT("fine"), TEXT("good"), TEXT("well"), TEXT("ready"), TEXT("sure"), TEXT("done"), TEXT("finished"), TEXT("lost"), TEXT("tired"), TEXT("hungry"),
+		TEXT("thirsty"), TEXT("from"), TEXT("not"), TEXT("your"), TEXT("still"), TEXT("also"), TEXT("very"), TEXT("quite"), TEXT("rather"), TEXT("about"),
+		TEXT("learning")
+	};
+	FVillageAcquaintance& Acq = Records.FindOrAdd(NpcId).Acquaintances.FindOrAdd(TEXT("player"));
+	bool bChanged = false;
+
+	auto TryExtractName = [&](const FString& Pat, bool bCaseInsensitive) -> FString
+	{
+		FRegexMatcher M(FRegexPattern(Pat, bCaseInsensitive ? ERegexPatternFlags::CaseInsensitive : ERegexPatternFlags::None), PlayerLine);
+		while (M.FindNext())
+		{
+			const FString Raw = M.GetCaptureGroup(1).TrimStartAndEnd();
+			if (Raw.Len() >= 2 && !NotNames.Contains(Raw.ToLower()))
+			{
+				return Raw.Left(1).ToUpper() + Raw.Mid(1).ToLower();
+			}
+		}
+		return FString();
+	};
+	FString FoundName = TryExtractName(TEXT("\\b(?:my name is|my name's|my names|you can call me|call me)\\s+([A-Za-z][a-z]{1,20})\\b"), true);
+	if (FoundName.IsEmpty())
+	{
+		FoundName = TryExtractName(TEXT("\\b(?:I am|I'm|Im)\\s+([A-Z][a-z]{1,20})\\b"), false);
+	}
+	if (!FoundName.IsEmpty())
+	{
+		Acq.Name.Value = FoundName;
+		Acq.Name.Source.Reset();
+		Acq.Name.Day = CurrentDay;
+		Acq.Name.Hour = Hour;
+		bChanged = true;
+	}
+
+	static const FString PatOrigin = TEXT("\\b(?:i've come from|i have come from|i came from|i come from|i'm from|i am from|i hail from|travelled from|traveled from)\\s+([^.,;!?]+?)(?=\\s+(?:to\\s+(?:look|find|search|seek|ask|see|meet|get|buy|sell|work|help|visit|bring|fetch|deliver|stay|live)|looking\\s+for|searching\\s+for|because\\b|and\\s+i\\b)|[.,;!?]|$)");
+	{
+		FRegexMatcher M(FRegexPattern(PatOrigin, ERegexPatternFlags::CaseInsensitive), PlayerLine);
+		if (M.FindNext())
+		{
+			const FString Val = M.GetCaptureGroup(1).TrimStartAndEnd();
+			if (!Val.IsEmpty() && !Val.Contains(TEXT("?")))
+			{
+				Acq.Origin.Value = Val;
+				Acq.Origin.Source.Reset();
+				Acq.Origin.Day = CurrentDay;
+				Acq.Origin.Hour = Hour;
+				bChanged = true;
+			}
+		}
+	}
+	static const FString PatPurpose = TEXT("\\b(?:i've come|i have come|i came|i'm here|i am here|i'm|i am|im)\\b[^.?]*?\\b(?:to look for|looking for|to search for|searching for|to find|trying to find|seeking)\\s+([^.,;!?]+)");
+	if (!PlayerLine.TrimEnd().EndsWith(TEXT("?")))
+	{
+		FRegexMatcher M(FRegexPattern(PatPurpose, ERegexPatternFlags::CaseInsensitive), PlayerLine);
+		if (M.FindNext())
+		{
+			FString Val = M.GetCaptureGroup(1).TrimStartAndEnd();
+			if (!Val.IsEmpty() && !Val.Contains(TEXT("?")))
+			{
+				Val.ReplaceInline(TEXT("my "), TEXT("their "), ESearchCase::IgnoreCase);
+				Acq.Purpose.Value = TEXT("to look for ") + Val;
+				Acq.Purpose.Source.Reset();
+				Acq.Purpose.Day = CurrentDay;
+				Acq.Purpose.Hour = Hour;
+				bChanged = true;
+			}
+		}
+	}
+	if (bChanged)
+	{
+		Save();
+	}
+}
+
+FVillageAcquaintance UVillageMemorySubsystem::GetAcquaintance(const FString& NpcId, const FString& TargetId) const
+{
+	if (const FVillageNPCRecord* R = Records.Find(NpcId))
+	{
+		if (const FVillageAcquaintance* A = R->Acquaintances.Find(TargetId))
+		{
+			return *A;
+		}
+		if (const FVillageRelationship* Rel = R->Relationships.Find(TargetId); Rel && Rel->LastInteractionDay > 0)
+		{
+			FVillageAcquaintance Derived;
+			Derived.FirstMetDay = Rel->LastInteractionDay;
+			Derived.LastMetDay = Rel->LastInteractionDay;
+			Derived.Conversations = 1;
+			return Derived;
+		}
+	}
+	return FVillageAcquaintance();
+}
+
+FString UVillageMemorySubsystem::FieldWhen(const FString& NpcId, const FVillageAcquaintanceField& Field) const
+{
+	const double* Since = ConversationStart.Find(NpcId);
+	const bool bNow = Since && Field.Hour >= 0.0f && TimeKey(Field.Day, Field.Hour) >= *Since - 1e-3;
+	return VillagePrompts::When(Field.Day > 0 ? Field.Day : CurrentDay, CurrentDay, bNow);
+}
+
+bool UVillageMemorySubsystem::ShareAcquaintance(const FString& TellerId, const FString& ListenerId, const FString& TargetId)
+{
+	if (TellerId.IsEmpty() || ListenerId.IsEmpty() || TellerId == ListenerId)
+	{
+		return false;
+	}
+	const FVillageAcquaintance From = GetAcquaintance(TellerId, TargetId);
+	if (!From.Name.IsKnown() && !From.Origin.IsKnown() && !From.Purpose.IsKnown())
+	{
+		return false;
+	}
+	FVillageAcquaintance& To = Records.FindOrAdd(ListenerId).Acquaintances.FindOrAdd(TargetId);
+	bool bMoved = false;
+	auto Pass = [&](const FVillageAcquaintanceField& Src, FVillageAcquaintanceField& Dst)
+	{
+		if (Src.IsKnown() && !Dst.IsKnown())
+		{
+			Dst.Value = Src.Value;
+			Dst.Source = TellerId;
+			Dst.Day = CurrentDay;
+			Dst.Hour = Hour;
+			bMoved = true;
+		}
+	};
+	Pass(From.Name, To.Name);
+	Pass(From.Origin, To.Origin);
+	Pass(From.Purpose, To.Purpose);
+	if (bMoved)
+	{
+		Save();
+	}
+	return bMoved;
 }
 
 void UVillageMemorySubsystem::MarkSpokeWithPlayer(const FString& NpcId)
@@ -436,6 +716,49 @@ void UVillageMemorySubsystem::Load()
 					Rel.WordGainToday = static_cast<int32>(O->GetNumberField(TEXT("word_gain_today")));
 					Rec.Relationships.Add(R.Key, Rel);
 				}
+			}
+		}
+		const TSharedPtr<FJsonObject>* Acqs = nullptr;
+		if (N->TryGetObjectField(TEXT("acquaintances"), Acqs))
+		{
+			auto ReadField = [](const TSharedPtr<FJsonObject>& O, const TCHAR* Key, FVillageAcquaintanceField& Out)
+			{
+				const TSharedPtr<FJsonObject>* FO = nullptr;
+				if (O.IsValid() && O->TryGetObjectField(Key, FO) && FO && (*FO).IsValid())
+				{
+					(*FO)->TryGetStringField(TEXT("value"), Out.Value);
+					(*FO)->TryGetStringField(TEXT("source"), Out.Source);
+					double D = 0.0, H = -1.0;
+					if ((*FO)->TryGetNumberField(TEXT("day"), D)) Out.Day = static_cast<int32>(D);
+					if ((*FO)->TryGetNumberField(TEXT("hour"), H)) Out.Hour = static_cast<float>(H);
+				}
+			};
+			for (const TPair<FString, TSharedPtr<FJsonValue>>& A : (*Acqs)->Values)
+			{
+				const TSharedPtr<FJsonObject> AO = A.Value->AsObject();
+				if (AO.IsValid())
+				{
+					FVillageAcquaintance Acq;
+					double Num = 0.0;
+					if (AO->TryGetNumberField(TEXT("first_met_day"), Num)) Acq.FirstMetDay = static_cast<int32>(Num);
+					if (AO->TryGetNumberField(TEXT("last_met_day"), Num)) Acq.LastMetDay = static_cast<int32>(Num);
+					if (AO->TryGetNumberField(TEXT("conversations"), Num)) Acq.Conversations = static_cast<int32>(Num);
+					ReadField(AO, TEXT("name"), Acq.Name);
+					ReadField(AO, TEXT("origin"), Acq.Origin);
+					ReadField(AO, TEXT("purpose"), Acq.Purpose);
+					Rec.Acquaintances.Add(A.Key, Acq);
+				}
+			}
+		}
+		for (const TPair<FString, FVillageRelationship>& R : Rec.Relationships)
+		{
+			if (!Rec.Acquaintances.Contains(R.Key) && R.Value.LastInteractionDay > 0)
+			{
+				FVillageAcquaintance Derived;
+				Derived.FirstMetDay = R.Value.LastInteractionDay;
+				Derived.LastMetDay = R.Value.LastInteractionDay;
+				Derived.Conversations = 1;
+				Rec.Acquaintances.Add(R.Key, Derived);
 			}
 		}
 	}

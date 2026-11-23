@@ -1178,6 +1178,150 @@ FString UVillageLifeSubsystem::NowLine(const FString& EntityId) const
 	return W->GetStringField(TEXT("line")).Replace(TEXT("{where}"), *WhereText).Replace(TEXT("{doing}"), *Doing).Replace(TEXT("{together}"), *Together).Replace(TEXT("{last}"), *Last);
 }
 
+void UVillageLifeSubsystem::BriefPlaceAndDoing(const FString& EntityId, FString& OutPlace, FString& OutDoing) const
+{
+	OutPlace.Reset();
+	OutDoing = TEXT("resting");
+	if (!Sim.IsValid() || !Sim->V.Contains(EntityId))
+	{
+		return;
+	}
+	const FVillageLife::FVillager* Vil = Find(EntityId);
+	const FVillageLife::FNow N = Sim->Now(EntityId);
+	const TMap<FString, FString> Names = VillagerNames();
+	auto Who = [&Names](const FString& E) { return E == TEXT("player") ? FString(TEXT("the traveller")) : (Names.Contains(E) ? Names[E] : E); };
+	auto P = [](const FString& Place) { return FVillageLife::PlaceDisplay(Place); };
+
+	if (Vil && Vil->bAsleep)
+	{
+		OutPlace = !Vil->Home.IsEmpty() ? FString::Printf(TEXT("at %s"), *P(Vil->Home)) : FString(TEXT("at home"));
+		OutDoing = TEXT("sleeping");
+		return;
+	}
+	if (!N.Here.IsEmpty())
+	{
+		OutPlace = FString::Printf(TEXT("at %s"), *P(N.Here));
+	}
+	else if (!N.Heading.IsEmpty() && !N.Near.IsEmpty())
+	{
+		OutPlace = FString::Printf(TEXT("near %s, on the way to %s"), *P(N.Near), *P(N.Heading));
+	}
+	else if (!N.Heading.IsEmpty())
+	{
+		OutPlace = FString::Printf(TEXT("on the way to %s"), *P(N.Heading));
+	}
+	else if (!N.Near.IsEmpty())
+	{
+		OutPlace = FString::Printf(TEXT("near %s"), *P(N.Near));
+	}
+
+	if (N.bTogether)
+	{
+		if (N.TState == TEXT("go"))
+		{
+			OutDoing = FString::Printf(TEXT("taking the traveller to %s"), *P(N.TPlace));
+		}
+		else if (N.bEating)
+		{
+			OutDoing = TEXT("eating with the traveller");
+		}
+		else if (FVillageLife::TogetherText(N.TKind, TEXT("target")) == TEXT("here"))
+		{
+			OutDoing = TEXT("waiting here for the traveller");
+		}
+		else
+		{
+			OutDoing = FString::Printf(TEXT("with the traveller at %s"), *P(N.TPlace));
+		}
+		return;
+	}
+	if (N.Doing == TEXT("work")) OutDoing = TEXT("working");
+	else if (N.Doing == TEXT("eat")) OutDoing = TEXT("eating");
+	else if (N.Doing == TEXT("socialise")) OutDoing = TEXT("resting");
+	else if (N.Doing == TEXT("idle")) OutDoing = TEXT("taking it easy");
+	else if (N.Doing == TEXT("sleep")) OutDoing = TEXT("sleeping");
+	else if (N.Doing == TEXT("talk")) OutDoing = FString::Printf(TEXT("talking with %s"), *Who(N.Other));
+	else if (N.Doing == TEXT("visit")) OutDoing = FString::Printf(TEXT("going to see %s"), *Who(N.Other));
+	else if (N.Doing == TEXT("fetch")) OutDoing = FString::Printf(TEXT("going to trade with %s"), *Who(N.Other));
+	else if (N.Doing == TEXT("flee")) OutDoing = FString::Printf(TEXT("getting away from %s"), *Who(N.Other));
+	else if (N.Doing == TEXT("confront")) OutDoing = FString::Printf(TEXT("confronting %s"), *Who(N.Other));
+	else if (N.Doing == TEXT("approach")) OutDoing = TEXT("coming over to talk");
+}
+
+FString UVillageLifeSubsystem::BriefNeighboursLines(const FString& SelfId) const
+{
+	const FString File = TEXT("prompts/brief.json");
+	const TSharedPtr<FJsonObject> B = VillageData::Json(File);
+	if (!B.IsValid() || !GetWorld())
+	{
+		return FString();
+	}
+	struct FNeighbourEntry
+	{
+		FString Id;
+		FString Name;
+	};
+	TArray<FNeighbourEntry> Others;
+	for (TActorIterator<AVillageCharacter> It(GetWorld()); It; ++It)
+	{
+		if (!It->IsPlayerControlled() && !It->EntityID.IsEmpty() && It->EntityID != SelfId && !It->DisplayName.IsEmpty())
+		{
+			Others.Add({It->EntityID, It->DisplayName});
+		}
+	}
+	Others.Sort([](const FNeighbourEntry& A, const FNeighbourEntry& BEntry) { return A.Name < BEntry.Name; });
+	const FString SeenT = VillageData::Str(B, TEXT("neighbour"), File);
+	const FString UnseenT = VillageData::Str(B, TEXT("neighbour_unseen"), File);
+	const FString NobodyElse = VillageData::Str(B, TEXT("nobody_else"), File);
+
+	TArray<FString> Lines;
+	for (const FNeighbourEntry& O : Others)
+	{
+		const VillagePrompts::FPersonRole Role = VillagePrompts::PersonRole(O.Id, O.Name);
+		FString NPlace, NDoing;
+		BriefPlaceAndDoing(O.Id, NPlace, NDoing);
+		if (NPlace.IsEmpty())
+		{
+			Lines.Add(UnseenT.Replace(TEXT("{name}"), *O.Name).Replace(TEXT("{role}"), *Role.Role));
+		}
+		else
+		{
+			Lines.Add(SeenT.Replace(TEXT("{name}"), *O.Name).Replace(TEXT("{role}"), *Role.Role)
+				.Replace(TEXT("{place}"), *NPlace).Replace(TEXT("{doing}"), *NDoing));
+		}
+	}
+	if (!NobodyElse.IsEmpty())
+	{
+		Lines.Add(NobodyElse);
+	}
+	return FString::Join(Lines, TEXT("\n"));
+}
+
+FString UVillageLifeSubsystem::BriefTogetherPromise(const FString& EntityId) const
+{
+	const FVillageLife::FVillager* Vil = Find(EntityId);
+	if (!Vil || !Vil->bHasTogether)
+	{
+		return FString();
+	}
+	const FString File = TEXT("prompts/brief.json");
+	const TSharedPtr<FJsonObject> B = VillageData::Json(File);
+	const FString What = FVillageLife::TogetherText(Vil->Together.Kind, TEXT("what")).Replace(TEXT("{place}"), *FVillageLife::PlaceDisplay(Vil->Together.Place));
+	if (What.IsEmpty())
+	{
+		return FString();
+	}
+	if (B.IsValid())
+	{
+		const FString T = VillageData::Str(B, TEXT("between_activity"), File);
+		if (!T.IsEmpty())
+		{
+			return T.Replace(TEXT("{when}"), TEXT("earlier today")).Replace(TEXT("{activity}"), *What);
+		}
+	}
+	return FString::Printf(TEXT("you agreed earlier today to %s with them"), *What);
+}
+
 FVillageLife::FSit UVillageLifeSubsystem::SitScore(const FString& EntityId, const FString& Activity) const
 {
 	return Sim.IsValid() ? Sim->SitScore(EntityId, Activity) : FVillageLife::FSit();

@@ -102,4 +102,7 @@ namespace VillagePrompts
 	/** Spec V16: the note for the one extra try when every sentence of the retried reply made something up. */
 	VILLAGESIMHD2D_API FString RescueNote();
 	VILLAGESIMHD2D_API TArray<FString> WrongPlaces(const FString& Text, const TSet<FString>& Here, const TArray<TPair<FString, FString>>& Forms);
+	/** Spec CV1: familiarity claims ('again', 'good to see you', 'welcome back'...) in a first meeting before the first conversation ends. */
+	VILLAGESIMHD2D_API TArray<FString> FirstMeetingMismatches(const FString& Text);
+	VILLAGESIMHD2D_API FString ScrubFirstMeeting(const FString& Text);
 }

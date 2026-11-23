@@ -88,6 +88,9 @@ public:
 	/** Forgets the working memory of one NPC. */
 	void ClearHistory(const FString& EntityID) { History.Remove(EntityID); }
 
+	/** T-050 (design §3, spec CV10): the brief of what is true right now for Npc, from prompts/brief.json and game state. */
+	FString BuildBrief(const AVillageCharacter* Npc) const;
+
 	static FVillageNPCResponse ParseResponse(const FString& Json);
 	/** The first Max sentences of Text; cuts only at real sentence ends, never at an ellipsis (spec V1, V11). */
 	static FString TrimToSentences(const FString& Text, int32 Max);

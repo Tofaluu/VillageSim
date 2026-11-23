@@ -118,3 +118,34 @@ static FAutoConsoleCommandWithWorldAndArgs GListCmd(TEXT("village.List"), TEXT("
 		UE_LOG(LogVillageLLM, Log, TEXT("[village.List] %s %s | %s"), *Args[0], *Args[1], Parts.Num() ? *FString::Join(Parts, TEXT(", ")) : TEXT("(nothing)"));
 		UE_LOG(LogVillageLLM, Log, TEXT("[village.List] pending %s | %s"), *Args[0], *Q->PendingKind(Args[0]));
 	}));
+
+// T-050 (design §3, spec CV10): village.Brief <villager> logs "[village.Brief] <id> | <brief, lines joined by ' || '>"
+static FAutoConsoleCommandWithWorldAndArgs GBriefCmd(TEXT("village.Brief"), TEXT("village.Brief <entity>: log the brief of what the villager knows right now (spec CV10)"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (!World || Args.Num() < 1)
+		{
+			return;
+		}
+		const UVillageDialogueSubsystem* D = World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UVillageDialogueSubsystem>() : nullptr;
+		AVillageCharacter* Target = nullptr;
+		for (TActorIterator<AVillageCharacter> It(World); It; ++It)
+		{
+			if (!It->IsPlayerControlled() && It->EntityID == Args[0])
+			{
+				Target = *It;
+				break;
+			}
+		}
+		if (!D || !Target)
+		{
+			UE_LOG(LogVillageLLM, Warning, TEXT("[village.Brief] no NPC with entity '%s' in this world"), *Args[0]);
+			return;
+		}
+		if (UVillageMemorySubsystem* Mem = World->GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>())
+		{
+			Mem->CheckConversationTimeouts();
+		}
+		const FString Brief = D->BuildBrief(Target).TrimEnd().Replace(TEXT("\r\n"), TEXT("\n")).Replace(TEXT("\n"), TEXT(" || "));
+		UE_LOG(LogVillageLLM, Log, TEXT("[village.Brief] %s | %s"), *Args[0], *Brief);
+	}));

@@ -144,6 +144,12 @@ namespace
 							++j;
 						}
 						Who = j < Toks.Num() ? PersonIn(Toks[j], People) : FString();
+						if (Who.IsEmpty() && People.Num() == 1 && j + 1 < Toks.Num() && Toks[j] == TEXT("other")
+							&& (Toks[j + 1] == TEXT("villager") || Toks[j + 1] == TEXT("person") || Toks[j + 1] == TEXT("one")))
+						{
+							Who = People[0].Id;
+							++j;
+						}
 						bOk = !Who.IsEmpty();
 					}
 					else if (W == TEXT("{pronoun}"))
@@ -371,6 +377,18 @@ namespace
 			Out.Person = Out.Person.IsEmpty() ? PersonIn(Line, People) : Out.Person;
 			Out.Person = Out.Person.IsEmpty() ? PersonIn(CorrectPeople(Target, People), People) : Out.Person;
 			Out.Person = Out.Person.IsEmpty() ? PersonIn(CorrectPeople(Line, People), People) : Out.Person;
+			if (Out.Person.IsEmpty() && People.Num() == 1)
+			{
+				static const TCHAR* OnlyOther[] = {TEXT("other villager"), TEXT("other person"), TEXT("other one")};
+				for (const TCHAR* Ph : OnlyOther)
+				{
+					if (Target.Contains(Ph, ESearchCase::IgnoreCase) || Line.Contains(Ph, ESearchCase::IgnoreCase))
+					{
+						Out.Person = People[0].Id;
+						break;
+					}
+				}
+			}
 			if (Out.Person.IsEmpty())
 			{
 				Out.Said = SaidOf(Target);

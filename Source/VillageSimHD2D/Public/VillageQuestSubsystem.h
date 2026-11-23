@@ -89,6 +89,8 @@ public:
 	TArray<FString> PriceMismatches(const FString& Reply, const FString& Npc, int32 Trust, const FString& JustNowNotes, const TArray<FString>& Asked = TArray<FString>()) const;
 	/** Spec T12: the job the NPC really has for the player (none, not yet offered, offered, under way), for its prompt. */
 	FString WorkSection(const FString& Npc) const;
+	/** T-050: one-line summary of an offered or active job between Npc and the player for the brief (empty if none). */
+	FString BriefJobLine(const FString& Npc) const;
 	/** Spec T12: sentences of Reply that offer the player a job the NPC does not have (or name items that job does not need). */
 	TArray<FString> JobMismatches(const FString& Reply, const FString& Npc, const FString& JustNowNotes) const;
 	int32 SellPrice(const FString& Item, int32 Qty, int32 Trust) const;

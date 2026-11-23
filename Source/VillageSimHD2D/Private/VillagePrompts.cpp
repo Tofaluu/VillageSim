@@ -988,4 +988,34 @@ namespace VillagePrompts
 			InOutJudgement = TEXT("neither");
 		}
 	}
+
+	TArray<FString> FirstMeetingMismatches(const FString& Text)
+	{
+		TArray<FString> Out;
+		static const FString Pat = TEXT("\\b(again|back to|come back|came back|welcome back|good to see you|nice to see you|met (you )?(earlier|before|yesterday)|remember you|last time|as before)\\b");
+		FRegexMatcher M(FRegexPattern(Pat, ERegexPatternFlags::CaseInsensitive), Text);
+		while (M.FindNext())
+		{
+			const FString Word = M.GetCaptureGroup(0);
+			Out.AddUnique(FString::Printf(TEXT("acting as if you have met them before ('%s') when this is your first conversation with them"), *Word));
+		}
+		return Out;
+	}
+
+	FString ScrubFirstMeeting(const FString& Text)
+	{
+		FString Out = Text;
+		Out.ReplaceInline(TEXT("Good to see you again"), TEXT("Good to meet you"), ESearchCase::IgnoreCase);
+		Out.ReplaceInline(TEXT("Nice to see you again"), TEXT("Nice to meet you"), ESearchCase::IgnoreCase);
+		Out.ReplaceInline(TEXT("Good to see you"), TEXT("Good to meet you"), ESearchCase::IgnoreCase);
+		Out.ReplaceInline(TEXT("Nice to see you"), TEXT("Nice to meet you"), ESearchCase::IgnoreCase);
+		Out.ReplaceInline(TEXT("Welcome back"), TEXT("Welcome"), ESearchCase::IgnoreCase);
+		Out.ReplaceInline(TEXT(" back to "), TEXT(" to "), ESearchCase::IgnoreCase);
+		Out.ReplaceInline(TEXT(" again,"), TEXT(","), ESearchCase::IgnoreCase);
+		Out.ReplaceInline(TEXT(" again."), TEXT("."), ESearchCase::IgnoreCase);
+		Out.ReplaceInline(TEXT(" again!"), TEXT("!"), ESearchCase::IgnoreCase);
+		Out.ReplaceInline(TEXT(" again?"), TEXT("?"), ESearchCase::IgnoreCase);
+		Out.ReplaceInline(TEXT(" again "), TEXT(" "), ESearchCase::IgnoreCase);
+		return Out;
+	}
 }

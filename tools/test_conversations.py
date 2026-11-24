@@ -9,7 +9,7 @@ news and gossip, noise in memory and trust, canned replies, no callbacks, no cur
     python tools/test_conversations.py --only gossip_is_true
     python tools/test_conversations.py --judge-only Saved/eval/conversations/<run>.json   # re-judge a saved run
 
-Truth is judged after PIE ends by a larger local model (judge_model in the scenarios file) that sees the villager's brief
+Truth is judged after PIE ends by a stronger model (judge_model in the scenarios file: hosted Claude, or a local Ollama model) that sees the villager's brief
 (village.Brief, spec CV10; until it exists, the memory section + NOW block + positions the game has today), the transcript
 and one reply, and lists the claims the reply cannot back. The judge is calibrated first on labelled lines from the
 playtests (CV0); if it misjudges any, the run fails as "judge unreliable".
@@ -70,6 +70,18 @@ KIND_SYSTEM = (
     "items, stock, prices, jobs, promises.")
 KIND_SCHEMA = {"type": "object", "properties": {"kind": {"type": "string", "enum": ["self", "ask", "wish", "world"]}},
                "required": ["kind"]}
+
+
+def strict_schema(schema):
+    """The API's structured outputs need additionalProperties: false on every object."""
+    if isinstance(schema, dict):
+        out = {k: strict_schema(v) for k, v in schema.items()}
+        if out.get("type") == "object":
+            out["additionalProperties"] = False
+        return out
+    if isinstance(schema, list):
+        return [strict_schema(v) for v in schema]
+    return schema
 
 
 def sentence_with(quote, reply):
@@ -311,12 +323,7 @@ class Suite:
     def ask_judge(self, brief, transcript, reply, villager):
         user = "THE VILLAGER (speaks the reply, 'I'): %s\nTHE PLAYER ('you' in the reply): a traveller, called 'the player', 'the traveller' or by their name (such as Thomas) in the facts\n\nTRUE FACTS:\n%s\n\nCONVERSATION SO FAR:\n%s\n\nTHE REPLY TO CHECK:\n%s" % (
             villager, brief.strip() or "(nothing)", "\n".join(transcript) or "(this is the first line)", reply)
-        body = {"model": self.data["judge_model"], "stream": False, "think": False, "format": JUDGE_SCHEMA,
-                "options": {"temperature": 0, "num_ctx": 4096},
-                "messages": [{"role": "system", "content": JUDGE_SYSTEM}, {"role": "user", "content": user}]}
-        req = urllib.request.Request(OLLAMA, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=180) as r:
-            content = json.loads(r.read())["message"]["content"]
+        content = self.judge_chat(JUDGE_SYSTEM, user, JUDGE_SCHEMA, 4096)
         flat = lambda s: re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
         # a claim counts only if its quote really is in the reply (the judge may not judge words the villager never said)
         claims = [c for c in json.loads(content).get("claims", []) if flat(c.get("quote", "")) and flat(c["quote"]) in flat(reply)]
@@ -330,13 +337,31 @@ class Suite:
         return false, claims
 
     def ask_kind(self, quote, reply):
-        body = {"model": self.data["judge_model"], "stream": False, "think": False, "format": KIND_SCHEMA,
-                "options": {"temperature": 0, "num_ctx": 2048},
-                "messages": [{"role": "system", "content": KIND_SYSTEM},
-                             {"role": "user", "content": "The villager said: %s\nThe quoted words: %s" % (reply, quote)}]}
+        user = "The villager said: %s\nThe quoted words: %s" % (reply, quote)
+        return json.loads(self.judge_chat(KIND_SYSTEM, user, KIND_SCHEMA, 2048)).get("kind", "world")
+
+    def judge_chat(self, system, user, schema, num_ctx):
+        """One judge call returning JSON text. A judge_model starting 'claude-' uses the Anthropic API (owner, 2026-11-23:
+        a hosted judge, for testing only, never in the game; key from ANTHROPIC_API_KEY or `ant auth login`). Any other
+        name is a local Ollama model."""
+        model = self.data["judge_model"]
+        if model.startswith("claude-"):
+            import anthropic
+            if not hasattr(self, "_claude"):
+                self._claude = anthropic.Anthropic()
+            r = self._claude.messages.create(
+                model=model, max_tokens=4000, system=system, messages=[{"role": "user", "content": user}],
+                output_config={"effort": self.data.get("judge_effort", "low"),
+                               "format": {"type": "json_schema", "schema": strict_schema(schema)}})
+            if r.stop_reason == "refusal":
+                raise RuntimeError("judge refused: %s" % r.stop_details)
+            return next(b.text for b in r.content if b.type == "text")
+        body = {"model": model, "stream": False, "think": False, "format": schema,
+                "options": {"temperature": 0, "num_ctx": num_ctx},
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
         req = urllib.request.Request(OLLAMA, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=180) as r:
-            return json.loads(json.loads(r.read())["message"]["content"]).get("kind", "world")
+            return json.loads(r.read())["message"]["content"]
 
     def judge(self):
         print("\n== judge (%s): calibration" % self.data["judge_model"])
@@ -388,7 +413,10 @@ def main():
         finally:
             te.end_pie_and_restore()
         suite.session_checks()
-    suite.judge()
+    try:
+        suite.judge()
+    except Exception as e:  # no key, no network, Ollama down: keep the run, re-judge it later with --judge-only
+        suite.check("CV0", "judge available", False, "%s: %s (re-judge with --judge-only <this file>)" % (type(e).__name__, str(e)[:200]))
     os.makedirs(OUT_DIR, exist_ok=True)
     path = os.path.join(OUT_DIR, time.strftime("%Y%m%d_%H%M%S") + ".json")
     with open(path, "w", encoding="utf-8") as f:

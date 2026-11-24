@@ -106,8 +106,13 @@ namespace
 void UVillageDialogueSubsystem::SeedOpening(const FString& EntityId, const FString& Line)
 {
 	TArray<FVillageChatMessage>& H = History.FindOrAdd(EntityId);
+	const bool bFirstAssistant = !H.ContainsByPredicate([](const FVillageChatMessage& M) { return M.Role == TEXT("assistant"); });
 	H.Add({TEXT("user"), TEXT("(you walk up to the player)")});
 	H.Add({TEXT("assistant"), StoredReply(Line)});
+	if (bFirstAssistant)
+	{
+		RecordVariety(EntityId, true, false, Line);
+	}
 	while (H.Num() > MaxHistoryMessages)
 	{
 		H.RemoveAt(0);
@@ -168,6 +173,7 @@ void UVillageDialogueSubsystem::RequestGoodbye(const AVillageCharacter* Npc, con
 		{
 			TArray<FVillageChatMessage>& H = Self->History.FindOrAdd(Id);
 			H.Add({TEXT("assistant"), StoredReply(Line)});
+			Self->RecordVariety(Id, false, true, Line);
 		}
 		UE_LOG(LogVillageLLM, Log, TEXT("[%s] goodbye: %s"), *Id, *Line);
 		OnLine(Line);

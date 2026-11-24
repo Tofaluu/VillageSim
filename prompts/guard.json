@@ -307,5 +307,7 @@
     "\\b(?:bears?|wolves|wolf|beasts?|dragons?|trolls?|bandits?)\\b",
     "\\b(?:forest|woods|hills?|mountains?|river|stream|lake|caves?|swamp|marsh|mines?|quarry|coast|sea|valley|meadow|ruins)\\b"
   ],
-  "where_note": "{word} (the village does not know that; say only what you were told)"
+  "where_note": "{word} (the village does not know that; say only what you were told)",
+  "_repeat": "Spec CV14: an opener or farewell repeating a recent opening or farewell, or any 4-word phrase from them, is regenerated once.",
+  "repeat_note": "Your previous reply repeated phrasing you used recently ({phrase}). Say something fresh in different words."
 }

@@ -71,7 +71,13 @@ public:
 	/** Every villager in the world with its role (spec V13), for the role check. */
 	static TArray<VillagePrompts::FPersonRole> PeopleOf(UWorld* World);
 	/** village.Reset: forget every conversation's working history (the last exchanges sent to the model). */
-	void ResetConversations() { History.Empty(); }
+	void ResetConversations()
+	{
+		History.Empty();
+		ConversationVoices.Empty();
+		RecentOpeners.Empty();
+		RecentFarewells.Empty();
+	}
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 
 	/** Asks the NPC to answer PlayerLine. OnDone runs on the game thread, always (bOk=false carries a fallback line). */
@@ -86,7 +92,11 @@ public:
 	FString ActionLine(const FVillagePlayerAction& Action) const;
 
 	/** Forgets the working memory of one NPC. */
-	void ClearHistory(const FString& EntityID) { History.Remove(EntityID); }
+	void ClearHistory(const FString& EntityID)
+	{
+		History.Remove(EntityID);
+		ConversationVoices.Remove(EntityID);
+	}
 
 	/** T-050 (design §3, spec CV10): the brief of what is true right now for Npc, from prompts/brief.json and game state. */
 	FString BuildBrief(const AVillageCharacter* Npc) const;
@@ -157,5 +167,16 @@ private:
 	FString SchemaJson;
 	TMap<FString, TArray<FVillageChatMessage>> History;
 
+	struct FConversationVoice
+	{
+		TArray<int32> SampleIndices;
+		FString CuriousKey;
+	};
+	mutable TMap<FString, FConversationVoice> ConversationVoices;
+	TMap<FString, TArray<FString>> RecentOpeners;
+	TMap<FString, TArray<FString>> RecentFarewells;
+	void RecordVariety(const FString& EntityID, bool bOpener, bool bFarewell, const FString& Dialogue);
+
 	static constexpr int32 MaxHistoryMessages = 12; // 6 exchanges
+	static constexpr int32 MaxRecentVariety = 5;
 };

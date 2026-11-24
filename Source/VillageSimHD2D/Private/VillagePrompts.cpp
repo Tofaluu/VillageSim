@@ -1018,4 +1018,215 @@ namespace VillagePrompts
 		Out.ReplaceInline(TEXT(" again "), TEXT(" "), ESearchCase::IgnoreCase);
 		return Out;
 	}
+
+	namespace
+	{
+		FString EnsureEndPunctuation(const FString& Text)
+		{
+			const FString S = Text.TrimStartAndEnd();
+			if (S.IsEmpty())
+			{
+				return S;
+			}
+			const TCHAR Last = S[S.Len() - 1];
+			return (Last == TEXT('.') || Last == TEXT('!') || Last == TEXT('?')) ? S : (S + TEXT("."));
+		}
+
+		TArray<FString> NormalizedAlphaWords(const FString& Text)
+		{
+			TArray<FString> Words;
+			const FString L = Text.ToLower().Replace(TEXT("\u2019"), TEXT("'"));
+			FString Cur;
+			for (const TCHAR C : L)
+			{
+				if ((C >= TEXT('a') && C <= TEXT('z')) || C == TEXT('\''))
+				{
+					Cur.AppendChar(C);
+				}
+				else if (!Cur.IsEmpty())
+				{
+					Words.Add(MoveTemp(Cur));
+					Cur.Reset();
+				}
+			}
+			if (!Cur.IsEmpty())
+			{
+				Words.Add(MoveTemp(Cur));
+			}
+			return Words;
+		}
+
+		FString NormalizedFirstSentence(const FString& Text)
+		{
+			const TArray<FString> Sents = Sentences(Text.TrimStartAndEnd());
+			const FString First = Sents.Num() > 0 ? Sents[0] : Text.TrimStartAndEnd();
+			TArray<FString> WS;
+			First.ParseIntoArrayWS(WS);
+			return FString::Join(WS, TEXT(" ")).ToLower().Replace(TEXT("\u2019"), TEXT("'"));
+		}
+	}
+
+	FString VoiceBlock(const FString& EntityId, bool bFirstConversation, bool bWantsQuestion, const TSet<FString>& KnownAcqFields,
+		TArray<int32>& InOutSampleIndices, FString& InOutCuriousKey)
+	{
+		const TSharedPtr<FJsonObject> Root = VillageData::Json(TEXT("data/voices.json"));
+		const TSharedPtr<FJsonObject>* V = nullptr;
+		if (!Root.IsValid() || !Root->TryGetObjectField(EntityId, V) || !V->IsValid())
+		{
+			return FString();
+		}
+		TArray<FString> Out;
+
+		TArray<FString> Samples;
+		(*V)->TryGetStringArrayField(TEXT("samples"), Samples);
+		if (Samples.Num() > 0)
+		{
+			if (InOutSampleIndices.Num() == 0)
+			{
+				TArray<int32> Order;
+				Order.Reserve(Samples.Num());
+				for (int32 i = 0; i < Samples.Num(); ++i)
+				{
+					Order.Add(i);
+				}
+				for (int32 i = 0; i < Order.Num() - 1; ++i)
+				{
+					const int32 j = FMath::RandRange(i, Order.Num() - 1);
+					Order.Swap(i, j);
+				}
+				const int32 Take = FMath::Min(3, Order.Num());
+				for (int32 i = 0; i < Take; ++i)
+				{
+					InOutSampleIndices.Add(Order[i]);
+				}
+			}
+			FString Intro;
+			Root->TryGetStringField(TEXT("voice_intro"), Intro);
+			if (!Intro.IsEmpty())
+			{
+				Out.Add(Intro);
+			}
+			for (const int32 Idx : InOutSampleIndices)
+			{
+				if (Samples.IsValidIndex(Idx))
+				{
+					Out.Add(TEXT("- ") + Samples[Idx]);
+				}
+			}
+		}
+
+		FString Greeting, Parting, Strange;
+		if ((*V)->TryGetStringField(TEXT("greeting"), Greeting) && !Greeting.TrimStartAndEnd().IsEmpty())
+		{
+			Out.Add(TEXT("Greeting manner: ") + EnsureEndPunctuation(Greeting));
+		}
+		if ((*V)->TryGetStringField(TEXT("parting"), Parting) && !Parting.TrimStartAndEnd().IsEmpty())
+		{
+			Out.Add(TEXT("Parting manner: ") + EnsureEndPunctuation(Parting));
+		}
+		if ((*V)->TryGetStringField(TEXT("strange_talk"), Strange) && !Strange.TrimStartAndEnd().IsEmpty())
+		{
+			Out.Add(EnsureEndPunctuation(Strange));
+		}
+
+		if (bFirstConversation && bWantsQuestion)
+		{
+			const TSharedPtr<FJsonObject>* Curious = nullptr;
+			if ((*V)->TryGetObjectField(TEXT("curious_about"), Curious) && Curious->IsValid())
+			{
+				TArray<FString> Candidates;
+				for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : (*Curious)->Values)
+				{
+					if (!KnownAcqFields.Contains(Pair.Key))
+					{
+						Candidates.Add(Pair.Key);
+					}
+				}
+				if (Candidates.Num() == 0)
+				{
+					InOutCuriousKey.Reset();
+				}
+				else
+				{
+					if (InOutCuriousKey.IsEmpty() || !Candidates.Contains(InOutCuriousKey))
+					{
+						InOutCuriousKey = Candidates[FMath::RandRange(0, Candidates.Num() - 1)];
+					}
+					FString Topic;
+					if ((*Curious)->TryGetStringField(InOutCuriousKey, Topic) && !Topic.TrimStartAndEnd().IsEmpty())
+					{
+						Out.Add(TEXT("You would like to know: ") + EnsureEndPunctuation(Topic));
+					}
+				}
+			}
+		}
+
+		return FString::Join(Out, TEXT("\n"));
+	}
+
+	FString UnsureLineFor(const FString& EntityId, int32 Seed)
+	{
+		const TSharedPtr<FJsonObject> Root = VillageData::Json(TEXT("data/voices.json"));
+		const TSharedPtr<FJsonObject>* V = nullptr;
+		TArray<FString> Lines;
+		if (Root.IsValid() && Root->TryGetObjectField(EntityId, V) && V->IsValid() && (*V)->TryGetStringArrayField(TEXT("unsure"), Lines) && Lines.Num() > 0)
+		{
+			return Lines[FMath::Abs(Seed) % Lines.Num()];
+		}
+		return UnsureLine(Seed);
+	}
+
+	FString RepeatMismatch(const FString& Reply, const TArray<FString>& Recent)
+	{
+		if (Reply.TrimStartAndEnd().IsEmpty() || Recent.Num() == 0)
+		{
+			return FString();
+		}
+		const FString CurFirst = NormalizedFirstSentence(Reply);
+		const TArray<FString> Words = NormalizedAlphaWords(Reply);
+		TArray<FString> CurGrams;
+		for (int32 i = 0; i + 3 < Words.Num(); ++i)
+		{
+			CurGrams.Add(Words[i] + TEXT(" ") + Words[i + 1] + TEXT(" ") + Words[i + 2] + TEXT(" ") + Words[i + 3]);
+		}
+		for (const FString& Prev : Recent)
+		{
+			if (!CurFirst.IsEmpty() && CurFirst == NormalizedFirstSentence(Prev))
+			{
+				return CurFirst;
+			}
+			if (CurGrams.Num() > 0)
+			{
+				const TArray<FString> PrevWords = NormalizedAlphaWords(Prev);
+				TSet<FString> PrevGrams;
+				for (int32 i = 0; i + 3 < PrevWords.Num(); ++i)
+				{
+					PrevGrams.Add(PrevWords[i] + TEXT(" ") + PrevWords[i + 1] + TEXT(" ") + PrevWords[i + 2] + TEXT(" ") + PrevWords[i + 3]);
+				}
+				for (const FString& G : CurGrams)
+				{
+					if (PrevGrams.Contains(G))
+					{
+						return G;
+					}
+				}
+			}
+		}
+		return FString();
+	}
+
+	FString RepeatNote(const FString& Phrase)
+	{
+		FString T;
+		const TSharedPtr<FJsonObject> G = VillageData::Json(TEXT("prompts/guard.json"));
+		if (G.IsValid())
+		{
+			G->TryGetStringField(TEXT("repeat_note"), T);
+		}
+		if (T.IsEmpty())
+		{
+			T = TEXT("Your previous reply repeated phrasing you used recently ({phrase}). Say something fresh in different words.");
+		}
+		return T.Replace(TEXT("{phrase}"), *Phrase);
+	}
 }

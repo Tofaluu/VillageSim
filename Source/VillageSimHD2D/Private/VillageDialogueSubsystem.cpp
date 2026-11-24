@@ -285,11 +285,50 @@ FString UVillageDialogueSubsystem::BuildBrief(const AVillageCharacter* Npc) cons
 	return Out;
 }
 
+void UVillageDialogueSubsystem::RecordVariety(const FString& EntityID, bool bOpener, bool bFarewell, const FString& Dialogue)
+{
+	if (EntityID.IsEmpty() || Dialogue.TrimStartAndEnd().IsEmpty())
+	{
+		return;
+	}
+	auto PushRecent = [](TArray<FString>& List, const FString& Line)
+	{
+		List.Add(Line);
+		while (List.Num() > MaxRecentVariety)
+		{
+			List.RemoveAt(0);
+		}
+	};
+	if (bOpener)
+	{
+		PushRecent(RecentOpeners.FindOrAdd(EntityID), Dialogue);
+	}
+	if (bFarewell)
+	{
+		PushRecent(RecentFarewells.FindOrAdd(EntityID), Dialogue);
+	}
+}
+
 FString UVillageDialogueSubsystem::BuildSystemPrompt(const AVillageCharacter* Npc, const FVillageAppraisal& Appraisal) const
 {
-	const FString Persona = Npc->Persona.IsEmpty()
+	FString Persona = Npc->Persona.IsEmpty()
 		? FString::Printf(TEXT("You are %s, a villager."), *Npc->DisplayName)
 		: Npc->Persona;
+	if (!Npc->EntityID.IsEmpty())
+	{
+		const UVillageMemorySubsystem* Mem = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>() : nullptr;
+		const FVillageAcquaintance Acq = Mem ? Mem->GetAcquaintance(Npc->EntityID, TEXT("player")) : FVillageAcquaintance();
+		TSet<FString> KnownAcq;
+		if (Acq.Name.IsKnown()) { KnownAcq.Add(TEXT("name")); }
+		if (Acq.Origin.IsKnown()) { KnownAcq.Add(TEXT("origin")); }
+		if (Acq.Purpose.IsKnown()) { KnownAcq.Add(TEXT("purpose")); }
+		FConversationVoice& VoiceState = ConversationVoices.FindOrAdd(Npc->EntityID);
+		const FString Voice = VillagePrompts::VoiceBlock(Npc->EntityID, Acq.Conversations <= 0, !Appraisal.bEnds, KnownAcq, VoiceState.SampleIndices, VoiceState.CuriousKey);
+		if (!Voice.IsEmpty())
+		{
+			Persona += TEXT("\n") + Voice;
+		}
+	}
 	const FString Brief = BuildBrief(Npc);
 	FString Work;
 	if (const UVillageQuestSubsystem* Q = GetGameInstance()->GetSubsystem<UVillageQuestSubsystem>())
@@ -565,6 +604,23 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 	const FString WhereKnown = Appraisal.Asked.Kind == TEXT("where") ? Appraisal.Notes + TEXT(" ") + PlayerLine : FString();
 	const FString QuestEventNow = Appraisal.QuestEvent; // a job offered this turn must be stated (spec T17)
 	const bool bFirstMeeting = !MemNow || MemNow->GetAcquaintance(Id, TEXT("player")).Conversations <= 0;
+	const bool bIsOpener = !Req.Messages.ContainsByPredicate([](const FVillageChatMessage& M) { return M.Role == TEXT("assistant"); });
+	const bool bIsFarewell = bEnds;
+	TArray<FString> AvoidRepeatLines;
+	if (bIsOpener)
+	{
+		if (const TArray<FString>* PrevOpeners = RecentOpeners.Find(Id))
+		{
+			AvoidRepeatLines.Append(*PrevOpeners);
+		}
+	}
+	if (bIsFarewell)
+	{
+		if (const TArray<FString>* PrevFarewells = RecentFarewells.Find(Id))
+		{
+			AvoidRepeatLines.Append(*PrevFarewells);
+		}
+	}
 	auto MadeUp = [WeakQuests, Id, TrustNow, Notes, Asked, People, Speaker, Here, bKnowsWhere, PlaceForms, Facts, Backed, WhereKnown, QuestEventNow, bFirstMeeting](const FString& Text, const FString& Ctx)
 	{
 		TArray<FString> Made = VillageCapabilities::PromiseMismatches(Text, Backed); // a promise the game does not back (spec V12)
@@ -602,7 +658,7 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 	}
 
 	TWeakObjectPtr<UVillageDialogueSubsystem> WeakThis(this);
-	const FVillageLLMCallback FinishFinal = [WeakThis, WeakNpc, Id, Sentiment, bEnds, OnDone, Context, MadeUp, bFirstMeeting](bool bOk, const FString& Content, const FString& Error)
+	const FVillageLLMCallback FinishFinal = [WeakThis, WeakNpc, Id, Sentiment, bEnds, bIsOpener, bIsFarewell, OnDone, Context, MadeUp, bFirstMeeting](bool bOk, const FString& Content, const FString& Error)
 	{
 		FVillageNPCResponse R;
 		R.bEndsConversation = bEnds;
@@ -623,10 +679,10 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 		}
 		else if (VillagePrompts::LeaksCharacter(R.Dialogue))
 		{
-			// Output guard (spec V4): the retry also broke character, so never show it. A confused in-character line
+			// Output guard (spec V4): the retry also broke character, so never show it. The villager's own unsure line
 			// replaces it, and its actions are dropped.
 			UE_LOG(LogVillageLLM, Warning, TEXT("[%s] guard: replacing out-of-character reply: %s"), *Id, *R.Dialogue);
-			R.Dialogue = VillagePrompts::FallbackLine(Id.Len() + R.Dialogue.Len());
+			R.Dialogue = VillagePrompts::UnsureLineFor(Id, Id.Len() + R.Dialogue.Len());
 			R.Actions.Reset();
 		}
 		else if (MadeUp(R.Dialogue, Context).Num() > 0)
@@ -649,7 +705,7 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 				}
 			}
 			UE_LOG(LogVillageLLM, Warning, TEXT("[%s] guard: removed made-up numbers, names, prices, jobs or promises from: %s"), *Id, *R.Dialogue);
-			R.Dialogue = Kept.IsEmpty() ? VillagePrompts::UnsureLine(Id.Len() + R.Dialogue.Len()) : Kept;
+			R.Dialogue = Kept.IsEmpty() ? VillagePrompts::UnsureLineFor(Id, Id.Len() + R.Dialogue.Len()) : Kept;
 		}
 		if (UVillageDialogueSubsystem* Self = WeakThis.Get())
 		{
@@ -667,6 +723,7 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 				FString StoredJson;
 				FJsonSerializer::Serialize(Stored, TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&StoredJson));
 				H.Add({TEXT("assistant"), StoredJson});
+				Self->RecordVariety(Id, bIsOpener, bIsFarewell, R.Dialogue);
 				Self->ApplyActions(WeakNpc.Get(), Id, R);
 			}
 			else if (H.Num() > 0 && H.Last().Role == TEXT("user"))
@@ -721,7 +778,7 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 	// A 3B model occasionally returns valid JSON with an empty dialogue (~1 in 80 in tools/sim_npc.py). One quick retry
 	// beats a "*stares silently*" and a lost turn (the player's introduction would never reach reflection).
 	// The same single retry covers an out-of-character reply (output guard, spec V4): the second attempt is told what went wrong.
-	Submit(Req, [WeakThis, Req, Finish, FinishFinal, Context, MadeUp](bool bOk, const FString& Content, const FString& Error)
+	Submit(Req, [WeakThis, Req, Finish, FinishFinal, Context, MadeUp, AvoidRepeatLines](bool bOk, const FString& Content, const FString& Error)
 	{
 		UVillageDialogueSubsystem* Self = WeakThis.Get();
 		if (Self && Self->Backend && bOk)
@@ -729,9 +786,13 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 			const FString Dialogue = ParseResponse(Content).Dialogue;
 			const bool bLeak = !Dialogue.IsEmpty() && VillagePrompts::LeaksCharacter(Dialogue);
 			const TArray<FString> Made = Dialogue.IsEmpty() || bLeak ? TArray<FString>() : MadeUp(Dialogue, Context);
-			if (Dialogue.IsEmpty() || bLeak || Made.Num() > 0)
+			const FString Repeat = !Dialogue.IsEmpty() ? VillagePrompts::RepeatMismatch(Dialogue, AvoidRepeatLines) : FString();
+			if (Dialogue.IsEmpty() || bLeak || Made.Num() > 0 || !Repeat.IsEmpty())
 			{
-				UE_LOG(LogVillageLLM, Log, TEXT("%s; retrying once"), bLeak ? TEXT("reply broke character") : (Made.Num() > 0 ? TEXT("reply made up numbers, names, prices, jobs or promises") : TEXT("empty dialogue")));
+				UE_LOG(LogVillageLLM, Log, TEXT("%s; retrying once"),
+					bLeak ? TEXT("reply broke character")
+					: (Made.Num() > 0 ? TEXT("reply made up numbers, names, prices, jobs or promises")
+					: (!Repeat.IsEmpty() ? TEXT("reply repeated a recent opener or farewell") : TEXT("empty dialogue"))));
 				FVillageLLMRequest Retry = Req;
 				if (bLeak)
 				{
@@ -740,6 +801,10 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 				else if (Made.Num() > 0)
 				{
 					Retry.SystemPrompt += TEXT("\n") + VillagePrompts::UngroundedNote(Made);
+				}
+				if (!Repeat.IsEmpty())
+				{
+					Retry.SystemPrompt += TEXT("\n") + VillagePrompts::RepeatNote(Repeat);
 				}
 				Self->Submit(Retry, Finish);
 				return;

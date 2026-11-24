@@ -105,4 +105,11 @@ namespace VillagePrompts
 	/** Spec CV1: familiarity claims ('again', 'good to see you', 'welcome back'...) in a first meeting before the first conversation ends. */
 	VILLAGESIMHD2D_API TArray<FString> FirstMeetingMismatches(const FString& Text);
 	VILLAGESIMHD2D_API FString ScrubFirstMeeting(const FString& Text);
+	/** T-054 (spec CV11, CV13, CV14): per-villager voice lines, manner, strange_talk and first-meeting curiosity from data/voices.json. */
+	VILLAGESIMHD2D_API FString VoiceBlock(const FString& EntityId, bool bFirstConversation, bool bWantsQuestion, const TSet<FString>& KnownAcqFields, TArray<int32>& InOutSampleIndices, FString& InOutCuriousKey);
+	/** T-054 (spec CV11): villager's own unsure line from data/voices.json, falling back to prompts/guard.json if unconfigured. */
+	VILLAGESIMHD2D_API FString UnsureLineFor(const FString& EntityId, int32 Seed);
+	/** T-054 (spec CV14): empty if Reply neither shares its first sentence with Recent nor reuses any 4-word phrase from Recent; else returns the repeated phrase. */
+	VILLAGESIMHD2D_API FString RepeatMismatch(const FString& Reply, const TArray<FString>& Recent);
+	VILLAGESIMHD2D_API FString RepeatNote(const FString& Phrase);
 }

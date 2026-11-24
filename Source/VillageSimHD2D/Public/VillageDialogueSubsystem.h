@@ -170,6 +170,7 @@ private:
 	struct FConversationVoice
 	{
 		TArray<int32> SampleIndices;
+		int32 PartingIndex = INDEX_NONE;
 		FString CuriousKey;
 	};
 	mutable TMap<FString, FConversationVoice> ConversationVoices;

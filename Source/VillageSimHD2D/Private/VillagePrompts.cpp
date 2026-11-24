@@ -1067,7 +1067,7 @@ namespace VillagePrompts
 	}
 
 	FString VoiceBlock(const FString& EntityId, bool bFirstConversation, bool bWantsQuestion, const TSet<FString>& KnownAcqFields,
-		TArray<int32>& InOutSampleIndices, FString& InOutCuriousKey)
+		TArray<int32>& InOutSampleIndices, int32& InOutPartingIndex, FString& InOutCuriousKey)
 	{
 		const TSharedPtr<FJsonObject> Root = VillageData::Json(TEXT("data/voices.json"));
 		const TSharedPtr<FJsonObject>* V = nullptr;
@@ -1123,6 +1123,16 @@ namespace VillagePrompts
 		if ((*V)->TryGetStringField(TEXT("parting"), Parting) && !Parting.TrimStartAndEnd().IsEmpty())
 		{
 			Out.Add(TEXT("Parting manner: ") + EnsureEndPunctuation(Parting));
+		}
+		TArray<FString> PartingSamples;
+		(*V)->TryGetStringArrayField(TEXT("parting_samples"), PartingSamples);
+		if (PartingSamples.Num() > 0)
+		{
+			if (!PartingSamples.IsValidIndex(InOutPartingIndex))
+			{
+				InOutPartingIndex = FMath::RandRange(0, PartingSamples.Num() - 1);
+			}
+			Out.Add(TEXT("Parting example (never repeat word for word): ") + PartingSamples[InOutPartingIndex]);
 		}
 		if ((*V)->TryGetStringField(TEXT("strange_talk"), Strange) && !Strange.TrimStartAndEnd().IsEmpty())
 		{

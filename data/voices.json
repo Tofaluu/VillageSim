@@ -25,7 +25,15 @@
       "Hm. No, that one's beyond me."
     ],
     "greeting": "warm and unhurried, often a small remark about the day or your old bones",
-    "parting": "a short blessing or a gentle word of caution about the road; different each time"
+    "parting": "warm, unhurried, and practical — a small remark about your old bones, the weather, or the village; different each time",
+    "parting_samples": [
+      "Off you go, then. My tea is calling and my knees agree with it.",
+      "Keep your collar up if the breeze turns sharp. We'll speak again.",
+      "Go on with you, before I talk your ear clean off. Until next time.",
+      "Get some rest when you can. Thornwick isn't going anywhere overnight.",
+      "Take care around the square, young one. Mind those slick cobbles by the well.",
+      "Leave an old woman to her thoughts, then. Come find me tomorrow."
+    ]
   },
 
   "blacksmith": {
@@ -49,6 +57,14 @@
       "Can't say. I hammer iron, I don't keep the village's ledger."
     ],
     "greeting": "short and gruff, often a word about the work in front of you",
-    "parting": "a curt word, a nod to work, sometimes grudging approval if they earned it; different each time"
+    "parting": "a curt word, a nod to work, sometimes grudging approval if they earned it; different each time",
+    "parting_samples": [
+      "Off with you, then. The anvil won't strike itself.",
+      "Keep your wits sharp and your hands busy.",
+      "Go on. Somebody has to finish a day's work here.",
+      "Mind the sparks on your way out the door.",
+      "Back to the hammer for me. Watch yourself out there.",
+      "Close the gate behind you if the breeze picks up."
+    ]
   }
 }

@@ -323,7 +323,7 @@ FString UVillageDialogueSubsystem::BuildSystemPrompt(const AVillageCharacter* Np
 		if (Acq.Origin.IsKnown()) { KnownAcq.Add(TEXT("origin")); }
 		if (Acq.Purpose.IsKnown()) { KnownAcq.Add(TEXT("purpose")); }
 		FConversationVoice& VoiceState = ConversationVoices.FindOrAdd(Npc->EntityID);
-		const FString Voice = VillagePrompts::VoiceBlock(Npc->EntityID, Acq.Conversations <= 0, !Appraisal.bEnds, KnownAcq, VoiceState.SampleIndices, VoiceState.CuriousKey);
+		const FString Voice = VillagePrompts::VoiceBlock(Npc->EntityID, Acq.Conversations <= 0, !Appraisal.bEnds, KnownAcq, VoiceState.SampleIndices, VoiceState.PartingIndex, VoiceState.CuriousKey);
 		if (!Voice.IsEmpty())
 		{
 			Persona += TEXT("\n") + Voice;

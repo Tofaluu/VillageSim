@@ -30,13 +30,56 @@ _MEMORY = _json("memory_section.json")
 
 _GUARD = _json("guard.json")
 LEAK = re.compile("|".join("(?:%s)" % p for p in _GUARD["meta_patterns"]), re.I)
+_PLAYER_ATTR_RE = re.compile(
+    _GUARD.get(
+        "player_attribution",
+        r"\b(?:you(?:\s+(?:just|once|earlier|yourself|really|actually|even))?\s+(?:said|asked|called|wrote|spoke|mentioned|claimed|told|mean|meant)|you(?:'re|\s+are)\s+(?:calling|saying|asking|talking\s+about)|(?:what|why)\s+(?:do|did)\s+you\s+mean\s+by|what\s+you\s+call(?:ed)?|your\s+(?:own\s+)?words?)\b",
+    ),
+    re.I,
+)
 GUARD_RETRY_NOTE = _GUARD["retry_note"]
 FALLBACK_LINES = _GUARD["fallback_lines"]
 
 
-def leaks(dialogue):
-    """Output guard: does the reply talk about AI / prompts / the game?"""
-    return bool(LEAK.search(dialogue))
+def _sentence_for_offset(text, start):
+    cur = 0
+    for m in re.finditer(r"[.!?](?:\s+|$)", text):
+        if start < m.end():
+            return text[cur:m.end()], start - cur
+        cur = m.end()
+    return text[cur:], start - cur
+
+
+def _is_quoted_span(sent, rel_start):
+    norm = sent.replace("‘", "'").replace("’", "'").replace("“", '"').replace("”", '"')
+    in_s, in_d = False, False
+    for i, ch in enumerate(norm):
+        if i == rel_start and (in_s or in_d):
+            return True
+        if ch == '"':
+            in_d = not in_d
+        elif ch == "'":
+            prev_a = i > 0 and norm[i - 1].isalpha()
+            next_a = i + 1 < len(norm) and norm[i + 1].isalpha()
+            if not (prev_a and next_a):
+                in_s = not in_s
+    return False
+
+
+def leaks(dialogue, player_context=""):
+    """Output guard: does the reply talk about AI / prompts / the game (outside a quote attributed to the player)?"""
+    ps_low = (player_context or "").lower()
+    for m in LEAK.finditer(dialogue or ""):
+        sent, rel_s = _sentence_for_offset(dialogue, m.start())
+        in_q = _is_quoted_span(sent, rel_s) and bool(re.search(r"\b(?:you|your|you're|you've)\b", sent, re.I))
+        attr = in_q or bool(_PLAYER_ATTR_RE.search(sent[:rel_s]))
+        if not attr:
+            return True
+        if player_context:
+            words = [w for w in re.findall(r"[a-z]+", m.group(0).lower()) if len(w) >= 2]
+            if not any(re.search(r"\b" + re.escape(w) + r"\b", ps_low) for w in words):
+                return True
+    return False
 
 
 def fallback_line(seed):

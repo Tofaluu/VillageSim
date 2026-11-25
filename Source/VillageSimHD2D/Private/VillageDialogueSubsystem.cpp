@@ -816,6 +816,150 @@ FString UVillageDialogueSubsystem::BuildSystemPrompt(const AVillageCharacter* Np
 		+ Appraisal.Notes + TEXT("\n") + VillagePrompts::Rules(Npc->DisplayName) + HookCue;
 }
 
+VillagePrompts::FClaimCheckInput UVillageDialogueSubsystem::BuildClaimCheckInput(const AVillageCharacter* Npc, const FString& PlayerLine, const FString& ExtraContext) const
+{
+	VillagePrompts::FClaimCheckInput In;
+	if (!Npc)
+	{
+		return In;
+	}
+	In.SpeakerEntityId = Npc->EntityID;
+	In.SpeakerName = Npc->DisplayName;
+	In.People = PeopleOf(Npc->GetWorld());
+	In.Brief = BuildBrief(Npc);
+	const FString StatsSource = ExtraContext.IsEmpty() ? In.Brief : (In.Brief + TEXT("\n") + ExtraContext);
+	const int32 MemIdx = In.Brief.Find(TEXT("YOUR MEMORIES"), ESearchCase::IgnoreCase);
+	if (MemIdx != INDEX_NONE)
+	{
+		In.BriefMemoriesLower = In.Brief.Mid(MemIdx).ToLower();
+	}
+
+	const UVillageMemorySubsystem* Mem = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>() : nullptr;
+	const UVillageLifeSubsystem* Life = Npc->GetWorld() ? Npc->GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr;
+	if (Mem)
+	{
+		const FVillageAcquaintance Acq = Mem->GetAcquaintance(Npc->EntityID, TEXT("player"));
+		In.PlayerKnownName = Acq.Name.Value;
+		In.bHasHeard = Acq.Name.IsHeard() || Acq.Origin.IsHeard() || Acq.Purpose.IsHeard();
+		bool bHasFirstHandInsult = false;
+		bool bHasOtherHeardInsult = false;
+		TArray<FString> SaidQuotes;
+		if (const TArray<FVillageMemoryFact>* Facts = Mem->GetFacts(Npc->EntityID))
+		{
+			for (const FVillageMemoryFact& F : *Facts)
+			{
+				const bool bHeard = F.Kind == TEXT("heard") || !F.Source.IsEmpty() || F.Hops > 0 || !VillagePrompts::HeardParts(F.Fact).Key.IsEmpty();
+				if (bHeard)
+				{
+					In.bHasHeard = true;
+					if (F.Who == TEXT("player") && !F.RecordTo.IsEmpty() && F.RecordTo != Npc->EntityID && F.Valence < 0)
+					{
+						bHasOtherHeardInsult = true;
+					}
+				}
+				else if (F.Who == TEXT("player") && (F.RecordTo.IsEmpty() || F.RecordTo == Npc->EntityID) && F.Valence < 0)
+				{
+					bHasFirstHandInsult = true;
+				}
+				if (!F.Quote.IsEmpty())
+				{
+					SaidQuotes.Add(F.Quote);
+				}
+			}
+		}
+		In.bHasGossipForOtherWork = bHasOtherHeardInsult && !bHasFirstHandInsult;
+		In.AllPlayerSaidText = FString::Join(SaidQuotes, TEXT(" "));
+	}
+
+	if (const TArray<FVillageChatMessage>* H = History.Find(Npc->EntityID))
+	{
+		for (const FVillageChatMessage& M : *H)
+		{
+			if (M.Role == TEXT("user") && !M.Content.StartsWith(TEXT("(")))
+			{
+				In.CurrentConvPlayerLines.Add(M.Content);
+			}
+		}
+	}
+	if (!PlayerLine.IsEmpty())
+	{
+		In.CurrentConvPlayerLines.AddUnique(PlayerLine);
+	}
+	for (const FString& L : In.CurrentConvPlayerLines)
+	{
+		In.AllPlayerSaidText += TEXT(" ") + L;
+		const FString Low = L.ToLower();
+		if (Low.Contains(TEXT("first meet")) || Low.Contains(TEXT("when did we meet")))
+		{
+			In.bAskedFirstMeet = true;
+		}
+	}
+	if (!ExtraContext.IsEmpty())
+	{
+		In.AllPlayerSaidText += TEXT(" ") + ExtraContext;
+	}
+
+	if (Npc->GetWorld())
+	{
+		TSet<FString> SpeakerHere;
+		if (Life && Life->Find(Npc->EntityID))
+		{
+			SpeakerHere = Life->PlacesHereOf(Npc->EntityID);
+		}
+		for (TActorIterator<AVillageCharacter> It(Npc->GetWorld()); It; ++It)
+		{
+			if (It->IsPlayerControlled() || It->EntityID == Npc->EntityID || It->DisplayName.IsEmpty())
+			{
+				continue;
+			}
+			bool bSamePlace = false;
+			if (Life && SpeakerHere.Num() > 0 && Life->Find(It->EntityID))
+			{
+				for (const FString& P : Life->PlacesHereOf(It->EntityID))
+				{
+					if (SpeakerHere.Contains(P))
+					{
+						bSamePlace = true;
+						break;
+					}
+				}
+			}
+			if (!bSamePlace)
+			{
+				In.AbsentPeople.AddUnique(It->DisplayName);
+				TArray<FString> Parts;
+				It->DisplayName.ParseIntoArrayWS(Parts);
+				if (Parts.Num() > 1 && Parts.Last().Len() >= 3)
+				{
+					In.AbsentPeople.AddUnique(Parts.Last());
+				}
+			}
+		}
+	}
+
+	if (const TSharedPtr<FJsonObject> ItemsDoc = VillageData::Json(TEXT("data/items.json")))
+	{
+		const TSharedPtr<FJsonObject>* ItemsObj = nullptr;
+		if (ItemsDoc->TryGetObjectField(TEXT("items"), ItemsObj) && ItemsObj->IsValid())
+		{
+			for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : (*ItemsObj)->Values)
+			{
+				const TSharedPtr<FJsonObject> Def = Pair.Value.IsValid() ? Pair.Value->AsObject() : nullptr;
+				if (!Def.IsValid()) { continue; }
+				TArray<FString> Aliases;
+				Def->TryGetStringArrayField(TEXT("aliases"), Aliases);
+				for (const FString& Al : Aliases)
+				{
+					In.ItemAliases.Add({Al.ToLower(), Pair.Key});
+				}
+			}
+			In.ItemAliases.Sort([](const TPair<FString, FString>& A, const TPair<FString, FString>& B) { return A.Key.Len() > B.Key.Len(); });
+		}
+	}
+	VillagePrompts::PopulateBriefItemStats(StatsSource, In.ItemAliases, In.BriefOutOfStockItems, In.BriefItemNumbers);
+	return In;
+}
+
 void UVillageDialogueSubsystem::RequestDialogue(const AVillageCharacter* Npc, const FString& PlayerLine, TFunction<void(const FVillageNPCResponse&)> OnDone)
 {
 	if (!Npc || !Backend)
@@ -1102,7 +1246,8 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 			AvoidRepeatLines.Append(*PrevFarewells);
 		}
 	}
-	auto MadeUp = [WeakQuests, Id, TrustNow, Notes, Asked, People, Speaker, Here, bKnowsWhere, PlaceForms, Facts, Backed, WhereKnown, QuestEventNow, bFirstMeeting](const FString& Text, const FString& Ctx)
+	const VillagePrompts::FClaimCheckInput ClaimIn = BuildClaimCheckInput(Npc, PlayerLine, Notes);
+	auto MadeUp = [WeakQuests, Id, TrustNow, Notes, Asked, People, Speaker, Here, bKnowsWhere, PlaceForms, Facts, Backed, WhereKnown, QuestEventNow, bFirstMeeting, ClaimIn](const FString& Text, const FString& Ctx)
 	{
 		TArray<FString> Made = VillageCapabilities::PromiseMismatches(Text, Backed); // a promise the game does not back (spec V12)
 		if (bFirstMeeting)
@@ -1130,8 +1275,10 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 			Made.Append(Q->JobMismatches(Text, Id, Notes));
 			Made.Append(Q->OfferOmissions(Text, Id, QuestEventNow));
 		}
+		Made.Append(VillagePrompts::ClaimMismatches(ClaimIn, Text));
 		return Made;
 	};
+	const FString PlayerSaidCtx = ClaimIn.AllPlayerSaidText;
 	FString Context = Req.SystemPrompt;
 	for (const FVillageChatMessage& M : Req.Messages)
 	{
@@ -1139,7 +1286,7 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 	}
 
 	TWeakObjectPtr<UVillageDialogueSubsystem> WeakThis(this);
-	const FVillageLLMCallback FinishFinal = [WeakThis, WeakNpc, Id, Sentiment, bEnds, bIsOpener, bIsFarewell, OnDone, Context, MadeUp, bFirstMeeting](bool bOk, const FString& Content, const FString& Error)
+	const FVillageLLMCallback FinishFinal = [WeakThis, WeakNpc, Id, Sentiment, bEnds, bIsOpener, bIsFarewell, OnDone, Context, MadeUp, bFirstMeeting, PlayerSaidCtx](bool bOk, const FString& Content, const FString& Error)
 	{
 		FVillageNPCResponse R;
 		R.bEndsConversation = bEnds;
@@ -1158,7 +1305,7 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 			R.bOk = false;
 			R.Dialogue = TEXT("*stares silently*"); // fallback line so the UI never hangs
 		}
-		else if (VillagePrompts::LeaksCharacter(R.Dialogue))
+		else if (VillagePrompts::LeaksCharacter(R.Dialogue, PlayerSaidCtx))
 		{
 			// Output guard (spec V4): the retry also broke character, so never show it. The villager's own unsure line
 			// replaces it, and its actions are dropped.
@@ -1233,13 +1380,13 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 
 	// spec V16: when every sentence of the retried reply made something up, removing them would leave nothing that fits the moment
 	// (after a gift: "I'd rather not put a number on it"): one more try, told to say it plainly, before the unsure line
-	const FVillageLLMCallback Finish = [WeakThis, Req, FinishFinal, Context, MadeUp, Id](bool bOk, const FString& Content, const FString& Error)
+	const FVillageLLMCallback Finish = [WeakThis, Req, FinishFinal, Context, MadeUp, Id, PlayerSaidCtx](bool bOk, const FString& Content, const FString& Error)
 	{
 		UVillageDialogueSubsystem* Self = WeakThis.Get();
 		if (Self && Self->Backend && bOk)
 		{
 			const FString D = ParseResponse(Content).Dialogue;
-			const TArray<FString> Made = D.IsEmpty() || VillagePrompts::LeaksCharacter(D) ? TArray<FString>() : MadeUp(D, Context);
+			const TArray<FString> Made = D.IsEmpty() || VillagePrompts::LeaksCharacter(D, PlayerSaidCtx) ? TArray<FString>() : MadeUp(D, Context);
 			bool bAllBad = Made.Num() > 0;
 			for (const FString& S : VillagePrompts::Sentences(D))
 			{
@@ -1260,13 +1407,13 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 	// A 3B model occasionally returns valid JSON with an empty dialogue (~1 in 80 in tools/sim_npc.py). One quick retry
 	// beats a "*stares silently*" and a lost turn (the player's introduction would never reach reflection).
 	// The same single retry covers an out-of-character reply (output guard, spec V4): the second attempt is told what went wrong.
-	Submit(Req, [WeakThis, Req, Finish, FinishFinal, Context, MadeUp, AvoidRepeatLines](bool bOk, const FString& Content, const FString& Error)
+	Submit(Req, [WeakThis, Req, Finish, FinishFinal, Context, MadeUp, AvoidRepeatLines, PlayerSaidCtx](bool bOk, const FString& Content, const FString& Error)
 	{
 		UVillageDialogueSubsystem* Self = WeakThis.Get();
 		if (Self && Self->Backend && bOk)
 		{
 			const FString Dialogue = ParseResponse(Content).Dialogue;
-			const bool bLeak = !Dialogue.IsEmpty() && VillagePrompts::LeaksCharacter(Dialogue);
+			const bool bLeak = !Dialogue.IsEmpty() && VillagePrompts::LeaksCharacter(Dialogue, PlayerSaidCtx);
 			const TArray<FString> Made = Dialogue.IsEmpty() || bLeak ? TArray<FString>() : MadeUp(Dialogue, Context);
 			const FString Repeat = !Dialogue.IsEmpty() ? VillagePrompts::RepeatMismatch(Dialogue, AvoidRepeatLines) : FString();
 			if (Dialogue.IsEmpty() || bLeak || Made.Num() > 0 || !Repeat.IsEmpty())

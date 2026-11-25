@@ -36,13 +36,19 @@ void UVillageDialogueSubsystem::RequestGossipLine(const AVillageCharacter* Speak
 	Req.Priority = 2; // background: a player waiting for an answer always goes first, then lines the player is about to see (RS1)
 	Req.Tag = TEXT("gossip");
 	Req.MaxTokens = 120;
-	Submit(Req, [OnLine](bool bOk, const FString& Content, const FString& Error)
+	const FString SpeakerId = Speaker->EntityID;
+	const VillagePrompts::FClaimCheckInput ClaimIn = BuildClaimCheckInput(Speaker, FString(), Fact);
+	const FString Context = Req.SystemPrompt + TEXT("\n") + ClaimIn.Brief;
+	Submit(Req, [OnLine, SpeakerId, Context, ClaimIn](bool bOk, const FString& Content, const FString& Error)
 	{
 		FString Line;
 		if (bOk)
 		{
 			Line = ParseResponse(Content).Dialogue;
-			if (VillagePrompts::LeaksCharacter(Line))
+			if (VillagePrompts::LeaksCharacter(Line, ClaimIn.AllPlayerSaidText)
+				|| VillagePrompts::Ungrounded(Line, Context).Num() > 0
+				|| VillagePrompts::RoleMismatches(Line, ClaimIn.People, ClaimIn.SpeakerName).Num() > 0
+				|| VillagePrompts::ClaimMismatches(ClaimIn, Line).Num() > 0)
 			{
 				Line.Reset(); // the caller uses a plain fallback line instead
 			}
@@ -75,11 +81,28 @@ void UVillageDialogueSubsystem::RequestRemark(const AVillageCharacter* Speaker, 
 	Req.Priority = 1; // a line the player is about to see (speaking first, confronting): ahead of other background work (spec RS1)
 	Req.Tag = TEXT("remark");
 	Req.MaxTokens = 120;
-	const FString Context = Req.SystemPrompt;
-	Submit(Req, [OnLine, Context](bool bOk, const FString& Content, const FString& Error)
+	const VillagePrompts::FClaimCheckInput ClaimIn = BuildClaimCheckInput(Speaker, FString(), Situation);
+	const FString Context = Req.SystemPrompt + TEXT("\n") + ClaimIn.Brief;
+	const UVillageMemorySubsystem* MemNow = GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>();
+	const bool bFirstMeeting = !MemNow || MemNow->GetAcquaintance(Speaker->EntityID, TEXT("player")).Conversations <= 0;
+	TSet<FString> Here;
+	if (const UVillageLifeSubsystem* Life = Speaker->GetWorld() ? Speaker->GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr)
+	{
+		if (Life->Find(Speaker->EntityID))
+		{
+			Here = Life->PlacesHereOf(Speaker->EntityID);
+		}
+	}
+	const TArray<TPair<FString, FString>> PlaceForms = FVillageLife::PlaceForms();
+	Submit(Req, [OnLine, Context, ClaimIn, bFirstMeeting, Here, PlaceForms](bool bOk, const FString& Content, const FString& Error)
 	{
 		FString Line = bOk ? TrimToSentences(ParseResponse(Content).Dialogue, 1) : FString();
-		if (VillagePrompts::LeaksCharacter(Line) || VillagePrompts::Ungrounded(Line, Context).Num() > 0)
+		if (VillagePrompts::LeaksCharacter(Line, ClaimIn.AllPlayerSaidText)
+			|| VillagePrompts::Ungrounded(Line, Context).Num() > 0
+			|| (bFirstMeeting && VillagePrompts::FirstMeetingMismatches(Line).Num() > 0)
+			|| VillagePrompts::RoleMismatches(Line, ClaimIn.People, ClaimIn.SpeakerName).Num() > 0
+			|| (Here.Num() > 0 && VillagePrompts::WrongPlaces(Line, Here, PlaceForms).Num() > 0)
+			|| VillagePrompts::ClaimMismatches(ClaimIn, Line).Num() > 0)
 		{
 			Line.Reset(); // nothing is better than an out-of-character or made-up line
 		}
@@ -162,10 +185,18 @@ void UVillageDialogueSubsystem::RequestGoodbye(const AVillageCharacter* Npc, con
 	}
 	TWeakObjectPtr<UVillageDialogueSubsystem> WeakThis(this);
 	const FString Id = Npc->EntityID;
-	Submit(Req, [WeakThis, Id, Plain, Context, OnLine](bool bOk, const FString& Content, const FString& Error)
+	const VillagePrompts::FClaimCheckInput ClaimIn = BuildClaimCheckInput(Npc);
+	const bool bFirstMeeting = !GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>()
+		|| GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>()->GetAcquaintance(Id, TEXT("player")).Conversations <= 0;
+	Submit(Req, [WeakThis, Id, Plain, Context, ClaimIn, bFirstMeeting, OnLine](bool bOk, const FString& Content, const FString& Error)
 	{
 		FString Line = bOk ? TrimToSentences(ParseResponse(Content).Dialogue, 2) : FString();
-		if (Line.IsEmpty() || VillagePrompts::LeaksCharacter(Line) || VillagePrompts::Ungrounded(Line, Context).Num() > 0)
+		if (Line.IsEmpty()
+			|| VillagePrompts::LeaksCharacter(Line, ClaimIn.AllPlayerSaidText)
+			|| VillagePrompts::Ungrounded(Line, Context).Num() > 0
+			|| (bFirstMeeting && VillagePrompts::FirstMeetingMismatches(Line).Num() > 0)
+			|| VillagePrompts::RoleMismatches(Line, ClaimIn.People, ClaimIn.SpeakerName).Num() > 0
+			|| VillagePrompts::ClaimMismatches(ClaimIn, Line).Num() > 0)
 		{
 			Line = Plain; // never a made-up or out-of-character last word
 		}

@@ -34,6 +34,8 @@ namespace
 		int32 WordTrustDailyCap = 2;
 		FString ApologyJustNow;
 		TArray<FRegexPattern> MetaPatterns;
+		TSharedPtr<FRegexPattern> PlayerAttributionPattern;
+		TArray<FString> UngroundedPlaces;
 		FString GuardRetryNote;
 		TArray<FString> FallbackLines;
 		TMap<FString, int32> NumberWords;
@@ -146,6 +148,13 @@ namespace
 				G->TryGetStringArrayField(TEXT("currency_words"), Cur);
 				CurrencyWords = TSet<FString>(Cur);
 				G->TryGetStringArrayField(TEXT("unsure_lines"), UnsureLines);
+				G->TryGetStringArrayField(TEXT("ungrounded_places"), UngroundedPlaces);
+				FString PlayerAttr;
+				if (!G->TryGetStringField(TEXT("player_attribution"), PlayerAttr) || PlayerAttr.IsEmpty())
+				{
+					PlayerAttr = TEXT("\\b(?:you(?:\\s+(?:just|once|earlier|yourself|really|actually|even))?\\s+(?:said|asked|called|wrote|spoke|mentioned|claimed|told|mean|meant)|you(?:'re|\\s+are)\\s+(?:calling|saying|asking|talking\\s+about)|(?:what|why)\\s+(?:do|did)\\s+you\\s+mean\\s+by|what\\s+you\\s+call(?:ed)?|your\\s+(?:own\\s+)?words?)\\b");
+				}
+				PlayerAttributionPattern = MakeShared<FRegexPattern>(PlayerAttr, ERegexPatternFlags::CaseInsensitive);
 				TArray<FString> Offers;
 				G->TryGetStringArrayField(TEXT("job_offer_patterns"), Offers);
 				FString Negation, Clause;
@@ -304,14 +313,140 @@ namespace VillagePrompts
 		return bOk;
 	}
 
-	bool LeaksCharacter(const FString& Dialogue)
+	namespace
 	{
-		for (const FRegexPattern& P : PromptData().MetaPatterns)
+		FString SentenceForOffset(const FString& Text, int32 Start, int32& OutRelStart)
+		{
+			int32 Cur = 0;
+			for (int32 i = 0; i < Text.Len(); ++i)
+			{
+				const TCHAR C = Text[i];
+				if ((C == TEXT('.') || C == TEXT('!') || C == TEXT('?')) && (i + 1 >= Text.Len() || FChar::IsWhitespace(Text[i + 1])))
+				{
+					const int32 End = i + 1;
+					if (Start < End)
+					{
+						OutRelStart = Start - Cur;
+						return Text.Mid(Cur, End - Cur);
+					}
+					Cur = End;
+				}
+			}
+			OutRelStart = Start - Cur;
+			return Text.Mid(Cur);
+		}
+
+		bool IsInsideQuoteSpan(const FString& Sentence, int32 RelStart)
+		{
+			const FString Norm = Sentence
+				.Replace(TEXT("\u2018"), TEXT("'")).Replace(TEXT("\u2019"), TEXT("'"))
+				.Replace(TEXT("\u201C"), TEXT("\"")).Replace(TEXT("\u201D"), TEXT("\""));
+			bool bSingle = false, bDouble = false;
+			for (int32 i = 0; i < Norm.Len(); ++i)
+			{
+				if (i == RelStart && (bSingle || bDouble))
+				{
+					return true;
+				}
+				const TCHAR Ch = Norm[i];
+				if (Ch == TEXT('"'))
+				{
+					bDouble = !bDouble;
+				}
+				else if (Ch == TEXT('\''))
+				{
+					const bool bPrevA = i > 0 && FChar::IsAlpha(Norm[i - 1]);
+					const bool bNextA = i + 1 < Norm.Len() && FChar::IsAlpha(Norm[i + 1]);
+					if (!(bPrevA && bNextA))
+					{
+						bSingle = !bSingle;
+					}
+				}
+			}
+			return false;
+		}
+
+		bool ContainsWholeWordCI(const FString& HaystackLower, const FString& WordLower)
+		{
+			if (WordLower.IsEmpty())
+			{
+				return false;
+			}
+			int32 From = 0;
+			while (true)
+			{
+				const int32 At = HaystackLower.Find(WordLower, ESearchCase::CaseSensitive, ESearchDir::FromStart, From);
+				if (At == INDEX_NONE)
+				{
+					return false;
+				}
+				const bool bLeftOk = At == 0 || !FChar::IsAlnum(HaystackLower[At - 1]);
+				const int32 End = At + WordLower.Len();
+				const bool bRightOk = End >= HaystackLower.Len() || !FChar::IsAlnum(HaystackLower[End]);
+				if (bLeftOk && bRightOk)
+				{
+					return true;
+				}
+				From = At + 1;
+			}
+		}
+	}
+
+	bool LeaksCharacter(const FString& Dialogue, const FString& PlayerSaidContext)
+	{
+		const FPromptData& D = PromptData();
+		const FString PlayerLower = PlayerSaidContext.ToLower().Replace(TEXT("\u2019"), TEXT("'"));
+		const bool bHasPlayerCtx = !PlayerLower.TrimStartAndEnd().IsEmpty();
+		for (const FRegexPattern& P : D.MetaPatterns)
 		{
 			FRegexMatcher M(P, Dialogue);
-			if (M.FindNext())
+			while (M.FindNext())
 			{
-				return true;
+				const int32 Start = M.GetMatchBeginning();
+				const int32 End = M.GetMatchEnding();
+				int32 RelStart = 0;
+				const FString Sent = SentenceForOffset(Dialogue, Start, RelStart);
+				bool bAttributed = false;
+				if (IsInsideQuoteSpan(Sent, RelStart))
+				{
+					FRegexMatcher YouM(FRegexPattern(TEXT("\\b(?:you|your|you're|you've)\\b"), ERegexPatternFlags::CaseInsensitive),
+						Sent.Replace(TEXT("\u2019"), TEXT("'")));
+					bAttributed = YouM.FindNext();
+				}
+				if (!bAttributed && D.PlayerAttributionPattern.IsValid())
+				{
+					FRegexMatcher AttrM(*D.PlayerAttributionPattern, Sent.Left(RelStart).Replace(TEXT("\u2019"), TEXT("'")));
+					bAttributed = AttrM.FindNext();
+				}
+				if (!bAttributed)
+				{
+					return true;
+				}
+				if (bHasPlayerCtx)
+				{
+					const FString MatchText = Dialogue.Mid(Start, End - Start).ToLower();
+					TArray<FString> Words;
+					FString Cur;
+					for (const TCHAR Ch : MatchText)
+					{
+						if (FChar::IsAlpha(Ch)) { Cur.AppendChar(Ch); }
+						else if (!Cur.IsEmpty()) { Words.Add(MoveTemp(Cur)); Cur.Reset(); }
+					}
+					if (!Cur.IsEmpty()) { Words.Add(MoveTemp(Cur)); }
+					bool bAnyInPlayer = false;
+					for (const FString& W : Words)
+					{
+						if (W.Len() >= 2 && ContainsWholeWordCI(PlayerLower, W))
+						{
+							bAnyInPlayer = true;
+							break;
+						}
+					}
+					if (!bAnyInPlayer)
+					{
+						return true;
+					}
+				}
 			}
 		}
 		return false;
@@ -1164,6 +1299,36 @@ namespace VillagePrompts
 			const FString Word = M.GetCaptureGroup(0);
 			Out.AddUnique(FString::Printf(TEXT("acting as if you have met them before ('%s') when this is your first conversation with them"), *Word));
 		}
+		const FPromptData& D = PromptData();
+		static const FString PastPat = TEXT("\\b(?:saw|seen|spoken(?:\\s+with)?)\\s+you\\s+(?:before|earlier|yesterday)\\b|\\bback\\s+(?:here|again|in\\s+thornwick)\\b|\\byou\\s+(?:were|passed\\s+through|stopped\\s+by)\\b[^.!?]{0,25}\\b(?:yesterday|before|earlier)\\b|\\byou\\s+were\\s+just\\s+passing\\s+through\\b");
+		for (const FString& Sent : Sentences(Text))
+		{
+			if (Sent.TrimStartAndEnd().EndsWith(TEXT("?")))
+			{
+				continue;
+			}
+			FRegexMatcher PM(FRegexPattern(PastPat, ERegexPatternFlags::CaseInsensitive), Sent.Replace(TEXT("\u2019"), TEXT("'")));
+			while (PM.FindNext())
+			{
+				const FString Before = Sent.Left(PM.GetMatchBeginning());
+				int32 Cut = 0;
+				if (D.ClauseBreakPattern.IsValid())
+				{
+					FRegexMatcher C(*D.ClauseBreakPattern, Before);
+					while (C.FindNext()) { Cut = C.GetMatchEnding(); }
+				}
+				bool bNeg = false;
+				if (D.NegationPattern.IsValid())
+				{
+					FRegexMatcher NM(*D.NegationPattern, Before.Mid(Cut));
+					bNeg = NM.FindNext();
+				}
+				if (!bNeg)
+				{
+					Out.AddUnique(FString::Printf(TEXT("acting as if you have met them before ('%s') when this is your first conversation with them"), *PM.GetCaptureGroup(0)));
+				}
+			}
+		}
 		return Out;
 	}
 
@@ -1403,5 +1568,401 @@ namespace VillagePrompts
 			T = TEXT("Your previous reply repeated phrasing you used recently ({phrase}). Say something fresh in different words.");
 		}
 		return T.Replace(TEXT("{phrase}"), *Phrase);
+	}
+
+	namespace
+	{
+		bool ClaimHasNegatedClause(const FPromptData& D, const FString& SentenceLower, int32 MatchStart)
+		{
+			const FString Before = SentenceLower.Left(MatchStart);
+			int32 Cut = 0;
+			if (D.ClauseBreakPattern.IsValid())
+			{
+				FRegexMatcher C(*D.ClauseBreakPattern, Before);
+				while (C.FindNext()) { Cut = C.GetMatchEnding(); }
+			}
+			if (D.NegationPattern.IsValid())
+			{
+				FRegexMatcher N(*D.NegationPattern, Before.Mid(Cut));
+				return N.FindNext();
+			}
+			return false;
+		}
+
+		FString EscapeRegexLit(const FString& S)
+		{
+			FString Out;
+			static const FString Special = TEXT("\\.^$|?*+()[]{}");
+			for (const TCHAR C : S)
+			{
+				if (Special.Contains(FString::Chr(C))) { Out.AppendChar(TEXT('\\')); }
+				Out.AppendChar(C);
+			}
+			return Out;
+		}
+
+		FString ClaimJoinAlt(const TArray<FString>& Items)
+		{
+			TArray<FString> Parts;
+			for (const FString& It : Items)
+			{
+				Parts.Add(EscapeRegexLit(It));
+			}
+			return FString::Join(Parts, TEXT("|"));
+		}
+
+		bool ClaimParseNumberToken(const FPromptData& D, const FString& Tok, int32& OutNum)
+		{
+			if (Tok.IsEmpty()) { return false; }
+			if (Tok.IsNumeric())
+			{
+				OutNum = FCString::Atoi(*Tok.Left(9));
+				return true;
+			}
+			if (const int32* Found = D.NumberWords.Find(Tok))
+			{
+				OutNum = *Found;
+				return true;
+			}
+			return false;
+		}
+	}
+
+	TArray<FString> ClaimMismatches(const FClaimCheckInput& In, const FString& Text)
+	{
+		TArray<FString> Out;
+		if (Text.TrimStartAndEnd().IsEmpty())
+		{
+			return Out;
+		}
+		const FPromptData& D = PromptData();
+		const FString BriefLow = In.Brief.ToLower().Replace(TEXT("\u2019"), TEXT("'"));
+		const FString PlayerAllLow = In.AllPlayerSaidText.ToLower().Replace(TEXT("\u2019"), TEXT("'"));
+		const FString CtxLow = BriefLow + TEXT(" ") + PlayerAllLow;
+		const FString PlayerKnownLow = In.PlayerKnownName.TrimStartAndEnd().ToLower();
+
+		// Speaker's own exclusive role words (not held by any other villager in People).
+		TArray<FString> OwnExclusiveRoles;
+		for (const FPersonRole& P : In.People)
+		{
+			if (P.Name.Equals(In.SpeakerName, ESearchCase::IgnoreCase))
+			{
+				for (const FString& RW : P.RoleWords)
+				{
+					bool bShared = false;
+					for (const FPersonRole& Other : In.People)
+					{
+						if (!Other.Name.Equals(In.SpeakerName, ESearchCase::IgnoreCase) && Other.RoleWords.Contains(RW))
+						{
+							bShared = true;
+							break;
+						}
+					}
+					if (!bShared)
+					{
+						OwnExclusiveRoles.AddUnique(RW.ToLower());
+					}
+				}
+			}
+		}
+
+		// Build item-alias regex + number regex once per reply if needed.
+		FString ItemAlt;
+		TMap<FString, FString> AliasToId;
+		for (const TPair<FString, FString>& Pair : In.ItemAliases)
+		{
+			if (!Pair.Key.IsEmpty() && !Pair.Value.IsEmpty())
+			{
+				AliasToId.Add(Pair.Key, Pair.Value);
+				ItemAlt += (ItemAlt.IsEmpty() ? TEXT("") : TEXT("|")) + EscapeRegexLit(Pair.Key);
+			}
+		}
+
+		FString NumTokAlt = TEXT("\\d+");
+		for (const TPair<FString, int32>& Pair : D.NumberWords)
+		{
+			NumTokAlt += TEXT("|") + EscapeRegexLit(Pair.Key);
+		}
+
+		const FString CurPlayerJoined = FString::Join(In.CurrentConvPlayerLines, TEXT(" ")).ToLower().Replace(TEXT("\u2019"), TEXT("'"));
+		static const TSet<FString> QuoteStop = {
+			TEXT("that"), TEXT("this"), TEXT("what"), TEXT("with"), TEXT("from"), TEXT("were"), TEXT("have"),
+			TEXT("just"), TEXT("about"), TEXT("like"), TEXT("your"), TEXT("here"), TEXT("time"), TEXT("been")
+		};
+
+		for (const FString& RawSent : Sentences(Text))
+		{
+			const FString Sent = RawSent.TrimStartAndEnd();
+			const FString SLow = Sent.ToLower().Replace(TEXT("\u2019"), TEXT("'"));
+
+			// 1. Vocative direct address to an absent villager
+			for (const FString& AbsName : In.AbsentPeople)
+			{
+				if (AbsName.IsEmpty() || (!PlayerKnownLow.IsEmpty() && AbsName.Equals(PlayerKnownLow, ESearchCase::IgnoreCase)))
+				{
+					continue;
+				}
+				const FString Esc = EscapeRegexLit(AbsName);
+				const FString LeadVoc = TEXT("(?:^|\\b(?:tell|ask|oh)\\s+)") + Esc + TEXT(",\\s+[^.!?]{0,30}\\b(?:could you|would you|can you|will you|do you|my\\s+\\w+\\s+friend)\\b");
+				if (FRegexMatcher(FRegexPattern(LeadVoc, ERegexPatternFlags::CaseInsensitive), Sent).FindNext())
+				{
+					Out.AddUnique(FString::Printf(TEXT("speaking to %s as if they were here"), *AbsName));
+				}
+				const FString EndVoc = TEXT(",\\s*") + Esc + TEXT("\\s*[.!?]?$");
+				if (FRegexMatcher(FRegexPattern(EndVoc, ERegexPatternFlags::CaseInsensitive), Sent).FindNext())
+				{
+					const FString Appos = TEXT("\\b(?:blacksmith|smith|elder|friend|neighbour|neighbor|is|was|with|see|ask|tell|from|for|to|about|like|than|and)\\s*,\\s*") + Esc;
+					if (!FRegexMatcher(FRegexPattern(Appos, ERegexPatternFlags::CaseInsensitive), Sent).FindNext())
+					{
+						Out.AddUnique(FString::Printf(TEXT("addressing %s as if they were in front of you"), *AbsName));
+					}
+				}
+			}
+
+			// 2. Calling self or traveller "the other villager", wrong player role, or 3rd-person own exclusive role
+			if (FRegexMatcher(FRegexPattern(TEXT("\\bi(?:'m|\\s+am)\\s+the\\s+other\\s+(?:villager|one)\\b|\\byou(?:'re|\\s+are)\\s+(?:the\\s+other\\s+villager|indeed\\s+(?:a|the)\\s+(?:other\\s+)?villager)\\b|\\bvillager,\\s*just\\s+like\\s+yourself\\b|\\bother\\s+villager\\s+for\\s+the\\s+moment\\b"), ERegexPatternFlags::CaseInsensitive), SLow).FindNext())
+			{
+				Out.AddUnique(TEXT("confusing who lives in the village"));
+			}
+			if (FRegexMatcher(FRegexPattern(TEXT("\\byou(?:'re|\\s+are)\\s+(?:a|the|our)\\s+(?:blacksmith|smith|village elder|innkeeper|baker|farmer|merchant)\\b"), ERegexPatternFlags::CaseInsensitive), SLow).FindNext())
+			{
+				Out.AddUnique(TEXT("calling the traveller a villager role they do not hold"));
+			}
+			for (const FString& RW : OwnExclusiveRoles)
+			{
+				const FString OwnThird = TEXT("\\b(?:to|from|with|by)\\s+the\\s+(?:village\\s+)?") + EscapeRegexLit(RW) + TEXT("\\b");
+				if (FRegexMatcher(FRegexPattern(OwnThird, ERegexPatternFlags::CaseInsensitive), SLow).FindNext())
+				{
+					Out.AddUnique(FString::Printf(TEXT("referring to another %s when none else lives here"), *RW));
+				}
+			}
+
+			// 3. Unbriefed stock shortage / sold out / paired item-number count
+			if (!ItemAlt.IsEmpty())
+			{
+				const FString ShortPat = TEXT("\\b(?:out\\s+of|short\\s+(?:on|of)|low\\s+on)\\s+(") + ItemAlt + TEXT(")\\b|\\b(") + ItemAlt + TEXT(")(?:'s|\\s+is|\\s+are)?\\s+(?:low|gone|out|short|scarce)\\b");
+				FRegexMatcher SM(FRegexPattern(ShortPat, ERegexPatternFlags::CaseInsensitive), SLow);
+				while (SM.FindNext())
+				{
+					FString MatchedAlias = SM.GetCaptureGroup(1);
+					if (MatchedAlias.IsEmpty()) { MatchedAlias = SM.GetCaptureGroup(2); }
+					const FString* ItemId = AliasToId.Find(MatchedAlias);
+					if (ItemId && !In.BriefOutOfStockItems.Contains(*ItemId))
+					{
+						Out.AddUnique(FString::Printf(TEXT("claiming you are out or short of %s (not in your brief)"), *MatchedAlias));
+					}
+				}
+
+				const FString PairPat = TEXT("\\b(") + NumTokAlt + TEXT(")\\s+(") + ItemAlt + TEXT(")\\b");
+				FRegexMatcher PM(FRegexPattern(PairPat, ERegexPatternFlags::CaseInsensitive), SLow);
+				while (PM.FindNext())
+				{
+					const FString NumTok = PM.GetCaptureGroup(1);
+					const FString ItemAlias = PM.GetCaptureGroup(2);
+					int32 NumVal = 0;
+					const FString* ItemId = AliasToId.Find(ItemAlias);
+					if (ItemId && ClaimParseNumberToken(D, NumTok, NumVal))
+					{
+						const TSet<int32>* KnownSet = In.BriefItemNumbers.Find(*ItemId);
+						const FString PlayerPair = NumTok + TEXT(" ") + ItemAlias;
+						if ((!KnownSet || !KnownSet->Contains(NumVal)) && !CurPlayerJoined.Contains(PlayerPair))
+						{
+							Out.AddUnique(FString::Printf(TEXT("stating %d %s (your brief does not state that amount)"), NumVal, *ItemAlias));
+						}
+					}
+				}
+			}
+			if (FRegexMatcher(FRegexPattern(TEXT("\\bsold\\s+out\\b|\\bsold\\s+the\\s+last\\b"), ERegexPatternFlags::CaseInsensitive), SLow).FindNext()
+				&& !CtxLow.Contains(TEXT("sold out")) && !CtxLow.Contains(TEXT("sold the last")))
+			{
+				Out.AddUnique(TEXT("claiming stock was sold out (you only know you have none left)"));
+			}
+			if (FRegexMatcher(FRegexPattern(TEXT("\\b(?:i'm|i am|still)\\s+short\\b"), ERegexPatternFlags::CaseInsensitive), SLow).FindNext()
+				&& In.BriefOutOfStockItems.Num() == 0)
+			{
+				Out.AddUnique(TEXT("claiming to be short on stock (not in your brief)"));
+			}
+
+			// 4. Denied gossip: claiming another villager said/asked something when nobody has told you anything
+			if (!In.bHasHeard && In.AbsentPeople.Num() > 0)
+			{
+				const FString WhoAlt = ClaimJoinAlt(In.AbsentPeople) + TEXT("|he|she");
+				const FString GossipPat = TEXT("\\b(") + WhoAlt + TEXT(")\\b[^.!?]{0,25}\\b(?:said|told|asked|mentioned|was\\s+asking|(?:has|'s)\\s+been\\s+(?:saying|asking))\\b");
+				FRegexMatcher GM(FRegexPattern(GossipPat, ERegexPatternFlags::CaseInsensitive), SLow);
+				while (GM.FindNext())
+				{
+					const FString Span = SLow.Mid(GM.GetMatchBeginning(), GM.GetMatchEnding() - GM.GetMatchBeginning());
+					const bool bSpanNeg = D.NegationPattern.IsValid() && FRegexMatcher(*D.NegationPattern, Span).FindNext();
+					if (!bSpanNeg && !ClaimHasNegatedClause(D, SLow, GM.GetMatchBeginning()))
+					{
+						const FString Subj = GM.GetCaptureGroup(1);
+						const bool bNamed = (Subj != TEXT("he") && Subj != TEXT("she"));
+						bool bNamedInConv = bNamed;
+						if (!bNamedInConv)
+						{
+							for (const FString& Abs : In.AbsentPeople)
+							{
+								if (SLow.Contains(Abs.ToLower()) || CurPlayerJoined.Contains(Abs.ToLower()))
+								{
+									bNamedInConv = true;
+									break;
+								}
+							}
+						}
+						if (bNamedInConv)
+						{
+							Out.AddUnique(TEXT("claiming another villager told or asked you something when nobody has"));
+						}
+					}
+				}
+			}
+
+			// 5. Gossip recipient check
+			if (In.bHasGossipForOtherWork)
+			{
+				FRegexMatcher WorkM(FRegexPattern(TEXT("\\b(?:my\\s+work|your\\s+work|insulted\\s+me)\\b"), ERegexPatternFlags::CaseInsensitive), SLow);
+				while (WorkM.FindNext())
+				{
+					if (!IsInsideQuoteSpan(SLow, WorkM.GetMatchBeginning()))
+					{
+						Out.AddUnique(TEXT("treating a remark meant for another villager as aimed at yourself or the traveller"));
+						break;
+					}
+				}
+			}
+
+			// 6. "told ... just now" vs told earlier
+			if (FRegexMatcher(FRegexPattern(TEXT("\\byou(?:\\s+\\w+){0,2}\\s+(?:told|said|gave|mentioned)\\b[^.!?]{0,30}\\b(?:just\\s+now|in\\s+this\\s+conversation)\\b"), ERegexPatternFlags::CaseInsensitive), SLow).FindNext())
+			{
+				const bool bMentionsName = SLow.Contains(TEXT("name")) || (!PlayerKnownLow.IsEmpty() && ContainsWholeWordCI(SLow, PlayerKnownLow));
+				if (bMentionsName && !BriefLow.Contains(TEXT("told you just now"))
+					&& (PlayerKnownLow.IsEmpty() || !ContainsWholeWordCI(CurPlayerJoined, PlayerKnownLow)))
+				{
+					Out.AddUnique(TEXT("saying they told you just now when they told you earlier"));
+				}
+			}
+
+			// 7. Player quote / attribution accuracy
+			if (FRegexMatcher(FRegexPattern(TEXT("\\b(?:you(?:\\s+\\w+){0,2}\\s+(?:said|asked|called|wrote|spoke|mentioned)|you\\s+speak\\s+of|was\\s+what\\s+you\\s+said)\\b"), ERegexPatternFlags::CaseInsensitive), SLow).FindNext())
+			{
+				const FString NormQ = Sent
+					.Replace(TEXT("\u2018"), TEXT("'")).Replace(TEXT("\u2019"), TEXT("'"))
+					.Replace(TEXT("\u201C"), TEXT("\"")).Replace(TEXT("\u201D"), TEXT("\""));
+				FRegexMatcher QM(FRegexPattern(TEXT("(?<![A-Za-z])'([^']{2,80})'|\"([^\"]{2,80})\"")), NormQ);
+				while (QM.FindNext())
+				{
+					FString QText = QM.GetCaptureGroup(1);
+					if (QText.IsEmpty()) { QText = QM.GetCaptureGroup(2); }
+					const FString QLow = QText.ToLower();
+					FString Word;
+					auto CheckWord = [&]()
+					{
+						if (Word.Len() >= 4 && !QuoteStop.Contains(Word) && !ContainsWholeWordCI(PlayerAllLow, Word))
+						{
+							Out.AddUnique(FString::Printf(TEXT("misquoting what the player said ('%s')"), *Word));
+						}
+						Word.Reset();
+					};
+					for (const TCHAR C : QLow)
+					{
+						if (FChar::IsAlpha(C)) { Word.AppendChar(C); }
+						else { CheckWord(); }
+					}
+					CheckWord();
+				}
+				FRegexMatcher UQ(FRegexPattern(TEXT("\\byou\\s+(?:said|asked|called|claimed)\\b[^.!?]{0,40}\\b(game|games|chatbot|program|machine)\\b"), ERegexPatternFlags::CaseInsensitive), SLow);
+				while (UQ.FindNext())
+				{
+					const FString MW = UQ.GetCaptureGroup(1).ToLower();
+					if (!ContainsWholeWordCI(PlayerAllLow, MW))
+					{
+						Out.AddUnique(FString::Printf(TEXT("claiming the player spoke of '%s' when they did not"), *MW));
+					}
+				}
+			}
+
+			// 8. Ungrounded external place nouns from guard.json
+			for (const FString& P : D.UngroundedPlaces)
+			{
+				const FString PLow = P.ToLower();
+				if (ContainsWholeWordCI(SLow, PLow) && !ContainsWholeWordCI(CtxLow, PLow))
+				{
+					Out.AddUnique(FString::Printf(TEXT("mentioning '%s' (not in your brief)"), *P));
+				}
+			}
+
+			// 9. Invented past first-meeting scene/time details when asked about first meeting
+			if (In.bAskedFirstMeet && !Sent.EndsWith(TEXT("?")))
+			{
+				static const TPair<const TCHAR*, const TCHAR*> SceneTokens[] = {
+					{TEXT("\\bby\\s+the\\s+fire\\b"), TEXT("by the fire")},
+					{TEXT("\\bshowed\\s+you\\s+around\\b"), TEXT("showed you around")},
+					{TEXT("\\bin\\s+the\\s+morning\\b"), TEXT("morning")},
+					{TEXT("\\bin\\s+the\\s+evening\\b"), TEXT("evening")},
+					{TEXT("\\bat\\s+my\\s+cottage\\b"), TEXT("cottage")}
+				};
+				for (const auto& Pair : SceneTokens)
+				{
+					if (FRegexMatcher(FRegexPattern(Pair.Key, ERegexPatternFlags::CaseInsensitive), SLow).FindNext()
+						&& !In.BriefMemoriesLower.Contains(Pair.Value))
+					{
+						Out.AddUnique(TEXT("inventing details about where or when you first met"));
+					}
+				}
+			}
+		}
+		return Out;
+	}
+
+	void PopulateBriefItemStats(const FString& Brief, const TArray<TPair<FString, FString>>& ItemAliases,
+		TSet<FString>& OutOfStockItems, TMap<FString, TSet<int32>>& OutItemNumbers)
+	{
+		const FPromptData& D = PromptData();
+		FString ItemAlt;
+		TMap<FString, FString> AliasToId;
+		for (const TPair<FString, FString>& Pair : ItemAliases)
+		{
+			if (!Pair.Key.IsEmpty() && !Pair.Value.IsEmpty())
+			{
+				AliasToId.Add(Pair.Key, Pair.Value);
+				ItemAlt += (ItemAlt.IsEmpty() ? TEXT("") : TEXT("|")) + EscapeRegexLit(Pair.Key);
+			}
+		}
+		if (ItemAlt.IsEmpty())
+		{
+			return;
+		}
+		FString NumTokAlt = TEXT("\\d+");
+		for (const TPair<FString, int32>& Pair : D.NumberWords)
+		{
+			NumTokAlt += TEXT("|") + EscapeRegexLit(Pair.Key);
+		}
+		const FRegexPattern PairPat(TEXT("\\b(") + NumTokAlt + TEXT(")\\s+(") + ItemAlt + TEXT(")\\b"), ERegexPatternFlags::CaseInsensitive);
+		TArray<FString> Lines;
+		Brief.ParseIntoArrayLines(Lines, true);
+		for (const FString& RawLine : Lines)
+		{
+			const FString L = RawLine.ToLower().Replace(TEXT("\u2019"), TEXT("'"));
+			if (L.Contains(TEXT("none left")))
+			{
+				for (const TPair<FString, FString>& Pair : ItemAliases)
+				{
+					if (ContainsWholeWordCI(L, Pair.Key))
+					{
+						OutOfStockItems.Add(Pair.Value);
+						break;
+					}
+				}
+			}
+			FRegexMatcher PM(PairPat, L);
+			while (PM.FindNext())
+			{
+				int32 N = 0;
+				if (const FString* ItemId = AliasToId.Find(PM.GetCaptureGroup(2)); ItemId && ClaimParseNumberToken(D, PM.GetCaptureGroup(1), N))
+				{
+					OutItemNumbers.FindOrAdd(*ItemId).Add(N);
+				}
+			}
+		}
 	}
 }

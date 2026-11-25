@@ -1207,7 +1207,8 @@ void FVillageLife::ApplyReflection(const FString& Name, const FReflection& R, co
 	const TSharedPtr<FJsonObject>* ItSpec = nullptr;
 	if (VillageData::Obj(Th, TEXT("intentions"), LifeFile)->TryGetObjectField(R.Verb, ItSpec)
 		&& PlanFits(Vil, (*ItSpec)->HasField(TEXT("requires")) ? (*ItSpec)->GetStringField(TEXT("requires")) : FString(TEXT("any")))
-		&& (R.Verb != TEXT("warn") || (!Target.IsEmpty() && V.Contains(Target) && Target != Name)))
+		&& (R.Verb != TEXT("warn") || (!Target.IsEmpty() && V.Contains(Target) && Target != Name))
+		&& (R.Verb != TEXT("seek_player") || Target.IsEmpty()))
 	{
 		Vil.bHasIntention = true;
 		Vil.Intention.Verb = R.Verb;

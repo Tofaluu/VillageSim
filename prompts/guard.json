@@ -309,5 +309,11 @@
   ],
   "where_note": "{word} (the village does not know that; say only what you were told)",
   "_repeat": "Spec CV14: an opener or farewell repeating a recent opening or farewell, or any 4-word phrase from them, is regenerated once.",
-  "repeat_note": "Your previous reply repeated phrasing you used recently ({phrase}). Say something fresh in different words."
+  "repeat_note": "Your previous reply repeated phrasing you used recently ({phrase}). Say something fresh in different words.",
+  "_v4_quote": "Spec V4 (CV11): a meta match quoted or attributed to the player is allowed when the player used that word.",
+  "player_attribution": "\\b(?:you(?:\\s+(?:just|once|earlier|yourself|really|actually|even))?\\s+(?:said|asked|called|wrote|spoke|mentioned|claimed|told|mean|meant)|you(?:'re|\\s+are)\\s+(?:calling|saying|asking|talking\\s+about)|(?:what|why)\\s+(?:do|did)\\s+you\\s+mean\\s+by|what\\s+you\\s+call(?:ed)?|your\\s+(?:own\\s+)?words?)\\b",
+  "ungrounded_places": [
+    "market",
+    "garden"
+  ]
 }

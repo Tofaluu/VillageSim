@@ -54,8 +54,8 @@ namespace VillagePrompts
 	/** "JUST NOW: ..." text telling the NPC how the player just behaved; empty for plain chat. */
 	VILLAGESIMHD2D_API FString JustNow(const FString& Sentiment, bool bApologised);
 
-	/** Output guard (prompts/guard.json): does a reply talk about AI / prompts / the game? */
-	VILLAGESIMHD2D_API bool LeaksCharacter(const FString& Dialogue);
+	/** Output guard (prompts/guard.json): does a reply talk about AI / prompts / the game (outside a quote attributed to the player)? */
+	VILLAGESIMHD2D_API bool LeaksCharacter(const FString& Dialogue, const FString& PlayerSaidContext = FString());
 	/** Extra system-prompt text for the one retry after a leak. */
 	VILLAGESIMHD2D_API FString GuardRetryNote();
 	/** Spec V9: numbers in Reply (digits or number words from prompts/guard.json) that do not appear in Context (the prompt and the conversation). */
@@ -129,4 +129,27 @@ namespace VillagePrompts
 	/** T-054 (spec CV14): empty if Reply neither shares its first sentence with Recent nor reuses any 4-word phrase from Recent; else returns the repeated phrase. */
 	VILLAGESIMHD2D_API FString RepeatMismatch(const FString& Reply, const TArray<FString>& Recent);
 	VILLAGESIMHD2D_API FString RepeatNote(const FString& Phrase);
+
+	/** T-053: deterministic claim checks against acquaintance fields, T-051 records, jobs/stock, and the brief. */
+	struct FClaimCheckInput
+	{
+		FString Brief;
+		FString BriefMemoriesLower;
+		FString SpeakerEntityId;
+		FString SpeakerName;
+		TArray<FPersonRole> People;
+		TArray<FString> AbsentPeople;
+		FString PlayerKnownName;
+		bool bHasHeard = false;
+		bool bHasGossipForOtherWork = false;
+		bool bAskedFirstMeet = false;
+		TArray<FString> CurrentConvPlayerLines;
+		FString AllPlayerSaidText;
+		TArray<TPair<FString, FString>> ItemAliases; // lowercase alias -> item id, longest first
+		TSet<FString> BriefOutOfStockItems;
+		TMap<FString, TSet<int32>> BriefItemNumbers;
+	};
+	VILLAGESIMHD2D_API TArray<FString> ClaimMismatches(const FClaimCheckInput& In, const FString& Text);
+	VILLAGESIMHD2D_API void PopulateBriefItemStats(const FString& Brief, const TArray<TPair<FString, FString>>& ItemAliases,
+		TSet<FString>& OutOfStockItems, TMap<FString, TSet<int32>>& OutItemNumbers);
 }

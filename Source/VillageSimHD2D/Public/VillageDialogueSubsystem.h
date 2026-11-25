@@ -156,6 +156,8 @@ private:
 	void AfterJudged(const AVillageCharacter* Npc, const FString& Id, const FString& PlayerLine, FVillageAppraisal& Read);
 	void SendDialogue(TWeakObjectPtr<const AVillageCharacter> WeakNpc, const FString& Id, const FString& PlayerLine,
 		const FVillageAppraisal& Appraisal, TFunction<void(const FVillageNPCResponse&)> OnDone);
+	/** Builds deterministic claim-check context for SendDialogue, RequestRemark, RequestGossipLine and RequestGoodbye (T-053). */
+	VillagePrompts::FClaimCheckInput BuildClaimCheckInput(const AVillageCharacter* Npc, const FString& PlayerLine = FString(), const FString& ExtraContext = FString()) const;
 	FString BuildSystemPrompt(const AVillageCharacter* Npc, const FVillageAppraisal& Appraisal) const;
 	/** Game-derived emotion label; the model's own is unreliable at 3B. */
 	static FString EmotionFor(const FString& Sentiment, int32 Trust, const FString& ModelEmotion);

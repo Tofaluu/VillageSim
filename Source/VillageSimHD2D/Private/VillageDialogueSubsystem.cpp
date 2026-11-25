@@ -263,6 +263,15 @@ FString UVillageDialogueSubsystem::BuildBrief(const AVillageCharacter* Npc) cons
 		}
 	}
 
+	if (const FConversationHook* Hook = EnsureConversationHook(Npc); Hook && Hook->bActiveForBrief && !Hook->Sentence.IsEmpty())
+	{
+		const FString MindT = Str(TEXT("on_your_mind"));
+		if (!MindT.IsEmpty())
+		{
+			Lines.Add(MindT.Replace(TEXT("{hook}"), *Hook->Sentence));
+		}
+	}
+
 	if (Life)
 	{
 		const FString Neigh = Life->BriefNeighboursLines(Npc->EntityID);
@@ -309,6 +318,447 @@ void UVillageDialogueSubsystem::RecordVariety(const FString& EntityID, bool bOpe
 	}
 }
 
+namespace
+{
+	FString CapSentence(FString Text)
+	{
+		Text = Text.TrimStartAndEnd();
+		if (Text.IsEmpty())
+		{
+			return Text;
+		}
+		Text = Text.Left(1).ToUpper() + Text.Mid(1);
+		if (!Text.EndsWith(TEXT(".")) && !Text.EndsWith(TEXT("!")) && !Text.EndsWith(TEXT("?")) && !Text.EndsWith(TEXT("\"")))
+		{
+			Text += TEXT(".");
+		}
+		return Text;
+	}
+
+	TArray<FString> ExtractHookKeywords(const FString& Sentence, const FString& SkipNameA, const FString& SkipNameB)
+	{
+		static const TSet<FString> Stop = {
+			TEXT("about"), TEXT("after"), TEXT("agreed"), TEXT("also"), TEXT("and"), TEXT("any"), TEXT("are"), TEXT("around"),
+			TEXT("ask"), TEXT("asked"), TEXT("because"), TEXT("been"), TEXT("before"), TEXT("being"), TEXT("between"), TEXT("bring"),
+			TEXT("brings"), TEXT("brought"), TEXT("came"), TEXT("come"), TEXT("could"), TEXT("day"), TEXT("days"), TEXT("did"), TEXT("does"), TEXT("done"),
+			TEXT("earlier"), TEXT("else"), TEXT("ever"), TEXT("everything"), TEXT("first"), TEXT("for"), TEXT("from"), TEXT("gave"),
+			TEXT("give"), TEXT("good"), TEXT("got"), TEXT("had"), TEXT("has"), TEXT("have"), TEXT("having"), TEXT("heard"),
+			TEXT("here"), TEXT("her"), TEXT("him"), TEXT("his"), TEXT("how"), TEXT("into"), TEXT("its"), TEXT("just"),
+			TEXT("last"), TEXT("late"), TEXT("left"), TEXT("like"), TEXT("look"), TEXT("looking"), TEXT("made"), TEXT("make"),
+			TEXT("many"), TEXT("meet"), TEXT("met"), TEXT("more"), TEXT("morning"), TEXT("most"), TEXT("must"), TEXT("never"),
+			TEXT("new"), TEXT("night"), TEXT("none"), TEXT("not"), TEXT("nothing"), TEXT("now"), TEXT("other"), TEXT("our"),
+			TEXT("out"), TEXT("over"), TEXT("own"), TEXT("people"), TEXT("person"), TEXT("player"), TEXT("please"), TEXT("promised"),
+			TEXT("remember"), TEXT("said"), TEXT("say"), TEXT("says"), TEXT("she"), TEXT("some"), TEXT("someone"), TEXT("something"),
+			TEXT("still"), TEXT("such"), TEXT("talk"), TEXT("talked"), TEXT("tell"), TEXT("told"), TEXT("than"), TEXT("thank"),
+			TEXT("that"), TEXT("the"), TEXT("their"), TEXT("them"), TEXT("then"), TEXT("there"), TEXT("these"), TEXT("they"),
+			TEXT("this"), TEXT("those"), TEXT("through"), TEXT("time"), TEXT("today"), TEXT("together"), TEXT("tomorrow"), TEXT("too"),
+			TEXT("took"), TEXT("traveller"), TEXT("traveler"), TEXT("very"), TEXT("want"), TEXT("wanted"), TEXT("was"), TEXT("way"),
+			TEXT("well"), TEXT("went"), TEXT("were"), TEXT("what"), TEXT("when"), TEXT("where"), TEXT("which"), TEXT("while"),
+			TEXT("who"), TEXT("why"), TEXT("will"), TEXT("with"), TEXT("word"), TEXT("would"), TEXT("yesterday"), TEXT("yet"),
+			TEXT("you"), TEXT("your"), TEXT("yourself")
+		};
+		TSet<FString> Skip;
+		auto AddSkip = [&Skip](const FString& Name)
+		{
+			TArray<FString> Parts;
+			Name.ToLower().ParseIntoArrayWS(Parts);
+			for (const FString& P : Parts) { Skip.Add(P); }
+		};
+		AddSkip(SkipNameA);
+		AddSkip(SkipNameB);
+
+		TArray<FString> Tokens, Out;
+		FString Clean;
+		for (const TCHAR C : Sentence.ToLower())
+		{
+			Clean.AppendChar(FChar::IsAlnum(C) ? C : TEXT(' '));
+		}
+		Clean.ParseIntoArrayWS(Tokens);
+		for (const FString& T : Tokens)
+		{
+			if (T.Len() < 3 || Stop.Contains(T) || Skip.Contains(T))
+			{
+				continue;
+			}
+			// Keep 3-letter content nouns (e.g. ore, ale) and >= 4-char words.
+			if (T.Len() >= 4 || T == TEXT("ore") || T == TEXT("ale") || T == TEXT("axe") || T == TEXT("job"))
+			{
+				Out.AddUnique(T);
+			}
+		}
+		return Out;
+	}
+
+	bool ReplyRaisesHook(const FString& Dialogue, const TArray<FString>& Keywords)
+	{
+		if (Dialogue.IsEmpty() || Keywords.Num() == 0)
+		{
+			return false;
+		}
+		FString Clean;
+		for (const TCHAR C : Dialogue.ToLower())
+		{
+			Clean.AppendChar(FChar::IsAlnum(C) ? C : TEXT(' '));
+		}
+		TArray<FString> Words;
+		Clean.ParseIntoArrayWS(Words);
+		for (const FString& W : Words)
+		{
+			for (const FString& K : Keywords)
+			{
+				if (W == K || (W.Len() >= 4 && K.Len() >= 4 && (W.StartsWith(K) || K.StartsWith(W)) && FMath::Abs(W.Len() - K.Len()) <= 2))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+}
+
+const UVillageDialogueSubsystem::FConversationHook* UVillageDialogueSubsystem::EnsureConversationHook(const AVillageCharacter* Npc) const
+{
+	if (!Npc || Npc->EntityID.IsEmpty())
+	{
+		return nullptr;
+	}
+	const FString& Id = Npc->EntityID;
+	const UVillageMemorySubsystem* Mem = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>() : nullptr;
+	const int32 CurConvId = Mem ? Mem->CurrentConversationId(Id) : 0;
+	if (CurConvId <= 0)
+	{
+		return nullptr;
+	}
+	if (const FConversationHook* Existing = ConversationHooks.Find(Id))
+	{
+		if (Existing->ConversationId == CurConvId)
+		{
+			return Existing;
+		}
+	}
+
+	const UVillageLifeSubsystem* Life = Npc->GetWorld() ? Npc->GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr;
+	const UVillageQuestSubsystem* Quests = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVillageQuestSubsystem>() : nullptr;
+	const UVillageCommissionSubsystem* Commissions = Npc->GetWorld() ? Npc->GetWorld()->GetSubsystem<UVillageCommissionSubsystem>() : nullptr;
+	const int32 Day = Mem ? Mem->GetDay() : 1;
+	const FVillageAcquaintance Acq = Mem ? Mem->GetAcquaintance(Id, TEXT("player")) : FVillageAcquaintance();
+	const FString Who = Acq.Name.IsKnown() ? Acq.Name.Value : FString(TEXT("the traveller"));
+	const FString WhoCap = Who.Left(1).ToUpper() + Who.Mid(1);
+
+	TMap<FString, double> Traits, Values;
+	FString MoodLabel = TEXT("content");
+	if (Life)
+	{
+		Life->TraitsAndMood(Id, Traits, Values, MoodLabel);
+	}
+
+	struct FCandidate
+	{
+		FString Type;
+		FString Key;
+		FString Sentence;
+		double Salience = 0.0;
+		bool bPriorDay = false;
+		bool bStrong = false;
+	};
+	TArray<FCandidate> Candidates;
+
+	// 1. Open promise or job between them.
+	if (Quests && Quests->HasActiveTask(Id))
+	{
+		const FString Job = CapSentence(Quests->BriefJobLine(Id));
+		if (!Job.IsEmpty())
+		{
+			Candidates.Add({TEXT("open_work"), TEXT("hook:job:") + Job.Left(40), Job, 0.08, Acq.LastMetDay > 0 && Acq.LastMetDay < Day, true});
+		}
+	}
+	if (Life)
+	{
+		const FString Tog = CapSentence(Life->BriefTogetherPromise(Id));
+		if (!Tog.IsEmpty())
+		{
+			Candidates.Add({TEXT("open_work"), TEXT("hook:together:") + Tog.Left(40), Tog, 0.06, false, false});
+		}
+	}
+	if (Commissions)
+	{
+		if (const auto Word = Commissions->IncomingWord(Id); Word.IsSet())
+		{
+			const FString Msg = FString::Printf(TEXT("%s asked %s to bring you word, and it has not reached you yet."),
+				*Commissions->DisplayName(Word->From), *Who);
+			Candidates.Add({TEXT("open_work"), TEXT("hook:comm_in:") + Word->From, Msg, 0.05, false, false});
+		}
+	}
+	if (Mem)
+	{
+		for (const TPair<int32, FString>& PM : Mem->PendingMessages(Id))
+		{
+			const FString Msg = FString::Printf(TEXT("You promised %s to pass their word along, and have not done so yet."), *Who);
+			Candidates.Add({TEXT("open_work"), TEXT("hook:promise:") + FString::FromInt(PM.Key), Msg, 0.06, false, false});
+			break;
+		}
+	}
+
+	// 2. Something the player told or gave last time (prior conversations only).
+	if (Mem && Acq.Conversations > 0)
+	{
+		if (Acq.Purpose.IsTold() && (Acq.Purpose.Day < Day || Acq.LastMetDay >= Acq.Purpose.Day))
+		{
+			const FString When = Mem->FieldWhen(Id, Acq.Purpose);
+			const FString Line = FString::Printf(TEXT("%s told you %s that they are here %s."), *WhoCap, *When, *Acq.Purpose.Value);
+			Candidates.Add({TEXT("told_player"), TEXT("hook:acq:purpose"), Line, 0.14, Acq.Purpose.Day < Day, true});
+		}
+		if (Acq.Origin.IsTold() && (Acq.Origin.Day < Day || Acq.LastMetDay >= Acq.Origin.Day))
+		{
+			const FString When = Mem->FieldWhen(Id, Acq.Origin);
+			const FString Line = FString::Printf(TEXT("%s told you %s that they come from %s."), *WhoCap, *When, *Acq.Origin.Value);
+			Candidates.Add({TEXT("told_player"), TEXT("hook:acq:origin"), Line, 0.08, Acq.Origin.Day < Day, false});
+		}
+		if (const TArray<FVillageMemoryFact>* Facts = Mem->GetFacts(Id))
+		{
+			for (const FVillageMemoryFact& F : *Facts)
+			{
+				const bool bPriorConvo = CurConvId <= 0 ? (F.Day < Day || F.ConversationId > 0) : (F.ConversationId != CurConvId);
+				if (!bPriorConvo || !F.To.IsEmpty() || !F.Source.IsEmpty() || F.Hops > 0)
+				{
+					continue;
+				}
+				if (F.Kind != TEXT("said") && F.Kind != TEXT("did") && F.Kind != TEXT("legacy"))
+				{
+					continue;
+				}
+				if (F.Kind == TEXT("said") && VillagePrompts::LeaksCharacter(F.Quote))
+				{
+					continue;
+				}
+				if (F.Kind == TEXT("did") && Quests && Quests->HasActiveTask(Id) && F.Event.Contains(TEXT("agreed")))
+				{
+					continue;
+				}
+				FString Body = Mem->RenderRecord(Id, F, false);
+				if (F.Kind == TEXT("said") && !F.Quote.IsEmpty())
+				{
+					const TArray<FString> QuoteSents = VillagePrompts::Sentences(F.Quote);
+					if (QuoteSents.Num() >= 2)
+					{
+						TArray<FString> FirstWords;
+						QuoteSents[0].ParseIntoArrayWS(FirstWords);
+						if (FirstWords.Num() <= 6)
+						{
+							FString Rest;
+							for (int32 qi = 1; qi < QuoteSents.Num(); ++qi)
+							{
+								Rest += (Rest.IsEmpty() ? TEXT("") : TEXT(" ")) + QuoteSents[qi].TrimStartAndEnd();
+							}
+							if (!Rest.IsEmpty())
+							{
+								Body = FString::Printf(TEXT("%s told you: \"%s\""), *WhoCap, *Rest);
+							}
+						}
+					}
+				}
+				if (Body.IsEmpty())
+				{
+					continue;
+				}
+				const FString When = VillagePrompts::When(F.Day, Day, false);
+				const FString WhenCap = When.IsEmpty() ? FString(TEXT("Earlier")) : (When.Left(1).ToUpper() + When.Mid(1));
+				const FString Line = CapSentence(WhenCap + TEXT(", ") + Body);
+				TArray<FString> QuoteWords;
+				F.Quote.ParseIntoArrayWS(QuoteWords);
+				const double Sal = FMath::Clamp(F.Importance * 0.015 + (F.Kind == TEXT("did") ? 0.05 : 0.0) + (QuoteWords.Num() >= 10 ? 0.05 : 0.0), 0.0, 0.18);
+				const bool bStrong = (F.Valence != 0 || F.Importance >= 6);
+				Candidates.Add({TEXT("told_player"), FString::Printf(TEXT("hook:rec:%s:%d:%s"), *F.Kind, F.Day, *Body.Left(28)), Line, Sal, F.Day < Day, bStrong});
+			}
+		}
+	}
+
+	// 3. Real gossip it holds about the player.
+	if (Mem)
+	{
+		bool bHadGossipFact = false;
+		if (const TArray<FVillageMemoryFact>* Facts = Mem->GetFacts(Id))
+		{
+			for (const FVillageMemoryFact& F : *Facts)
+			{
+				if (F.Kind != TEXT("heard") && F.Source.IsEmpty() && F.Hops == 0)
+				{
+					continue;
+				}
+				const FString Body = Mem->RenderRecord(Id, F, false);
+				if (Body.IsEmpty())
+				{
+					continue;
+				}
+				bHadGossipFact = true;
+				const FString When = VillagePrompts::When(F.Day, Day, false);
+				const FString WhenCap = When.IsEmpty() ? FString(TEXT("Earlier")) : (When.Left(1).ToUpper() + When.Mid(1));
+				const FString Line = CapSentence(WhenCap + TEXT(", ") + Body);
+				const bool bStrong = (FMath::Abs(F.Valence) >= 5 || F.Importance >= 6);
+				Candidates.Add({TEXT("gossip"), FString::Printf(TEXT("hook:gossip:%s:%s"), *F.Source, *Body.Left(28)), Line, 0.08, F.Day < Day, bStrong});
+			}
+		}
+		if (!bHadGossipFact)
+		{
+			if (Acq.Name.IsHeard())
+			{
+				const FString Teller = Mem->DisplayNameForRecord(Id, Acq.Name.Source);
+				const FString When = Mem->FieldWhen(Id, Acq.Name);
+				const FString Line = FString::Printf(TEXT("%s told you %s that this traveller's name is %s."), *Teller, *When, *Acq.Name.Value);
+				Candidates.Add({TEXT("gossip"), TEXT("hook:gossip:name"), Line, 0.04, Acq.Name.Day < Day, false});
+			}
+			else if (Acq.Origin.IsHeard())
+			{
+				const FString Teller = Mem->DisplayNameForRecord(Id, Acq.Origin.Source);
+				const FString When = Mem->FieldWhen(Id, Acq.Origin);
+				const FString Line = FString::Printf(TEXT("%s told you %s that this traveller comes from %s."), *Teller, *When, *Acq.Origin.Value);
+				Candidates.Add({TEXT("gossip"), TEXT("hook:gossip:origin"), Line, 0.04, Acq.Origin.Day < Day, false});
+			}
+		}
+	}
+
+	// 4. A real event from its day (life log).
+	if (Life)
+	{
+		for (const UVillageLifeSubsystem::FHookDayEvent& Ev : Life->DayEvents(Id))
+		{
+			Candidates.Add({TEXT("day_event"), Ev.Key, CapSentence(Ev.Sentence), Ev.Salience, false, false});
+		}
+	}
+
+	// Score candidates via data/hooks.json (traits + current mood; never a fixed type order).
+	const TSharedPtr<FJsonObject> HookCfg = VillageData::Json(TEXT("data/hooks.json"));
+	const double MinScore = HookCfg.IsValid() && HookCfg->HasField(TEXT("min_score")) ? HookCfg->GetNumberField(TEXT("min_score")) : 0.35;
+	const double RepeatPenalty = HookCfg.IsValid() && HookCfg->HasField(TEXT("repeat_penalty")) ? HookCfg->GetNumberField(TEXT("repeat_penalty")) : 0.45;
+	const double JitterRange = HookCfg.IsValid() && HookCfg->HasField(TEXT("jitter_range")) ? HookCfg->GetNumberField(TEXT("jitter_range")) : 0.06;
+	const TSharedPtr<FJsonObject>* TypesObj = nullptr;
+	if (HookCfg.IsValid())
+	{
+		HookCfg->TryGetObjectField(TEXT("types"), TypesObj);
+	}
+	const TSet<FString>* AlreadyRaised = RaisedHookKeys.Find(Id);
+
+	double BestScore = MinScore - 1e-6;
+	const FCandidate* Best = nullptr;
+	for (const FCandidate& C : Candidates)
+	{
+		const TSharedPtr<FJsonObject>* TypeCfg = nullptr;
+		double Score = C.Salience;
+		if (TypesObj && (*TypesObj)->TryGetObjectField(C.Type, TypeCfg) && TypeCfg->IsValid())
+		{
+			double Base = 0.0;
+			if ((*TypeCfg)->TryGetNumberField(TEXT("base"), Base))
+			{
+				Score += Base;
+			}
+			const TSharedPtr<FJsonObject>* TW = nullptr;
+			if ((*TypeCfg)->TryGetObjectField(TEXT("trait_weights"), TW))
+			{
+				for (const TPair<FString, TSharedPtr<FJsonValue>>& P : (*TW)->Values)
+				{
+					const double* TVal = Traits.Find(P.Key);
+					Score += (TVal ? *TVal : 0.5) * P.Value->AsNumber();
+				}
+			}
+			const TSharedPtr<FJsonObject>* MB = nullptr;
+			if ((*TypeCfg)->TryGetObjectField(TEXT("mood_boosts"), MB))
+			{
+				double Boost = 0.0;
+				if ((*MB)->TryGetNumberField(MoodLabel, Boost))
+				{
+					Score += Boost;
+				}
+			}
+			double Extra = 0.0;
+			if (C.bPriorDay && ((*TypeCfg)->TryGetNumberField(TEXT("stale_day_bonus"), Extra) || (*TypeCfg)->TryGetNumberField(TEXT("prior_day_bonus"), Extra)))
+			{
+				Score += Extra;
+			}
+			if (C.bStrong && ((*TypeCfg)->TryGetNumberField(TEXT("salience_bonus"), Extra) || (*TypeCfg)->TryGetNumberField(TEXT("strong_bonus"), Extra)))
+			{
+				Score += Extra;
+			}
+			if (C.Type == TEXT("gossip") && MoodLabel != TEXT("uneasy") && MoodLabel != TEXT("irritable") && MoodLabel != TEXT("scared"))
+			{
+				double SecPen = 0.0;
+				if ((*TypeCfg)->TryGetNumberField(TEXT("secret_penalty"), SecPen))
+				{
+					const double* SVal = Values.Find(TEXT("secrets"));
+					Score -= SecPen * (SVal ? *SVal : 0.0);
+				}
+			}
+			if (C.Type == TEXT("day_event") && Acq.Conversations <= 0)
+			{
+				double FirstPen = 0.0;
+				if ((*TypeCfg)->TryGetNumberField(TEXT("first_meeting_penalty"), FirstPen))
+				{
+					Score -= FirstPen;
+				}
+			}
+		}
+		if (AlreadyRaised && AlreadyRaised->Contains(C.Key))
+		{
+			Score -= RepeatPenalty;
+		}
+		const FString SeedStr = FString::Printf(TEXT("%s|%s|%d|%d|%s"), *Id, *Who, Day, Acq.Conversations, *C.Key);
+		const uint32 Hash = FCrc::StrCrc32(*SeedStr);
+		const double Unit = (static_cast<double>(Hash % 10001u) / 5000.0) - 1.0;
+		Score += Unit * JitterRange;
+
+		if (Score >= MinScore && (!Best || Score > BestScore))
+		{
+			BestScore = Score;
+			Best = &C;
+		}
+	}
+
+	FConversationHook Chosen;
+	Chosen.ConversationId = CurConvId;
+	if (Best)
+	{
+		Chosen.Key = Best->Key;
+		Chosen.Kind = Best->Type;
+		Chosen.Sentence = Best->Sentence;
+		Chosen.Keywords = ExtractHookKeywords(Best->Sentence, Who, Npc->DisplayName);
+		Chosen.bActiveForBrief = true;
+		UE_LOG(LogVillageLLM, Log, TEXT("[%s] conversation hook (%s, %.2f, mood=%s): %s"),
+			*Id, *Chosen.Kind, BestScore, *MoodLabel, *Chosen.Sentence);
+	}
+	if (CurConvId > 0)
+	{
+		return &ConversationHooks.Add(Id, MoveTemp(Chosen));
+	}
+	return Best ? &ConversationHooks.Add(Id, MoveTemp(Chosen)) : nullptr;
+}
+
+void UVillageDialogueSubsystem::AdvanceHookForNewTurn(const FString& EntityID)
+{
+	if (FConversationHook* Hook = ConversationHooks.Find(EntityID))
+	{
+		if (Hook->PromptedReplies >= 1 && (Hook->bRaised || Hook->PromptedReplies >= 2))
+		{
+			Hook->bActiveForBrief = false;
+		}
+	}
+}
+
+void UVillageDialogueSubsystem::ObserveHookReply(const FString& EntityID, const FString& Dialogue)
+{
+	if (FConversationHook* Hook = ConversationHooks.Find(EntityID))
+	{
+		++Hook->PromptedReplies;
+		if (!Hook->bRaised && Hook->bActiveForBrief && ReplyRaisesHook(Dialogue, Hook->Keywords))
+		{
+			Hook->bRaised = true;
+			if (!Hook->Key.IsEmpty())
+			{
+				RaisedHookKeys.FindOrAdd(EntityID).Add(Hook->Key);
+			}
+			UE_LOG(LogVillageLLM, Log, TEXT("[%s] hook raised in reply %d (%s)"), *EntityID, Hook->PromptedReplies, *Hook->Key);
+		}
+	}
+}
+
 FString UVillageDialogueSubsystem::BuildSystemPrompt(const AVillageCharacter* Npc, const FVillageAppraisal& Appraisal) const
 {
 	FString Persona = Npc->Persona.IsEmpty()
@@ -345,9 +795,25 @@ FString UVillageDialogueSubsystem::BuildSystemPrompt(const AVillageCharacter* Np
 	{
 		Mood = Life->MoodLine(Npc->EntityID) + Life->BeliefLine(Npc->EntityID); // and what it thinks of the player, and why (spec TH4)
 	}
+	FString HookCue;
+	if (!Appraisal.bEnds)
+	{
+		if (const FConversationHook* Hook = EnsureConversationHook(Npc); Hook && Hook->bActiveForBrief && !Hook->Sentence.IsEmpty())
+		{
+			const FString File = TEXT("prompts/brief.json");
+			if (const TSharedPtr<FJsonObject> B = VillageData::Json(File); B.IsValid())
+			{
+				const FString CueT = VillageData::Str(B, TEXT("on_your_mind_cue"), File);
+				if (!CueT.IsEmpty())
+				{
+					HookCue = TEXT("\n") + CueT.Replace(TEXT("{hook}"), *Hook->Sentence).TrimEnd();
+				}
+			}
+		}
+	}
 	// The reply prompt starts with the brief (T-050, design §3), replacing the separate never_met/met_before, neighbours, goods and NOW lines it duplicates.
 	return Brief + TEXT("\n") + Persona + TEXT("\n\n") + Work + VillageCapabilities::AbilitiesLine() + Mood + VillagePrompts::JustNow(Appraisal.Sentiment, Appraisal.bApologised)
-		+ Appraisal.Notes + TEXT("\n") + VillagePrompts::Rules(Npc->DisplayName);
+		+ Appraisal.Notes + TEXT("\n") + VillagePrompts::Rules(Npc->DisplayName) + HookCue;
 }
 
 void UVillageDialogueSubsystem::RequestDialogue(const AVillageCharacter* Npc, const FString& PlayerLine, TFunction<void(const FVillageNPCResponse&)> OnDone)
@@ -469,6 +935,7 @@ void UVillageDialogueSubsystem::ContinueDialogue(const AVillageCharacter* Npc, c
 			FVillageAppraisal Read = Appraisal;
 			Read.Notes += Notes;
 			Self->AfterJudged(WeakNpc.Get(), Id, OwnWords, Read);
+			Self->AdvanceHookForNewTurn(Id);
 			Self->SendDialogue(WeakNpc, Id, PlayerLine, Read, OnDone);
 		}
 	});
@@ -521,6 +988,11 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 		Fail.Error = TEXT("NPC went away");
 		OnDone(Fail);
 		return;
+	}
+
+	if (FConversationHook* Hook = ConversationHooks.Find(Id); Hook && bEnds)
+	{
+		Hook->bActiveForBrief = false;
 	}
 
 	FVillageLLMRequest Req;
@@ -733,6 +1205,7 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 				FJsonSerializer::Serialize(Stored, TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&StoredJson));
 				H.Add({TEXT("assistant"), StoredJson});
 				Self->RecordVariety(Id, bIsOpener, bIsFarewell, R.Dialogue);
+				Self->ObserveHookReply(Id, R.Dialogue);
 				Self->ApplyActions(WeakNpc.Get(), Id, R);
 			}
 			else if (H.Num() > 0 && H.Last().Role == TEXT("user"))
@@ -1372,5 +1845,6 @@ void UVillageDialogueSubsystem::RequestAction(const AVillageCharacter* Npc, cons
 	// has to phrase the NPC's reaction (half the model calls of a typed line).
 	const VillagePrompts::FAppraisalOutcome NeutralOutcome;
 	const FVillageAppraisal Appraisal = ApplyRules(Id, Line, NeutralOutcome, true, &Action);
+	AdvanceHookForNewTurn(Id);
 	SendDialogue(TWeakObjectPtr<const AVillageCharacter>(Npc), Id, Line, Appraisal, MoveTemp(OnDone));
 }

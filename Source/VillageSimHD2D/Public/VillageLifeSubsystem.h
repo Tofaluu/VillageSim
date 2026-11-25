@@ -70,6 +70,18 @@ public:
 	FString BriefNeighboursLines(const FString& SelfId) const;
 	/** T-050 (spec CV10): between_activity text when EntityId has an agreed shared activity with the player (empty if none). */
 	FString BriefTogetherPromise(const FString& EntityId) const;
+	/** T-054 part 2: one real event from today's life log for hook selection. */
+	struct FHookDayEvent
+	{
+		FString Key;
+		FString Kind;
+		FString Sentence;
+		double Salience = 0.0;
+	};
+	/** T-054 part 2: traits, values and current mood label from the live life state. */
+	bool TraitsAndMood(const FString& EntityId, TMap<FString, double>& OutTraits, TMap<FString, double>& OutValues, FString& OutMoodLabel) const;
+	/** T-054 part 2: real events from today in Sim->Log for EntityId. */
+	TArray<FHookDayEvent> DayEvents(const FString& EntityId) const;
 	/** Spec PO2: whether the villager, arrived for Activity, wants to sit (FVillageLife::SitScore). */
 	FVillageLife::FSit SitScore(const FString& EntityId, const FString& Activity) const;
 	/** Spec PO2: how far from its goal a seat may be (data/life.json poses.reach_cm). */

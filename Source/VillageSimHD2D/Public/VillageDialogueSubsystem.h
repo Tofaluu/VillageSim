@@ -84,6 +84,8 @@ public:
 	{
 		History.Empty();
 		ConversationVoices.Empty();
+		ConversationHooks.Empty();
+		RaisedHookKeys.Empty();
 		RecentOpeners.Empty();
 		RecentFarewells.Empty();
 	}
@@ -105,6 +107,7 @@ public:
 	{
 		History.Remove(EntityID);
 		ConversationVoices.Remove(EntityID);
+		ConversationHooks.Remove(EntityID);
 	}
 
 	/** T-050 (design §3, spec CV10): the brief of what is true right now for Npc, from prompts/brief.json and game state. */
@@ -182,10 +185,26 @@ private:
 		int32 PartingIndex = INDEX_NONE;
 		FString CuriousKey;
 	};
+	struct FConversationHook
+	{
+		int32 ConversationId = 0;
+		FString Key;
+		FString Kind;
+		FString Sentence;
+		TArray<FString> Keywords;
+		int32 PromptedReplies = 0;
+		bool bRaised = false;
+		bool bActiveForBrief = false;
+	};
 	mutable TMap<FString, FConversationVoice> ConversationVoices;
+	mutable TMap<FString, FConversationHook> ConversationHooks;
+	TMap<FString, TSet<FString>> RaisedHookKeys;
 	TMap<FString, TArray<FString>> RecentOpeners;
 	TMap<FString, TArray<FString>> RecentFarewells;
 	void RecordVariety(const FString& EntityID, bool bOpener, bool bFarewell, const FString& Dialogue);
+	const FConversationHook* EnsureConversationHook(const AVillageCharacter* Npc) const;
+	void AdvanceHookForNewTurn(const FString& EntityID);
+	void ObserveHookReply(const FString& EntityID, const FString& Dialogue);
 
 	static constexpr int32 MaxHistoryMessages = 12; // 6 exchanges
 	static constexpr int32 MaxRecentVariety = 5;

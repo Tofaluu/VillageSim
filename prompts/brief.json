@@ -33,7 +33,8 @@
   "between_activity": "you agreed {when} to {activity} with them",
   "between_message": "{sender} asked them to bring you word; it has not reached you yet",
 
-  "on_your_mind": "- On your mind about them: {hook}.",
+  "on_your_mind": "- On your mind: {hook}",
+  "on_your_mind_cue": "JUST NOW: this is on your mind: \"{hook}\". Bring it up with them in your reply, saying plainly what it is.\n",
 
   "_period_names": "from prompts/memory_section.json periods.",
   "_player": "{player} is their name when the villager knows it (told or heard), otherwise 'the traveller'.",

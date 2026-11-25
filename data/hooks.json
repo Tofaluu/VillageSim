@@ -1,0 +1,73 @@
+{
+  "_comment": "T-054 part 2: weights for picking at most one conversation hook per conversation from real state (no fixed type order; chosen through traits and current mood).",
+  "min_score": 0.35,
+  "repeat_penalty": 0.45,
+  "jitter_range": 0.06,
+  "types": {
+    "open_work": {
+      "base": 0.46,
+      "trait_weights": {
+        "diligence": 0.35,
+        "stability": -0.20,
+        "sociability": 0.05
+      },
+      "mood_boosts": {
+        "uneasy": 0.28,
+        "irritable": 0.22,
+        "tired": 0.15,
+        "scared": 0.10,
+        "cheerful": 0.12,
+        "content": 0.10
+      },
+      "stale_day_bonus": 0.15
+    },
+    "told_player": {
+      "base": 0.42,
+      "trait_weights": {
+        "sociability": 0.25,
+        "temper": -0.15,
+        "stability": 0.15
+      },
+      "mood_boosts": {
+        "grateful": 0.30,
+        "hurt": 0.25,
+        "sad": 0.18,
+        "cheerful": 0.15,
+        "content": 0.08
+      },
+      "prior_day_bonus": 0.15,
+      "salience_bonus": 0.12
+    },
+    "gossip": {
+      "base": 0.36,
+      "trait_weights": {
+        "sociability": 0.45,
+        "bravery": -0.05
+      },
+      "secret_penalty": 0.15,
+      "mood_boosts": {
+        "cheerful": 0.22,
+        "scared": 0.20,
+        "uneasy": 0.16,
+        "irritable": 0.16
+      },
+      "strong_bonus": 0.14
+    },
+    "day_event": {
+      "base": 0.24,
+      "trait_weights": {
+        "diligence": 0.18,
+        "sociability": 0.15,
+        "temper": 0.10
+      },
+      "mood_boosts": {
+        "proud": 0.24,
+        "irritable": 0.22,
+        "sad": 0.20,
+        "cheerful": 0.18,
+        "tired": 0.16
+      },
+      "first_meeting_penalty": 0.30
+    }
+  }
+}

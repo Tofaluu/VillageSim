@@ -1369,6 +1369,111 @@ FString UVillageLifeSubsystem::BriefTogetherPromise(const FString& EntityId) con
 	return FString::Printf(TEXT("you agreed earlier today to %s with them"), *What);
 }
 
+bool UVillageLifeSubsystem::TraitsAndMood(const FString& EntityId, TMap<FString, double>& OutTraits, TMap<FString, double>& OutValues, FString& OutMoodLabel) const
+{
+	const FVillageLife::FVillager* Vil = Find(EntityId);
+	if (!Vil)
+	{
+		return false;
+	}
+	OutTraits = Vil->Traits;
+	OutValues = Vil->Values;
+	OutMoodLabel = Vil->MoodLabel;
+	return true;
+}
+
+TArray<UVillageLifeSubsystem::FHookDayEvent> UVillageLifeSubsystem::DayEvents(const FString& EntityId) const
+{
+	TArray<FHookDayEvent> Out;
+	if (!Sim.IsValid() || EntityId.IsEmpty())
+	{
+		return Out;
+	}
+	const int32 Today = Sim->Day();
+	const TMap<FString, FString> Names = VillagerNames();
+	auto DisplayOf = [&Names](const FString& Id) -> FString
+	{
+		const FString* N = Names.Find(Id);
+		return N && !N->IsEmpty() ? *N : Id;
+	};
+	auto FieldOf = [](const FVillageLife::FLogEntry& E, const TCHAR* Key) -> FString
+	{
+		for (const TPair<FString, FString>& F : E.Fields)
+		{
+			if (F.Key == Key)
+			{
+				return F.Value;
+			}
+		}
+		return FString();
+	};
+	for (const FVillageLife::FLogEntry& E : Sim->Log)
+	{
+		if (E.Who != EntityId || static_cast<int32>(E.Minute / 1440 + 1) != Today)
+		{
+			continue;
+		}
+		if (E.Kind == TEXT("small_event"))
+		{
+			const FString What = FieldOf(E, TEXT("what"));
+			if (!What.IsEmpty())
+			{
+				FHookDayEvent Ev;
+				Ev.Key = FString::Printf(TEXT("day:small:%lld:%s"), E.Minute, *What);
+				Ev.Kind = E.Kind;
+				Ev.Sentence = FString::Printf(TEXT("Earlier today, %s."), *What);
+				Ev.Salience = 0.18;
+				Out.Add(MoveTemp(Ev));
+			}
+		}
+		else if (E.Kind == TEXT("fetch_arrived"))
+		{
+			const FString Item = FieldOf(E, TEXT("item")).Replace(TEXT("_"), TEXT(" "));
+			const FString Sup = DisplayOf(FieldOf(E, TEXT("supplier")));
+			if (!Item.IsEmpty() && !Sup.IsEmpty())
+			{
+				FHookDayEvent Ev;
+				Ev.Key = FString::Printf(TEXT("day:fetch:%lld:%s"), E.Minute, *Item);
+				Ev.Kind = E.Kind;
+				Ev.Sentence = FString::Printf(TEXT("Earlier today, you went to %s for %s."), *Sup, *Item);
+				Ev.Salience = 0.16;
+				Out.Add(MoveTemp(Ev));
+			}
+		}
+		else if (E.Kind == TEXT("warns"))
+		{
+			const FString Target = DisplayOf(FieldOf(E, TEXT("target")));
+			const FString Reason = FieldOf(E, TEXT("reason"));
+			if (!Target.IsEmpty())
+			{
+				FHookDayEvent Ev;
+				Ev.Key = FString::Printf(TEXT("day:warn:%lld:%s"), E.Minute, *Target);
+				Ev.Kind = E.Kind;
+				Ev.Sentence = Reason.IsEmpty()
+					? FString::Printf(TEXT("Earlier today, you spoke with %s in concern."), *Target)
+					: FString::Printf(TEXT("Earlier today, you warned %s because %s."), *Target, *Reason);
+				Ev.Salience = 0.20;
+				Out.Add(MoveTemp(Ev));
+			}
+		}
+		else if (E.Kind == TEXT("talk"))
+		{
+			const FString Other = DisplayOf(FieldOf(E, TEXT("other")));
+			const double Outcome = FCString::Atod(*FieldOf(E, TEXT("outcome")));
+			if (!Other.IsEmpty() && FMath::Abs(Outcome) >= 0.25)
+			{
+				FHookDayEvent Ev;
+				Ev.Key = FString::Printf(TEXT("day:talk:%lld:%s"), E.Minute, *Other);
+				Ev.Kind = E.Kind;
+				Ev.Sentence = FString::Printf(TEXT("Earlier today, you talked with %s."), *Other);
+				Ev.Salience = 0.10;
+				Out.Add(MoveTemp(Ev));
+			}
+		}
+	}
+	return Out;
+}
+
 FVillageLife::FSit UVillageLifeSubsystem::SitScore(const FString& EntityId, const FString& Activity) const
 {
 	return Sim.IsValid() ? Sim->SitScore(EntityId, Activity) : FVillageLife::FSit();

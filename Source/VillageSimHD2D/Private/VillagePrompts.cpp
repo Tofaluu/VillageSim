@@ -1118,7 +1118,30 @@ namespace VillagePrompts
 		const bool bBadVal = TV.IsEmpty() || TV.Contains(TEXT("?")) || TVLower == TEXT("none") || TVLower == TEXT("unknown")
 			|| TVLower == TEXT("nothing") || TVLower == TEXT("traveller") || TVLower == TEXT("traveler")
 			|| (!NpcName.IsEmpty() && TVLower == NpcName.TrimStartAndEnd().ToLower());
-		if ((TF == TEXT("name") || TF == TEXT("origin") || TF == TEXT("purpose")) && !bBadVal)
+		auto ContentWords = [](const FString& Text)
+		{
+			TArray<FString> Words;
+			FString Word;
+			auto Finish = [&]()
+			{
+				if (!Word.IsEmpty() && Word != TEXT("a") && Word != TEXT("an") && Word != TEXT("the")
+					&& Word != TEXT("of") && Word != TEXT("from")) { Words.Add(Word); }
+				Word.Reset();
+			};
+			for (TCHAR Ch : Text.ToLower())
+			{
+				if (FChar::IsAlnum(Ch)) { Word.AppendChar(Ch); }
+				else { Finish(); }
+			}
+			Finish();
+			return Words;
+		};
+		const TArray<FString> LineWords = ContentWords(PlayerLine);
+		const TArray<FString> ValueWords = ContentWords(TV);
+		bool bGrounded = !ValueWords.IsEmpty();
+		for (const FString& Word : ValueWords) { if (!LineWords.Contains(Word)) { bGrounded = false; break; } }
+		if ((TF == TEXT("name") || TF == TEXT("origin") || TF == TEXT("purpose")) && !bBadVal
+			&& Act != TEXT("question") && Act != TEXT("request") && bGrounded)
 		{
 			Out.TellsField = TF;
 			Out.TellsValue = TV;

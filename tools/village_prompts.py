@@ -138,7 +138,23 @@ def resolve_appraisal(npc_name, player_line, raw):
         or tv_lower in ("none", "unknown", "nothing", "traveller", "traveler")
         or (npc_name and tv_lower == npc_name.strip().lower())
     )
-    if tf in ("name", "origin", "purpose") and not bad_val:
+    def content_words(text):
+        words = []
+        word = ""
+        for char in text.lower():
+            if char.isalnum():
+                word += char
+            elif word:
+                words.append(word)
+                word = ""
+        if word:
+            words.append(word)
+        return [w for w in words if w not in ("a", "an", "the", "of", "from")]
+
+    line_words = set(content_words(player_line or ""))
+    value_words = content_words(tv)
+    grounded = bool(value_words) and all(w in line_words for w in value_words)
+    if tf in ("name", "origin", "purpose") and not bad_val and act not in ("question", "request") and grounded:
         out["tells_field"] = tf
         out["tells_value"] = tv
     else:

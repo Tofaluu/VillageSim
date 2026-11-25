@@ -1047,5 +1047,5 @@
     }
   ],
   "judge_effort": "low",
-  "judge_model_comment": "Hosted Claude judge (owner, 2026-11-23); testing only, never in the game. Owner 2026-11-25: keep it cheap, no Opus: Sonnet 5.5 at low effort calibrated 26/26 (Haiku 5.5 24/26, 22/26, 24/26 at low/medium/high; Opus 5.5 medium 26/26 was the earlier judge). Calibration is cached in Saved/eval/judge_calibration.json; calls go through the Batches API (half price). Needs ANTHROPIC_API_KEY or `ant auth login`. A local Ollama name (e.g. gemma4:12b-it-q4_K_M, 25/26 on calibration) still works offline."
+  "judge_model_comment": "Hosted Claude judge (owner, 2026-11-23); testing only, never in the game. Owner 2026-11-25: keep it cheap, no Opus: Sonnet 5.5 at low effort calibrated 26/26 (Haiku 5.5 24/26, 22/26, 24/26 at low/medium/high; Opus 5.5 medium 26/26 was the earlier judge). Calibration is cached in Saved/eval/judge_calibration.json; calls go through the Batches API (half price). Needs the API key in Saved/anthropic_key.txt (gitignored; owner 2026-11-25: never a global environment variable). A local Ollama name (e.g. gemma4:12b-it-q4_K_M, 25/26 on calibration) still works offline."
 }

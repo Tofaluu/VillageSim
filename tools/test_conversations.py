@@ -38,6 +38,7 @@ ROOT = te.ROOT
 SCEN = os.path.join(ROOT, "tools", "conversation_scenarios.json")
 OUT_DIR = os.path.join(ROOT, "Saved", "eval", "conversations")
 CALIB_CACHE = os.path.join(ROOT, "Saved", "eval", "judge_calibration.json")
+KEY_FILE = os.path.join(ROOT, "Saved", "anthropic_key.txt")  # the judge's API key; gitignored
 OLLAMA = os.environ.get("VILLAGE_OLLAMA_URL", "http://127.0.0.1:11434") + "/api/chat"
 STAMP = re.compile(r"^\[(\d{4})\.(\d\d)\.(\d\d)-(\d\d)\.(\d\d)\.(\d\d):(\d{3})\]")
 
@@ -372,7 +373,13 @@ class Suite:
     def claude(self):
         if not hasattr(self, "_claude"):
             import anthropic
-            self._claude = anthropic.Anthropic()
+            # owner, 2026-11-25: the key lives only in Saved/anthropic_key.txt (gitignored), never in the global
+            # environment, so no other program (e.g. a new Claude Code session) bills the API by accident
+            key = None
+            if os.path.exists(KEY_FILE):
+                with open(KEY_FILE, encoding="utf-8") as f:
+                    key = f.read().strip() or None
+            self._claude = anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
         return self._claude
 
     def judge_many(self, reqs):
@@ -403,7 +410,7 @@ class Suite:
 
     def judge_chat(self, system, user, schema, num_ctx):
         """One judge call returning JSON text. A judge_model starting 'claude-' uses the Anthropic API (owner, 2026-11-23:
-        a hosted judge, for testing only, never in the game; key from ANTHROPIC_API_KEY or `ant auth login`). Any other
+        a hosted judge, for testing only, never in the game; key from Saved/anthropic_key.txt). Any other
         name is a local Ollama model."""
         model = self.data["judge_model"]
         if model.startswith("claude-"):

@@ -328,59 +328,6 @@ FString UVillageMemorySubsystem::RecordEventText(const FString& EventKey, const 
 	return T;
 }
 
-bool UVillageMemorySubsystem::IsAcquaintanceOnlyLine(const FString& PlayerLine)
-{
-	FString Rem = PlayerLine;
-	bool bMatched = false;
-	auto StripPat = [&](const FString& Pat, bool bCaseInsensitive)
-	{
-		FRegexMatcher M(FRegexPattern(Pat, bCaseInsensitive ? ERegexPatternFlags::CaseInsensitive : ERegexPatternFlags::None), Rem);
-		TArray<TPair<int32, int32>> Spans;
-		while (M.FindNext())
-		{
-			Spans.Add({M.GetMatchBeginning(), M.GetMatchEnding()});
-			bMatched = true;
-		}
-		for (int32 i = Spans.Num() - 1; i >= 0; --i)
-		{
-			Rem = Rem.Left(Spans[i].Key) + TEXT(" ") + Rem.Mid(Spans[i].Value);
-		}
-	};
-	StripPat(TEXT("\\b(?:my name is|my name's|my names|you can call me|call me)\\s+[A-Za-z][a-z]{1,20}\\b"), true);
-	StripPat(TEXT("\\b(?:I am|I'm|Im)\\s+[A-Z][a-z]{1,20}\\b"), false);
-	StripPat(TEXT("\\b(?:i've come|i have come|i came|i'm here|i am here|i'm|i am|im)\\b[^.?]*?\\b(?:to look for|looking for|to search for|searching for|to find|trying to find|seeking)\\s+[^.,;!?]+"), true);
-	StripPat(TEXT("\\b(?:i've come from|i have come from|i came from|i come from|i'm from|i am from|i hail from|travelled from|traveled from)\\s+[^.,;!?]+"), true);
-	if (!bMatched)
-	{
-		return false;
-	}
-	static const TSet<FString> Filler = {
-		TEXT("hello"), TEXT("hi"), TEXT("hey"), TEXT("good"), TEXT("morning"), TEXT("afternoon"), TEXT("evening"),
-		TEXT("by"), TEXT("the"), TEXT("way"), TEXT("there"), TEXT("well"), TEXT("so"), TEXT("and"), TEXT("nice"),
-		TEXT("to"), TEXT("meet"), TEXT("you"), TEXT("please"), TEXT("im"), TEXT("i'm"), TEXT("i"), TEXT("am"),
-		TEXT("traveller"), TEXT("traveler"), TEXT("here"), TEXT("today")
-	};
-	TArray<FString> Words;
-	Rem.ParseIntoArrayWS(Words);
-	int32 Content = 0;
-	for (FString W : Words)
-	{
-		FString Alpha;
-		for (const TCHAR C : W.ToLower())
-		{
-			if (FChar::IsAlpha(C) || C == TEXT('\''))
-			{
-				Alpha.AppendChar(C);
-			}
-		}
-		if (!Alpha.IsEmpty() && !Filler.Contains(Alpha))
-		{
-			++Content;
-		}
-	}
-	return Content <= 1;
-}
-
 FString UVillageMemorySubsystem::DisplayNameForRecord(const FString& NpcId, const FString& EntityId) const
 {
 	if (EntityId.IsEmpty() || EntityId == TEXT("player"))
@@ -783,82 +730,77 @@ void UVillageMemorySubsystem::NoteConversationLine(const FString& NpcId, const F
 	}
 	EnsureConversationId(NpcId);
 	LastConversationLine.Add(NpcId, Now);
+}
 
-	static const TArray<FString> NotNames = {
-		TEXT("here"), TEXT("back"), TEXT("new"), TEXT("looking"), TEXT("searching"), TEXT("seeking"), TEXT("trying"), TEXT("going"), TEXT("coming"),
-		TEXT("asking"), TEXT("wondering"), TEXT("just"), TEXT("only"), TEXT("sorry"), TEXT("afraid"), TEXT("glad"), TEXT("pleased"), TEXT("happy"),
-		TEXT("fine"), TEXT("good"), TEXT("well"), TEXT("ready"), TEXT("sure"), TEXT("done"), TEXT("finished"), TEXT("lost"), TEXT("tired"), TEXT("hungry"),
-		TEXT("thirsty"), TEXT("from"), TEXT("not"), TEXT("your"), TEXT("still"), TEXT("also"), TEXT("very"), TEXT("quite"), TEXT("rather"), TEXT("about"),
-		TEXT("learning")
-	};
-	FVillageAcquaintance& Acq = Records.FindOrAdd(NpcId).Acquaintances.FindOrAdd(TEXT("player"));
-	bool bChanged = false;
-
-	auto TryExtractName = [&](const FString& Pat, bool bCaseInsensitive) -> FString
+bool UVillageMemorySubsystem::RecordTells(const FString& NpcId, const FString& Field, const FString& Value, const FString& TargetId)
+{
+	if (NpcId.IsEmpty())
 	{
-		FRegexMatcher M(FRegexPattern(Pat, bCaseInsensitive ? ERegexPatternFlags::CaseInsensitive : ERegexPatternFlags::None), PlayerLine);
-		while (M.FindNext())
+		return false;
+	}
+	const FString Key = Field.TrimStartAndEnd().ToLower();
+	if (Key != TEXT("name") && Key != TEXT("origin") && Key != TEXT("purpose"))
+	{
+		return false;
+	}
+	FString Val = Value.TrimStartAndEnd();
+	while (!Val.IsEmpty() && (Val.EndsWith(TEXT(".")) || Val.EndsWith(TEXT(",")) || Val.EndsWith(TEXT(";")) || Val.EndsWith(TEXT("!")) || Val.EndsWith(TEXT("?"))))
+	{
+		Val.LeftChopInline(1);
+		Val.TrimEndInline();
+	}
+	const FString Lower = Val.ToLower();
+	if (Val.IsEmpty() || Val.Contains(TEXT("?")) || Lower == TEXT("none") || Lower == TEXT("unknown") || Lower == TEXT("nothing")
+		|| Lower == TEXT("traveller") || Lower == TEXT("traveler") || Lower == TEXT("stranger"))
+	{
+		return false;
+	}
+	FVillageAcquaintance& Acq = Records.FindOrAdd(NpcId).Acquaintances.FindOrAdd(TargetId.IsEmpty() ? TEXT("player") : TargetId);
+	FVillageAcquaintanceField* Dst = nullptr;
+	if (Key == TEXT("name"))
+	{
+		if (Val.Len() < 2 || Val.Len() > 24)
 		{
-			const FString Raw = M.GetCaptureGroup(1).TrimStartAndEnd();
-			if (Raw.Len() >= 2 && !NotNames.Contains(Raw.ToLower()))
-			{
-				return Raw.Left(1).ToUpper() + Raw.Mid(1).ToLower();
-			}
+			return false;
 		}
-		return FString();
-	};
-	FString FoundName = TryExtractName(TEXT("\\b(?:my name is|my name's|my names|you can call me|call me)\\s+([A-Za-z][a-z]{1,20})\\b"), true);
-	if (FoundName.IsEmpty())
-	{
-		FoundName = TryExtractName(TEXT("\\b(?:I am|I'm|Im)\\s+([A-Z][a-z]{1,20})\\b"), false);
-	}
-	if (!FoundName.IsEmpty())
-	{
-		Acq.Name.Value = FoundName;
-		Acq.Name.Source.Reset();
-		Acq.Name.Day = CurrentDay;
-		Acq.Name.Hour = Hour;
-		bChanged = true;
-	}
-
-	static const FString PatOrigin = TEXT("\\b(?:i've come from|i have come from|i came from|i come from|i'm from|i am from|i hail from|travelled from|traveled from)\\s+([^.,;!?]+?)(?=\\s+(?:to\\s+(?:look|find|search|seek|ask|see|meet|get|buy|sell|work|help|visit|bring|fetch|deliver|stay|live)|looking\\s+for|searching\\s+for|because\\b|and\\s+i\\b)|[.,;!?]|$)");
-	{
-		FRegexMatcher M(FRegexPattern(PatOrigin, ERegexPatternFlags::CaseInsensitive), PlayerLine);
-		if (M.FindNext())
+		TArray<FString> Parts;
+		Val.ParseIntoArrayWS(Parts);
+		if (Parts.Num() == 0 || Parts.Num() > 3)
 		{
-			const FString Val = M.GetCaptureGroup(1).TrimStartAndEnd();
-			if (!Val.IsEmpty() && !Val.Contains(TEXT("?")))
-			{
-				Acq.Origin.Value = Val;
-				Acq.Origin.Source.Reset();
-				Acq.Origin.Day = CurrentDay;
-				Acq.Origin.Hour = Hour;
-				bChanged = true;
-			}
+			return false;
 		}
-	}
-	static const FString PatPurpose = TEXT("\\b(?:i've come|i have come|i came|i'm here|i am here|i'm|i am|im)\\b[^.?]*?\\b(?:to look for|looking for|to search for|searching for|to find|trying to find|seeking)\\s+([^.,;!?]+)");
-	if (!PlayerLine.TrimEnd().EndsWith(TEXT("?")))
-	{
-		FRegexMatcher M(FRegexPattern(PatPurpose, ERegexPatternFlags::CaseInsensitive), PlayerLine);
-		if (M.FindNext())
+		for (FString& P : Parts)
 		{
-			FString Val = M.GetCaptureGroup(1).TrimStartAndEnd();
-			if (!Val.IsEmpty() && !Val.Contains(TEXT("?")))
-			{
-				Val.ReplaceInline(TEXT("my "), TEXT("their "), ESearchCase::IgnoreCase);
-				Acq.Purpose.Value = TEXT("to look for ") + Val;
-				Acq.Purpose.Source.Reset();
-				Acq.Purpose.Day = CurrentDay;
-				Acq.Purpose.Hour = Hour;
-				bChanged = true;
-			}
+			P = P.Left(1).ToUpper() + P.Mid(1).ToLower();
 		}
+		Val = FString::Join(Parts, TEXT(" "));
+		Dst = &Acq.Name;
 	}
-	if (bChanged)
+	else if (Key == TEXT("origin"))
 	{
-		Save();
+		if (Lower.StartsWith(TEXT("from ")))
+		{
+			Val = Val.Mid(5).TrimStartAndEnd();
+		}
+		if (Val.IsEmpty())
+		{
+			return false;
+		}
+		Dst = &Acq.Origin;
 	}
+	else
+	{
+		Val = TEXT(" ") + Val + TEXT(" ");
+		Val.ReplaceInline(TEXT(" my "), TEXT(" their "), ESearchCase::IgnoreCase);
+		Val.TrimStartAndEndInline();
+		Dst = &Acq.Purpose;
+	}
+	Dst->Value = Val;
+	Dst->Source.Reset();
+	Dst->Day = CurrentDay;
+	Dst->Hour = Hour;
+	Save();
+	return true;
 }
 
 FVillageAcquaintance UVillageMemorySubsystem::GetAcquaintance(const FString& NpcId, const FString& TargetId) const

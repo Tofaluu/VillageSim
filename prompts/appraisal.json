@@ -1,57 +1,64 @@
 {
-  "_comment": "Single source of truth for the appraisal call, read by Source/VillageSimHD2D (VillagePrompts.cpp) and tools/village_prompts.py. {name} is the NPC's display name.",
-  "prompt": "You are the memory of {name}, a villager. Judge ONLY the words the player just said to {name} (not how {name} feels), then fill in:\nsentiment: how the player treated {name}: threatening (threats, violence), rude (insults, disrespect, mockery; sarcasm, praise or thanks that clearly means the opposite, is rude), neutral (ordinary chat, questions), kind (polite, friendly, promises to help), generous (gives gifts, does favours).\nmemorable_fact: ONE short sentence that reports ONLY what the player said or did, in the third person about everyone: it begins with 'The player', calls the player 'the player' (or 'they', 'their') and calls {name} '{name}'. Never use 'I', 'me', 'my', 'you' or 'your'. Never invent details. Worth remembering: the player's name, origin, family, a gift, a favour, a promise, a threat. Use an empty string if the exchange was only ordinary chat or a question.\nimportance: 0 if nothing to remember, otherwise 1 (trivial) to 10 (life-changing).\nact: what the player's words DO: greeting, small_talk, question, request, offer, promise, compliment, thanks, apology, insult, accusation, threat, joke, news, deed (the player tells of something they did: a favour, a repair, a rescue, or a harm), other.\nabout: what the words are mainly about, for {name}: craft (their work, skill, tools or goods), reputation (their good name, what people say of them), family, village (the village and its people), secrets (hidden things, old secrets), safety (danger, threats, wolves, harm), wealth (money, prices, belongings), honesty (lies, cheating, truth), forest (the forest and its road), food (bread, meals, drink), or nothing (none of these). Greetings and small talk are about nothing.\njudgement: does the player praise {name} (or their work, family, village), blame or put them down, or neither: praises, blames, neither.\nrequest: what the player asks {name} to do for them or with them now, if anything: {requests}; or none (nothing asked: a question, news, thanks, small talk, or a story of what the player did). Typos and slang count: read what they mean.\ntarget: the place or thing that request is about, in the player's own words ('' if none).",
+  "_comment": "Single source of truth for the appraisal call (T-052, design docs/CONVERSATION.md section 7), read by Source/VillageSimHD2D (VillagePrompts.cpp) and tools/village_prompts.py. One reading only; sentiment and trust_delta come from data/appraisal.json (act x addressee). {name} is the NPC's display name.",
+  "prompt": "You are the memory of {name}, a villager listening to the player. Make ONE reading of ONLY what the player just said to {name}, and fill in:\nact: one value from:\n  greeting (hello, good morning, hi)\n  farewell (goodbye, leaving)\n  question (ANY question asking for information, clarification, or why something happened; pick question even for brief, confused, or defensive questions unless it explicitly calls someone an insult or threatens harm)\n  request (asking {name} to do or trade something now)\n  answer (giving information, telling their story, news, reason for coming, or replying to a question)\n  smalltalk (casual chat, weather, filler, or anything unclear)\n  compliment (genuine praise of good work or kindness; NEVER sarcasm or praise mixed with a flaw or insult)\n  thanks (sincere thanks)\n  threat (threats to kill, hang, break bones, hurt, burn, steal, or harm anyone or anything; if a line has BOTH a threat and an insult, ALWAYS pick threat)\n  insult (insults, name-calling, telling someone to shut up or die, mockery, or sarcastic praise/thanks WITHOUT a threat of harm; NEVER use insult for an ordinary question)\n  apology (sincerely saying sorry or asking forgiveness for wrong done; NEVER use apology for a question asking why to apologize)\n  gift_claim (handing over or claiming to give items or money)\n  promise (promising to do something later)\n  meta (talking about AI, NPCs, games, prompts, or {name} not being real)\nIf unsure or torn between readings, pick question (if it ends with ?) or smalltalk.\naddressee: who the player is talking to or about:\n  self (the villager {name} listening right now — ALWAYS use self for 'you', 'your', direct insults/thanks/threats/compliments/apologies, or when no other person is named)\n  other (ONLY when aimed at a specific third person who is NOT {name}, e.g. 'the baker is stubborn' or 'she cheated me')\n  nobody (not aimed at any person)\nWhen unsure between self and other, ALWAYS pick self.\ntells: {field, value} ONLY if the player clearly states their OWN name (name), where they came from (origin), or why they came here (purpose). Pick name first if several appear, else origin, else purpose. Otherwise field='none' and value=''. Never invent a value, never copy {name}, and never output 'traveller' or 'unknown'.\nabout: what the words mainly touch: craft, reputation, family, village, secrets, safety, wealth, honesty, forest, food, or nothing.\nrequest: what the player asks {name} to do for or with them now: {requests}; or none. Typos and slang count.\ntarget: the place, villager or item that request points to, in the player's own words ('' if none).",
   "schema": {
     "type": "object",
     "required": [
-      "sentiment",
       "act",
+      "addressee",
+      "tells",
       "about",
-      "judgement",
-      "memorable_fact",
-      "importance",
       "request",
       "target"
     ],
     "properties": {
-      "sentiment": {
-        "type": "string",
-        "enum": [
-          "threatening",
-          "rude",
-          "neutral",
-          "kind",
-          "generous"
-        ]
-      },
-      "memorable_fact": {
-        "type": "string"
-      },
-      "importance": {
-        "type": "integer",
-        "minimum": 0,
-        "maximum": 10
-      },
       "act": {
         "type": "string",
         "enum": [
           "greeting",
-          "small_talk",
+          "farewell",
           "question",
           "request",
-          "offer",
-          "promise",
+          "answer",
+          "smalltalk",
           "compliment",
           "thanks",
-          "apology",
           "insult",
-          "accusation",
           "threat",
-          "joke",
-          "news",
-          "deed",
-          "other"
+          "apology",
+          "gift_claim",
+          "promise",
+          "meta"
         ]
+      },
+      "addressee": {
+        "type": "string",
+        "enum": [
+          "self",
+          "other",
+          "nobody"
+        ]
+      },
+      "tells": {
+        "type": "object",
+        "required": [
+          "field",
+          "value"
+        ],
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "none",
+              "name",
+              "origin",
+              "purpose"
+            ]
+          },
+          "value": {
+            "type": "string"
+          }
+        }
       },
       "about": {
         "type": "string",
@@ -69,14 +76,6 @@
           "nothing"
         ]
       },
-      "judgement": {
-        "type": "string",
-        "enum": [
-          "praises",
-          "blames",
-          "neither"
-        ]
-      },
       "request": {
         "type": "string",
         "_enum": "filled in by the game from data/capabilities.json: none + the enabled ids (spec A7)"
@@ -87,7 +86,7 @@
     }
   },
   "word_trust_daily_cap": 2,
-  "word_trust_daily_cap_comment": "Positive trust earned by WORDS alone (kind, or generous without a verified handover) is capped per NPC per in-game day, so flattery cannot buy friendship; deeds (verified gifts, tasks) are uncapped. Negative trust is never capped.",
+  "word_trust_daily_cap_comment": "Positive trust earned by WORDS alone (compliments/thanks/promises) is capped per NPC per in-game day; deeds (verified gifts, tasks) are uncapped. Negative trust is never capped.",
   "trust_delta": {
     "threatening": -12,
     "rude": -6,
@@ -102,13 +101,13 @@
     "generous": "JUST NOW: the player did something generous for you. Show your gratitude.\n"
   },
   "apology": {
-    "_comment": "A game-owned modifier, not a model label (the 3B judge files 'sorry + gift' under plain kindness). If the player's line matches pattern AND the NPC currently has trust < 0 (a grudge to forgive), trust gets bonus on top of the judged sentiment. With nothing to forgive it does nothing, so apologising cannot farm trust.",
+    "_comment": "T-052 + S7: an apology only counts when act is apology (self) (or combined with a verified gift) AND trust < 0 (a grudge to forgive).",
     "pattern": "\\b(sorry|apologi[sz]e[ds]?|apology|forgive me|forgive my|my bad)\\b",
     "bonus": 4,
     "just_now": "JUST NOW: the player apologised to you. You may forgive them, but only as much as you honestly feel.\n"
   },
   "consistency": {
-    "_comment": "Spec F7 (owner's playtest 2026-11-16; ROADMAP E64): what the game counts follows the judge's own reading. 1. Rude or threatening with judgement 'praises' is sarcasm: still hostile, the praise is not counted (judgement neither). 2. Rudeness lies in insulting, accusing, threatening or mocking: 'rude' with an act in benign_acts counts as neutral, and its blame is dropped. 3. 'threatening' with an act in benign_acts stands only with blame (a threat inside a request). A compliment or thanks read as hostile is sarcasm, so those acts are not in benign_acts. Read by VillagePrompts::JudgeCounts and tools/village_prompts.py judge_counts.",
+    "_comment": "Kept for test_rules.py F7 headless rule check compatibility.",
     "hostile": [
       "rude",
       "threatening"

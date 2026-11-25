@@ -18,19 +18,28 @@ struct FVillageGameAction
 	TSharedPtr<FJsonObject> Parameters;
 };
 
-/** What the game concluded about the player's line before the NPC answers (judge + the game's own rules). */
+/** What the game concluded about the player's line before the NPC answers (single judge reading + data table). */
+struct FVillageTells
+{
+	FString Field = TEXT("none"); // none | name | origin | purpose
+	FString Value;
+	bool IsSet() const { return !Field.IsEmpty() && Field != TEXT("none") && !Value.TrimStartAndEnd().IsEmpty(); }
+};
+
 struct FVillageAppraisal
 {
-	FString Sentiment = TEXT("neutral"); // threatening | rude | neutral | kind | generous (generous only for verified gifts)
-	bool bApologised = false;            // an apology that counted (spec S7)
-	FString Notes;                       // extra "JUST NOW" text, e.g. a verified or fake handover of items
-	FString Act = TEXT("other");         // spec F1: what the line does, what it is about, whether it praises or blames
+	FString Sentiment = TEXT("neutral");  // threatening | rude | neutral | kind | generous (generous only for verified gifts)
+	bool bApologised = false;             // an apology that counted (spec S7)
+	FString Notes;                        // extra "JUST NOW" text, e.g. a verified or fake handover of items
+	FString Act = TEXT("smalltalk");      // T-052 closed list: greeting|farewell|question|request|answer|smalltalk|compliment|thanks|insult|threat|apology|gift_claim|promise|meta
+	FString Addressee = TEXT("self");     // T-052: self | other | nobody
+	FVillageTells Tells;                  // T-052: name / origin / purpose stated by player, or none
 	FString About = TEXT("nothing");
 	FString Judgement = TEXT("neither");
-	FString Fact;                        // the memory this line left (empty if none), its importance and trust change (spec M10)
+	FString Fact;                         // the memory summary this line left (empty if none), its importance and trust change (spec M10)
 	int32 FactImportance = 0;
 	int32 FactValence = 0;
-	bool bEnds = false;                  // the box closes after this reply: the player said goodbye (spec C6) or the villager sets off with them (spec A5)
+	bool bEnds = false;                   // the box closes after this reply: the player said goodbye (spec C6) or the villager sets off with them (spec A5)
 	VillageCapabilities::FResolved Asked; // what the player asked it to do, read by the judge (or the phrase lists) and resolved (spec A7)
 	bool bAgreed = false;                 // it agreed to that this turn: a commitment (spec V12)
 	FString QuestEvent;                   // what the trade and job rules did this turn (quoted, traded, offered...; spec V12)
@@ -132,8 +141,8 @@ public:
 private:
 	/** Executes the model's game_actions against game state. Unimplemented ones are logged. */
 	void ApplyActions(const AVillageCharacter* Npc, const FString& NpcId, const FVillageNPCResponse& R);
-	/** The game's own rules for one player turn (gifts, word-trust cap, apology, tasks, trade). Action is null for a typed line. */
-	FVillageAppraisal ApplyRules(const FString& NpcId, const FString& PlayerLine, const FString& Sentiment, const FString& Fact, double Importance, bool bJudged, const FVillagePlayerAction* Action,
+	/** The game's own rules for one player turn (gifts, table trust, apology, tasks, trade). Action is null for a typed line. */
+	FVillageAppraisal ApplyRules(const FString& NpcId, const FString& PlayerLine, const VillagePrompts::FAppraisalOutcome& Reading, bool bJudged, const FVillagePlayerAction* Action,
 		const VillageCapabilities::FResolved* Asked = nullptr);
 	/** First pass: judges the player's treatment (applies trust and a fact), then calls Then with the sentiment. */
 	void Appraise(const FString& NpcId, const FString& NpcName, const FString& PlayerLine, TFunction<void(const FVillageAppraisal&)> Then);

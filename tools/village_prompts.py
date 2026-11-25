@@ -9,6 +9,7 @@ import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _DIR = os.path.join(ROOT, "prompts")
+_DATA_DIR = os.path.join(ROOT, "data")
 
 
 def _json(name):
@@ -16,9 +17,15 @@ def _json(name):
         return json.load(f)
 
 
+def _data_json(name):
+    with open(os.path.join(_DATA_DIR, name), encoding="utf-8") as f:
+        return json.load(f)
+
+
 with open(os.path.join(_DIR, "npc_rules.txt"), encoding="utf-8") as _f:
     _RULES = _f.read().rstrip()
 _APPRAISAL = _json("appraisal.json")
+_APPRAISAL_DATA = _data_json("appraisal.json")
 _MEMORY = _json("memory_section.json")
 
 _GUARD = _json("guard.json")
@@ -84,6 +91,60 @@ def judge_counts(r):
 _APOLOGY = _APPRAISAL["apology"]
 _APOLOGY_RE = re.compile(_APOLOGY["pattern"], re.I)
 APOLOGY_BONUS = _APOLOGY["bonus"]
+APPRAISAL_ACTS = [s.strip().lower() for s in _APPRAISAL_DATA["acts"]]
+APPRAISAL_ADDRESSEES = [s.strip().lower() for s in _APPRAISAL_DATA["addressees"]]
+APPRAISAL_DEFAULT = dict(_APPRAISAL_DATA["default"])
+APPRAISAL_TABLE = {
+    act.lower(): {addr.lower(): dict(val) for addr, val in addrs.items()}
+    for act, addrs in _APPRAISAL_DATA["table"].items()
+}
+
+
+def has_apology_words(line):
+    return bool(_APOLOGY_RE.search(line))
+
+
+def resolve_appraisal(npc_name, player_line, raw):
+    """T-052 single-reading resolution. Mirrors VillagePrompts::ResolveAppraisal."""
+    trimmed = (player_line or "").strip()
+    is_q = trimmed.endswith("?")
+    lower_line = trimmed.lower()
+
+    act = str((raw or {}).get("act", "")).strip().lower()
+    if act not in APPRAISAL_ACTS:
+        act = "question" if is_q else "smalltalk"
+    addressee = str((raw or {}).get("addressee", "")).strip().lower()
+    if addressee not in APPRAISAL_ADDRESSEES:
+        addressee = "self"
+
+    if is_q and act in ("smalltalk", "answer"):
+        act = "question"
+    elif is_q and act == "apology" and not any(w in lower_line for w in ("sorry", "forgive", "pardon")):
+        act = "question"
+
+    row = APPRAISAL_TABLE.get(act, {}).get(addressee) or APPRAISAL_TABLE.get(act, {}).get("self") or APPRAISAL_DEFAULT
+    out = dict(APPRAISAL_DEFAULT)
+    out.update(row)
+    out["act"] = act
+    out["addressee"] = addressee
+
+    tells = (raw or {}).get("tells") or {}
+    tf = str(tells.get("field", "none")).strip().lower() if isinstance(tells, dict) else "none"
+    tv = str(tells.get("value", "")).strip() if isinstance(tells, dict) else ""
+    tv_lower = tv.lower()
+    bad_val = (
+        not tv
+        or "?" in tv
+        or tv_lower in ("none", "unknown", "nothing", "traveller", "traveler")
+        or (npc_name and tv_lower == npc_name.strip().lower())
+    )
+    if tf in ("name", "origin", "purpose") and not bad_val:
+        out["tells_field"] = tf
+        out["tells_value"] = tv
+    else:
+        out["tells_field"] = "none"
+        out["tells_value"] = ""
+    return out
 
 
 def is_apology(line, trust):

@@ -97,8 +97,6 @@ public:
 	static FString ClipQuote(const FString& Line, const FString& Hint = FString(), int32 MaxLen = 120);
 	/** T-051: renders an event template from prompts/records.json events.<EventKey>. */
 	static FString RecordEventText(const FString& EventKey, const TMap<FString, FString>& Args);
-	/** T-051: true when PlayerLine only states acquaintance fields (name, origin, purpose) already captured in FVillageAcquaintance. */
-	static bool IsAcquaintanceOnlyLine(const FString& PlayerLine);
 	/** Adds a structured record (merging duplicates and evicting beyond MaxFacts). */
 	void AddRecord(const FString& NpcId, const FString& Kind, const FString& Who, const FString& RecordTo, const FString& Quote, const FString& Event,
 		const FString& Summary, int32 Importance, int32 Valence = 0, int32 Hops = 0, const FString& Source = FString(), const FString& Origin = FString(), const FString& About = FString());
@@ -113,8 +111,10 @@ public:
 	bool IsInConversation(const FString& NpcId) const { return ConversationStart.Contains(NpcId); }
 	/** Marks that NpcId's conversation just ended with a farewell reply (finalized on box close, next line, or time advance). */
 	void MarkConversationEnding(const FString& NpcId) { PendingConversationEnd.Add(NpcId); }
-	/** Notes a line spoken in a conversation with NpcId (starts or continues the conversation after checking 2-hour timeout, and extracts acquaintance fields). */
+	/** Notes a line spoken in a conversation with NpcId (starts or continues the conversation after checking 2-hour timeout). */
 	void NoteConversationLine(const FString& NpcId, const FString& PlayerLine);
+	/** T-052: records one acquaintance field (name, origin, or purpose) read by the single appraisal call. */
+	bool RecordTells(const FString& NpcId, const FString& Field, const FString& Value, const FString& TargetId = TEXT("player"));
 	/** Closes any open conversation that has had no line for 2 in-game hours (T-050). */
 	void CheckConversationTimeouts();
 	/** Structured acquaintance of NpcId with TargetId ("player" by default). */

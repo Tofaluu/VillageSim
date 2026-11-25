@@ -20,10 +20,27 @@ namespace VillagePrompts
 	/** The judge's schema; its request field may only name an enabled capability or none (spec A7, data/capabilities.json). */
 	VILLAGESIMHD2D_API FString AppraisalSchema(const TSet<FString>& Excluded = {});
 
-	/** Spec F7: what the game counts from the judge's reply, consistent with its own reading (prompts/appraisal.json consistency):
-	 *  sarcasm stays hostile without its praise; rudeness needs an insult, accusation, threat or mockery; a threat needs blame. */
-	VILLAGESIMHD2D_API void JudgeCounts(const FString& Act, FString& InOutSentiment, FString& InOutJudgement);
+	/** T-052: single-reading appraisal outcome looked up from data/appraisal.json (act x addressee). */
+	struct FAppraisalOutcome
+	{
+		FString Act = TEXT("smalltalk");
+		FString Addressee = TEXT("self");
+		FString TellsField = TEXT("none");
+		FString TellsValue;
+		FString Sentiment = TEXT("neutral");
+		int32 TrustDelta = 0;
+		bool bStore = false;
+		int32 Importance = 0;
+		FString Judgement = TEXT("neither");
+		bool bApology = false;
+	};
+	VILLAGESIMHD2D_API FAppraisalOutcome ResolveAppraisal(const FString& NpcName, const FString& PlayerLine,
+		const FString& RawAct, const FString& RawAddressee, const FString& RawTellsField, const FString& RawTellsValue);
+	VILLAGESIMHD2D_API bool HasApologyWords(const FString& PlayerLine);
+	VILLAGESIMHD2D_API int32 ApologyAmount();
 
+	/** Legacy JudgeCounts kept only if needed; live code uses ResolveAppraisal. */
+	VILLAGESIMHD2D_API void JudgeCounts(const FString& Act, FString& InOutSentiment, FString& InOutJudgement);
 	/** How far a judged sentiment moves trust (the game decides this, never the model). */
 	VILLAGESIMHD2D_API int32 SentimentDelta(const FString& Sentiment);
 	/** Daily cap on trust earned by words alone (spec S9). */

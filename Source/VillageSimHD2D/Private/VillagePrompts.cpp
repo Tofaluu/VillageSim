@@ -22,6 +22,10 @@ namespace
 		TSharedPtr<FJsonObject> AppraisalSchemaObj;
 		TMap<FString, int32> TrustDelta;
 		TMap<FString, FString> JustNow;
+		TArray<FString> AppraisalActs;
+		TArray<FString> AppraisalAddressees;
+		TMap<FString, VillagePrompts::FAppraisalOutcome> AppraisalTable;
+		VillagePrompts::FAppraisalOutcome AppraisalDefault;
 		FString Today, NeverMet, MetBefore, RememberHeader, FactLine, NeighboursLine;
 		TArray<TPair<int32, FString>> Periods; // ascending from-hour
 		FString WhenJustNow, WhenToday, WhenYesterday, WhenDaysAgo;
@@ -191,6 +195,64 @@ namespace
 			{
 				UE_LOG(LogVillagePrompts, Error, TEXT("prompts/guard.json is missing or incomplete: the out-of-character guard is OFF"));
 			}
+
+			const FString DataFile = TEXT("data/appraisal.json");
+			if (const TSharedPtr<FJsonObject> DApp = VillageData::Json(DataFile))
+			{
+				auto ParseOutcome = [](const TSharedPtr<FJsonObject>& O, const VillagePrompts::FAppraisalOutcome& Base)
+				{
+					VillagePrompts::FAppraisalOutcome R = Base;
+					if (!O.IsValid())
+					{
+						return R;
+					}
+					O->TryGetStringField(TEXT("sentiment"), R.Sentiment);
+					double D = R.TrustDelta;
+					if (O->TryGetNumberField(TEXT("trust_delta"), D))
+					{
+						R.TrustDelta = static_cast<int32>(D);
+					}
+					O->TryGetBoolField(TEXT("store"), R.bStore);
+					double Imp = R.Importance;
+					if (O->TryGetNumberField(TEXT("importance"), Imp))
+					{
+						R.Importance = static_cast<int32>(Imp);
+					}
+					O->TryGetStringField(TEXT("judgement"), R.Judgement);
+					O->TryGetBoolField(TEXT("apology"), R.bApology);
+					return R;
+				};
+				DApp->TryGetStringArrayField(TEXT("acts"), AppraisalActs);
+				for (FString& S : AppraisalActs) { S = S.TrimStartAndEnd().ToLower(); }
+				DApp->TryGetStringArrayField(TEXT("addressees"), AppraisalAddressees);
+				for (FString& S : AppraisalAddressees) { S = S.TrimStartAndEnd().ToLower(); }
+				const TSharedPtr<FJsonObject>* DefObj = nullptr;
+				if (DApp->TryGetObjectField(TEXT("default"), DefObj))
+				{
+					AppraisalDefault = ParseOutcome(*DefObj, AppraisalDefault);
+				}
+				const TSharedPtr<FJsonObject>* TabObj = nullptr;
+				if (DApp->TryGetObjectField(TEXT("table"), TabObj))
+				{
+					for (const TPair<FString, TSharedPtr<FJsonValue>>& ActPair : (*TabObj)->Values)
+					{
+						const TSharedPtr<FJsonObject> AddrMap = ActPair.Value.IsValid() ? ActPair.Value->AsObject() : nullptr;
+						if (!AddrMap.IsValid())
+						{
+							continue;
+						}
+						for (const TPair<FString, TSharedPtr<FJsonValue>>& AddrPair : AddrMap->Values)
+						{
+							const FString K = ActPair.Key.ToLower() + TEXT("|") + AddrPair.Key.ToLower();
+							AppraisalTable.Add(K, ParseOutcome(AddrPair.Value.IsValid() ? AddrPair.Value->AsObject() : nullptr, AppraisalDefault));
+						}
+					}
+				}
+			}
+			if (AppraisalActs.Num() == 0 || AppraisalTable.Num() == 0)
+			{
+				UE_LOG(LogVillagePrompts, Error, TEXT("data/appraisal.json is missing or incomplete: appraisal outcome table is OFF"));
+			}
 		}
 
 		static TSharedPtr<FJsonObject> LoadJson(const FString& Dir, const TCHAR* File)
@@ -206,6 +268,7 @@ namespace
 		static TArray<TUniquePtr<FPromptData>> Builds;
 		static uint32 Built = 0;
 		const uint32 Now = VillageData::Version(TEXT("prompts/npc_rules.txt")) + VillageData::Version(TEXT("prompts/appraisal.json"))
+			+ VillageData::Version(TEXT("data/appraisal.json"))
 			+ VillageData::Version(TEXT("prompts/memory_section.json")) + VillageData::Version(TEXT("prompts/guard.json"));
 		if (Builds.Num() == 0 || Now != Built)
 		{
@@ -231,7 +294,8 @@ namespace VillagePrompts
 	{
 		const FPromptData& D = PromptData();
 		const bool bOk = !D.Rules.IsEmpty() && !D.AppraisalPrompt.IsEmpty() && !D.AppraisalSchema.IsEmpty() && !D.Today.IsEmpty()
-			&& !D.MetBefore.IsEmpty() && D.TrustDelta.Num() > 0 && D.Periods.Num() > 0 && D.MetaPatterns.Num() > 0 && D.FallbackLines.Num() > 0;
+			&& !D.MetBefore.IsEmpty() && D.TrustDelta.Num() > 0 && D.Periods.Num() > 0 && D.MetaPatterns.Num() > 0 && D.FallbackLines.Num() > 0
+			&& D.AppraisalActs.Num() > 0 && D.AppraisalAddressees.Num() > 0 && D.AppraisalTable.Num() > 0;
 		UE_LOG(LogVillagePrompts, Log, TEXT("prompts %s: rules %d chars, appraisal %d chars, %d trust deltas, %d periods, guard %d patterns, sample: %s"),
 			bOk ? TEXT("loaded") : TEXT("INCOMPLETE"), D.Rules.Len(), D.AppraisalPrompt.Len(), D.TrustDelta.Num(), D.Periods.Num(),
 			D.MetaPatterns.Num(), *Today(3, 9.0f).Replace(TEXT("\n"), TEXT(" ")));
@@ -987,6 +1051,84 @@ namespace VillagePrompts
 			InOutSentiment = VillageData::Str(C, TEXT("neutral"), File, TEXT("neutral")); // rudeness lies in insulting, accusing, threatening, mocking
 			InOutJudgement = TEXT("neither");
 		}
+	}
+
+	bool HasApologyWords(const FString& PlayerLine)
+	{
+		const FPromptData& D = PromptData();
+		if (!D.ApologyPattern.IsValid())
+		{
+			return false;
+		}
+		FRegexMatcher M(*D.ApologyPattern, PlayerLine);
+		return M.FindNext();
+	}
+
+	int32 ApologyAmount()
+	{
+		return PromptData().ApologyBonus;
+	}
+
+	FAppraisalOutcome ResolveAppraisal(const FString& NpcName, const FString& PlayerLine,
+		const FString& RawAct, const FString& RawAddressee, const FString& RawTellsField, const FString& RawTellsValue)
+	{
+		const FPromptData& D = PromptData();
+		const FString Trimmed = PlayerLine.TrimStartAndEnd();
+		const bool bQuestionMark = Trimmed.EndsWith(TEXT("?"));
+		const FString LowerLine = Trimmed.ToLower();
+
+		FString Act = RawAct.TrimStartAndEnd().ToLower();
+		if (!D.AppraisalActs.Contains(Act))
+		{
+			Act = bQuestionMark ? TEXT("question") : TEXT("smalltalk");
+		}
+		FString Addressee = RawAddressee.TrimStartAndEnd().ToLower();
+		if (!D.AppraisalAddressees.Contains(Addressee))
+		{
+			Addressee = TEXT("self");
+		}
+		// Unsure or self-contradicting readings become question or smalltalk (CONVERSATION.md §7).
+		if (bQuestionMark && (Act == TEXT("smalltalk") || Act == TEXT("answer")))
+		{
+			Act = TEXT("question");
+		}
+		else if (bQuestionMark && Act == TEXT("apology")
+			&& !LowerLine.Contains(TEXT("sorry")) && !LowerLine.Contains(TEXT("forgive")) && !LowerLine.Contains(TEXT("pardon")))
+		{
+			Act = TEXT("question");
+		}
+
+		const FString Key = Act + TEXT("|") + Addressee;
+		const FString SelfKey = Act + TEXT("|self");
+		FAppraisalOutcome Out = D.AppraisalDefault;
+		if (const FAppraisalOutcome* Found = D.AppraisalTable.Find(Key))
+		{
+			Out = *Found;
+		}
+		else if (const FAppraisalOutcome* SelfFound = D.AppraisalTable.Find(SelfKey))
+		{
+			Out = *SelfFound;
+		}
+		Out.Act = Act;
+		Out.Addressee = Addressee;
+
+		const FString TF = RawTellsField.TrimStartAndEnd().ToLower();
+		const FString TV = RawTellsValue.TrimStartAndEnd();
+		const FString TVLower = TV.ToLower();
+		const bool bBadVal = TV.IsEmpty() || TV.Contains(TEXT("?")) || TVLower == TEXT("none") || TVLower == TEXT("unknown")
+			|| TVLower == TEXT("nothing") || TVLower == TEXT("traveller") || TVLower == TEXT("traveler")
+			|| (!NpcName.IsEmpty() && TVLower == NpcName.TrimStartAndEnd().ToLower());
+		if ((TF == TEXT("name") || TF == TEXT("origin") || TF == TEXT("purpose")) && !bBadVal)
+		{
+			Out.TellsField = TF;
+			Out.TellsValue = TV;
+		}
+		else
+		{
+			Out.TellsField = TEXT("none");
+			Out.TellsValue.Reset();
+		}
+		return Out;
 	}
 
 	TArray<FString> FirstMeetingMismatches(const FString& Text)

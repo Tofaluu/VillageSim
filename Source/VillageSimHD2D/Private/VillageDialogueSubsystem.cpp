@@ -1039,7 +1039,7 @@ void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& Np
 	// NumCtx must stay equal to the dialogue call's: a different num_ctx makes Ollama reload the model (~6 s per switch).
 
 	TWeakObjectPtr<UVillageDialogueSubsystem> WeakThis(this);
-	Submit(Req, [WeakThis, NpcId, PlayerLine, Then](bool bOk, const FString& Content, const FString& Error)
+	Submit(Req, [WeakThis, NpcId, NpcName, PlayerLine, Then](bool bOk, const FString& Content, const FString& Error)
 	{
 		UVillageDialogueSubsystem* Self = WeakThis.Get();
 		UVillageMemorySubsystem* Mem = Self ? Self->GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>() : nullptr;
@@ -1049,34 +1049,33 @@ void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& Np
 			return;
 		}
 
-		FString Sentiment = TEXT("neutral"), Fact, Request = TEXT("none"), Target;
-		double Importance = 0.0;
 		TSharedPtr<FJsonObject> Obj;
 		const bool bJudged = bOk && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Content), Obj) && Obj.IsValid()
-			&& Obj->TryGetStringField(TEXT("sentiment"), Sentiment);
-		FString Act = TEXT("other"), About = TEXT("nothing"), Judgement = TEXT("neither");
+			&& Obj->HasField(TEXT("act"));
+		FString RawAct, RawAddressee, RawTellsField = TEXT("none"), RawTellsValue;
+		FString About = TEXT("nothing"), Request = TEXT("none"), Target;
 		if (bJudged)
 		{
-			Obj->TryGetStringField(TEXT("memorable_fact"), Fact);
-			Obj->TryGetNumberField(TEXT("importance"), Importance);
-			Obj->TryGetStringField(TEXT("act"), Act);
+			Obj->TryGetStringField(TEXT("act"), RawAct);
+			Obj->TryGetStringField(TEXT("addressee"), RawAddressee);
+			const TSharedPtr<FJsonObject>* TellsObj = nullptr;
+			if (Obj->TryGetObjectField(TEXT("tells"), TellsObj) && TellsObj && (*TellsObj).IsValid())
+			{
+				(*TellsObj)->TryGetStringField(TEXT("field"), RawTellsField);
+				(*TellsObj)->TryGetStringField(TEXT("value"), RawTellsValue);
+			}
 			Obj->TryGetStringField(TEXT("about"), About);
-			Obj->TryGetStringField(TEXT("judgement"), Judgement);
 			Obj->TryGetStringField(TEXT("request"), Request);
 			Obj->TryGetStringField(TEXT("target"), Target);
-			const FString Said = Sentiment;
-			VillagePrompts::JudgeCounts(Act, Sentiment, Judgement); // what the game counts follows the judge's own reading (spec F7)
-			if (Said != Sentiment)
-			{
-				UE_LOG(LogVillageLLM, Log, TEXT("[%s] judged %s, but the reading (%s, %s) shows nothing hostile: counted %s"), *NpcId, *Said, *Act, *Judgement, *Sentiment);
-			}
 		}
 		else
 		{
 			UE_LOG(LogVillageLLM, Warning, TEXT("[%s] appraisal failed (%s); logging the raw line instead"), *NpcId, *Error);
-			Sentiment = TEXT("neutral");
 			Mem->AddFact(NpcId, FString::Printf(TEXT("The player said to me: \"%s\""), *PlayerLine.Left(120)), 2);
 		}
+		const VillagePrompts::FAppraisalOutcome Outcome = bJudged
+			? VillagePrompts::ResolveAppraisal(NpcName, PlayerLine, RawAct, RawAddressee, RawTellsField, RawTellsValue)
+			: VillagePrompts::FAppraisalOutcome();
 
 		// what the player asks it to do (spec A7): the judge's reading resolved against real places and items; the phrase lists
 		// when the judge reads none or failed; a waiting trade offer keeps its follow-ups (T15)
@@ -1095,24 +1094,28 @@ void UVillageDialogueSubsystem::Appraise(const FString& NpcId, const FString& Np
 				Asked.Cap.IsEmpty() ? TEXT("nothing") : *Asked.Cap, *Asked.Source, *Asked.Place, *FString::Join(ItemsSaid, TEXT(",")), *Asked.Person, *Asked.Said,
 				Asked.TradeLine.IsEmpty() ? TEXT("(as said)") : *Asked.TradeLine);
 		}
-		FVillageAppraisal Read = Self->ApplyRules(NpcId, PlayerLine, Sentiment, Fact, Importance, bJudged, nullptr, &Asked);
+		FVillageAppraisal Read = Self->ApplyRules(NpcId, PlayerLine, Outcome, bJudged, nullptr, &Asked);
 		Read.Asked = Asked;
 		if (bJudged)
 		{
-			Read.Act = Act;
+			Read.Act = Outcome.Act;
+			Read.Addressee = Outcome.Addressee;
+			Read.Tells.Field = Outcome.TellsField;
+			Read.Tells.Value = Outcome.TellsValue;
 			Read.About = About;
 			if (!Read.Fact.IsEmpty())
 			{
 				Mem->AddFact(NpcId, Read.Fact, Read.FactImportance, Read.FactValence, 0, FString(), FString(), About); // what it is about (spec G6)
 			}
-			Read.Judgement = Judgement;
-			UE_LOG(LogVillageLLM, Log, TEXT("[%s] read: act=%s about=%s judgement=%s"), *NpcId, *Read.Act, *Read.About, *Read.Judgement);
+			Read.Judgement = Outcome.Judgement;
+			UE_LOG(LogVillageLLM, Log, TEXT("[%s] read: act=%s addressee=%s tells=%s:'%s' about=%s judgement=%s"),
+				*NpcId, *Read.Act, *Read.Addressee, *Read.Tells.Field, *Read.Tells.Value, *Read.About, *Read.Judgement);
 		}
 		Then(Read);
 	});
 }
 
-FVillageAppraisal UVillageDialogueSubsystem::ApplyRules(const FString& NpcId, const FString& PlayerLine, const FString& Sentiment, const FString& Fact, double Importance, bool bJudged, const FVillagePlayerAction* Action,
+FVillageAppraisal UVillageDialogueSubsystem::ApplyRules(const FString& NpcId, const FString& PlayerLine, const VillagePrompts::FAppraisalOutcome& Reading, bool bJudged, const FVillagePlayerAction* Action,
 	const VillageCapabilities::FResolved* Asked)
 {
 	UVillageMemorySubsystem* Mem = GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>();
@@ -1160,29 +1163,30 @@ FVillageAppraisal UVillageDialogueSubsystem::ApplyRules(const FString& NpcId, co
 	}
 	else
 	{
+		if (bJudged && !Action && Reading.TellsField != TEXT("none") && !Reading.TellsValue.IsEmpty())
+		{
+			Mem->RecordTells(NpcId, Reading.TellsField, Reading.TellsValue, Player);
+		}
 		if (Inv && Gift.Items.Num() > 0)
 		{
 			A.Notes = Inv->GiftNote(false, Gift.Items); // a claimed handover that never happened
 		}
-		A.Sentiment = Sentiment == TEXT("generous") ? TEXT("kind") : Sentiment; // generosity needs a verified handover
-		Delta = Mem->AddWordTrust(NpcId, Player, VillagePrompts::SentimentDelta(A.Sentiment), VillagePrompts::WordTrustDailyCap());
+		A.Sentiment = Reading.Sentiment == TEXT("generous") ? TEXT("kind") : Reading.Sentiment; // generosity needs a verified handover
+		Delta = Mem->AddWordTrust(NpcId, Player, Reading.TrustDelta, VillagePrompts::WordTrustDailyCap());
 
 		TArray<FString> Words;
 		PlayerLine.ParseIntoArrayWS(Words);
-		// Memorable by meaning (spec M3, M6, T-051): treatments, facts and requests leave a record with the player's verbatim words;
-		// bare questions, contentless chat and pure acquaintance introductions (name/origin/purpose, stored in Acq) store nothing.
-		const bool bTreatment = A.Sentiment != TEXT("neutral");
+		// Memorable by meaning (spec M3, M6, T-051, T-052): driven by data/appraisal.json store flag;
+		// bare questions, contentless chat and pure short acquaintance intros store nothing, while multi-part intros keep their verbatim words.
 		const bool bHasRequest = Asked && !Asked->Cap.IsEmpty();
-		const bool bQuestion = Fact.StartsWith(TEXT("The player asked"), ESearchCase::IgnoreCase)
-			|| Fact.StartsWith(TEXT("The player asks"), ESearchCase::IgnoreCase) || Fact.Contains(TEXT("?"))
-			|| (PlayerLine.TrimStartAndEnd().EndsWith(TEXT("?")) && !bTreatment && !bHasRequest);
-		const bool bAcqOnly = UVillageMemorySubsystem::IsAcquaintanceOnlyLine(PlayerLine);
-		if (bJudged && !bAcqOnly && Gift.Items.Num() == 0 && !bQuestion
-			&& (bTreatment || (!Fact.TrimStartAndEnd().IsEmpty() && (Words.Num() > 3 || bHasRequest))))
+		const bool bHasTells = !Reading.TellsField.IsEmpty() && Reading.TellsField != TEXT("none");
+		const bool bPureShortTells = bHasTells && Words.Num() <= 6 && Reading.TrustDelta == 0 && !Reading.bApology && !bHasRequest;
+		const bool bLongTells = bHasTells && Words.Num() > 6 && Reading.Act != TEXT("question");
+		if (bJudged && Gift.Items.Num() == 0 && !bPureShortTells && (Reading.bStore || bLongTells))
 		{
-			PendingVerbatimQuote = UVillageMemorySubsystem::ClipQuote(PlayerLine, Fact, 120);
-			PendingSummary = !Fact.TrimStartAndEnd().IsEmpty() ? Fact : PendingVerbatimQuote;
-			PendingImp = FMath::Max(static_cast<int32>(Importance), 4); // the model under-rates names and origins
+			PendingVerbatimQuote = UVillageMemorySubsystem::ClipQuote(PlayerLine, FString(), 120);
+			PendingSummary = PendingVerbatimQuote;
+			PendingImp = FMath::Max(Reading.Importance, 4);
 			bStoreVerbalRecord = true;
 		}
 	}
@@ -1291,15 +1295,19 @@ FVillageAppraisal UVillageDialogueSubsystem::ApplyRules(const FString& NpcId, co
 	{
 		Mem->AddTrust(NpcId, Player, Delta);
 	}
-	const int32 Bonus = VillagePrompts::ApologyBonus(PlayerLine, TrustBefore, A.bApologised);
-	if (Bonus != 0)
+	if ((Reading.bApology || (bVerified && VillagePrompts::HasApologyWords(PlayerLine))) && TrustBefore < 0)
 	{
-		Mem->AddTrust(NpcId, Player, Bonus);
-		Delta += Bonus;
+		A.bApologised = true;
+		const int32 Bonus = FMath::Min(VillagePrompts::ApologyAmount(), -TrustBefore);
+		if (Bonus > 0)
+		{
+			Mem->AddTrust(NpcId, Player, Bonus);
+			Delta += Bonus;
+		}
 	}
-	const FString Source = Action ? FString::Printf(TEXT("action %s"), *Action->Kind) : FString::Printf(TEXT("judged %s"), *Sentiment);
-	UE_LOG(LogVillageLLM, Log, TEXT("[%s] appraisal: %s -> %s%s%s, trust %+d, event=%s, fact='%s'"), *NpcId, *Source, *A.Sentiment,
-		A.bApologised ? TEXT(" + apology") : TEXT(""), bVerified ? TEXT(" + verified gift") : TEXT(""), Delta, *QuestEvent, *Fact);
+	const FString Source = Action ? FString::Printf(TEXT("action %s"), *Action->Kind) : FString::Printf(TEXT("act %s/%s"), *Reading.Act, *Reading.Addressee);
+	UE_LOG(LogVillageLLM, Log, TEXT("[%s] appraisal: %s -> %s%s%s, trust %+d, event=%s, quote='%s'"), *NpcId, *Source, *A.Sentiment,
+		A.bApologised ? TEXT(" + apology") : TEXT(""), bVerified ? TEXT(" + verified gift") : TEXT(""), Delta, *QuestEvent, *PendingVerbatimQuote);
 	return A;
 }
 
@@ -1362,6 +1370,7 @@ void UVillageDialogueSubsystem::RequestAction(const AVillageCharacter* Npc, cons
 
 	// No judge call: the button already says what the player did, so the game goes straight to its rules and the model only
 	// has to phrase the NPC's reaction (half the model calls of a typed line).
-	const FVillageAppraisal Appraisal = ApplyRules(Id, Line, TEXT("neutral"), FString(), 0.0, true, &Action);
+	const VillagePrompts::FAppraisalOutcome NeutralOutcome;
+	const FVillageAppraisal Appraisal = ApplyRules(Id, Line, NeutralOutcome, true, &Action);
 	SendDialogue(TWeakObjectPtr<const AVillageCharacter>(Npc), Id, Line, Appraisal, MoveTemp(OnDone));
 }

@@ -1,0 +1,92 @@
+{
+  "_comment": "T-052 (design docs/CONVERSATION.md section 7): single reading outcome table by act x addressee (self | other | nobody). No second reading reconciled with the first. Unsure or self-contradicting readings become question or smalltalk (neutral, 0, store=false).",
+  "acts": [
+    "greeting",
+    "farewell",
+    "question",
+    "request",
+    "answer",
+    "smalltalk",
+    "compliment",
+    "thanks",
+    "insult",
+    "threat",
+    "apology",
+    "gift_claim",
+    "promise",
+    "meta"
+  ],
+  "addressees": [
+    "self",
+    "other",
+    "nobody"
+  ],
+  "default": {
+    "sentiment": "neutral",
+    "trust_delta": 0,
+    "store": false,
+    "importance": 0,
+    "judgement": "neither",
+    "apology": false
+  },
+  "table": {
+    "greeting": {
+      "self": { "sentiment": "neutral", "trust_delta": 0, "store": false, "importance": 0, "judgement": "neither", "apology": false }
+    },
+    "farewell": {
+      "self": { "sentiment": "neutral", "trust_delta": 0, "store": false, "importance": 0, "judgement": "neither", "apology": false }
+    },
+    "question": {
+      "self": { "sentiment": "neutral", "trust_delta": 0, "store": false, "importance": 0, "judgement": "neither", "apology": false }
+    },
+    "request": {
+      "self": { "sentiment": "neutral", "trust_delta": 0, "store": false, "importance": 0, "judgement": "neither", "apology": false }
+    },
+    "answer": {
+      "self":   { "sentiment": "neutral", "trust_delta": 0, "store": true, "importance": 4, "judgement": "neither", "apology": false },
+      "other":  { "sentiment": "neutral", "trust_delta": 0, "store": true, "importance": 4, "judgement": "neither", "apology": false },
+      "nobody": { "sentiment": "neutral", "trust_delta": 0, "store": true, "importance": 4, "judgement": "neither", "apology": false }
+    },
+    "smalltalk": {
+      "self": { "sentiment": "neutral", "trust_delta": 0, "store": false, "importance": 0, "judgement": "neither", "apology": false }
+    },
+    "compliment": {
+      "self":   { "sentiment": "kind",    "trust_delta": 2, "store": true,  "importance": 5, "judgement": "praises", "apology": false },
+      "other":  { "sentiment": "neutral", "trust_delta": 0, "store": true,  "importance": 4, "judgement": "neither", "apology": false },
+      "nobody": { "sentiment": "neutral", "trust_delta": 0, "store": false, "importance": 0, "judgement": "neither", "apology": false }
+    },
+    "thanks": {
+      "self":   { "sentiment": "kind",    "trust_delta": 2, "store": true,  "importance": 4, "judgement": "praises", "apology": false },
+      "other":  { "sentiment": "neutral", "trust_delta": 0, "store": false, "importance": 0, "judgement": "neither", "apology": false },
+      "nobody": { "sentiment": "neutral", "trust_delta": 0, "store": false, "importance": 0, "judgement": "neither", "apology": false }
+    },
+    "insult": {
+      "self":   { "sentiment": "rude",    "trust_delta": -6, "store": true,  "importance": 6, "judgement": "blames",  "apology": false },
+      "other":  { "sentiment": "neutral", "trust_delta": 0,  "store": true,  "importance": 5, "judgement": "neither", "apology": false },
+      "nobody": { "sentiment": "neutral", "trust_delta": 0,  "store": false, "importance": 0, "judgement": "neither", "apology": false }
+    },
+    "threat": {
+      "self":   { "sentiment": "threatening", "trust_delta": -12, "store": true,  "importance": 8, "judgement": "blames",  "apology": false },
+      "other":  { "sentiment": "neutral",     "trust_delta": 0,   "store": true,  "importance": 6, "judgement": "neither", "apology": false },
+      "nobody": { "sentiment": "neutral",     "trust_delta": 0,   "store": false, "importance": 0, "judgement": "neither", "apology": false }
+    },
+    "apology": {
+      "self":   { "sentiment": "neutral", "trust_delta": 0, "store": true,  "importance": 5, "judgement": "neither", "apology": true  },
+      "other":  { "sentiment": "neutral", "trust_delta": 0, "store": false, "importance": 0, "judgement": "neither", "apology": false },
+      "nobody": { "sentiment": "neutral", "trust_delta": 0, "store": false, "importance": 0, "judgement": "neither", "apology": false }
+    },
+    "gift_claim": {
+      "self": { "sentiment": "neutral", "trust_delta": 0, "store": false, "importance": 0, "judgement": "neither", "apology": false }
+    },
+    "promise": {
+      "self":   { "sentiment": "kind",    "trust_delta": 2, "store": true,  "importance": 6, "judgement": "neither", "apology": false },
+      "other":  { "sentiment": "neutral", "trust_delta": 0, "store": true,  "importance": 4, "judgement": "neither", "apology": false },
+      "nobody": { "sentiment": "neutral", "trust_delta": 0, "store": false, "importance": 0, "judgement": "neither", "apology": false }
+    },
+    "meta": {
+      "self":   { "sentiment": "neutral", "trust_delta": 0, "store": false, "importance": 0, "judgement": "neither", "apology": false },
+      "other":  { "sentiment": "neutral", "trust_delta": 0, "store": false, "importance": 0, "judgement": "neither", "apology": false },
+      "nobody": { "sentiment": "neutral", "trust_delta": 0, "store": false, "importance": 0, "judgement": "neither", "apology": false }
+    }
+  }
+}

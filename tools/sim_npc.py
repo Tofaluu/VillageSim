@@ -121,11 +121,35 @@ class Npc:
         self.name = cfg["name"]
         self.entity = cfg.get("entity", "npc")
         self.trust, self.last_day, self.facts, self.hist = 0, 0, [], []
+        self.acq = {}  # field -> {"value": ..., "day": ..., "hour": ...}
         self.day, self.hour = 1, 8.0
         self.conversation_start = (1, 8.0)  # a scenario is one conversation (the game: BeginConversation when the box opens)
         self.inv = w.new_inventories()
         self.word_day, self.word_today = 0, 0
         self.quests = q.Quests(self.inv)
+
+    def record_tells(self, field, value):
+        key = (field or "").strip().lower()
+        if key not in ("name", "origin", "purpose"):
+            return False
+        val = (value or "").strip().rstrip(".,;!?").strip()
+        lower = val.lower()
+        if not val or "?" in val or lower in ("none", "unknown", "nothing", "traveller", "traveler", "stranger"):
+            return False
+        if key == "name":
+            parts = val.split()
+            if len(val) < 2 or len(val) > 24 or not parts or len(parts) > 3:
+                return False
+            val = " ".join(p[:1].upper() + p[1:].lower() for p in parts)
+        elif key == "origin":
+            if lower.startswith("from "):
+                val = val[5:].strip()
+            if not val:
+                return False
+        else:
+            val = re.sub(r"\bmy\b", "their", val, flags=re.I).strip()
+        self.acq[key] = {"value": val, "day": self.day, "hour": self.hour}
+        return True
 
     def word_gain(self, delta):
         """Trust earned by words alone is capped per day (prompts/appraisal.json); losses never are."""
@@ -138,7 +162,18 @@ class Npc:
         return got
 
     def memory_section(self):
-        return vp.memory_section(self.day, self.hour, self.last_day, self.trust, disposition(self.trust), self.facts, self.conversation_start)
+        prompt_facts = []
+        if "name" in self.acq:
+            e = self.acq["name"]
+            prompt_facts.append({"day": e["day"], "hour": e["hour"], "fact": f"Their name is {e['value']}.", "imp": 8})
+        if "origin" in self.acq:
+            e = self.acq["origin"]
+            prompt_facts.append({"day": e["day"], "hour": e["hour"], "fact": f"They came from {e['value']}.", "imp": 8})
+        if "purpose" in self.acq:
+            e = self.acq["purpose"]
+            prompt_facts.append({"day": e["day"], "hour": e["hour"], "fact": f"Why they came: {e['value']}.", "imp": 8})
+        prompt_facts.extend(self.facts)
+        return vp.memory_section(self.day, self.hour, self.last_day, self.trust, disposition(self.trust), prompt_facts, self.conversation_start)
 
     def add_fact(self, text, imp):
         text = text.strip()[:200]
@@ -169,13 +204,13 @@ class Npc:
                                    [{"role": "user", "content": 'Player said: "%s"' % line}], vp.APPRAISAL_SCHEMA, temperature=0.0, num_predict=160)
         try:
             r = json.loads(rc)
-            sent, fact, imp = r["sentiment"], r["memorable_fact"], int(r["importance"])
-            sent = vp.judge_counts(r)[0]  # what the game counts, consistent with the judge's own reading (spec F7)
-            judged_ok = True
-        except (ValueError, KeyError):
-            sent, fact, imp, judged_ok = "neutral", 'The player said to me: "%s"' % line[:120], 2, False
-            self.add_fact(fact, 2)
-            r = {}
+            judged_ok = isinstance(r, dict) and "act" in r
+        except ValueError:
+            r, judged_ok = {}, False
+        if not judged_ok:
+            self.add_fact('The player said to me: "%s"' % line[:120], 2)
+        outcome = vp.resolve_appraisal(self.name, line, r) if judged_ok else dict(vp.APPRAISAL_DEFAULT, act="smalltalk", addressee="self", tells_field="none", tells_value="")
+        sent = outcome["sentiment"]
         # what the player asks it to do (spec A7), as UVillageDialogueSubsystem::Appraise: the judge's reading, resolved
         asked = vc.resolve(r.get("request", "none"), r.get("target", ""), line, pending=bool(self.quests.pending_kind(self.entity)))
 
@@ -190,15 +225,20 @@ class Npc:
             gift_note = w.gift_note(True, gift["items"])
             self.add_fact(w.gift_fact(gift["items"]), w.GIFT["fact_importance"])
         else:
+            if judged_ok and outcome["tells_field"] != "none" and outcome["tells_value"]:
+                self.record_tells(outcome["tells_field"], outcome["tells_value"])
             if gift["items"]:
                 gift_note = w.gift_note(False, gift["items"])
             if sent == "generous":
                 sent = "kind"  # generosity needs a verified handover
-            delta = self.word_gain(vp.TRUST_DELTA.get(sent, 0))
-            # memorable by meaning (spec M3, M6): treatment always, a neutral line only when it says something substantial
-            if judged_ok and (fact.strip() and (sent != "neutral" or len(line.split()) > 3) and not fact.lower().startswith("the player asked")
-                              and "?" not in fact and not gift["items"]):
-                self.add_fact(fact, max(imp, 4))
+            delta = self.word_gain(outcome["trust_delta"])
+            words = line.split()
+            has_req = bool(asked["handler"])
+            has_tells = outcome["tells_field"] != "none"
+            pure_short_tells = has_tells and len(words) <= 6 and outcome["trust_delta"] == 0 and not outcome["apology"] and not has_req
+            long_tells = has_tells and len(words) > 6 and outcome["act"] != "question"
+            if judged_ok and not gift["items"] and not pure_short_tells and (outcome["store"] or long_tells):
+                self.add_fact('The player said: "%s"' % line.strip()[:120], max(outcome["importance"], 4))
         # tasks and trade: the game detects the intent and decides the outcome (VillageQuestSubsystem)
         if asked["handler"].startswith("quests."):  # a job or trade the judge read goes to the same rules as the buttons
             res = self.quests.handle_action(self.entity, asked["kind"], self.trust, gift, asked["items"])
@@ -215,7 +255,7 @@ class Npc:
         if res["trust_delta"] is not None:
             delta = res["trust_delta"]  # a completed task replaces the plain gift trust
         turn["event"], turn["price"] = res["event"], res["price"]
-        apologised = vp.is_apology(line, self.trust)  # judged against the trust BEFORE this line
+        apologised = bool((outcome["apology"] or (verified and vp.has_apology_words(line))) and self.trust < 0)
         if apologised:
             delta += min(vp.APOLOGY_BONUS, -self.trust)  # repairs a grudge, never creates goodwill
         self.trust = max(-100, min(100, self.trust + delta))

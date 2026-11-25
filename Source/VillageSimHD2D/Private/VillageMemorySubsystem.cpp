@@ -3,9 +3,11 @@
 #include "Dom/JsonObject.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
 #include "Internationalization/Regex.h"
 #include "Misc/FileHelper.h"
+#include "VillageCharacter.h"
 #include "VillageData.h"
 #include "VillageDialogueSubsystem.h"
 #include "VillageLifeSubsystem.h"
@@ -53,18 +55,32 @@ FString UVillageMemorySubsystem::DispositionFor(int32 Trust)
 
 void UVillageMemorySubsystem::AddFact(const FString& NpcId, const FString& Fact, int32 Importance, int32 Valence, int32 Hops, const FString& Source, const FString& Origin, const FString& About)
 {
-	const FString Clean = Fact.TrimStartAndEnd().Left(200);
-	if (NpcId.IsEmpty() || Clean.IsEmpty())
+	AddRecord(NpcId, TEXT("legacy"), FString(), FString(), FString(), FString(), Fact, Importance, Valence, Hops, Source, Origin, About);
+}
+
+void UVillageMemorySubsystem::AddRecord(const FString& NpcId, const FString& Kind, const FString& Who, const FString& RecordTo, const FString& Quote, const FString& Event,
+	const FString& Summary, int32 Importance, int32 Valence, int32 Hops, const FString& Source, const FString& Origin, const FString& About)
+{
+	const FString CleanSummary = Summary.TrimStartAndEnd().Left(200);
+	const FString CleanQuote = Quote.TrimStartAndEnd().Left(120);
+	const FString CleanEvent = Event.TrimStartAndEnd().Left(200);
+	const FString CleanKind = Kind.IsEmpty() ? FString(TEXT("legacy")) : Kind;
+	const FString EffectiveFact = !CleanSummary.IsEmpty() ? CleanSummary : (!CleanQuote.IsEmpty() ? CleanQuote : CleanEvent);
+	if (NpcId.IsEmpty() || EffectiveFact.IsEmpty())
 	{
 		return;
 	}
 	Importance = FMath::Clamp(Importance, 1, 10);
 	TArray<FVillageMemoryFact>& Facts = Records.FindOrAdd(NpcId).Facts;
+	const int32 ConvoId = ActiveConversationId.FindRef(NpcId);
 
 	bool bMerged = false;
 	for (FVillageMemoryFact& F : Facts)
 	{
-		if (F.Fact.Equals(Clean, ESearchCase::IgnoreCase))
+		const bool bSameFact = !CleanSummary.IsEmpty() && F.Fact.Equals(CleanSummary, ESearchCase::IgnoreCase);
+		const bool bSameStruct = CleanKind != TEXT("legacy") && F.Kind == CleanKind && F.Who == Who && F.Source == Source
+			&& F.Quote.Equals(CleanQuote, ESearchCase::IgnoreCase) && F.Event.Equals(CleanEvent, ESearchCase::IgnoreCase);
+		if (bSameFact || bSameStruct)
 		{
 			F.Importance = FMath::Max(F.Importance, Importance);
 			if (FMath::Abs(Valence) > FMath::Abs(F.Valence))
@@ -72,9 +88,23 @@ void UVillageMemorySubsystem::AddFact(const FString& NpcId, const FString& Fact,
 				F.Valence = Valence;
 			}
 			F.Hops = FMath::Min(F.Hops, Hops);
-			if (F.About.IsEmpty())
+			if (F.About.IsEmpty() && !About.IsEmpty())
 			{
 				F.About = About;
+			}
+			// Preserve an existing structured record if AddFact (kind=legacy) merges About/Imp onto it
+			if (CleanKind != TEXT("legacy"))
+			{
+				F.Kind = CleanKind;
+				F.Who = Who;
+				F.RecordTo = RecordTo;
+				F.Quote = CleanQuote;
+				F.Event = CleanEvent;
+				F.Fact = EffectiveFact;
+				if (ConvoId > 0)
+				{
+					F.ConversationId = ConvoId;
+				}
 			}
 			F.Day = CurrentDay;
 			F.Hour = Hour;
@@ -87,12 +117,18 @@ void UVillageMemorySubsystem::AddFact(const FString& NpcId, const FString& Fact,
 		FVillageMemoryFact NewFact;
 		NewFact.Day = CurrentDay;
 		NewFact.Hour = Hour;
-		NewFact.Fact = Clean;
+		NewFact.ConversationId = ConvoId;
+		NewFact.Kind = CleanKind;
+		NewFact.Who = Who;
+		NewFact.RecordTo = RecordTo;
+		NewFact.Quote = CleanQuote;
+		NewFact.Event = CleanEvent;
+		NewFact.Fact = EffectiveFact;
 		NewFact.Importance = Importance;
 		NewFact.Valence = Valence;
 		NewFact.Hops = Hops;
 		NewFact.Source = Source;
-		NewFact.Origin = Origin.IsEmpty() ? Clean : Origin;
+		NewFact.Origin = Origin.IsEmpty() ? EffectiveFact : Origin;
 		NewFact.About = About;
 		Facts.Add(NewFact);
 	}
@@ -111,7 +147,7 @@ void UVillageMemorySubsystem::AddFact(const FString& NpcId, const FString& Fact,
 		}
 		Facts.RemoveAt(Worst);
 	}
-	UE_LOG(LogVillageMemory, Log, TEXT("[%s] remembers (%d): %s"), *NpcId, Importance, *Clean);
+	UE_LOG(LogVillageMemory, Log, TEXT("[%s] remembers (%d): [%s] %s"), *NpcId, Importance, *CleanKind, *EffectiveFact);
 	Save();
 }
 
@@ -211,6 +247,266 @@ bool UVillageMemorySubsystem::KnowsEvent(const FString& NpcId, const FString& Or
 	return false;
 }
 
+FString UVillageMemorySubsystem::ClipQuote(const FString& Line, const FString& Hint, int32 MaxLen)
+{
+	TArray<FString> Words;
+	Line.ParseIntoArrayWS(Words);
+	const FString Clean = FString::Join(Words, TEXT(" "));
+	if (Clean.Len() <= MaxLen)
+	{
+		return Clean;
+	}
+	const TArray<FString> Sents = VillagePrompts::Sentences(Clean);
+	FString Out = Sents.Num() > 0 ? Sents[0].TrimStartAndEnd() : Clean;
+	if (!Hint.IsEmpty() && Sents.Num() > 1)
+	{
+		TSet<FString> HintWords;
+		TArray<FString> HW;
+		Hint.ToLower().ParseIntoArrayWS(HW);
+		for (FString& W : HW)
+		{
+			W = W.TrimStartAndEnd();
+			if (W.Len() >= 3)
+			{
+				HintWords.Add(W);
+			}
+		}
+		int32 BestScore = 0;
+		FString BestSent;
+		for (int32 i = 1; i < Sents.Num(); ++i)
+		{
+			const FString S = Sents[i].TrimStartAndEnd();
+			if (Out.Len() + 1 + S.Len() > MaxLen)
+			{
+				continue;
+			}
+			int32 Score = 0;
+			TArray<FString> SW;
+			S.ToLower().ParseIntoArrayWS(SW);
+			for (const FString& W : SW)
+			{
+				if (W.Len() >= 3 && HintWords.Contains(W))
+				{
+					++Score;
+				}
+			}
+			if (Score > BestScore)
+			{
+				BestScore = Score;
+				BestSent = S;
+			}
+		}
+		if (!BestSent.IsEmpty())
+		{
+			return Out + TEXT(" ") + BestSent;
+		}
+	}
+	if (Out.Len() <= MaxLen)
+	{
+		return Out;
+	}
+	const FString Prefix = Clean.Left(MaxLen);
+	int32 Cut = INDEX_NONE;
+	Prefix.FindLastChar(TEXT(' '), Cut);
+	return Cut > MaxLen / 2 ? Prefix.Left(Cut) : Prefix;
+}
+
+FString UVillageMemorySubsystem::RecordEventText(const FString& EventKey, const TMap<FString, FString>& Args)
+{
+	const FString File = TEXT("prompts/records.json");
+	const TSharedPtr<FJsonObject> Root = VillageData::Json(File);
+	const TSharedPtr<FJsonObject>* Events = nullptr;
+	FString T;
+	if (!Root.IsValid() || !Root->TryGetObjectField(TEXT("events"), Events) || !(*Events)->TryGetStringField(EventKey, T))
+	{
+		return EventKey;
+	}
+	for (const TPair<FString, FString>& Pair : Args)
+	{
+		T.ReplaceInline(*(TEXT("{") + Pair.Key + TEXT("}")), *Pair.Value, ESearchCase::CaseSensitive);
+	}
+	return T;
+}
+
+bool UVillageMemorySubsystem::IsAcquaintanceOnlyLine(const FString& PlayerLine)
+{
+	FString Rem = PlayerLine;
+	bool bMatched = false;
+	auto StripPat = [&](const FString& Pat, bool bCaseInsensitive)
+	{
+		FRegexMatcher M(FRegexPattern(Pat, bCaseInsensitive ? ERegexPatternFlags::CaseInsensitive : ERegexPatternFlags::None), Rem);
+		TArray<TPair<int32, int32>> Spans;
+		while (M.FindNext())
+		{
+			Spans.Add({M.GetMatchBeginning(), M.GetMatchEnding()});
+			bMatched = true;
+		}
+		for (int32 i = Spans.Num() - 1; i >= 0; --i)
+		{
+			Rem = Rem.Left(Spans[i].Key) + TEXT(" ") + Rem.Mid(Spans[i].Value);
+		}
+	};
+	StripPat(TEXT("\\b(?:my name is|my name's|my names|you can call me|call me)\\s+[A-Za-z][a-z]{1,20}\\b"), true);
+	StripPat(TEXT("\\b(?:I am|I'm|Im)\\s+[A-Z][a-z]{1,20}\\b"), false);
+	StripPat(TEXT("\\b(?:i've come|i have come|i came|i'm here|i am here|i'm|i am|im)\\b[^.?]*?\\b(?:to look for|looking for|to search for|searching for|to find|trying to find|seeking)\\s+[^.,;!?]+"), true);
+	StripPat(TEXT("\\b(?:i've come from|i have come from|i came from|i come from|i'm from|i am from|i hail from|travelled from|traveled from)\\s+[^.,;!?]+"), true);
+	if (!bMatched)
+	{
+		return false;
+	}
+	static const TSet<FString> Filler = {
+		TEXT("hello"), TEXT("hi"), TEXT("hey"), TEXT("good"), TEXT("morning"), TEXT("afternoon"), TEXT("evening"),
+		TEXT("by"), TEXT("the"), TEXT("way"), TEXT("there"), TEXT("well"), TEXT("so"), TEXT("and"), TEXT("nice"),
+		TEXT("to"), TEXT("meet"), TEXT("you"), TEXT("please"), TEXT("im"), TEXT("i'm"), TEXT("i"), TEXT("am"),
+		TEXT("traveller"), TEXT("traveler"), TEXT("here"), TEXT("today")
+	};
+	TArray<FString> Words;
+	Rem.ParseIntoArrayWS(Words);
+	int32 Content = 0;
+	for (FString W : Words)
+	{
+		FString Alpha;
+		for (const TCHAR C : W.ToLower())
+		{
+			if (FChar::IsAlpha(C) || C == TEXT('\''))
+			{
+				Alpha.AppendChar(C);
+			}
+		}
+		if (!Alpha.IsEmpty() && !Filler.Contains(Alpha))
+		{
+			++Content;
+		}
+	}
+	return Content <= 1;
+}
+
+FString UVillageMemorySubsystem::DisplayNameForRecord(const FString& NpcId, const FString& EntityId) const
+{
+	if (EntityId.IsEmpty() || EntityId == TEXT("player"))
+	{
+		const FVillageAcquaintance Acq = GetAcquaintance(NpcId, TEXT("player"));
+		return Acq.Name.IsKnown() ? Acq.Name.Value : FString(TEXT("the traveller"));
+	}
+	if (const UWorld* W = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr)
+	{
+		for (TActorIterator<AVillageCharacter> It(W); It; ++It)
+		{
+			if (!It->IsPlayerControlled() && It->EntityID == EntityId && !It->DisplayName.IsEmpty())
+			{
+				return It->DisplayName;
+			}
+		}
+	}
+	const TSharedPtr<FJsonObject> Life = VillageData::Json(TEXT("data/life.json"));
+	const TSharedPtr<FJsonObject>* Vs = nullptr;
+	const TSharedPtr<FJsonObject>* V = nullptr;
+	FString Name;
+	if (Life.IsValid() && Life->TryGetObjectField(TEXT("villagers"), Vs) && (*Vs)->TryGetObjectField(EntityId, V) && (*V)->TryGetStringField(TEXT("name"), Name) && !Name.IsEmpty())
+	{
+		return Name;
+	}
+	return EntityId;
+}
+
+FString UVillageMemorySubsystem::RenderRecord(const FString& NpcId, const FVillageMemoryFact& F, bool bWithWhenAndBullet) const
+{
+	const FString File = TEXT("prompts/records.json");
+	const TSharedPtr<FJsonObject> Recs = VillageData::Json(File);
+	const FString WhoName = DisplayNameForRecord(NpcId, F.Who);
+	const FString TellerName = DisplayNameForRecord(NpcId, F.Source);
+	auto HeardEvent = [&TellerName](const FString& Ev) -> FString
+	{
+		if (TellerName.IsEmpty() || Ev.IsEmpty())
+		{
+			return Ev;
+		}
+		FString Out = Ev;
+		// Replace whole words "your" -> "<Teller>'s", "you" -> "<Teller>"
+		auto ReplaceWord = [](const FString& Src, const FString& Pat, const FString& With)
+		{
+			FString Res = Src;
+			FRegexMatcher M(FRegexPattern(Pat, ERegexPatternFlags::CaseInsensitive), Res);
+			TArray<TPair<int32, int32>> Spans;
+			while (M.FindNext()) { Spans.Add({M.GetMatchBeginning(), M.GetMatchEnding()}); }
+			for (int32 i = Spans.Num() - 1; i >= 0; --i)
+			{
+				Res = Res.Left(Spans[i].Key) + With + Res.Mid(Spans[i].Value);
+			}
+			return Res;
+		};
+		Out = ReplaceWord(Out, TEXT("\\byour\\b"), TellerName + TEXT("'s"));
+		Out = ReplaceWord(Out, TEXT("\\byou\\b"), TellerName);
+		return Out;
+	};
+
+	if (!bWithWhenAndBullet)
+	{
+		if (F.Kind == TEXT("said"))
+		{
+			return FString::Printf(TEXT("%s said to you: \"%s\""), *WhoName, *F.Quote);
+		}
+		if (F.Kind == TEXT("did"))
+		{
+			return F.Who == NpcId
+				? FString::Printf(TEXT("you %s"), *F.Event)
+				: FString::Printf(TEXT("%s %s"), *WhoName, *F.Event);
+		}
+		if (F.Kind == TEXT("saw"))
+		{
+			return FString::Printf(TEXT("you saw %s %s"), *WhoName, *F.Event);
+		}
+		if (F.Kind == TEXT("heard"))
+		{
+			if (!F.Quote.IsEmpty() && F.Event.IsEmpty())
+			{
+				return FString::Printf(TEXT("%s told you that %s said: \"%s\""), *TellerName, *WhoName, *F.Quote);
+			}
+			return FString::Printf(TEXT("%s told you that %s %s"), *TellerName, *WhoName, *HeardEvent(F.Event));
+		}
+		return F.Fact;
+	}
+
+	const double* Since = ConversationStart.Find(NpcId);
+	const bool bNow = Since && F.Hour >= 0.0f && TimeKey(F.Day, F.Hour) >= *Since - 1e-3;
+	FString WhenStr = VillagePrompts::When(F.Day, CurrentDay, bNow);
+	if (!WhenStr.IsEmpty())
+	{
+		WhenStr = WhenStr.Left(1).ToUpper() + WhenStr.Mid(1);
+	}
+
+	FString Key = TEXT("legacy");
+	if (F.Kind == TEXT("said")) Key = TEXT("said_to_you");
+	else if (F.Kind == TEXT("did")) Key = (F.Who == NpcId ? TEXT("you_did") : TEXT("did_to_you"));
+	else if (F.Kind == TEXT("saw")) Key = TEXT("saw");
+	else if (F.Kind == TEXT("heard")) Key = (!F.Quote.IsEmpty() && F.Event.IsEmpty()) ? TEXT("heard_said") : TEXT("heard");
+
+	FString T;
+	if (Recs.IsValid())
+	{
+		Recs->TryGetStringField(Key, T);
+	}
+	if (T.IsEmpty() || Key == TEXT("legacy"))
+	{
+		if (Key == TEXT("legacy") && !F.Source.IsEmpty() && !VillagePrompts::HeardParts(F.Fact).Key.IsEmpty())
+		{
+			// Preserve spec G7 formatting for legacy gossip lines
+			return VillagePrompts::FactLine(VillagePrompts::When(F.Day, CurrentDay, bNow), F.Fact).TrimEnd();
+		}
+		if (T.IsEmpty())
+		{
+			return FString::Printf(TEXT("- %s: %s"), *WhenStr, *F.Fact);
+		}
+	}
+	T.ReplaceInline(TEXT("{When}"), *WhenStr, ESearchCase::CaseSensitive);
+	T.ReplaceInline(TEXT("{who}"), *WhoName, ESearchCase::CaseSensitive);
+	T.ReplaceInline(TEXT("{teller}"), *TellerName, ESearchCase::CaseSensitive);
+	T.ReplaceInline(TEXT("{quote}"), *F.Quote, ESearchCase::CaseSensitive);
+	T.ReplaceInline(TEXT("{event}"), *(F.Kind == TEXT("heard") ? HeardEvent(F.Event) : F.Event), ESearchCase::CaseSensitive);
+	T.ReplaceInline(TEXT("{fact}"), *F.Fact, ESearchCase::CaseSensitive);
+	return T;
+}
+
 FString UVillageMemorySubsystem::DescribeNpc(const FString& NpcId) const
 {
 	FString Out = FString::Printf(TEXT("trust %d"), GetRelationship(NpcId, TEXT("player")).Trust);
@@ -218,7 +514,8 @@ FString UVillageMemorySubsystem::DescribeNpc(const FString& NpcId) const
 	{
 		for (const FVillageMemoryFact& F : R->Facts)
 		{
-			Out += FString::Printf(TEXT(" ## (imp %d, val %+d, hops %d) %s"), F.Importance, F.Valence, F.Hops, *F.Fact);
+			const FString Text = F.Kind == TEXT("legacy") ? F.Fact : FString::Printf(TEXT("[%s] %s"), *F.Kind, *RenderRecord(NpcId, F, false));
+			Out += FString::Printf(TEXT(" ## (imp %d, val %+d, hops %d) %s"), F.Importance, F.Valence, F.Hops, *Text);
 		}
 	}
 	return Out;
@@ -250,25 +547,7 @@ FString UVillageMemorySubsystem::BuildPromptSection(const FString& NpcId, const 
 	Out += Acq.Conversations <= 0
 		? VillagePrompts::NeverMet()
 		: VillagePrompts::MetBefore(VillagePrompts::When(Acq.LastMetDay > 0 ? Acq.LastMetDay : Rel.LastInteractionDay, CurrentDay, false), Rel.Trust, DispositionFor(Rel.Trust));
-
-	if (const TArray<FVillageMemoryFact>* Facts = GetFacts(NpcId))
-	{
-		if (Facts->Num() > 0)
-		{
-			TArray<FVillageMemoryFact> Sorted = *Facts;
-			Sorted.StableSort([](const FVillageMemoryFact& A, const FVillageMemoryFact& B)
-			{
-				return A.Importance != B.Importance ? A.Importance > B.Importance : A.Day > B.Day;
-			});
-			Out += VillagePrompts::RememberHeader();
-			for (const FVillageMemoryFact& F : Sorted)
-			{
-				const double* Since = ConversationStart.Find(NpcId);
-				const bool bNow = Since && F.Hour >= 0.0f && TimeKey(F.Day, F.Hour) >= *Since - 1e-3;
-				Out += VillagePrompts::FactLine(VillagePrompts::When(F.Day, CurrentDay, bNow), F.Fact); // told by another villager: says by whom (spec G7)
-			}
-		}
-	}
+	Out += BuildFactsOnlySection(NpcId);
 	return Out;
 }
 
@@ -284,12 +563,15 @@ FString UVillageMemorySubsystem::BuildFactsOnlySection(const FString& NpcId) con
 			{
 				return A.Importance != B.Importance ? A.Importance > B.Importance : A.Day > B.Day;
 			});
-			Out += VillagePrompts::RememberHeader();
+			FString Header;
+			if (const TSharedPtr<FJsonObject> Recs = VillageData::Json(TEXT("prompts/records.json")); Recs.IsValid())
+			{
+				Recs->TryGetStringField(TEXT("header"), Header);
+			}
+			Out += Header.IsEmpty() ? VillagePrompts::RememberHeader() : (Header + TEXT("\n"));
 			for (const FVillageMemoryFact& F : Sorted)
 			{
-				const double* Since = ConversationStart.Find(NpcId);
-				const bool bNow = Since && F.Hour >= 0.0f && TimeKey(F.Day, F.Hour) >= *Since - 1e-3;
-				Out += VillagePrompts::FactLine(VillagePrompts::When(F.Day, CurrentDay, bNow), F.Fact);
+				Out += RenderRecord(NpcId, F, true) + TEXT("\n");
 			}
 		}
 	}
@@ -317,6 +599,12 @@ void UVillageMemorySubsystem::Save() const
 			TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
 			O->SetNumberField(TEXT("day"), F.Day);
 			O->SetNumberField(TEXT("hour"), F.Hour);
+			O->SetNumberField(TEXT("conversation_id"), F.ConversationId);
+			O->SetStringField(TEXT("kind"), F.Kind);
+			O->SetStringField(TEXT("who"), F.Who);
+			O->SetStringField(TEXT("to"), F.RecordTo);
+			O->SetStringField(TEXT("quote"), F.Quote);
+			O->SetStringField(TEXT("event"), F.Event);
 			O->SetStringField(TEXT("fact"), F.Fact);
 			O->SetNumberField(TEXT("importance"), F.Importance);
 			O->SetNumberField(TEXT("valence"), F.Valence);
@@ -326,7 +614,7 @@ void UVillageMemorySubsystem::Save() const
 			O->SetStringField(TEXT("about"), F.About);
 			if (!F.To.IsEmpty())
 			{
-				O->SetStringField(TEXT("to"), F.To); // a promised message not yet passed on (spec A6)
+				O->SetStringField(TEXT("promise_to"), F.To); // a promised message not yet passed on (spec A6)
 				O->SetStringField(TEXT("message"), F.Message);
 			}
 			Facts.Add(MakeShared<FJsonValueObject>(O));
@@ -402,6 +690,22 @@ void UVillageMemorySubsystem::CheckConversationTimeouts()
 	}
 }
 
+int32 UVillageMemorySubsystem::EnsureConversationId(const FString& NpcId)
+{
+	if (const int32* Existing = ActiveConversationId.Find(NpcId); Existing && *Existing > 0)
+	{
+		return *Existing;
+	}
+	int32& Next = NextConversationId.FindOrAdd(NpcId);
+	if (Next <= 0)
+	{
+		Next = 1;
+	}
+	const int32 Id = Next++;
+	ActiveConversationId.Add(NpcId, Id);
+	return Id;
+}
+
 void UVillageMemorySubsystem::BeginConversation(const FString& NpcId)
 {
 	for (const FString& PendingId : TArray<FString>(PendingConversationEnd.Array()))
@@ -414,6 +718,7 @@ void UVillageMemorySubsystem::BeginConversation(const FString& NpcId)
 	{
 		ConversationStart.Add(NpcId, Now);
 	}
+	EnsureConversationId(NpcId);
 	LastConversationLine.Add(NpcId, Now);
 }
 
@@ -426,6 +731,7 @@ void UVillageMemorySubsystem::EndConversation(const FString& NpcId)
 	const int32 MetDay = FMath::Max(1, static_cast<int32>(FMath::FloorToDouble(EndKey / 24.0)));
 	ConversationStart.Remove(NpcId);
 	LastConversationLine.Remove(NpcId);
+	ActiveConversationId.Remove(NpcId);
 	if (bActive)
 	{
 		FVillageNPCRecord& Rec = Records.FindOrAdd(NpcId);
@@ -475,6 +781,7 @@ void UVillageMemorySubsystem::NoteConversationLine(const FString& NpcId, const F
 	{
 		ConversationStart.Add(NpcId, Now);
 	}
+	EnsureConversationId(NpcId);
 	LastConversationLine.Add(NpcId, Now);
 
 	static const TArray<FString> NotNames = {
@@ -644,7 +951,7 @@ bool UVillageMemorySubsystem::NewsForPlayer(const FString& NpcId, int32 MinImpor
 	{
 		return false;
 	}
-	OutFact = Best->Fact;
+	OutFact = Best->Kind == TEXT("legacy") ? Best->Fact : RenderRecord(NpcId, *Best, false);
 	OutImportance = Best->Importance;
 	return true;
 }
@@ -684,17 +991,31 @@ void UVillageMemorySubsystem::Load()
 		FVillageNPCRecord& Rec = Records.FindOrAdd(P.Key);
 		N->TryGetNumberField(TEXT("last_spoke_with_player"), Rec.LastSpoke);
 		const TArray<TSharedPtr<FJsonValue>>* Facts = nullptr;
+		int32 MaxConvId = 0;
 		if (N->TryGetArrayField(TEXT("episodic_memory"), Facts))
 		{
 			for (const TSharedPtr<FJsonValue>& V : *Facts)
 			{
 				const TSharedPtr<FJsonObject> O = V->AsObject();
 				FVillageMemoryFact F;
-				if (O.IsValid() && O->TryGetStringField(TEXT("fact"), F.Fact))
+				if (O.IsValid() && (O->TryGetStringField(TEXT("fact"), F.Fact) || O->TryGetStringField(TEXT("quote"), F.Quote) || O->TryGetStringField(TEXT("event"), F.Event)))
 				{
 					F.Day = static_cast<int32>(O->GetNumberField(TEXT("day")));
 					double FH = -1.0;
 					F.Hour = O->TryGetNumberField(TEXT("hour"), FH) ? static_cast<float>(FH) : -1.0f;
+					double Conv = 0.0;
+					if (O->TryGetNumberField(TEXT("conversation_id"), Conv))
+					{
+						F.ConversationId = static_cast<int32>(Conv);
+						MaxConvId = FMath::Max(MaxConvId, F.ConversationId);
+					}
+					if (!O->TryGetStringField(TEXT("kind"), F.Kind) || F.Kind.IsEmpty())
+					{
+						F.Kind = TEXT("legacy"); // old saves load as legacy with their text shown as before (T-051)
+					}
+					O->TryGetStringField(TEXT("who"), F.Who);
+					O->TryGetStringField(TEXT("quote"), F.Quote);
+					O->TryGetStringField(TEXT("event"), F.Event);
 					F.Importance = static_cast<int32>(O->GetNumberField(TEXT("importance")));
 					double Num = 0.0;
 					if (O->TryGetNumberField(TEXT("valence"), Num)) F.Valence = static_cast<int32>(Num);
@@ -702,12 +1023,28 @@ void UVillageMemorySubsystem::Load()
 					O->TryGetStringField(TEXT("source"), F.Source);
 					O->TryGetStringField(TEXT("origin"), F.Origin);
 					O->TryGetStringField(TEXT("about"), F.About);
-					O->TryGetStringField(TEXT("to"), F.To);
+					if (O->TryGetStringField(TEXT("promise_to"), F.To))
+					{
+						O->TryGetStringField(TEXT("to"), F.RecordTo);
+					}
+					else if (O->HasField(TEXT("message")))
+					{
+						O->TryGetStringField(TEXT("to"), F.To); // legacy pending message target
+					}
+					else
+					{
+						O->TryGetStringField(TEXT("to"), F.RecordTo);
+					}
 					O->TryGetStringField(TEXT("message"), F.Message);
+					if (F.Fact.IsEmpty()) F.Fact = !F.Quote.IsEmpty() ? F.Quote : F.Event;
 					if (F.Origin.IsEmpty()) F.Origin = F.Fact;
 					Rec.Facts.Add(F);
 				}
 			}
+		}
+		if (MaxConvId > 0)
+		{
+			NextConversationId.Add(P.Key, MaxConvId + 1);
 		}
 		const TSharedPtr<FJsonObject>* Rels = nullptr;
 		if (N->TryGetObjectField(TEXT("relationships"), Rels))

@@ -1087,7 +1087,9 @@ void UVillageLifeSubsystem::PlayerIgnored(const FString& NpcId)
 	{
 		FString Fact;
 		LifePrompts()->TryGetStringField(TEXT("ignored_fact"), Fact);
-		Mem->AddFact(NpcId, Fact, static_cast<int32>(LifeTuning().Num(TEXT("conversation"), TEXT("ignored_importance"))));
+		const int32 Imp = static_cast<int32>(LifeTuning().Num(TEXT("conversation"), TEXT("ignored_importance")));
+		const FString Ev = UVillageMemorySubsystem::RecordEventText(TEXT("ignored"), {});
+		Mem->AddRecord(NpcId, TEXT("did"), TEXT("player"), NpcId, FString(), Ev, Fact, Imp, 0, 0, FString(), FString(), TEXT("reputation"));
 		Mem->MarkSpokeWithPlayer(NpcId); // being ignored is not news to bring up again at once
 	}
 	Event(TEXT("player"), NpcId, LifeTuning().Num(TEXT("conversation"), TEXT("ignored_desirability")), 0.0);
@@ -1489,11 +1491,12 @@ void UVillageLifeSubsystem::Reflect(const FString& EntityId, int64 AsleepAt)
 	MemoryDays.FindOrAdd(EntityId).Reset();
 	for (const FVillageMemoryFact& F : *Facts)
 	{
-		Memories.Add(F.Fact);
+		const FString RecText = F.Kind == TEXT("legacy") ? F.Fact : Mem->RenderRecord(EntityId, F, false);
+		Memories.Add(RecText);
 		MemoryDays[EntityId].Add(F.Day);
-		if (!Vil->Readings.Contains(F.Fact))
+		if (!Vil->Readings.Contains(RecText))
 		{
-			ToRead.AddUnique(F.Fact);
+			ToRead.AddUnique(RecText);
 		}
 	}
 	Reflecting.Add(EntityId);

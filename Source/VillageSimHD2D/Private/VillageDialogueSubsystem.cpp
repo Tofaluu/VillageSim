@@ -240,7 +240,7 @@ FString UVillageDialogueSubsystem::BuildBrief(const AVillageCharacter* Npc) cons
 				{
 					Between.Add(F.Fact);
 				}
-				else if (F.Hops > 0 || !F.Source.IsEmpty() || !VillagePrompts::HeardParts(F.Fact).Key.IsEmpty())
+				else if (F.Hops > 0 || !F.Source.IsEmpty() || F.Kind == TEXT("heard") || !VillagePrompts::HeardParts(F.Fact).Key.IsEmpty())
 				{
 					bHasHeard = true;
 				}
@@ -560,7 +560,16 @@ void UVillageDialogueSubsystem::SendDialogue(TWeakObjectPtr<const AVillageCharac
 		{
 			for (const FVillageMemoryFact& F : *Fs)
 			{
-				Facts.Add(F.Fact);
+				if (!F.Source.IsEmpty() && F.Kind == TEXT("heard"))
+				{
+					const FString Teller = MemNow->DisplayNameForRecord(Id, F.Source);
+					const FString Body = !F.Quote.IsEmpty() && F.Event.IsEmpty() ? F.Quote : F.Event;
+					Facts.Add(FString::Printf(TEXT("I heard from %s: %s"), *Teller, *Body));
+				}
+				else
+				{
+					Facts.Add(F.Fact);
+				}
 			}
 		}
 	}
@@ -1125,6 +1134,10 @@ FVillageAppraisal UVillageDialogueSubsystem::ApplyRules(const FString& NpcId, co
 
 	FVillageAppraisal A;
 	int32 Delta = 0;
+	FString PendingVerbatimQuote;
+	FString PendingSummary;
+	int32 PendingImp = 0;
+	bool bStoreVerbalRecord = false;
 	if (bVerified)
 	{
 		for (const TPair<FString, int32>& It : Gift.Items)
@@ -1134,7 +1147,16 @@ FVillageAppraisal UVillageDialogueSubsystem::ApplyRules(const FString& NpcId, co
 		A.Sentiment = TEXT("generous");
 		Delta = Inv->GiftTrust(Gift.Value); // deeds are not capped
 		A.Notes = Inv->GiftNote(true, Gift.Items);
-		Mem->AddFact(NpcId, Inv->GiftFact(Gift.Items), Inv->GiftFactImportance(), Delta);
+		FString GiftEvent = TEXT("gave you ") + Inv->Describe(Gift.Items);
+		if (Gift.Items.Num() == 1)
+		{
+			const int32 Qty = Gift.Items[0].Value;
+			FString Label = Inv->ItemName(Gift.Items[0].Key, Qty);
+			const FString Prefix = FString::FromInt(Qty) + TEXT(" ");
+			if (Qty > 1 && Label.StartsWith(Prefix)) { Label = Label.Mid(Prefix.Len()); }
+			GiftEvent = UVillageMemorySubsystem::RecordEventText(TEXT("gave"), {{TEXT("qty"), FString::FromInt(Qty)}, {TEXT("item"), Label}});
+		}
+		Mem->AddRecord(NpcId, TEXT("did"), Player, NpcId, FString(), GiftEvent, Inv->GiftFact(Gift.Items), Inv->GiftFactImportance(), Delta);
 	}
 	else
 	{
@@ -1147,18 +1169,21 @@ FVillageAppraisal UVillageDialogueSubsystem::ApplyRules(const FString& NpcId, co
 
 		TArray<FString> Words;
 		PlayerLine.ParseIntoArrayWS(Words);
-		// Memorable by meaning (spec M3, M6): how the player treated the NPC is always remembered, however short the line
-		// ("die!"); a neutral line only when it says something substantial (a name, an origin), so "hi" and small talk are
-		// not memories, and neither are questions or unverified claims.
-		const bool bQuestion = Fact.StartsWith(TEXT("The player asked"), ESearchCase::IgnoreCase)
-			|| Fact.StartsWith(TEXT("The player asks"), ESearchCase::IgnoreCase) || Fact.Contains(TEXT("?"));
+		// Memorable by meaning (spec M3, M6, T-051): treatments, facts and requests leave a record with the player's verbatim words;
+		// bare questions, contentless chat and pure acquaintance introductions (name/origin/purpose, stored in Acq) store nothing.
 		const bool bTreatment = A.Sentiment != TEXT("neutral");
-		if (bJudged && !Fact.TrimStartAndEnd().IsEmpty() && (bTreatment || Words.Num() > 3) && !bQuestion && Gift.Items.Num() == 0)
+		const bool bHasRequest = Asked && !Asked->Cap.IsEmpty();
+		const bool bQuestion = Fact.StartsWith(TEXT("The player asked"), ESearchCase::IgnoreCase)
+			|| Fact.StartsWith(TEXT("The player asks"), ESearchCase::IgnoreCase) || Fact.Contains(TEXT("?"))
+			|| (PlayerLine.TrimStartAndEnd().EndsWith(TEXT("?")) && !bTreatment && !bHasRequest);
+		const bool bAcqOnly = UVillageMemorySubsystem::IsAcquaintanceOnlyLine(PlayerLine);
+		if (bJudged && !bAcqOnly && Gift.Items.Num() == 0 && !bQuestion
+			&& (bTreatment || (!Fact.TrimStartAndEnd().IsEmpty() && (Words.Num() > 3 || bHasRequest))))
 		{
-			Mem->AddFact(NpcId, Fact, FMath::Max(static_cast<int32>(Importance), 4), Delta); // the model under-rates names and origins
-			A.Fact = Fact;
-			A.FactImportance = FMath::Max(static_cast<int32>(Importance), 4);
-			A.FactValence = Delta;
+			PendingVerbatimQuote = UVillageMemorySubsystem::ClipQuote(PlayerLine, Fact, 120);
+			PendingSummary = !Fact.TrimStartAndEnd().IsEmpty() ? Fact : PendingVerbatimQuote;
+			PendingImp = FMath::Max(static_cast<int32>(Importance), 4); // the model under-rates names and origins
+			bStoreVerbalRecord = true;
 		}
 	}
 	// tasks and trade: the game detects the intent and decides the outcome (VillageQuestSubsystem)
@@ -1184,9 +1209,69 @@ FVillageAppraisal UVillageDialogueSubsystem::ApplyRules(const FString& NpcId, co
 		{
 			A.Notes += VillageCapabilities::Note(TEXT("no_item")).Replace(TEXT("{said}"), *Asked->Said);
 		}
+		if (Q.Facts.Num() > 0 || Q.Event == TEXT("traded"))
+		{
+			bStoreVerbalRecord = false; // structured deed record supersedes plain quote
+		}
 		for (const TPair<FString, int32>& F : Q.Facts)
 		{
-			Mem->AddFact(NpcId, F.Key, F.Value, Q.bTrustOverride ? Q.TrustDelta : 0);
+			FString DeedEvent = F.Key;
+			if (Q.Event == TEXT("accepted"))
+			{
+				const int32 At = Q.Notes.Find(TEXT("to bring you "));
+				FString What;
+				if (At != INDEX_NONE && Q.Notes.Mid(At + 13).Split(TEXT("."), &What, nullptr))
+				{
+					DeedEvent = TEXT("agreed to bring you ") + What;
+				}
+			}
+			else if (Q.Event == TEXT("completed"))
+			{
+				FString What, Pay, Ign;
+				if (Q.Notes.Split(TEXT("handed over "), &Ign, &What) && What.Split(TEXT(". You pay them "), &What, &Pay) && Pay.Split(TEXT("."), &Pay, &Ign))
+				{
+					DeedEvent = UVillageMemorySubsystem::RecordEventText(TEXT("finished_job"), {{TEXT("qty"), TEXT("")}, {TEXT("item"), What}, {TEXT("reward"), Pay}}).Replace(TEXT("  "), TEXT(" "));
+				}
+			}
+			else if (Q.Event == TEXT("delivered"))
+			{
+				FString What, Ign;
+				if (Q.Notes.Split(TEXT("handed over "), &Ign, &What) && What.Split(TEXT(" toward your job"), &What, &Ign))
+				{
+					DeedEvent = TEXT("brought ") + What + TEXT(" toward your job");
+				}
+			}
+			Mem->AddRecord(NpcId, TEXT("did"), Player, NpcId, FString(), DeedEvent, F.Key, F.Value, Q.bTrustOverride ? Q.TrustDelta : 0);
+		}
+		if (Q.Event == TEXT("traded"))
+		{
+			FString Body, Ign;
+			if (Q.Notes.Split(TEXT("trade is done: "), &Ign, &Body) && Body.Split(TEXT("."), &Body, &Ign))
+			{
+				FString TradeEv;
+				if (Body.StartsWith(TEXT("sold ")))
+				{
+					FString Rest = Body.Mid(5);
+					FString What, Price;
+					if (Rest.Split(TEXT(" for "), &What, &Price))
+					{
+						TradeEv = FString::Printf(TEXT("bought %s from you for %s"), *What, *Price);
+					}
+				}
+				else if (Body.StartsWith(TEXT("bought ")))
+				{
+					FString Rest = Body.Mid(7);
+					FString What, Price;
+					if (Rest.Split(TEXT(" for "), &What, &Price))
+					{
+						TradeEv = FString::Printf(TEXT("sold you %s for %s"), *What, *Price);
+					}
+				}
+				if (!TradeEv.IsEmpty())
+				{
+					Mem->AddRecord(NpcId, TEXT("did"), Player, NpcId, FString(), TradeEv, Body, 4, 0);
+				}
+			}
 		}
 		if (Q.bTrustOverride)
 		{
@@ -1194,6 +1279,13 @@ FVillageAppraisal UVillageDialogueSubsystem::ApplyRules(const FString& NpcId, co
 		}
 		QuestEvent = Q.Event;
 		A.QuestEvent = Q.Event;
+	}
+	if (bStoreVerbalRecord && !PendingVerbatimQuote.IsEmpty())
+	{
+		Mem->AddRecord(NpcId, TEXT("said"), Player, NpcId, PendingVerbatimQuote, FString(), PendingSummary, PendingImp, Delta);
+		A.Fact = PendingSummary;
+		A.FactImportance = PendingImp;
+		A.FactValence = Delta;
 	}
 	if (bVerified)
 	{

@@ -258,10 +258,21 @@ bool UVillageGossipSubsystem::Exchange(AVillageCharacter* Speaker, AVillageChara
 		return false;
 	}
 
-	const FVillageMemoryFact Shared = *Pick; // copy: AddFact below may reallocate the listener's array, never the speaker's, but be safe
-	const FString Core = ToThirdPerson(Shared.Origin, Speaker->DisplayName);
+	const FVillageMemoryFact Shared = *Pick; // copy: AddFact/AddRecord below may reallocate the listener's array, never the speaker's, but be safe
+	const FString PlainBody = Shared.Kind == TEXT("legacy") ? Shared.Origin : Mem->RenderRecord(Speaker->EntityID, Shared, false);
+	const FString Core = ToThirdPerson(PlainBody, Speaker->DisplayName);
 	const FString Heard = HeardTemplate.Replace(TEXT("{speaker}"), *Speaker->DisplayName).Replace(TEXT("{fact}"), *Core);
-	Mem->AddFact(Listener->EntityID, Heard, FMath::Max(1, Shared.Importance - ImportanceDecay), Shared.Valence, Shared.Hops + 1, Speaker->EntityID, Shared.Origin, Shared.About);
+	const int32 DecayedImp = FMath::Max(1, Shared.Importance - ImportanceDecay);
+	if (Shared.Kind == TEXT("legacy"))
+	{
+		Mem->AddFact(Listener->EntityID, Heard, DecayedImp, Shared.Valence, Shared.Hops + 1, Speaker->EntityID, Shared.Origin, Shared.About);
+	}
+	else
+	{
+		Mem->AddRecord(Listener->EntityID, TEXT("heard"), Shared.Who, Shared.RecordTo,
+			Shared.Event.IsEmpty() ? Shared.Quote : FString(), Shared.Event, Heard,
+			DecayedImp, Shared.Valence, Shared.Hops + 1, Speaker->EntityID, Shared.Origin, Shared.About);
+	}
 
 	const int32 Shift = FMath::Clamp(Shared.Valence / ShiftDivisor, -ShiftCap, ShiftCap);
 	if (Shift != 0)
@@ -271,9 +282,9 @@ bool UVillageGossipSubsystem::Exchange(AVillageCharacter* Speaker, AVillageChara
 	UE_LOG(LogVillageGossip, Log, TEXT("[gossip] %s -> %s: %s (listener trust %+d; told because %s)"), *Speaker->EntityID, *Listener->EntityID, *Core, Shift, *Best.Why);
 	if (OutCore)
 	{
-		// in the teller's own words, for an overheard conversation: first-hand news as they remember it ("The player spat in
-		// my well"), second-hand as they heard it; the model is told the player is "the traveller"
-		*OutCore = (Shared.Hops == 0 ? Shared.Origin : Shared.Fact).Replace(TEXT("The player"), TEXT("The traveller")).Replace(TEXT("the player"), TEXT("the traveller"));
+		// in the teller's own words, for an overheard conversation: first-hand news as they remember it, second-hand as they heard it; the model is told the player is "the traveller"
+		const FString Raw = Shared.Kind == TEXT("legacy") ? (Shared.Hops == 0 ? Shared.Origin : Shared.Fact) : Mem->RenderRecord(Speaker->EntityID, Shared, false);
+		*OutCore = Raw.Replace(TEXT("The player"), TEXT("The traveller")).Replace(TEXT("the player"), TEXT("the traveller"));
 	}
 
 	if (!bPhrase)

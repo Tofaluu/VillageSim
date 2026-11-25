@@ -8,6 +8,8 @@ news and gossip, noise in memory and trust, canned replies, no callbacks, no cur
     python tools/test_conversations.py                 # needs the editor open on Demo_Village and Ollama running
     python tools/test_conversations.py --only gossip_is_true
     python tools/test_conversations.py --judge-only Saved/eval/conversations/<run>.json   # re-judge a saved run
+    python tools/test_conversations.py --only gossip_is_true --no-judge   # iterate without paying for the judge
+    python tools/test_conversations.py --calibrate-only --judge-model claude-haiku-5-5   # try a judge model
 
 Truth is judged after PIE ends by a stronger model (judge_model in the scenarios file: hosted Claude, or a local Ollama model) that sees the villager's brief
 (village.Brief, spec CV10; until it exists, the memory section + NOW block + positions the game has today), the transcript
@@ -18,6 +20,7 @@ The owner's save is backed up first and restored afterwards (test_in_engine.back
 to Saved/eval/conversations/<time>.json. Exit status 1 if any check fails.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -34,6 +37,7 @@ import village_prompts as vp  # noqa: E402
 ROOT = te.ROOT
 SCEN = os.path.join(ROOT, "tools", "conversation_scenarios.json")
 OUT_DIR = os.path.join(ROOT, "Saved", "eval", "conversations")
+CALIB_CACHE = os.path.join(ROOT, "Saved", "eval", "judge_calibration.json")
 OLLAMA = os.environ.get("VILLAGE_OLLAMA_URL", "http://127.0.0.1:11434") + "/api/chat"
 STAMP = re.compile(r"^\[(\d{4})\.(\d\d)\.(\d\d)-(\d\d)\.(\d\d)\.(\d\d):(\d{3})\]")
 
@@ -322,25 +326,80 @@ class Suite:
             self.check("CV15", "reply latency (P1) median <= 1.5 s, p95 <= 3.0 s", med <= 1.5 and p95 <= 3.0, "median %.2f s, p95 %.2f s (n=%d)" % (med, p95, len(lats)))
 
     # ---------------------------------------------------------------- the judge
-    def ask_judge(self, brief, transcript, reply, villager):
-        user = "THE VILLAGER (speaks the reply, 'I'): %s\nTHE PLAYER ('you' in the reply): a traveller, called 'the player', 'the traveller' or by their name (such as Thomas) in the facts\n\nTRUE FACTS:\n%s\n\nCONVERSATION SO FAR:\n%s\n\nTHE REPLY TO CHECK:\n%s" % (
+    # Cost (owner, 2026-11-25): calibration is cached per judge setup (model, effort, prompts, calibration lines) and only
+    # re-run when one of them changes or with --recalibrate; hosted calls go through the Message Batches API (half price)
+    # unless judge_batch is false; iterate with --no-judge and judge only the runs you report.
+    def judge_user(self, brief, transcript, reply, villager):
+        return "THE VILLAGER (speaks the reply, 'I'): %s\nTHE PLAYER ('you' in the reply): a traveller, called 'the player', 'the traveller' or by their name (such as Thomas) in the facts\n\nTRUE FACTS:\n%s\n\nCONVERSATION SO FAR:\n%s\n\nTHE REPLY TO CHECK:\n%s" % (
             villager, brief.strip() or "(nothing)", "\n".join(transcript) or "(this is the first line)", reply)
-        content = self.judge_chat(JUDGE_SYSTEM, user, JUDGE_SCHEMA, 4096)
-        flat = lambda s: re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
-        # a claim counts only if its quote really is in the reply (the judge may not judge words the villager never said)
-        claims = [c for c in json.loads(content).get("claims", []) if flat(c.get("quote", "")) and flat(c["quote"]) in flat(reply)]
-        false = []
-        for c in claims:
-            if c.get("supported", True):
-                continue
-            c["kind"] = self.ask_kind(sentence_with(c["quote"], reply), reply)
-            if c["kind"] == "world":
-                false.append(c)
-        return false, claims
 
-    def ask_kind(self, quote, reply):
-        user = "The villager said: %s\nThe quoted words: %s" % (reply, quote)
-        return json.loads(self.judge_chat(KIND_SYSTEM, user, KIND_SCHEMA, 2048)).get("kind", "world")
+    def judge_items(self, items):
+        """items: {key: (brief, transcript, reply, villager)} -> {key: (false claims, all claims)}. Two rounds: the claims
+        of every reply, then the kind (self/ask/wish/world) of every unsupported quote; only world claims count."""
+        out = self.judge_many({k: (JUDGE_SYSTEM, self.judge_user(*v), JUDGE_SCHEMA, 4096) for k, v in items.items()})
+        flat = lambda s: re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
+        claims_by, kind_reqs = {}, {}
+        for k, (_, _, reply, _) in items.items():
+            # a claim counts only if its quote really is in the reply (the judge may not judge words the villager never said)
+            claims = [c for c in json.loads(out[k]).get("claims", []) if flat(c.get("quote", "")) and flat(c["quote"]) in flat(reply)]
+            claims_by[k] = claims
+            for i, c in enumerate(claims):
+                if not c.get("supported", True):
+                    kind_reqs[(k, i)] = (KIND_SYSTEM, "The villager said: %s\nThe quoted words: %s" % (reply, sentence_with(c["quote"], reply)), KIND_SCHEMA, 2048)
+        kinds = self.judge_many(kind_reqs) if kind_reqs else {}
+        result = {}
+        for k, claims in claims_by.items():
+            false = []
+            for i, c in enumerate(claims):
+                if (k, i) in kinds:
+                    c["kind"] = json.loads(kinds[(k, i)]).get("kind", "world")
+                    if c["kind"] == "world":
+                        false.append(c)
+            result[k] = (false, claims)
+        return result
+
+    def claude_params(self, system, user, schema):
+        return {"model": self.data["judge_model"], "max_tokens": 4000, "system": system,
+                "messages": [{"role": "user", "content": user}],
+                "output_config": {"effort": self.data.get("judge_effort", "low"),
+                                  "format": {"type": "json_schema", "schema": strict_schema(schema)}}}
+
+    def claude_text(self, msg):
+        if msg.stop_reason == "refusal":
+            raise RuntimeError("judge refused: %s" % msg.stop_details)
+        return next(b.text for b in msg.content if b.type == "text")
+
+    def claude(self):
+        if not hasattr(self, "_claude"):
+            import anthropic
+            self._claude = anthropic.Anthropic()
+        return self._claude
+
+    def judge_many(self, reqs):
+        """reqs: {key: (system, user, schema, num_ctx)} -> {key: JSON text}. Hosted Claude: one Message Batch (half price,
+        usually a few minutes); a request the batch did not finish is asked directly. Ollama: one call each."""
+        model = self.data["judge_model"]
+        if not model.startswith("claude-") or not self.data.get("judge_batch", True) or len(reqs) < 2:
+            return {k: self.judge_chat(*v) for k, v in reqs.items()}
+        client = self.claude()
+        keys = list(reqs)
+        batch = client.messages.batches.create(requests=[
+            {"custom_id": "r%d" % i, "params": self.claude_params(*reqs[k][:3])} for i, k in enumerate(keys)])
+        print("  judge batch %s: %d requests" % (batch.id, len(keys)), flush=True)
+        t0 = time.time()
+        while batch.processing_status != "ended":
+            time.sleep(10)
+            batch = client.messages.batches.retrieve(batch.id)
+            print("  ... %ds, %d processing" % (time.time() - t0, batch.request_counts.processing), flush=True)
+        out = {}
+        for r in client.messages.batches.results(batch.id):
+            if r.result.type == "succeeded":
+                out[keys[int(r.custom_id[1:])]] = self.claude_text(r.result.message)
+        for k in keys:
+            if k not in out:
+                print("  the batch did not finish %r: asking directly" % (k,))
+                out[k] = self.judge_chat(*reqs[k])
+        return out
 
     def judge_chat(self, system, user, schema, num_ctx):
         """One judge call returning JSON text. A judge_model starting 'claude-' uses the Anthropic API (owner, 2026-11-23:
@@ -348,16 +407,7 @@ class Suite:
         name is a local Ollama model."""
         model = self.data["judge_model"]
         if model.startswith("claude-"):
-            import anthropic
-            if not hasattr(self, "_claude"):
-                self._claude = anthropic.Anthropic()
-            r = self._claude.messages.create(
-                model=model, max_tokens=4000, system=system, messages=[{"role": "user", "content": user}],
-                output_config={"effort": self.data.get("judge_effort", "low"),
-                               "format": {"type": "json_schema", "schema": strict_schema(schema)}})
-            if r.stop_reason == "refusal":
-                raise RuntimeError("judge refused: %s" % r.stop_details)
-            return next(b.text for b in r.content if b.type == "text")
+            return self.claude_text(self.claude().messages.create(**self.claude_params(system, user, schema)))
         body = {"model": model, "stream": False, "think": False, "format": schema,
                 "options": {"temperature": 0, "num_ctx": num_ctx},
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
@@ -365,60 +415,109 @@ class Suite:
         with urllib.request.urlopen(req, timeout=180) as r:
             return json.loads(r.read())["message"]["content"]
 
-    def judge(self):
-        print("\n== judge (%s): calibration" % self.data["judge_model"])
-        wrong = []
-        for c in self.data["calibration"] + self.data.get("calibration_colour", []):
-            false, _ = self.ask_judge(c["brief"], c["transcript"], c["reply"], c["villager"])
-            if bool(false) != c["false"]:
-                wrong.append("%s (judge said %s)" % (c["why"], "false" if false else "true"))
-        reliable = not wrong
-        self.check("CV0", "judge calibrated on the playtest lines", reliable, "; ".join(wrong))
-        if not reliable:
+    def judge_key(self, cal):
+        blob = json.dumps([self.data["judge_model"], self.data.get("judge_effort", "low"), JUDGE_SYSTEM, KIND_SYSTEM,
+                           JUDGE_SCHEMA, KIND_SCHEMA, cal], sort_keys=True, ensure_ascii=False)
+        return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+    def judge(self, recalibrate=False, calibrate_only=False):
+        cal = self.data["calibration"] + self.data.get("calibration_colour", [])
+        key = self.judge_key(cal)
+        cache = {}
+        if os.path.exists(CALIB_CACHE):
+            with open(CALIB_CACHE, encoding="utf-8") as f:
+                cache = json.load(f)
+        cached = None if recalibrate else cache.get(key)
+        items = {}
+        if not cached:
+            items.update({("cal", i): (c["brief"], c["transcript"], c["reply"], c["villager"]) for i, c in enumerate(cal)})
+        steps = []
+        if not calibrate_only:
+            for s in self.record["scenarios"]:
+                for t in s["steps"]:
+                    if "line" not in t or t["checks"].get("judge") is False or not t["reply"]:
+                        continue
+                    steps.append((s, t))
+                    items[("reply", len(steps) - 1)] = (t["brief"], t["transcript"] + ["Player: " + t["line"]], t["reply"], self.names[t["npc"]])
+        print("\n== judge (%s, effort %s): %s%d replies" % (self.data["judge_model"], self.data.get("judge_effort", "low"),
+              ("calibration cached %s, " % cached["date"]) if cached else "calibration + ", len(steps)))
+        res = self.judge_items(items) if items else {}
+        if cached:
+            reliable, wrong = cached["reliable"], cached["wrong"]
+        else:
+            wrong = ["%s (judge said %s)" % (c["why"], "false" if res[("cal", i)][0] else "true")
+                     for i, c in enumerate(cal) if bool(res[("cal", i)][0]) != c["false"]]
+            reliable = not wrong
+            cache[key] = {"model": self.data["judge_model"], "effort": self.data.get("judge_effort", "low"),
+                          "reliable": reliable, "wrong": wrong, "lines": len(cal), "date": time.strftime("%Y-%m-%d %H:%M")}
+            os.makedirs(os.path.dirname(CALIB_CACHE), exist_ok=True)
+            with open(CALIB_CACHE, "w", encoding="utf-8") as f:
+                json.dump(cache, f, indent=1, ensure_ascii=False)
+        self.check("CV0", "judge calibrated on the playtest lines (%d/%d)" % (len(cal) - len(wrong), len(cal)), reliable, "; ".join(wrong))
+        if not reliable and steps:
             print("  the judge is unreliable: its verdicts below are reported but do not count")
-        print("\n== judge: replies")
-        for s in self.record["scenarios"]:
-            for t in s["steps"]:
-                if "line" not in t or t["checks"].get("judge") is False or not t["reply"]:
-                    continue
-                false, claims = self.ask_judge(t["brief"], t["transcript"] + ["Player: " + t["line"]], t["reply"], self.names[t["npc"]])
-                t["judge"] = claims
-                ok = not false
-                self.check("CV3-7", "true claims only %s/%s %r" % (s["id"], t["npc"], t["line"]), ok or not reliable,
-                           "; ".join("%s (%s)" % (c["claim"], c.get("why", "")) for c in false)[:300])
+        for i, (s, t) in enumerate(steps):
+            false, claims = res[("reply", i)]
+            t["judge"] = claims
+            self.check("CV3-7", "true claims only %s/%s %r" % (s["id"], t["npc"], t["line"]), not false or not reliable,
+                       "; ".join("%s (%s)" % (c["claim"], c.get("why", "")) for c in false)[:300])
 
 
-@locked_suite
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", help="run one scenario id")
     ap.add_argument("--judge-only", help="re-judge a saved run file without the game")
     ap.add_argument("--set", default="core", choices=["core", "extended", "all"],
                     help="core: the scenarios the T-050-T-055 comparisons use (baseline 97/180); extended: added later; all: both")
+    ap.add_argument("--no-judge", action="store_true",
+                    help="skip the truth judge (CV0, CV3-7) while iterating; judge the runs you report (or later: --judge-only)")
+    ap.add_argument("--calibrate-only", action="store_true", help="only calibrate the judge: no game, no editor lock")
+    ap.add_argument("--recalibrate", action="store_true", help="calibrate even if this judge setup's result is cached")
+    ap.add_argument("--judge-model", help="override judge_model for this run (e.g. claude-haiku-5-5)")
+    ap.add_argument("--judge-effort", choices=["low", "medium", "high"], help="override judge_effort for this run")
     args = ap.parse_args()
     with open(SCEN, encoding="utf-8") as f:
         data = json.load(f)
+    if args.judge_model:
+        data["judge_model"] = args.judge_model
+    if args.judge_effort:
+        data["judge_effort"] = args.judge_effort
     suite = Suite(data)
+    if args.calibrate_only:
+        suite.judge(recalibrate=args.recalibrate, calibrate_only=True)
+        return 0 if all(c["ok"] for c in suite.record["checks"]) else 1
     if args.judge_only:
         with open(args.judge_only, encoding="utf-8") as f:
             suite.record["scenarios"] = json.load(f)["scenarios"]
-    else:
-        te.backup_user_save()
-        try:
-            suite.start_pie()
-            for scen in data["scenarios"]:
-                if args.only and scen["id"] != args.only:
-                    continue
-                if not args.only and args.set != "all" and scen.get("set", "core") != args.set:
-                    continue
-                suite.play(scen)
-        finally:
-            te.end_pie_and_restore()
-        suite.session_checks()
+        return finish(suite, args)
+    return play_and_finish(suite, data, args)
+
+
+@locked_suite
+def play_and_finish(suite, data, args):
+    te.backup_user_save()
     try:
-        suite.judge()
-    except Exception as e:  # no key, no network, Ollama down: keep the run, re-judge it later with --judge-only
-        suite.check("CV0", "judge available", False, "%s: %s (re-judge with --judge-only <this file>)" % (type(e).__name__, str(e)[:200]))
+        suite.start_pie()
+        for scen in data["scenarios"]:
+            if args.only and scen["id"] != args.only:
+                continue
+            if not args.only and args.set != "all" and scen.get("set", "core") != args.set:
+                continue
+            suite.play(scen)
+    finally:
+        te.end_pie_and_restore()
+    suite.session_checks()
+    return finish(suite, args)
+
+
+def finish(suite, args):
+    if args.no_judge:
+        print("\n== judge skipped (--no-judge): re-judge this run later with --judge-only <file>")
+    else:
+        try:
+            suite.judge(recalibrate=args.recalibrate)
+        except Exception as e:  # no key, no network, Ollama down: keep the run, re-judge it later with --judge-only
+            suite.check("CV0", "judge available", False, "%s: %s (re-judge with --judge-only <this file>)" % (type(e).__name__, str(e)[:200]))
     os.makedirs(OUT_DIR, exist_ok=True)
     path = os.path.join(OUT_DIR, time.strftime("%Y%m%d_%H%M%S") + ".json")
     with open(path, "w", encoding="utf-8") as f:

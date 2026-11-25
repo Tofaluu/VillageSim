@@ -1,6 +1,6 @@
 {
   "_comment": "Scenarios for tools/test_conversations.py (spec CV0-CV15, design docs/CONVERSATION.md). Built from the owner's playtests (Saved/Logs/Showcase.log, 2026-11-22) and realistic players. Each scenario starts from village.Reset (day 1, 08:00, nobody has met the player). Steps: say [npc, line] with checks; next_day; talk [a, b] (two villagers talk now). Checks on a say step (cv: the spec row a must_contain_any check reports under): first_meeting (CV1), must_contain_any / must_not_match (case-insensitive), name_unknown_unless_heard (CV2), store_none (CV8), trust (CV9: '0', '+', '-'), hook_any (CV12: the villager brings one of these up in this reply or the next, unprompted), judge (default true: CV3-CV7 by the judge). Changing what a check means is the owner's decision (AGENTS.md rule 2).",
-  "judge_model": "claude-opus-5-5",
+  "judge_model": "claude-sonnet-5-5",
   "villagers": {
     "elder": "Elder Maren",
     "blacksmith": "Garrick"
@@ -1046,6 +1046,6 @@
       ]
     }
   ],
-  "judge_effort": "medium",
-  "judge_model_comment": "Hosted Claude judge (owner, 2026-11-23); testing only, never in the game. Needs ANTHROPIC_API_KEY or `ant auth login`. A local Ollama name (e.g. gemma4:12b-it-q4_K_M, 25/26 on calibration) still works offline."
+  "judge_effort": "low",
+  "judge_model_comment": "Hosted Claude judge (owner, 2026-11-23); testing only, never in the game. Owner 2026-11-25: keep it cheap, no Opus: Sonnet 5.5 at low effort calibrated 26/26 (Haiku 5.5 24/26, 22/26, 24/26 at low/medium/high; Opus 5.5 medium 26/26 was the earlier judge). Calibration is cached in Saved/eval/judge_calibration.json; calls go through the Batches API (half price). Needs ANTHROPIC_API_KEY or `ant auth login`. A local Ollama name (e.g. gemma4:12b-it-q4_K_M, 25/26 on calibration) still works offline."
 }

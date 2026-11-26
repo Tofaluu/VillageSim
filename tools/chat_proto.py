@@ -67,6 +67,25 @@ FILLER = {"yes", "yeah", "yep", "no", "nope", "ok", "okay", "oki", "sure", "fine
           "lol", "hmm", "how", "today", "doing", "going", "nice", "day", "weather", "uh", "um", "well", "right", "not", "bad", "ask", "are", "talking", "about", "btw", "again", "of", "s"}
 
 
+# "what?", "huh", "what do you mean", "yes to what", "what are you talking about": they didn't follow
+CONFUSED = re.compile(r"^\s*(?:what+\W*|huh\W*|eh\W*|sorry\?|come again\W*)$|\bwhat do you mean\b|\byes to what\b|"
+                      r"\bwhat are you (?:talking|on) about\b|\bi don'?t (?:get|understand)\b", re.I)
+
+
+# claiming to recognise something: a small model's tic ("the name sounds familiar", "I've heard that name before")
+FAMILIAR = re.compile(r"\b(?:sounds?|seems?|feels?|looks?) familiar\b|\bheard (?:that|the|this|his|her|of that) name\b|"
+                      r"\bname (?:rings a bell|i've heard)\b|\bi(?:'ve| have) heard of (?:him|her|them|it)\b", re.I)
+QUESTION_START = re.compile(r"^\s*(?:what|whats|what's|qhat|wat|wut|who|whos|who's|where|wheres|where's|when|why|how|"
+                            r"do|does|did|are|is|can|could|would|will|have|has)\b", re.I)
+PAST_REF = re.compile(r"\b(yesterday|last time|earlier|the other day|what i said|what i did|before)\b", re.I)
+
+
+def two_sentences(text):
+    """Code keeps replies short: at most two sentences (the model ignores word limits; a long-winded persona rambles)."""
+    parts = re.split(r"(?<=[.!?])\s+", text.strip())
+    return " ".join(parts[:2])
+
+
 # everyday chatter: how close a memory is to these is its baseline, so relevance means "closer than chatter"
 CHATTER = ["hello", "good", "ok", "what?", "not bad, why do you ask", "what's the weather like", "how are you", "bye"]
 _chatter = []
@@ -92,7 +111,20 @@ class Villager:
         others = ["%s (%s)" % (o["name"], o["role"].replace("the ", "")) for k, o in life["villagers"].items()
                   if k != vid and o.get("in_game", True)]
         places = sorted({pl["names"][0] for pl in life["places"].values() if pl.get("names")})
+        self.known_names = {w.lower() for o in life["villagers"].values() if o.get("in_game", True)
+                            for w in o["name"].split()} | {"thornwick"}
         self.village = "Thornwick is a small village. The other people here: %s. Places: %s." % (", ".join(others), ", ".join(places))
+        # wares and prices are game facts (data/tasks.json trade, data/items.json values; neutral-trust price, coins only)
+        tasks = json.load(open(os.path.join(ROOT, "data", "tasks.json"), encoding="utf-8"))
+        items = json.load(open(os.path.join(ROOT, "data", "items.json"), encoding="utf-8"))
+        cat, stock, trade = items["items"], items["start_inventory"].get(vid, {}), tasks["trade"].get(vid, {})
+        sell_pct = tasks["pricing"]["sell_percent"] / 100.0
+        sells = ["%s for %d coins (%s)" % (cat[i]["name"], cat[i]["value"], "you have %d" % stock[i] if stock.get(i) else "none left")
+                 for i in trade.get("sells", []) if i in cat]
+        buys = ["%s (you pay %d coins)" % (cat[i]["name"], max(1, round(cat[i]["value"] * sell_pct))) for i in trade.get("buys", []) if i in cat]
+        self.wares = ""
+        if sells or buys:
+            self.wares = "Money here is coins, nothing else. You sell: %s. You buy: %s." % ("; ".join(sells) or "nothing", "; ".join(buys) or "nothing")
         self.path = os.path.join(STATE_DIR, vid + ".json")
         self.state = {"day": 1, "period": 1, "player_name": None, "met": False, "memories": []}
         if not fresh and os.path.exists(self.path):
@@ -131,8 +163,8 @@ class Villager:
         whole backstories for 'yes' and 'what'.)"""
         words = re.findall(r"[a-z']+", player_line.lower())
         content = [w for w in words if w not in FILLER]
-        if len(content) < 2 or player_line.rstrip().endswith("?"):
-            return []
+        if len(content) < 2 or player_line.rstrip().endswith("?") or QUESTION_START.match(player_line):
+            return []  # questions are not memories, even typed without a '?' ("qhat's your name")
         name = find_name(player_line)
         if name and len([w for w in content if w != name.lower()]) < 2:
             return []  # "my name's thomas": the name is kept as a fact by code, not as a memory
@@ -170,14 +202,20 @@ class Villager:
         if s["player_name"] and not s["met"]:
             lines.append("They told you their name: %s." % s["player_name"])
         lines.append(self.village)
+        if self.wares:
+            lines.append(self.wares)
         if memories:
             lines += ["", "What you remember that may matter now (bring it up only if it fits):"]
             lines += ["- %s (%s)" % (m["text"], self.when(m["day"])) for m in memories]
         elif s["met"]:
             lines.append("You remember nothing in particular about them beyond what is said here; never make up a shared past.")
-        lines += ["", "Talk like a real person in a real conversation: reply in one or two short sentences, in your own voice, "
-                  "to what they just said, in at most 25 words. Don't push your wares unless they ask about buying. If you don't understand them, say so and ask what they mean. "
-                  "Only state facts you were given here or that were said in this conversation; you may say you don't know."]
+        lines += ["", "What you don't know: anything about the traveller beyond what they told you; any person, place or "
+                  "event not named here. If asked about those, say plainly you don't know; never make one up, and never say a "
+                  "name, face or place seems familiar.",
+                  "", "Talk like a real person in a real conversation: answer what they just said, in one or two short "
+                  "sentences, in your own voice, in plain everyday words (no poetic images). Ordinary manners: answer "
+                  "questions, return a greeting, give your name when they give theirs. Don't push your wares unless "
+                  "they ask about buying. If you don't understand them, say so and ask what they mean."]
         return "\n".join(lines)
 
     def say(self, line):
@@ -186,18 +224,56 @@ class Villager:
         if name:
             self.state["player_name"] = name
         memories = self.relevant_memories(line)
+        if PAST_REF.search(line):  # "yesterday", "last time", "what I said": the last conversation's memories count
+            last = max((m["day"] for m in self.state["memories"]), default=None)
+            memories += [m for m in self.state["memories"] if m["day"] == last and m not in memories][:3 - len(memories)]
         system = self.system_prompt(memories)
+        # what the line means, found by code, goes right next to the line: small models follow a note there far better
+        # than one at the end of the prompt (a goodbye note at the end was ignored)
+        note = ""
         if FAREWELL.search(line):
-            system += "\nThey are saying goodbye: say goodbye back, briefly, in your own way."
-        msgs = [{"role": "system", "content": system}] + self.history + [{"role": "user", "content": line}]
-        out = post("/api/chat", {"model": self.model, "stream": False, "think": False, "keep_alive": "30m",
-                                 "options": {"temperature": 0.7, "num_ctx": 4096, "num_predict": 80}, "messages": msgs})
-        reply = out["message"]["content"].strip().strip('"')
+            note = "they are saying goodbye: say goodbye back, briefly"
+        elif CONFUSED.search(line) and self.history:
+            note = "they didn't follow your last line: explain what you meant, or answer plainly; don't repeat yourself"
+        said = "%s\n(%s)" % (line, note) if note else line
+        msgs = [{"role": "system", "content": system}] + self.history + [{"role": "user", "content": said}]
+        reply = self.generate(msgs)
+        problem = self.check(reply)
+        if problem:  # one retry with the reason next to their line; never a canned line
+            msgs[-1] = {"role": "user", "content": "%s\n(%s)" % (said, problem)}
+            retry = self.generate(msgs)
+            if not self.check(retry):
+                reply = retry
+        self.last_problem = problem
         t_reply = time.time() - t0
         self.history += [{"role": "user", "content": line}, {"role": "assistant", "content": reply}]
+        self.state["recent"] = (self.state.get("recent", []) + [reply])[-12:]  # tics show up across conversations
         added = self.remember(line, reply)
         self.save()
         return reply, t_reply, memories, added, name
+
+    def generate(self, msgs):
+        out = post("/api/chat", {"model": self.model, "stream": False, "think": False, "keep_alive": "30m",
+                                 "options": {"temperature": 0.7, "num_ctx": 4096, "num_predict": 80}, "messages": msgs})
+        return two_sentences(out["message"]["content"].strip().strip('"'))
+
+    def check(self, reply):
+        """The one check: things a person would never do, found by code. Returns the reason, or None."""
+        low = reply.lower()
+        if FAMILIAR.search(low):
+            return "you were not told of this before: don't say it sounds familiar or that you've heard of it"
+        known = self.known_names | ({self.state["player_name"].lower()} if self.state["player_name"] else set())
+        for who in re.findall(r"\b(?:heard (?:of|about)|know|knew|seen|met|remember)\s+([A-Z][a-z]+)\b", reply):
+            if who.lower() not in known and not re.search(r"\b(?:not|never|n't)\b[^.!?]{0,20}$", reply[:reply.find(who)].lower()):
+                return "you don't know anyone called %s: say so plainly" % who
+        said_before = [m["content"] for m in self.history if m["role"] == "assistant"] + self.state.get("recent", [])
+        mine = [re.findall(r"[a-z']+", t.lower()) for t in said_before]
+        words = re.findall(r"[a-z']+", low)
+        grams = {tuple(words[i:i + 5]) for i in range(len(words) - 4)}
+        for old in mine:
+            if grams & {tuple(old[i:i + 5]) for i in range(len(old) - 4)}:
+                return "you said that already: say something new, in different words"
+        return None
 
     def end_conversation(self):
         if self.history and not self.state["met"]:
@@ -268,6 +344,7 @@ def main():
             if name: info.append("name: " + name)
             if used: info.append("used: " + "; ".join(m["text"] for m in used))
             if added: info.append("stored: " + "; ".join(added))
+            if getattr(v, "last_problem", None): info.append("retried: " + v.last_problem)
             print("   [" + " | ".join(info) + "]")
         print()
 

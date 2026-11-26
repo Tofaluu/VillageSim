@@ -5,7 +5,7 @@
       "id": "smith_ore",
       "giver": "blacksmith",
       "title": "Bring iron ore",
-      "offer": "You want the player to bring you 3 iron ore.",
+      "offer": "Your forge is out of iron ore; you want the player to bring you 3 iron ore.",
       "requires": {
         "iron_ore": 3
       },
@@ -19,7 +19,7 @@
       "id": "elder_herbs",
       "giver": "elder",
       "title": "Gather healing herbs",
-      "offer": "You want the player to bring you 2 healing herbs.",
+      "offer": "The village healer is short of healing herbs; you want the player to bring you 2 healing herbs.",
       "requires": {
         "healing_herb": 2
       },

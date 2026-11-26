@@ -827,11 +827,19 @@ VillagePrompts::FClaimCheckInput UVillageDialogueSubsystem::BuildClaimCheckInput
 	In.SpeakerName = Npc->DisplayName;
 	In.People = PeopleOf(Npc->GetWorld());
 	In.Brief = BuildBrief(Npc);
-	const FString StatsSource = ExtraContext.IsEmpty() ? In.Brief : (In.Brief + TEXT("\n") + ExtraContext);
-	const int32 MemIdx = In.Brief.Find(TEXT("YOUR MEMORIES"), ESearchCase::IgnoreCase);
-	if (MemIdx != INDEX_NONE)
+	FString StatsSource = ExtraContext.IsEmpty() ? In.Brief : (In.Brief + TEXT("\n") + ExtraContext);
+	if (const UVillageQuestSubsystem* Quests = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVillageQuestSubsystem>() : nullptr)
 	{
-		In.BriefMemoriesLower = In.Brief.Mid(MemIdx).ToLower();
+		const FString Work = Quests->WorkSection(Npc->EntityID);
+		TArray<FString> WorkLines;
+		Work.ParseIntoArrayLines(WorkLines, true);
+		for (const FString& WL : WorkLines)
+		{
+			if (WL.StartsWith(TEXT("YOUR WORK FOR THE PLAYER:")))
+			{
+				StatsSource += TEXT("\n") + WL;
+			}
+		}
 	}
 
 	const UVillageMemorySubsystem* Mem = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVillageMemorySubsystem>() : nullptr;
@@ -841,8 +849,6 @@ VillagePrompts::FClaimCheckInput UVillageDialogueSubsystem::BuildClaimCheckInput
 		const FVillageAcquaintance Acq = Mem->GetAcquaintance(Npc->EntityID, TEXT("player"));
 		In.PlayerKnownName = Acq.Name.Value;
 		In.bHasHeard = Acq.Name.IsHeard() || Acq.Origin.IsHeard() || Acq.Purpose.IsHeard();
-		bool bHasFirstHandInsult = false;
-		bool bHasOtherHeardInsult = false;
 		TArray<FString> SaidQuotes;
 		if (const TArray<FVillageMemoryFact>* Facts = Mem->GetFacts(Npc->EntityID))
 		{
@@ -852,14 +858,6 @@ VillagePrompts::FClaimCheckInput UVillageDialogueSubsystem::BuildClaimCheckInput
 				if (bHeard)
 				{
 					In.bHasHeard = true;
-					if (F.Who == TEXT("player") && !F.RecordTo.IsEmpty() && F.RecordTo != Npc->EntityID && F.Valence < 0)
-					{
-						bHasOtherHeardInsult = true;
-					}
-				}
-				else if (F.Who == TEXT("player") && (F.RecordTo.IsEmpty() || F.RecordTo == Npc->EntityID) && F.Valence < 0)
-				{
-					bHasFirstHandInsult = true;
 				}
 				if (!F.Quote.IsEmpty())
 				{
@@ -867,7 +865,6 @@ VillagePrompts::FClaimCheckInput UVillageDialogueSubsystem::BuildClaimCheckInput
 				}
 			}
 		}
-		In.bHasGossipForOtherWork = bHasOtherHeardInsult && !bHasFirstHandInsult;
 		In.AllPlayerSaidText = FString::Join(SaidQuotes, TEXT(" "));
 	}
 
@@ -888,11 +885,6 @@ VillagePrompts::FClaimCheckInput UVillageDialogueSubsystem::BuildClaimCheckInput
 	for (const FString& L : In.CurrentConvPlayerLines)
 	{
 		In.AllPlayerSaidText += TEXT(" ") + L;
-		const FString Low = L.ToLower();
-		if (Low.Contains(TEXT("first meet")) || Low.Contains(TEXT("when did we meet")))
-		{
-			In.bAskedFirstMeet = true;
-		}
 	}
 	if (!ExtraContext.IsEmpty())
 	{

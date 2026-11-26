@@ -134,15 +134,12 @@ namespace VillagePrompts
 	struct FClaimCheckInput
 	{
 		FString Brief;
-		FString BriefMemoriesLower;
 		FString SpeakerEntityId;
 		FString SpeakerName;
 		TArray<FPersonRole> People;
 		TArray<FString> AbsentPeople;
 		FString PlayerKnownName;
 		bool bHasHeard = false;
-		bool bHasGossipForOtherWork = false;
-		bool bAskedFirstMeet = false;
 		TArray<FString> CurrentConvPlayerLines;
 		FString AllPlayerSaidText;
 		TArray<TPair<FString, FString>> ItemAliases; // lowercase alias -> item id, longest first

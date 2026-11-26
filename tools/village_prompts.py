@@ -547,3 +547,241 @@ def strip_stage_directions(text):
         elif depth == 0 and not star:
             out.append(ch)
     return " ".join("".join(out).split())
+
+
+def _village_name():
+    m = re.search(r"in\s+([A-Za-z][A-Za-z'-]+)\.", _MEMORY.get("neighbours", ""), re.I)
+    if m:
+        return m.group(1)
+    brief = _json("brief.json")
+    m = re.search(r"in\s+([A-Za-z][A-Za-z'-]+)\.", brief.get("nobody_else", ""), re.I)
+    return m.group(1) if m else ""
+
+
+def _data_place_words():
+    places = _data_json("life.json").get("places", {})
+    words = set()
+    for p in places.values():
+        for n in p.get("names", []):
+            words.update(re.findall(r"[a-z']+", n.lower().replace("\u2019", "'")))
+    return words
+
+
+def _all_data_role_words():
+    roles = list(_GUARD.get("role_words", []))
+    for v in _data_json("life.json").get("villagers", {}).values():
+        roles.extend(v.get("role_words", []))
+        r = (v.get("role") or "").lower()
+        for art in ("the ", "a ", "an "):
+            if r.startswith(art):
+                r = r[len(art):]
+                break
+        if r:
+            roles.append(r)
+    return list(dict.fromkeys(roles))
+
+
+def _claim_negated_clause(sentence_low, match_start):
+    before = sentence_low[:match_start]
+    cut = 0
+    for m in re.finditer(_GUARD.get("clause_break_pattern", r",|;|:|\bbut\b|\bthough\b|\bhowever\b"), before, re.I):
+        cut = m.end()
+    return bool(re.search(_GUARD.get("negation_pattern", r"\b(no|not|never|none)\b|n't\b"), before[cut:], re.I))
+
+
+def first_meeting_mismatches(text):
+    """Spec CV1: familiarity claims in a first meeting. Mirror of VillagePrompts::FirstMeetingMismatches."""
+    out = []
+    pat = re.compile(r"\b(again|back to|come back|came back|welcome back|good to see you|nice to see you|met (you )?(earlier|before|yesterday)|remember you|last time|as before)\b", re.I)
+    for m in pat.finditer(text or ""):
+        msg = "acting as if you have met them before ('%s') when this is your first conversation with them" % m.group(1)
+        if msg not in out:
+            out.append(msg)
+    vname = _village_name().lower()
+    vclause = ("|in\\s+" + re.escape(vname)) if vname else ""
+    past_pat = re.compile(
+        r"\b(?:saw|seen|spoken(?:\s+with)?)\s+you\s+(?:before|earlier|yesterday)\b"
+        r"|\bback\s+(?:here|again" + vclause + r")\b"
+        r"|\byou\s+(?:were|passed\s+through|stopped\s+by)\b[^.!?]{0,25}\b(?:yesterday|before|earlier)\b"
+        r"|\byou\s+were\s+just\s+passing\s+through\b",
+        re.I,
+    )
+    neg_re = re.compile(_GUARD.get("negation_pattern", r"\b(no|not|never|none)\b|n't\b"), re.I)
+    clause_re = re.compile(_GUARD.get("clause_break_pattern", r",|;|:|\bbut\b|\bthough\b|\bhowever\b"), re.I)
+    for sent in re.findall(r"[^.!?]+[.!?]*", text or ""):
+        if sent.strip().endswith("?"):
+            continue
+        for pm in past_pat.finditer(sent.replace("\u2019", "'")):
+            before = sent[:pm.start()]
+            cut = 0
+            for cm in clause_re.finditer(before):
+                cut = cm.end()
+            if not neg_re.search(before[cut:]):
+                msg = "acting as if you have met them before ('%s') when this is your first conversation with them" % pm.group(0)
+                if msg not in out:
+                    out.append(msg)
+    return out
+
+
+def populate_brief_item_stats(brief, item_aliases):
+    """Extract out-of-stock items (brief none-left or job-offer shortages) and paired <N> <item> counts.
+    Mirror of VillagePrompts::PopulateBriefItemStats."""
+    out_of_stock = set()
+    item_numbers = {}
+    if not item_aliases:
+        return out_of_stock, item_numbers
+    alias_to_id = {k: v for k, v in item_aliases if k and v}
+    item_alt = "|".join(re.escape(k) for k, _ in item_aliases if k)
+    num_alt = "|".join([r"\d+"] + [re.escape(k) for k in NUMBER_WORDS])
+    pair_re = re.compile(r"\b(" + num_alt + r")\s+(" + item_alt + r")\b", re.I)
+    offer_short_re = re.compile(r"\b(?:out\s+of|short\s+(?:on|of)|low\s+on)\s+(" + item_alt + r")\b", re.I)
+    for raw_line in (brief or "").splitlines():
+        l = raw_line.lower().replace("\u2019", "'")
+        if "none left" in l:
+            for al, iid in item_aliases:
+                if re.search(r"(?<![a-z0-9])" + re.escape(al) + r"(?![a-z0-9])", l):
+                    out_of_stock.add(iid)
+                    break
+        for sm in offer_short_re.finditer(l):
+            iid = alias_to_id.get(sm.group(1))
+            if iid:
+                out_of_stock.add(iid)
+        for pm in pair_re.finditer(l):
+            ntok, al = pm.group(1), pm.group(2)
+            iid = alias_to_id.get(al)
+            n = int(ntok) if ntok.isdigit() else NUMBER_WORDS.get(ntok)
+            if iid and n is not None:
+                item_numbers.setdefault(iid, set()).add(n)
+    return out_of_stock, item_numbers
+
+
+def claim_mismatches(inp, text):
+    """T-053: deterministic claim checks against brief, records, jobs, roles, and places.
+    Mirror of VillagePrompts::ClaimMismatches."""
+    out = []
+    if not (text or "").strip():
+        return out
+    brief_low = (inp.get("brief") or "").lower().replace("\u2019", "'")
+    player_all_low = (inp.get("all_player_said_text") or "").lower().replace("\u2019", "'")
+    ctx_low = brief_low + " " + player_all_low
+    player_known_low = (inp.get("player_known_name") or "").strip().lower()
+    absent_people = inp.get("absent_people") or []
+    people = inp.get("people") or []
+    speaker_name = inp.get("speaker_name") or ""
+    has_heard = bool(inp.get("has_heard"))
+    cur_player_lines = inp.get("current_conv_player_lines") or []
+    cur_player_joined = " ".join(cur_player_lines).lower().replace("\u2019", "'")
+    item_aliases = inp.get("item_aliases") or []
+    brief_out_of_stock = set(inp.get("brief_out_of_stock_items") or ())
+    brief_item_nums = inp.get("brief_item_numbers") or {}
+
+    data_roles = _all_data_role_words()
+    for _, _, rws in people:
+        data_roles.extend(rws)
+    role_alt = _alt(data_roles) if data_roles else ""
+    art_alt = _alt(_GUARD.get("role_articles", ["a", "an", "the", "our", "my", "your"]))
+    mods = _GUARD.get("role_modifiers", [])
+    mod_alt = ("(?:(?:" + _alt(mods) + r")\s+){0,2}") if mods else ""
+
+    own_exclusive = []
+    for pname, _, rws in people:
+        if pname.lower() == speaker_name.lower():
+            for rw in rws:
+                if not any(on.lower() != speaker_name.lower() and rw in orws for on, _, orws in people):
+                    if rw.lower() not in own_exclusive:
+                        own_exclusive.append(rw.lower())
+
+    life_place_words = _data_place_words()
+    where_words = _GUARD.get("where_words", [])
+    place_noun_pat = where_words[-1] if where_words else ""
+
+    alias_to_id = {k: v for k, v in item_aliases if k and v}
+    item_alt = "|".join(re.escape(k) for k, _ in item_aliases if k)
+    num_alt = "|".join([r"\d+"] + [re.escape(k) for k in NUMBER_WORDS])
+    quote_stop = {"that", "this", "what", "with", "from", "were", "have", "just", "about", "like", "your", "here", "time", "been"}
+    neg_re = re.compile(_GUARD.get("negation_pattern", r"\b(no|not|never|none)\b|n't\b"), re.I)
+
+    def add_out(msg):
+        if msg not in out:
+            out.append(msg)
+
+    for raw_sent in re.findall(r"[^.!?]+[.!?]*", text):
+        sent = raw_sent.strip()
+        s_low = sent.lower().replace("\u2019", "'")
+
+        # 1. Vocative direct address to an absent villager
+        for abs_name in absent_people:
+            if not abs_name or (player_known_low and abs_name.lower() == player_known_low):
+                continue
+            esc = re.escape(abs_name)
+            lead_voc = r"(?:^|\b(?:tell|ask|oh)\s+)" + esc + r",\s+[^.!?]{0,30}\b(?:could you|would you|can you|will you|do you)\b"
+            if re.search(lead_voc, sent, re.I):
+                add_out("speaking to %s as if they were here" % abs_name)
+            end_voc = r",\s*" + esc + r"\s*[.!?]?$"
+            if re.search(end_voc, sent, re.I):
+                role_appos = ("(?:" + role_alt + ")|") if role_alt else ""
+                appos = r"(?:\b(?:" + role_appos + r"is|was|with|see|ask|tell|from|for|to|about|like|than|and)\b|\b(?:" + art_alt + r")\s+(?:[a-z']+\s+){0,2}[a-z']+)\s*,\s*" + esc
+                if not re.search(appos, sent, re.I):
+                    add_out("addressing %s as if they were in front of you" % abs_name)
+
+        # 2. Villager roles from data + 3rd-person own exclusive role
+        if role_alt:
+            if re.search(r"\byou(?:'re|\s+are)\s+(?:" + art_alt + r")\s+" + mod_alt + r"(?:" + role_alt + r")\b", s_low):
+                add_out("calling the traveller a villager role they do not hold")
+        for rw in own_exclusive:
+            if re.search(r"\b(?:to|from|with|by)\s+the\s+(?:village\s+)?" + re.escape(rw) + r"\b", s_low):
+                add_out("referring to another %s when none else lives here" % rw)
+
+        # 3. Shortages and paired item counts against the brief
+        if item_alt:
+            short_pat = r"\b(?:out\s+of|short\s+(?:on|of)|low\s+on)\s+(" + item_alt + r")\b|\b(" + item_alt + r")(?:'s|\s+is|\s+are)?\s+(?:low|gone|out|short|scarce|in\s+short\s+supply)\b"
+            for sm in re.finditer(short_pat, s_low):
+                al = sm.group(1) or sm.group(2)
+                iid = alias_to_id.get(al)
+                if iid and iid not in brief_out_of_stock:
+                    add_out("claiming you are out or short of %s (not in your brief)" % al)
+            for pm in re.finditer(r"\b(" + num_alt + r")\s+(" + item_alt + r")\b", s_low):
+                ntok, al = pm.group(1), pm.group(2)
+                iid = alias_to_id.get(al)
+                n = int(ntok) if ntok.isdigit() else NUMBER_WORDS.get(ntok)
+                if iid and n is not None and n not in brief_item_nums.get(iid, set()) and (ntok + " " + al) not in cur_player_joined:
+                    add_out("stating %d %s (your brief does not state that amount)" % (n, al))
+        if re.search(r"\bsold\s+out\b|\bsold\s+the\s+last\b", s_low) and "sold out" not in ctx_low and "sold the last" not in ctx_low:
+            add_out("claiming stock was sold out (you only know you have none left)")
+        if re.search(r"\b(?:i'm|i am|still|we're|we are)\s+(?:short|running\s+low)\b", s_low) and not brief_out_of_stock:
+            add_out("claiming to be short on stock (not in your brief)")
+
+        # 4. Denied gossip when nobody told you
+        if not has_heard and absent_people:
+            who_alt = "|".join(re.escape(a) for a in absent_people) + "|he|she"
+            gossip_pat = r"\b(" + who_alt + r")\b[^.!?]{0,25}\b(?:said|told|asked|mentioned|was\s+asking|(?:has|'s)\s+been\s+(?:saying|asking))\b"
+            for gm in re.finditer(gossip_pat, s_low):
+                if not neg_re.search(gm.group(0)) and not _claim_negated_clause(s_low, gm.start()):
+                    subj = gm.group(1)
+                    if subj not in ("he", "she") or any(a.lower() in s_low or a.lower() in cur_player_joined for a in absent_people):
+                        add_out("claiming another villager told or asked you something when nobody has")
+
+        # 5. "told ... just now" vs told earlier
+        if re.search(r"\byou(?:\s+\w+){0,2}\s+(?:told|said|gave|mentioned)\b[^.!?]{0,30}\b(?:just\s+now|in\s+this\s+conversation)\b", s_low):
+            mentions_name = ("name" in s_low) or (player_known_low and re.search(r"(?<![a-z0-9])" + re.escape(player_known_low) + r"(?![a-z0-9])", s_low))
+            in_cur = player_known_low and re.search(r"(?<![a-z0-9])" + re.escape(player_known_low) + r"(?![a-z0-9])", cur_player_joined)
+            if mentions_name and "told you just now" not in brief_low and not in_cur:
+                add_out("saying they told you just now when they told you earlier")
+
+        # 6. Quoted player speech accuracy
+        if re.search(r"\b(?:you(?:\s+\w+){0,2}\s+(?:said|asked|called|wrote|spoke|mentioned)|you\s+speak\s+of|was\s+what\s+you\s+said)\b", s_low):
+            norm_q = sent.replace("\u2018", "'").replace("\u2019", "'").replace("\u201c", '"').replace("\u201d", '"')
+            for qm in re.finditer(r"(?<![A-Za-z])'([^']{2,80})'|\"([^\"]{2,80})\"", norm_q):
+                qtext = (qm.group(1) or qm.group(2) or "").lower()
+                for w in re.findall(r"[a-z]+", qtext):
+                    if len(w) >= 4 and w not in quote_stop and not re.search(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", player_all_low):
+                        add_out("misquoting what the player said ('%s')" % w)
+
+        # 7. Data-driven place nouns: grounded only if in data/life.json places or in the brief
+        if place_noun_pat:
+            cue_pat = r"\b(?:the|a|an|this|that|these|those|in|at|to|from|by|near|into|across|beyond|through|over)\s+(" + place_noun_pat.replace(r"\b", "") + r")\b"
+            for plm in re.finditer(cue_pat, s_low):
+                pword = plm.group(1).lower()
+                if pword not in life_place_words and not re.search(r"(?<![a-z0-9])" + re.escape(pword) + r"(?![a-z0-9])", ctx_low):
+                    add_out("mentioning '%s' (not in village places or your brief)" % pword)
+    return out

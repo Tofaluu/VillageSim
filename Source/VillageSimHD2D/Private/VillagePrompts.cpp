@@ -35,7 +35,7 @@ namespace
 		FString ApologyJustNow;
 		TArray<FRegexPattern> MetaPatterns;
 		TSharedPtr<FRegexPattern> PlayerAttributionPattern;
-		TArray<FString> UngroundedPlaces;
+		FString VillageName;
 		FString GuardRetryNote;
 		TArray<FString> FallbackLines;
 		TMap<FString, int32> NumberWords;
@@ -148,7 +148,6 @@ namespace
 				G->TryGetStringArrayField(TEXT("currency_words"), Cur);
 				CurrencyWords = TSet<FString>(Cur);
 				G->TryGetStringArrayField(TEXT("unsure_lines"), UnsureLines);
-				G->TryGetStringArrayField(TEXT("ungrounded_places"), UngroundedPlaces);
 				FString PlayerAttr;
 				if (!G->TryGetStringField(TEXT("player_attribution"), PlayerAttr) || PlayerAttr.IsEmpty())
 				{
@@ -203,6 +202,21 @@ namespace
 			if (MetaPatterns.Num() == 0 || FallbackLines.Num() == 0)
 			{
 				UE_LOG(LogVillagePrompts, Error, TEXT("prompts/guard.json is missing or incomplete: the out-of-character guard is OFF"));
+			}
+
+			FRegexMatcher VM(FRegexPattern(TEXT("in\\s+([A-Za-z][A-Za-z'\\-]+)\\."), ERegexPatternFlags::CaseInsensitive), NeighboursLine);
+			if (VM.FindNext())
+			{
+				VillageName = VM.GetCaptureGroup(1);
+			}
+			else if (const TSharedPtr<FJsonObject> BriefJson = LoadJson(Dir, TEXT("brief.json")))
+			{
+				FString NobodyElse;
+				if (BriefJson->TryGetStringField(TEXT("nobody_else"), NobodyElse))
+				{
+					FRegexMatcher BM(FRegexPattern(TEXT("in\\s+([A-Za-z][A-Za-z'\\-]+)\\."), ERegexPatternFlags::CaseInsensitive), NobodyElse);
+					if (BM.FindNext()) { VillageName = BM.GetCaptureGroup(1); }
+				}
 			}
 
 			const FString DataFile = TEXT("data/appraisal.json");
@@ -1300,7 +1314,8 @@ namespace VillagePrompts
 			Out.AddUnique(FString::Printf(TEXT("acting as if you have met them before ('%s') when this is your first conversation with them"), *Word));
 		}
 		const FPromptData& D = PromptData();
-		static const FString PastPat = TEXT("\\b(?:saw|seen|spoken(?:\\s+with)?)\\s+you\\s+(?:before|earlier|yesterday)\\b|\\bback\\s+(?:here|again|in\\s+thornwick)\\b|\\byou\\s+(?:were|passed\\s+through|stopped\\s+by)\\b[^.!?]{0,25}\\b(?:yesterday|before|earlier)\\b|\\byou\\s+were\\s+just\\s+passing\\s+through\\b");
+		const FString VillageClause = D.VillageName.IsEmpty() ? FString() : (TEXT("|in\\s+") + D.VillageName.ToLower());
+		const FString PastPat = TEXT("\\b(?:saw|seen|spoken(?:\\s+with)?)\\s+you\\s+(?:before|earlier|yesterday)\\b|\\bback\\s+(?:here|again") + VillageClause + TEXT(")\\b|\\byou\\s+(?:were|passed\\s+through|stopped\\s+by)\\b[^.!?]{0,25}\\b(?:yesterday|before|earlier)\\b|\\byou\\s+were\\s+just\\s+passing\\s+through\\b");
 		for (const FString& Sent : Sentences(Text))
 		{
 			if (Sent.TrimStartAndEnd().EndsWith(TEXT("?")))
@@ -1626,6 +1641,35 @@ namespace VillagePrompts
 			}
 			return false;
 		}
+		TSet<FString> DataPlaceWords()
+		{
+			TSet<FString> Words;
+			if (const TSharedPtr<FJsonObject> Life = VillageData::Json(TEXT("data/life.json")))
+			{
+				const TSharedPtr<FJsonObject>* Places = nullptr;
+				if (Life->TryGetObjectField(TEXT("places"), Places) && Places->IsValid())
+				{
+					for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : (*Places)->Values)
+					{
+						const TSharedPtr<FJsonObject> PObj = Pair.Value.IsValid() ? Pair.Value->AsObject() : nullptr;
+						if (!PObj.IsValid()) { continue; }
+						TArray<FString> Names;
+						PObj->TryGetStringArrayField(TEXT("names"), Names);
+						for (const FString& N : Names)
+						{
+							FString Cur;
+							for (const TCHAR C : N.ToLower().Replace(TEXT("\u2019"), TEXT("'")))
+							{
+								if (FChar::IsAlpha(C) || C == TEXT('\'')) { Cur.AppendChar(C); }
+								else if (!Cur.IsEmpty()) { Words.Add(MoveTemp(Cur)); Cur.Reset(); }
+							}
+							if (!Cur.IsEmpty()) { Words.Add(MoveTemp(Cur)); }
+						}
+					}
+				}
+			}
+			return Words;
+		}
 	}
 
 	TArray<FString> ClaimMismatches(const FClaimCheckInput& In, const FString& Text)
@@ -1640,6 +1684,48 @@ namespace VillagePrompts
 		const FString PlayerAllLow = In.AllPlayerSaidText.ToLower().Replace(TEXT("\u2019"), TEXT("'"));
 		const FString CtxLow = BriefLow + TEXT(" ") + PlayerAllLow;
 		const FString PlayerKnownLow = In.PlayerKnownName.TrimStartAndEnd().ToLower();
+
+		// Load role vocabulary and articles/modifiers strictly from data (prompts/guard.json + data/life.json villagers).
+		const TSharedPtr<FJsonObject> GuardJson = VillageData::Json(TEXT("prompts/guard.json"));
+		TArray<FString> DataRoles, RoleArticles, RoleMods, WhereWords;
+		if (GuardJson.IsValid())
+		{
+			GuardJson->TryGetStringArrayField(TEXT("role_words"), DataRoles);
+			GuardJson->TryGetStringArrayField(TEXT("role_articles"), RoleArticles);
+			GuardJson->TryGetStringArrayField(TEXT("role_modifiers"), RoleMods);
+			GuardJson->TryGetStringArrayField(TEXT("where_words"), WhereWords);
+		}
+		if (const TSharedPtr<FJsonObject> Life = VillageData::Json(TEXT("data/life.json")))
+		{
+			const TSharedPtr<FJsonObject>* VillagersObj = nullptr;
+			if (Life->TryGetObjectField(TEXT("villagers"), VillagersObj) && VillagersObj->IsValid())
+			{
+				for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : (*VillagersObj)->Values)
+				{
+					const TSharedPtr<FJsonObject> VO = Pair.Value.IsValid() ? Pair.Value->AsObject() : nullptr;
+					if (!VO.IsValid()) { continue; }
+					TArray<FString> VWords;
+					VO->TryGetStringArrayField(TEXT("role_words"), VWords);
+					DataRoles.Append(VWords);
+					FString VRole;
+					if (VO->TryGetStringField(TEXT("role"), VRole) && !VRole.IsEmpty())
+					{
+						FString LowRole = VRole.ToLower();
+						if (LowRole.StartsWith(TEXT("the "))) { LowRole = LowRole.Mid(4); }
+						else if (LowRole.StartsWith(TEXT("a "))) { LowRole = LowRole.Mid(2); }
+						else if (LowRole.StartsWith(TEXT("an "))) { LowRole = LowRole.Mid(3); }
+						if (!LowRole.IsEmpty()) { DataRoles.AddUnique(LowRole); }
+					}
+				}
+			}
+		}
+		for (const FPersonRole& P : In.People)
+		{
+			DataRoles.Append(P.RoleWords);
+		}
+		const FString AllRoleAlt = RoleAlt(DataRoles);
+		const FString ArtAlt = RoleArticles.Num() > 0 ? RoleAlt(RoleArticles) : TEXT("a|an|the|our|my|your");
+		const FString ModAlt = RoleMods.Num() > 0 ? (TEXT("(?:(?:") + RoleAlt(RoleMods) + TEXT(")\\s+){0,2}")) : FString();
 
 		// Speaker's own exclusive role words (not held by any other villager in People).
 		TArray<FString> OwnExclusiveRoles;
@@ -1665,6 +1751,10 @@ namespace VillagePrompts
 				}
 			}
 		}
+
+		// Places in data/life.json count as grounded along with places in the brief.
+		const TSet<FString> LifePlaceWords = DataPlaceWords();
+		const FString PlaceNounPat = WhereWords.Num() > 0 ? WhereWords.Last() : FString();
 
 		// Build item-alias regex + number regex once per reply if needed.
 		FString ItemAlt;
@@ -1695,7 +1785,7 @@ namespace VillagePrompts
 			const FString Sent = RawSent.TrimStartAndEnd();
 			const FString SLow = Sent.ToLower().Replace(TEXT("\u2019"), TEXT("'"));
 
-			// 1. Vocative direct address to an absent villager
+			// 1. Vocative direct address to an absent villager (names from data/world)
 			for (const FString& AbsName : In.AbsentPeople)
 			{
 				if (AbsName.IsEmpty() || (!PlayerKnownLow.IsEmpty() && AbsName.Equals(PlayerKnownLow, ESearchCase::IgnoreCase)))
@@ -1703,7 +1793,7 @@ namespace VillagePrompts
 					continue;
 				}
 				const FString Esc = EscapeRegexLit(AbsName);
-				const FString LeadVoc = TEXT("(?:^|\\b(?:tell|ask|oh)\\s+)") + Esc + TEXT(",\\s+[^.!?]{0,30}\\b(?:could you|would you|can you|will you|do you|my\\s+\\w+\\s+friend)\\b");
+				const FString LeadVoc = TEXT("(?:^|\\b(?:tell|ask|oh)\\s+)") + Esc + TEXT(",\\s+[^.!?]{0,30}\\b(?:could you|would you|can you|will you|do you)\\b");
 				if (FRegexMatcher(FRegexPattern(LeadVoc, ERegexPatternFlags::CaseInsensitive), Sent).FindNext())
 				{
 					Out.AddUnique(FString::Printf(TEXT("speaking to %s as if they were here"), *AbsName));
@@ -1711,7 +1801,8 @@ namespace VillagePrompts
 				const FString EndVoc = TEXT(",\\s*") + Esc + TEXT("\\s*[.!?]?$");
 				if (FRegexMatcher(FRegexPattern(EndVoc, ERegexPatternFlags::CaseInsensitive), Sent).FindNext())
 				{
-					const FString Appos = TEXT("\\b(?:blacksmith|smith|elder|friend|neighbour|neighbor|is|was|with|see|ask|tell|from|for|to|about|like|than|and)\\s*,\\s*") + Esc;
+					const FString RoleAppos = AllRoleAlt.IsEmpty() ? FString() : (TEXT("(?:") + AllRoleAlt + TEXT(")|"));
+					const FString Appos = TEXT("(?:\\b(?:" ) + RoleAppos + TEXT("is|was|with|see|ask|tell|from|for|to|about|like|than|and)\\b|\\b(?:") + ArtAlt + TEXT(")\\s+(?:[a-z']+\\s+){0,2}[a-z']+)\\s*,\\s*") + Esc;
 					if (!FRegexMatcher(FRegexPattern(Appos, ERegexPatternFlags::CaseInsensitive), Sent).FindNext())
 					{
 						Out.AddUnique(FString::Printf(TEXT("addressing %s as if they were in front of you"), *AbsName));
@@ -1719,14 +1810,14 @@ namespace VillagePrompts
 				}
 			}
 
-			// 2. Calling self or traveller "the other villager", wrong player role, or 3rd-person own exclusive role
-			if (FRegexMatcher(FRegexPattern(TEXT("\\bi(?:'m|\\s+am)\\s+the\\s+other\\s+(?:villager|one)\\b|\\byou(?:'re|\\s+are)\\s+(?:the\\s+other\\s+villager|indeed\\s+(?:a|the)\\s+(?:other\\s+)?villager)\\b|\\bvillager,\\s*just\\s+like\\s+yourself\\b|\\bother\\s+villager\\s+for\\s+the\\s+moment\\b"), ERegexPatternFlags::CaseInsensitive), SLow).FindNext())
+			// 2. Player given a villager role (roles built from data) or 3rd-person own exclusive role
+			if (!AllRoleAlt.IsEmpty())
 			{
-				Out.AddUnique(TEXT("confusing who lives in the village"));
-			}
-			if (FRegexMatcher(FRegexPattern(TEXT("\\byou(?:'re|\\s+are)\\s+(?:a|the|our)\\s+(?:blacksmith|smith|village elder|innkeeper|baker|farmer|merchant)\\b"), ERegexPatternFlags::CaseInsensitive), SLow).FindNext())
-			{
-				Out.AddUnique(TEXT("calling the traveller a villager role they do not hold"));
+				const FString PlayerRolePat = TEXT("\\byou(?:'re|\\s+are)\\s+(?:") + ArtAlt + TEXT(")\\s+") + ModAlt + TEXT("(?:") + AllRoleAlt + TEXT(")\\b");
+				if (FRegexMatcher(FRegexPattern(PlayerRolePat, ERegexPatternFlags::CaseInsensitive), SLow).FindNext())
+				{
+					Out.AddUnique(TEXT("calling the traveller a villager role they do not hold"));
+				}
 			}
 			for (const FString& RW : OwnExclusiveRoles)
 			{
@@ -1740,7 +1831,7 @@ namespace VillagePrompts
 			// 3. Unbriefed stock shortage / sold out / paired item-number count
 			if (!ItemAlt.IsEmpty())
 			{
-				const FString ShortPat = TEXT("\\b(?:out\\s+of|short\\s+(?:on|of)|low\\s+on)\\s+(") + ItemAlt + TEXT(")\\b|\\b(") + ItemAlt + TEXT(")(?:'s|\\s+is|\\s+are)?\\s+(?:low|gone|out|short|scarce)\\b");
+				const FString ShortPat = TEXT("\\b(?:out\\s+of|short\\s+(?:on|of)|low\\s+on)\\s+(") + ItemAlt + TEXT(")\\b|\\b(") + ItemAlt + TEXT(")(?:'s|\\s+is|\\s+are)?\\s+(?:low|gone|out|short|scarce|in\\s+short\\s+supply)\\b");
 				FRegexMatcher SM(FRegexPattern(ShortPat, ERegexPatternFlags::CaseInsensitive), SLow);
 				while (SM.FindNext())
 				{
@@ -1777,7 +1868,7 @@ namespace VillagePrompts
 			{
 				Out.AddUnique(TEXT("claiming stock was sold out (you only know you have none left)"));
 			}
-			if (FRegexMatcher(FRegexPattern(TEXT("\\b(?:i'm|i am|still)\\s+short\\b"), ERegexPatternFlags::CaseInsensitive), SLow).FindNext()
+			if (FRegexMatcher(FRegexPattern(TEXT("\\b(?:i'm|i am|still|we're|we are)\\s+(?:short|running\\s+low)\\b"), ERegexPatternFlags::CaseInsensitive), SLow).FindNext()
 				&& In.BriefOutOfStockItems.Num() == 0)
 			{
 				Out.AddUnique(TEXT("claiming to be short on stock (not in your brief)"));
@@ -1817,21 +1908,7 @@ namespace VillagePrompts
 				}
 			}
 
-			// 5. Gossip recipient check
-			if (In.bHasGossipForOtherWork)
-			{
-				FRegexMatcher WorkM(FRegexPattern(TEXT("\\b(?:my\\s+work|your\\s+work|insulted\\s+me)\\b"), ERegexPatternFlags::CaseInsensitive), SLow);
-				while (WorkM.FindNext())
-				{
-					if (!IsInsideQuoteSpan(SLow, WorkM.GetMatchBeginning()))
-					{
-						Out.AddUnique(TEXT("treating a remark meant for another villager as aimed at yourself or the traveller"));
-						break;
-					}
-				}
-			}
-
-			// 6. "told ... just now" vs told earlier
+			// 5. "told ... just now" vs told earlier
 			if (FRegexMatcher(FRegexPattern(TEXT("\\byou(?:\\s+\\w+){0,2}\\s+(?:told|said|gave|mentioned)\\b[^.!?]{0,30}\\b(?:just\\s+now|in\\s+this\\s+conversation)\\b"), ERegexPatternFlags::CaseInsensitive), SLow).FindNext())
 			{
 				const bool bMentionsName = SLow.Contains(TEXT("name")) || (!PlayerKnownLow.IsEmpty() && ContainsWholeWordCI(SLow, PlayerKnownLow));
@@ -1842,7 +1919,7 @@ namespace VillagePrompts
 				}
 			}
 
-			// 7. Player quote / attribution accuracy
+			// 6. Quoted player speech accuracy
 			if (FRegexMatcher(FRegexPattern(TEXT("\\b(?:you(?:\\s+\\w+){0,2}\\s+(?:said|asked|called|wrote|spoke|mentioned)|you\\s+speak\\s+of|was\\s+what\\s+you\\s+said)\\b"), ERegexPatternFlags::CaseInsensitive), SLow).FindNext())
 			{
 				const FString NormQ = Sent
@@ -1870,43 +1947,20 @@ namespace VillagePrompts
 					}
 					CheckWord();
 				}
-				FRegexMatcher UQ(FRegexPattern(TEXT("\\byou\\s+(?:said|asked|called|claimed)\\b[^.!?]{0,40}\\b(game|games|chatbot|program|machine)\\b"), ERegexPatternFlags::CaseInsensitive), SLow);
-				while (UQ.FindNext())
-				{
-					const FString MW = UQ.GetCaptureGroup(1).ToLower();
-					if (!ContainsWholeWordCI(PlayerAllLow, MW))
-					{
-						Out.AddUnique(FString::Printf(TEXT("claiming the player spoke of '%s' when they did not"), *MW));
-					}
-				}
 			}
 
-			// 8. Ungrounded external place nouns from guard.json
-			for (const FString& P : D.UngroundedPlaces)
+			// 7. Data-driven place nouns (where_words from guard.json): grounded only if in data/life.json places or in the brief
+			if (!PlaceNounPat.IsEmpty())
 			{
-				const FString PLow = P.ToLower();
-				if (ContainsWholeWordCI(SLow, PLow) && !ContainsWholeWordCI(CtxLow, PLow))
+				const FString CuePlacePat = TEXT("\\b(?:the|a|an|this|that|these|those|in|at|to|from|by|near|into|across|beyond|through|over)\\s+(")
+					+ PlaceNounPat.Replace(TEXT("\\b"), TEXT("")) + TEXT(")\\b");
+				FRegexMatcher PlM(FRegexPattern(CuePlacePat, ERegexPatternFlags::CaseInsensitive), SLow);
+				while (PlM.FindNext())
 				{
-					Out.AddUnique(FString::Printf(TEXT("mentioning '%s' (not in your brief)"), *P));
-				}
-			}
-
-			// 9. Invented past first-meeting scene/time details when asked about first meeting
-			if (In.bAskedFirstMeet && !Sent.EndsWith(TEXT("?")))
-			{
-				static const TPair<const TCHAR*, const TCHAR*> SceneTokens[] = {
-					{TEXT("\\bby\\s+the\\s+fire\\b"), TEXT("by the fire")},
-					{TEXT("\\bshowed\\s+you\\s+around\\b"), TEXT("showed you around")},
-					{TEXT("\\bin\\s+the\\s+morning\\b"), TEXT("morning")},
-					{TEXT("\\bin\\s+the\\s+evening\\b"), TEXT("evening")},
-					{TEXT("\\bat\\s+my\\s+cottage\\b"), TEXT("cottage")}
-				};
-				for (const auto& Pair : SceneTokens)
-				{
-					if (FRegexMatcher(FRegexPattern(Pair.Key, ERegexPatternFlags::CaseInsensitive), SLow).FindNext()
-						&& !In.BriefMemoriesLower.Contains(Pair.Value))
+					const FString PlaceWord = PlM.GetCaptureGroup(1).ToLower();
+					if (!LifePlaceWords.Contains(PlaceWord) && !ContainsWholeWordCI(CtxLow, PlaceWord))
 					{
-						Out.AddUnique(TEXT("inventing details about where or when you first met"));
+						Out.AddUnique(FString::Printf(TEXT("mentioning '%s' (not in village places or your brief)"), *PlaceWord));
 					}
 				}
 			}
@@ -1938,6 +1992,7 @@ namespace VillagePrompts
 			NumTokAlt += TEXT("|") + EscapeRegexLit(Pair.Key);
 		}
 		const FRegexPattern PairPat(TEXT("\\b(") + NumTokAlt + TEXT(")\\s+(") + ItemAlt + TEXT(")\\b"), ERegexPatternFlags::CaseInsensitive);
+		const FRegexPattern OfferShortPat(TEXT("\\b(?:out\\s+of|short\\s+(?:on|of)|low\\s+on)\\s+(") + ItemAlt + TEXT(")\\b"), ERegexPatternFlags::CaseInsensitive);
 		TArray<FString> Lines;
 		Brief.ParseIntoArrayLines(Lines, true);
 		for (const FString& RawLine : Lines)
@@ -1952,6 +2007,14 @@ namespace VillagePrompts
 						OutOfStockItems.Add(Pair.Value);
 						break;
 					}
+				}
+			}
+			FRegexMatcher SM(OfferShortPat, L);
+			while (SM.FindNext())
+			{
+				if (const FString* ItemId = AliasToId.Find(SM.GetCaptureGroup(1)))
+				{
+					OutOfStockItems.Add(*ItemId);
 				}
 			}
 			FRegexMatcher PM(PairPat, L);

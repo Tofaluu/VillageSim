@@ -1,0 +1,346 @@
+"""
+Understand one player line (step 3b of docs/CONVERSATION_FEEL.md; Claude, 2026-11-26).
+
+Before anything is decided, remembered or said, the line is turned into what it MEANS, using the last few turns:
+"Could you also let the blacksmith know?" after "you can call me thomas" becomes
+  {kind: request, meaning: "The traveller asks Maren to tell Garrick that the traveller's name is Thomas.",
+   request: {type: pass_message, target: Garrick, content: "the traveller's name is Thomas"}}
+
+Two readers, each doing what it is good at:
+  - code: what has a sure sign in the words (a farewell, "my name's X", the game's own job and trade words while an
+    offer is open, item names, who "him" is when one person was just named)
+  - the model (one short call, fixed fields, temperature 0): the meaning in context, facts, requests, how the line
+    treats the villager
+then code checks every model field against the line itself, so a small model cannot slip in a name, a deal or a fact
+that was never said. What fails a check is dropped, never guessed.
+
+    from understand import World, understand
+    w = World()                                    # people and items from data/*.json
+    u = understand(line, ctx, "elder", w, player_name="Thomas", offer="bring you 2 healing herbs for 20 coins")
+"""
+import json
+import os
+import re
+import urllib.request
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OLLAMA = "http://127.0.0.1:11434"
+DEFAULT_MODEL = "qwen3:4b-instruct-2507-q4_K_M"
+KINDS = ["greeting", "farewell", "question", "request", "statement", "answer", "reaction", "confused"]
+REQUESTS = ["none", "work", "buy", "sell", "price", "give", "pass_message", "accompany", "keep_secret", "other"]
+SLOTS = ["from", "family", "looking_for", "occupation", "plans", "likes", "other"]
+TOWARD = ["none", "insult", "compliment", "apology", "thanks"]
+
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "meaning": {"type": "string"},
+        "kind": {"type": "string", "enum": KINDS},
+        "name": {"type": "string"},
+        "facts": {"type": "array", "items": {"type": "object", "properties": {
+            "slot": {"type": "string", "enum": SLOTS}, "value": {"type": "string"}}, "required": ["slot", "value"]}},
+        "request": {"type": "object", "properties": {
+            "type": {"type": "string", "enum": REQUESTS}, "target": {"type": "string"}, "content": {"type": "string"}},
+            "required": ["type", "target", "content"]},
+        "agrees": {"type": "string", "enum": ["none", "yes", "no"]},
+        "toward": {"type": "string", "enum": TOWARD},
+    },
+    "required": ["meaning", "kind", "name", "facts", "request", "agrees", "toward"],
+}
+
+GUIDE = """You read one line a traveller says to {villager} in a village game, and write down what it means.
+The people in the village: {others}.{known}{offer}
+
+Fields:
+- meaning: one sentence in the third person ("The traveller ..."), standing on its own: replace "he", "him", "it",
+  "them", "that", "two" and "my name" with what they refer to in the talk so far.
+- kind:
+  greeting | farewell (any goodbye, even misspelt: "cya", "gobai") | question (asks about anything, including about
+  {villager} or what was said) | request (asks {villager} to do or give something) | statement (tells something,
+  including insults and praise) | answer (replies to what {villager} just asked or offered) | reaction (only a short
+  "ok", "lol", "hmm", "cool", "good") | confused (ONLY when they say they didn't follow {villager}'s last line:
+  "what?", "huh?", "yes to what", "what do you mean", "what are you talking about").
+- name: the traveller's own name, only if they give it in THIS line ("my name's X", "call me X", "I'm X"); else "".
+- facts: what the line tells about the traveller themselves. slot: from (where they come from) | family (a relative,
+  with their name) | looking_for (what or who they are looking for, and if they found it) | occupation (their trade) |
+  plans (what they say they will do) | likes | other. Only what THIS line says (not earlier lines), with "he",
+  "him" etc. replaced by who they are; "I found him" updates looking_for. A question tells no facts. [] if none.
+- request: what they ask {villager} to DO (a question that only wants an answer is not a request). type: work (asks for a job, chores or if {villager} needs help) | buy |
+  sell (buy = the traveller buys from {villager}; sell = the traveller sells to {villager}, "would you buy my X") |
+  price (asks what something costs) | give (the traveller hands or offers {villager} something) | pass_message
+  (tell someone else something: target = who, by name; content = the message, with "my name" etc. filled in) |
+  accompany (go somewhere with them: target = where) | keep_secret (asks {villager} not to tell: content = the
+  secret) | other (anything else, like asking {villager} to pretend or play a role) | none.
+  For buy, sell, price and give, content = the thing, with how many ("2 horseshoes"). "" when not needed.
+- agrees: yes or no only when the line answers an offer or a yes/no question {villager} just made; else none.
+- toward: how the line treats {villager}: insult | compliment | apology | thanks | none.
+
+Examples:
+{villager}: "Ah, Thomas. A fine name."
+Traveller: "could you let the farmer know too?"
+-> {{"meaning": "The traveller asks {villager} to tell the farmer that the traveller's name is Thomas.", "kind": "request", "name": "", "facts": [], "request": {{"type": "pass_message", "target": "the farmer", "content": "the traveller's name is Thomas"}}, "agrees": "none", "toward": "none"}}
+
+{villager}: "I need four planks. Ten coins. Will you do it?"
+Traveller: "sure thing"
+-> {{"meaning": "The traveller agrees to bring {villager} four planks for ten coins.", "kind": "answer", "name": "", "facts": [], "request": {{"type": "none", "target": "", "content": ""}}, "agrees": "yes", "toward": "none"}}
+
+{villager}: "What brings you here?"
+Traveller: "im a fisher from the south, looking for work. i'll head north after"
+-> {{"meaning": "The traveller says they are a fisher from the south, looking for work, and will head north afterwards.", "kind": "answer", "name": "", "facts": [{{"slot": "occupation", "value": "fisher"}}, {{"slot": "from", "value": "the south"}}, {{"slot": "looking_for", "value": "work"}}, {{"slot": "plans", "value": "head north after"}}], "request": {{"type": "work", "target": "", "content": ""}}, "agrees": "none", "toward": "none"}}
+
+{villager}: "You look tired."
+Traveller: "keep this quiet, but i lost my sister's ring. my sister mira, she lives in the city"
+-> {{"meaning": "The traveller asks {villager} to keep it secret that they lost their sister Mira's ring; Mira lives in the city.", "kind": "request", "name": "", "facts": [{{"slot": "family", "value": "sister Mira, lives in the city"}}, {{"slot": "other", "value": "lost their sister's ring"}}], "request": {{"type": "keep_secret", "target": "", "content": "they lost their sister's ring"}}, "agrees": "none", "toward": "none"}}
+
+{villager}: "The weather's turning."
+Traveller: "huh?"
+-> {{"meaning": "The traveller did not follow what {villager} said about the weather.", "kind": "confused", "name": "", "facts": [], "request": {{"type": "none", "target": "", "content": ""}}, "agrees": "none", "toward": "none"}}
+
+{villager}: "The weather's turning."
+Traveller: "are you a ghost"
+-> {{"meaning": "The traveller asks whether {villager} is a ghost.", "kind": "question", "name": "", "facts": [], "request": {{"type": "none", "target": "", "content": ""}}, "agrees": "none", "toward": "none"}}
+
+Answer with JSON only, in this shape:
+{schema}"""
+
+
+def post(body, timeout=120):
+    req = urllib.request.Request(OLLAMA + "/api/chat", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read())
+
+
+def words(text):
+    return re.findall(r"[a-z0-9']+", text.lower())
+
+
+def norm(text):
+    return " " + " ".join(words(text)) + " "
+
+
+# ---------------------------------------------------------------- sure signs, read by code
+NAME_PATTERNS = [r"^\W*names\s+([a-z][a-z'-]+)\W*$", r"\bmy name(?:'s| is)\s+([a-z][a-z'-]+)", r"\bname's\s+([a-z][a-z'-]+)", r"\bcall me\s+([a-z][a-z'-]+)",
+                 r"\bit's\s+([a-z][a-z'-]+)$", r"\b[Ii](?:'m| am)\s+([A-Z][a-z-]+)\b(?!'s)"]
+NAME_CUES = re.compile(r"\b(?:name|call me|i'm|i am|im|it's|its)\b", re.I)
+NOT_NAMES = {"not", "just", "the", "a", "an", "so", "very", "really", "here", "back", "fine", "good", "ok", "okay",
+             "sorry", "tired", "sure", "traveller", "traveler", "stranger", "from", "looking", "going", "running"}
+FAREWELL = re.compile(r"\b(?:bye|goodbye|gobai|g'bye|cya|farewell|goodnight)\b|^\W*(?:see (?:ya|you)|later|take care)\W*$|"
+                      r"\b(?:gotta|got to|have to|must|need to) go\b|\bi'm off\b", re.I)
+CONFUSED = re.compile(r"^\s*(?:what+|wha+t|huh+|eh|who|sorry|come again|pardon)\W*$|\bwhat do you mean\b|\byes to what\b|"
+                      r"\bwhat are you (?:talking|on) about\b|\bi don'?t (?:get|understand|follow)\b|\bmeaning what\b", re.I)
+QUESTION = re.compile(r"\?\s*$|^\s*(?:what|whats|what's|qhat|wat|who|whos|who's|where|wheres|where's|when|why|how|do|does|"
+                      r"did|are|is|aren't|isn't|can|could|would|will|have|has|was|were)\b", re.I)
+YESNO_START = re.compile(r"^\s*(?:are|aren't|is|isn't|do|does|did|can|could|will|would|have|has|was|were)\s+(?:you|i|we|he|she|it|they|there)\b", re.I)
+GREETINGS = {"hi", "hello", "hey", "heya", "hiya", "yo", "morning", "evening", "afternoon", "greetings", "howdy", "sup",
+             "hallo", "hullo", "mornin", "g'day", "ello", "oi"}
+WORK_WORDS = {"work", "job", "jobs", "help", "chore", "chores", "task", "tasks", "errand", "errands", "hand", "quest", "quests"}
+APOLOGY = re.compile(r"\b(?:sorry (?:about|for|man|mate|dude|bro)|(?:i'?m|im|so|really|very) sorry|sorry,? i\b|my bad|didn'?t mean (?:it|that|to)|forgive me|i apologi[sz]e|i was (?:rude|wrong|out of line|mean))\b", re.I)
+INSULT_AT_YOU = re.compile(r"\b(?:you'?re|ur|you are|you)\b.*\b(?:idiot|stupid|useless|fool|junk|worthless|ugly|dumb|annoying|liar|pathetic)", re.I)
+PRONOUNS = {"him", "her", "them", "he", "she", "they", "someone", "the other villager", "other villager", "everyone"}
+
+
+def find_name(line):
+    for i, p in enumerate(NAME_PATTERNS):
+        m = re.search(p, line if i == 5 else line.lower().strip(" .!"))
+        if m and m.group(1).lower() not in NOT_NAMES:
+            return m.group(1).capitalize()
+    return None
+
+
+class World:
+    """What code knows for sure: people (with every way to name them) and items, from data/*.json."""
+
+    def __init__(self):
+        life = json.load(open(os.path.join(ROOT, "data", "life.json"), encoding="utf-8"))
+        items = json.load(open(os.path.join(ROOT, "data", "items.json"), encoding="utf-8"))
+        tasks = json.load(open(os.path.join(ROOT, "data", "tasks.json"), encoding="utf-8"))
+        self.villagers = {k: v for k, v in life["villagers"].items() if v.get("in_game", True)}
+        self.people = {}  # "garrick", "the blacksmith", "blacksmith", "smith" -> villager id
+        for k, v in self.villagers.items():
+            role = v["role"].lower()
+            for n in [v["name"].lower(), role, role.replace("the ", "")] + v["name"].lower().split():
+                if n not in ("elder",) or k == "elder":
+                    self.people[n] = k
+        self.items = {}  # alias -> item id (longest aliases first when matching)
+        for i, it in items["items"].items():
+            for a in [it["name"]] + it.get("aliases", []):
+                self.items[a.lower()] = i
+        self.item_names = {i: it["name"] for i, it in items["items"].items()}
+        self.intents = tasks["intents"]
+
+    def name(self, vid):
+        return self.villagers[vid]["name"]
+
+    def others(self, vid):
+        return ["%s (%s)" % (v["name"], v["role"].replace("the ", "")) for k, v in self.villagers.items() if k != vid]
+
+    def person_in(self, text, exclude=None):
+        t = norm(text)
+        found = [k for n, k in sorted(self.people.items(), key=lambda x: -len(x[0])) if " %s " % n in t and k != exclude]
+        return found[0] if found else None
+
+    def item_in(self, text):
+        t = norm(text)
+        for a, i in sorted(self.items.items(), key=lambda x: -len(x[0])):
+            if " %s " % a in t and i != "coin":
+                m = re.search(r"\b(\d+|one|two|three|four|five|six|a|an|some)\s+%s\b" % re.escape(a), t)
+                return i, (m.group(1) if m else "")
+        return None, ""
+
+    def intent(self, line, kind):
+        t = norm(line)
+        it = self.intents.get(kind, {})
+        return any(" %s " % w in t for w in it.get("words", [])) or any(" %s " % p in t for p in it.get("phrases", []))
+
+
+# ---------------------------------------------------------------- the model reads the meaning; code checks it
+def check(u, line, ctx, vid, world, player_name, offer):
+    """Every model field must hold against the line itself; what doesn't is dropped (never guessed)."""
+    low, lw = line.lower(), set(words(line))
+    notes = []
+    # the name: code's reading wins; the model's only if it is in this line, cued as theirs, not a possessive
+    n = (u.get("name") or "").strip().strip(".!,")
+    sure = find_name(line)
+    if sure:
+        n = sure
+    elif n:
+        if not (n.lower() in lw and NAME_CUES.search(line) and n.lower() not in NOT_NAMES
+                and not re.search(r"\b%s's\b" % re.escape(n.lower()), low) and world.person_in(n) is None):
+            notes.append("name %r dropped" % n)
+            n = ""
+    u["name"] = n.capitalize() if n else ""
+    # facts: the value must share a word with the line; a question tells only what it states outright
+    facts = []
+    stop = {"i", "my", "the", "a", "to", "is", "and", "you", "me", "of", "for", "in", "at", "he", "his", "was", "it"}
+    for f in u.get("facts") or []:
+        val = (f.get("value") or "").strip()
+        if not val or f.get("slot") not in SLOTS:
+            continue
+        if u["name"] and (u["name"].lower() in val.lower() or NAME_CUES.search(val)):
+            notes.append("fact %s=%r dropped (it is the name)" % (f["slot"], val))
+            continue
+        if not (set(words(val)) - stop) & (lw - stop):
+            notes.append("fact %s=%r dropped (not in the line)" % (f["slot"], val))
+            continue
+        facts.append({"slot": f["slot"], "value": val})
+    u["facts"] = facts
+    # the request
+    r = u.get("request") or {}
+    rt = r.get("type") if r.get("type") in REQUESTS else "none"
+    r = {"type": rt, "target": (r.get("target") or "").strip(), "content": (r.get("content") or "").strip()}
+    if rt == "none" and world.intent(line, "ask_work") and not offer:
+        r["type"] = rt = "work"  # the game's own job words ("need any help", "any chores")
+    if rt in ("buy", "none") and world.intent(line, "sell"):
+        r["type"] = rt = "sell"  # "would you buy my ore": the traveller sells (the game's own words)
+    if rt != "none" and u["name"] and rt != "pass_message" and u["name"].lower() in r["content"].lower():
+        notes.append("a name is not a thing to %s: dropped" % rt)  # "names jake" read as giving "the name Jake"
+        r = {"type": "none", "target": "", "content": ""}
+        rt = "none"
+        if u.get("kind") == "request":
+            u["kind"] = "statement"
+    if rt in ("buy", "sell", "price", "give"):
+        item, qty = world.item_in(line)
+        if not item:  # "I'll take two": the thing was named just before
+            for who, t in reversed(ctx[-2:]):
+                item, _ = world.item_in(t)
+                if item:
+                    break
+        if item:
+            m = re.search(r"\b(\d+|one|two|three|four|five|six)\b", low)
+            num = qty or (m.group(1) if m else "")
+            r["content"] = ("%s %s" % (num, world.item_names[item])).strip() if num else world.item_names[item]
+        elif rt in ("buy", "sell", "give") and not (set(words(r["content"])) & lw):
+            notes.append("%s of %r: not in the talk, dropped" % (rt, r["content"]))
+            r = {"type": "none", "target": "", "content": ""}
+    if r["type"] == "pass_message":
+        # the target is a person: "him" means the one just named; the content must exist; "my name" is filled in
+        who = world.person_in(r["target"], exclude=vid) if r["target"] else None
+        if who is None and (r["target"].lower() in PRONOUNS or not r["target"]):
+            for _, t in reversed(ctx[-3:]):
+                who = world.person_in(t, exclude=vid)
+                if who:
+                    break
+        if who is None:
+            who = world.person_in(line, exclude=vid)
+        if who is None and len(world.villagers) == 2:
+            who = next(k for k in world.villagers if k != vid)  # "the other villager": there is only one
+        r["target"] = world.name(who) if who else ""
+        if not r["content"]:  # the model often says it in the meaning: "... to tell Elder Maren that the traveller is here"
+            m = re.search(r"\btell\s+[^.]*?\bthat\s+(.+?)\.?$", u.get("meaning") or "")
+            if m:
+                r["content"] = m.group(1)
+        name = player_name or u["name"]
+        if name and ("name" in r["content"].lower() or (not r["content"] and "name" in lw)) and \
+                (name.lower() in r["content"].lower() or re.search(r"\b(?:my|their|his|her|the traveller's) name\b", r["content"].lower() + " " + low)):
+            r["content"] = "the traveller's name is %s" % name  # "tell him my name": one form, so the game can act on it
+        elif r["content"]:  # any other message must come from what was said ("tell him what" carries no message)
+            filler = {"tell", "him", "her", "them", "what", "know", "let", "say", "said", "that", "the", "a", "to", "you",
+                      "they", "are", "is", "called", "i", "me", "my", "could", "can", "would", "also", "please", "he", "she"}
+            if not (set(words(r["content"])) - filler) & (lw - filler):
+                notes.append("message %r is not in what was said" % r["content"])
+                r["content"] = ""
+        if not r["content"] or not r["target"]:
+            notes.append("message without %s: unclear" % ("content" if not r["content"] else "a person"))
+            r = {"type": "none", "target": "", "content": ""}
+            u["kind"] = "confused"
+    u["request"] = r
+    # kind: sure signs first
+    k = u.get("kind") if u.get("kind") in KINDS else "statement"
+    if FAREWELL.search(line) and not QUESTION.search(line):
+        k = "farewell"
+    if CONFUSED.search(line):
+        k = "confused"
+    if k == "statement" and YESNO_START.match(line):  # "aren't you just an npc": a question without its '?'
+        k = "question"
+    if k == "request" and r["type"] == "none" and QUESTION.search(line):
+        k = "question"  # "have you seen him?" asks for an answer, not a deed
+    u["kind"] = k
+    # agrees: only to an open offer; the game's own yes/no words decide when the model is unsure
+    a = u.get("agrees") if u.get("agrees") in ("yes", "no") else "none"
+    if offer:
+        yes, no = world.intent(line, "accept"), world.intent(line, "decline")
+        if QUESTION.search(line) and a == "none":
+            pass
+        elif a == "none" and yes != no:
+            a = "yes" if yes else "no"
+    else:
+        a = "none" if k not in ("answer",) else a
+    u["agrees"] = a
+    if u.get("toward") not in TOWARD:
+        u["toward"] = "none"
+    to_name = re.search(r"sorry,? (\w+)", low)  # "sorry maren": sorry, said to someone by name
+    if (APOLOGY.search(line) or (to_name and to_name.group(1) in world.people)) and not INSULT_AT_YOU.search(line)             and not QUESTION.search(line):
+        u["toward"] = "apology"  # "sorry man, i was rude": owning up to rudeness is not rudeness
+    u["notes"] = notes
+    return u
+
+
+def understand(line, ctx, vid, world, player_name=None, offer=None, model=DEFAULT_MODEL):
+    """ctx: the last turns, [("player"|"npc", text)], oldest first (at most 4 are used). offer: the job or deal the
+    villager has open right now, in words, or None."""
+    villager = world.name(vid)
+    known = ("\nThe traveller's name is %s." % player_name) if player_name else ""
+    off = ("\n%s has just offered the traveller: %s; they haven't answered yet." % (villager, offer)) if offer else ""
+    system = GUIDE.format(villager=villager, others=", ".join(world.others(vid)), known=known, offer=off, schema=json.dumps(SCHEMA))
+    talk = "\n".join('%s: "%s"' % (villager if who == "npc" else "Traveller", t) for who, t in ctx[-4:])
+    user = "%s\nTraveller: \"%s\"\n->" % (talk, line) if talk else "Traveller: \"%s\"\n->" % line
+    out = post({"model": model, "stream": False, "think": False, "keep_alive": "30m", "format": SCHEMA,
+                "options": {"temperature": 0, "num_predict": 220, "num_ctx": 4096},
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]})
+    try:
+        u = json.loads(out["message"]["content"])
+    except ValueError:
+        u = {"meaning": "", "kind": "confused", "name": "", "facts": [], "request": {}, "agrees": "none", "toward": "none"}
+    u = check(u, line, ctx, vid, world, player_name, offer)
+    if u["toward"] in ("insult", "compliment") and not APOLOGY.search(line):
+        # the tone of the talk bleeds into the reading ("got any work for me" after an insult read as one): the line
+        # itself is asked about once more, alone, with nothing around it
+        q = {"insult": "rude to the listener or an insult to them", "compliment": "praise or a compliment to the listener"}[u["toward"]]
+        out = post({"model": model, "stream": False, "think": False, "keep_alive": "30m",
+                    "options": {"temperature": 0, "num_predict": 3},
+                    "messages": [{"role": "user", "content": 'Someone says to a villager: "%s"\nIs this line itself %s? '
+                                  'Answer only yes or no.' % (line, q)}]})
+        if not out["message"]["content"].strip().lower().startswith("yes"):
+            u["notes"].append("toward %s not in the line itself: dropped" % u["toward"])
+            u["toward"] = "none"
+    return u

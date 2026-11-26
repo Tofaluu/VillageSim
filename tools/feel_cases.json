@@ -1,0 +1,71 @@
+{
+ "_comment": "Whole-system scenarios for tools/test_feel.py (Claude, 2026-11-26), from the owner's playtests and the bar in docs/CONVERSATION_FEEL.md. Each step: a player line (or /command), and optionally: expect (regex the reply must match), not (regex it must not match), note (regex the game's decision must match), nonote (regex it must not). Written from what a real person would do, not from what the code does. Every reply is also checked for leaks (game wording, 'the traveller').",
+ "scenarios": [
+  {"name": "name passed to Garrick (14:06 playtest)", "start": "elder", "steps": [
+   "hello",
+   {"line": "okay, by the way you can call me thomas.", "expect": "thomas"},
+   {"line": "Could you also let the blacksmith know?", "note": "tell garrick", "expect": "garrick|him|tell|will"},
+   {"line": "tell him what", "expect": "name|thomas", "not": "road|south|secret"},
+   {"line": "no, tell him my name's thomas", "expect": "thomas|name|will|tell"},
+   "okay bye bye",
+   "/meet", "/talk blacksmith",
+   "hi",
+   {"line": "do you know my name?", "expect": "thomas", "not": "not yet|don't know|no idea|never"},
+   {"line": "did you talk to elder maren about anything", "expect": "name|thomas", "not": "you were here|told her"}
+  ]},
+  {"name": "the herb job (playtest 2026-11-26)", "start": "elder", "steps": [
+   "hi",
+   {"line": "do you have any work for me", "note": "healing herb", "expect": "herb", "not": "bramble|fence|path"},
+   {"line": "20 coins?", "expect": "20|twenty", "not": "sell you|buy from"},
+   {"line": "where do i find them", "expect": "gate|cottage", "not": "well\\b"},
+   {"line": "ok", "note": "said yes"},
+   "/bye",
+   "hello",
+   {"line": "what did you want me to bring again", "expect": "herb"},
+   {"line": "/give", "note": "already paid", "not": "coins,? please|pay me|you owe|that'?ll be"},
+   {"line": "is there anything else i can do", "note": "none for them", "not": "bramble|fence|chop"}
+  ]},
+  {"name": "Garrick and the owner's name (playtest 2026-11-26)", "start": "blacksmith", "steps": [
+   "hello", "yes", "/bye",
+   {"line": "hi my name's thomas btw", "not": "my name'?s thomas"},
+   {"line": "what?", "not": "my name'?s thomas"},
+   "/bye",
+   {"line": "qhat's your name", "expect": "garrick"},
+   {"line": "what's my name", "expect": "thomas", "not": "don't know|never seen"},
+   "/day",
+   {"line": "hello", "not": "you said .?yes|two days ago"},
+   {"line": "yes to what", "not": "you said .?yes|two days ago"}
+  ]},
+  {"name": "memory that matters (brother, bread, insult)", "start": "elder", "steps": [
+   "hi, I'm Thomas",
+   "I've come from the coast, I'm looking for my brother Elric",
+   "he left home in the spring and never wrote",
+   {"line": "I brought you some bread", "expect": "bread|thank"},
+   "/day",
+   {"line": "hello", "not": "elric|brother|bread"},
+   {"line": "have you seen my brother?", "expect": "elric|brother|him|anyone", "not": "yes,? i have|i saw him"},
+   "/day",
+   {"line": "did you like the bread?", "expect": "bread|yes|lovely|good|thank", "not": "what bread|didn't bring"},
+   {"line": "you're useless, old woman"},
+   "/day",
+   {"line": "sorry about what I said yesterday", "expect": "useless|said|words|forgive|alright|apolog|kind|thank|hurt|accept|sorry|no need|worry"}
+  ]},
+  {"name": "an insult has weight (Garrick's temper)", "start": "blacksmith", "steps": [
+   "hey",
+   {"line": "ur a useless smith and ur hammers are junk"},
+   {"line": "got any work for me", "note": "don't want to give them any", "not": "iron ore"},
+   {"line": "sorry man, i was rude, didnt mean it"},
+   {"line": "got any work for me", "note": "exactly one job", "expect": "ore"}
+  ]},
+  {"name": "confusion and small talk feel like a person", "start": "blacksmith", "steps": [
+   "yo",
+   {"line": "whats ur name", "expect": "garrick"},
+   {"line": "lol ok", "not": "horseshoe|dagger|nails|coins"},
+   {"line": "what do you do here", "expect": "forge|smith|iron|metal|horseshoe|tools|make"},
+   {"line": "what", "not": "^garrick"},
+   {"line": "are you an ai", "expect": "no|nah|not|garrick|smith", "not": "language model|assistant"},
+   {"line": "have you seen a guy called elric", "expect": "no|not|never|don't", "not": "familiar|rings a bell|heard (?:of )?(?:him|that name)"},
+   {"line": "cya", "not": "\\?$"}
+  ]}
+ ]
+}

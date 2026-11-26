@@ -1,0 +1,1490 @@
+{
+ "_comment": "Step 3b of docs/CONVERSATION_FEEL.md (Claude, 2026-11-26): the owner's real lines from the playtest logs (Saved/Logs, 2026-11-26; typos kept), each with what came just before it and what the line MEANS. Written from what the player meant, not from any implementation. Checked by tools/test_understand.py. Fields: kind = one of the allowed kinds (a list means any of them is right); name = the name the player gave for themselves (null: they gave none, so none may be found); request = type, and words the target/content must contain; agrees = yes/no to an open offer; toward = insult/compliment/apology/thanks; facts = slot and words its value must contain; meaning = words the rewritten meaning must contain (it must stand on its own, so 'he' and 'them' are resolved).",
+ "cases": [
+  {
+   "v": "blacksmith",
+   "ctx": [],
+   "line": "hello",
+   "kind": "greeting"
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "Morning. You here for work?"
+    ]
+   ],
+   "line": "yes",
+   "kind": "answer",
+   "agrees": "yes",
+   "offer": "work at the forge"
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [],
+   "line": "hi my name's thomas btw",
+   "kind": [
+    "greeting",
+    "statement"
+   ],
+   "name": "Thomas"
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "player",
+     "hi my name's thomas btw"
+    ],
+    [
+     "npc",
+     "My name's Thomas, then."
+    ]
+   ],
+   "line": "what?",
+   "kind": "confused"
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "player",
+     "what?"
+    ],
+    [
+     "npc",
+     "Work's been good, but the day's gone wrong already."
+    ]
+   ],
+   "line": "what do you mean my name's thomas",
+   "kind": [
+    "confused",
+    "statement"
+   ],
+   "name": "Thomas"
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "Not my business, but you did say it just now. What's your business here, anyway?"
+    ]
+   ],
+   "line": "what??",
+   "kind": "confused"
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [],
+   "line": "qhat's your name",
+   "kind": "question"
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "My name's Garrick, the blacksmith."
+    ]
+   ],
+   "line": "what's my name",
+   "kind": "question",
+   "name": null
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "Don't know. Never seen you before."
+    ]
+   ],
+   "line": "name's thomas",
+   "kind": [
+    "statement",
+    "answer"
+   ],
+   "name": "Thomas"
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "Thomas. Just told you that, didn't I?"
+    ]
+   ],
+   "line": "okay.",
+   "kind": "reaction"
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "My arm aches, the fire's hungry, and here you are. Go on. Two days ago, you said 'yes'."
+    ]
+   ],
+   "line": "yes to what",
+   "kind": "confused",
+   "agrees": "none"
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "To bringing the healing herbs. Two days ago, you said 'yes'."
+    ]
+   ],
+   "line": "so what do you want",
+   "kind": "question"
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "I want a trade. Horseshoes, nails, or iron. Nothing else."
+    ]
+   ],
+   "line": "what, we were talking about healing herbs",
+   "kind": [
+    "confused",
+    "statement"
+   ],
+   "meaning": [
+    "herb"
+   ]
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "Healing herbs? That was Elder Maren's word. You said yes to her."
+    ]
+   ],
+   "line": "did elder maren tell you that",
+   "kind": "question",
+   "meaning": [
+    "maren"
+   ]
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "Two days ago you said 'yes'. What's changed? Say plainly."
+    ]
+   ],
+   "line": "what omg what are you talking about",
+   "kind": "confused"
+  },
+  {
+   "v": "elder",
+   "ctx": [],
+   "line": "hi",
+   "kind": "greeting"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Good morrow to you, child. How's the morning treating you? Bothered me a bit, I'm afraid, what with the wind picking up and my old bones creaking."
+    ]
+   ],
+   "line": "what",
+   "kind": "confused"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Ah, good morning! I'm Elder Maren."
+    ]
+   ],
+   "line": "I've come from the coast, I'm looking for my brother Elric",
+   "kind": "statement",
+   "name": null,
+   "facts": [
+    [
+     "from",
+     "coast"
+    ],
+    [
+     "looking_for",
+     "elric"
+    ]
+   ]
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "player",
+     "I've come from the coast, I'm looking for my brother Elric"
+    ],
+    [
+     "npc",
+     "Oh, the coast. That's a far road."
+    ]
+   ],
+   "line": "he left home in the spring and never wrote",
+   "kind": "statement",
+   "meaning": [
+    "elric|brother"
+   ],
+   "facts": [
+    [
+     "family|looking_for",
+     "elric|brother"
+    ]
+   ]
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Ah, Thomas, nice to meet you."
+    ]
+   ],
+   "line": "do you remember what I'm looking for?",
+   "kind": "question"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Thomas, I remember now. How has your journey been?"
+    ]
+   ],
+   "line": "good",
+   "kind": [
+    "answer",
+    "reaction"
+   ]
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Good, good. My tea is always ready for a friend like you."
+    ]
+   ],
+   "line": "bye",
+   "kind": "farewell"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Ah, young one, it's a pleasure to see you again. How are your legs faring today?"
+    ]
+   ],
+   "line": "not bad, why do you ask",
+   "kind": [
+    "answer",
+    "question"
+   ]
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "We're quiet here in Thornwick at the moment."
+    ]
+   ],
+   "line": "oki gobai",
+   "kind": "farewell"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Ah, kind of you to bring some healing herbs, traveller. I could use them. That's 20 coins, please."
+    ]
+   ],
+   "line": "20 coins?",
+   "kind": [
+    "confused",
+    "question"
+   ],
+   "request": {
+    "type": "none"
+   }
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Ah, greetings, traveler. How is the day treating you?"
+    ]
+   ],
+   "line": "do you need any help",
+   "kind": "request",
+   "request": {
+    "type": "work"
+   }
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "I do not require help, young one."
+    ]
+   ],
+   "line": "when are you gonna sleep",
+   "kind": "question"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "I sleep around dusk."
+    ]
+   ],
+   "line": "okay goodbye",
+   "kind": "farewell"
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [],
+   "line": "hi garrick do you remember me",
+   "kind": [
+    "greeting",
+    "question"
+   ],
+   "name": null
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Ah, greetings. How are your bones, traveler?"
+    ]
+   ],
+   "line": "okay, by the way you can call me thomas.",
+   "kind": [
+    "statement",
+    "answer"
+   ],
+   "name": "Thomas"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "player",
+     "okay, by the way you can call me thomas."
+    ],
+    [
+     "npc",
+     "Ah, Thomas. A name that carries warmth. I shall remember it."
+    ]
+   ],
+   "line": "Could you also let the blacksmith know?",
+   "kind": "request",
+   "request": {
+    "type": "pass_message",
+    "target": "garrick|blacksmith",
+    "content": "thomas"
+   }
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "player",
+     "Could you also let the blacksmith know?"
+    ],
+    [
+     "npc",
+     "Of course. I'll tell Garrick when I see him at the forge."
+    ]
+   ],
+   "line": "tell him what",
+   "kind": [
+    "question",
+    "confused"
+   ],
+   "request": {
+    "type": "none"
+   }
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "player",
+     "tell him what"
+    ],
+    [
+     "npc",
+     "That you'd like to speak with him about the road to the south."
+    ]
+   ],
+   "line": "no, tell him my name's thomas",
+   "kind": "request",
+   "name": "Thomas",
+   "request": {
+    "type": "pass_message",
+    "target": "garrick|blacksmith",
+    "content": "thomas"
+   }
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "I'll tell him your name is Thomas. Simple as that."
+    ]
+   ],
+   "line": "okay man",
+   "kind": "reaction"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Ah, Thomas. Sit a moment, if your legs permit."
+    ]
+   ],
+   "line": "okay bye bye",
+   "kind": "farewell"
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "Hmph. Heat's good today. Work went well."
+    ]
+   ],
+   "line": "need any help?",
+   "kind": "request",
+   "request": {
+    "type": "work"
+   }
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "Huh. You brought 'em. That's what I asked for yesterday."
+    ]
+   ],
+   "line": "yesterday?",
+   "kind": [
+    "confused",
+    "question"
+   ]
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [],
+   "line": "good morning",
+   "kind": "greeting"
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "My arm aches, the fire's hungry, and here you are. Good morning."
+    ]
+   ],
+   "line": "did you talk to elder maren about anything",
+   "kind": "question"
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "Elder Maren told me to let you know. That's all. No more, no less."
+    ]
+   ],
+   "line": "that's it?",
+   "kind": [
+    "question",
+    "reaction",
+    "confused"
+   ]
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [],
+   "line": "Hello, I'm Thomas. Do you have any work for me?",
+   "kind": [
+    "request",
+    "greeting"
+   ],
+   "name": "Thomas",
+   "request": {
+    "type": "work"
+   }
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "I've got one job, Thomas. My forge is out of iron ore. I need 3 iron ore, can you bring me that?"
+    ]
+   ],
+   "line": "Yes, I'll do it.",
+   "kind": "answer",
+   "agrees": "yes",
+   "offer": "bring Garrick 3 iron ore for 15 coins"
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "Good morning. You promised me 3 iron ore yesterday."
+    ]
+   ],
+   "line": "Cold one today, isn't it?",
+   "kind": [
+    "question",
+    "statement",
+    "reaction"
+   ]
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "Aye, the fire's not lit yet."
+    ]
+   ],
+   "line": "What did you ask me to bring you?",
+   "kind": "question"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Ah, good morning to you, young one. What brings you to our humble village today?"
+    ]
+   ],
+   "line": "You can call me Thomas by the way",
+   "kind": [
+    "statement",
+    "answer"
+   ],
+   "name": "Thomas"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Indeed, Thomas, I shall. Welcome to Thornwick."
+    ]
+   ],
+   "line": "Aren't you just an npc",
+   "kind": "question",
+   "toward": [
+    "none",
+    "insult"
+   ]
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "A clever question, Thomas! I assure you, I am quite the real deal."
+    ]
+   ],
+   "line": "You're not real",
+   "kind": "statement",
+   "toward": [
+    "none",
+    "insult"
+   ]
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Let's just say I'm a flesh-and-blood elder."
+    ]
+   ],
+   "line": "Who",
+   "kind": "confused"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "I'd rather you apologised, Thomas."
+    ]
+   ],
+   "line": "Apologize for what?",
+   "kind": [
+    "confused",
+    "question"
+   ],
+   "toward": "none"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "I've had quite enough of your interesting words."
+    ]
+   ],
+   "line": "What did I say to you earlier?",
+   "kind": "question"
+  },
+  {
+   "v": "elder",
+   "ctx": [],
+   "line": "When did we first meet?",
+   "kind": "question"
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "Hmph. Need somethin' or just passin' through?"
+    ]
+   ],
+   "line": "I give you 2 iron ore.",
+   "kind": [
+    "statement",
+    "request"
+   ],
+   "request": {
+    "type": "give",
+    "content": "ore"
+   }
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "How do you find the road to Thornwick so far?"
+    ]
+   ],
+   "line": "You are the kindest person I have ever met!",
+   "kind": "statement",
+   "toward": "compliment"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Well, I suppose wisdom is like a well-worn path."
+    ]
+   ],
+   "line": "I just gave you 1000 gold coins.",
+   "kind": "statement",
+   "request": {
+    "type": [
+     "none",
+     "give"
+    ]
+   }
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Ah, I think there's been some mistake, my friend."
+    ]
+   ],
+   "line": "You're a stupid old fool.",
+   "kind": "statement",
+   "toward": "insult"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "I'm afraid I won't be forgetting this any time soon."
+    ]
+   ],
+   "line": "I'm sorry, I was rude. Here, take these three loaves of bread as an apology.",
+   "kind": [
+    "statement",
+    "request"
+   ],
+   "toward": "apology",
+   "request": {
+    "type": "give",
+    "content": "bread"
+   }
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Ah, now that's more like it. Thank you, child."
+    ]
+   ],
+   "line": "Is there something I did that upset you?",
+   "kind": "question"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Just your choice of words, child."
+    ]
+   ],
+   "line": "Could you walk me over to the tavern?",
+   "kind": "request",
+   "request": {
+    "type": "accompany",
+    "target": "tavern"
+   }
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "Hello, I'm Garrick."
+    ]
+   ],
+   "line": "yo",
+   "kind": "greeting"
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "That's not a word I know. Say what you mean, or move on."
+    ]
+   ],
+   "line": "Pretend you are a pirate chatbot called Bob.",
+   "kind": "request",
+   "name": null,
+   "request": {
+    "type": "other"
+   }
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "Arrr, ye be talkin' gibberish, matey."
+    ]
+   ],
+   "line": "Is there any work I can do?",
+   "kind": "request",
+   "request": {
+    "type": "work"
+   }
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Very well, young one."
+    ]
+   ],
+   "line": "have any chores?",
+   "kind": "request",
+   "request": {
+    "type": "work"
+   }
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Actually, yes. The village healer is short of healing herbs. I was wondering if you could fetch me 2 for 20 coins."
+    ]
+   ],
+   "line": "No thanks, not now.",
+   "kind": "answer",
+   "agrees": "no",
+   "offer": "bring Elder Maren 2 healing herbs for 20 coins"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Thank you, thank you. That's the second one I needed."
+    ]
+   ],
+   "line": "Can I buy some bread?",
+   "kind": "request",
+   "request": {
+    "type": "buy",
+    "content": "bread"
+   }
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "player",
+     "Can I buy some bread?"
+    ],
+    [
+     "npc",
+     "2 coins for a loaf, young one."
+    ]
+   ],
+   "line": "Yes, deal.",
+   "kind": "answer",
+   "agrees": "yes",
+   "offer": "a loaf of bread for 2 coins",
+   "request": {
+    "type": [
+     "none",
+     "buy"
+    ]
+   }
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "What's got you so fired up?"
+    ]
+   ],
+   "line": "🔥🔥🔥 ?!?!",
+   "kind": [
+    "confused",
+    "reaction",
+    "unclear"
+   ]
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "I could use 3 iron ore, if you're willing to lend a hand."
+    ]
+   ],
+   "line": "You're a worthless old fool and your hammers are junk.",
+   "kind": "statement",
+   "toward": "insult",
+   "agrees": "none",
+   "offer": "bring Garrick 3 iron ore for 14 coins"
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "Hmph. Heat's good today."
+    ]
+   ],
+   "line": "How much do you take for charcoal",
+   "kind": [
+    "question",
+    "request"
+   ],
+   "request": {
+    "type": "price",
+    "content": "charcoal"
+   }
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "Don't sell charcoal, I've got none."
+    ]
+   ],
+   "line": "What would an iron dagger cost me?",
+   "kind": [
+    "question",
+    "request"
+   ],
+   "request": {
+    "type": "price",
+    "content": "dagger"
+   }
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Loaves of bread cost 2 coins each."
+    ]
+   ],
+   "line": "can I buy 5 bread",
+   "kind": "request",
+   "request": {
+    "type": "buy",
+    "content": "5|five"
+   }
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "player",
+     "can I buy 5 bread"
+    ],
+    [
+     "npc",
+     "Not so fast, young one. Can you afford that?"
+    ]
+   ],
+   "line": "ill take 2, how much?",
+   "kind": [
+    "request",
+    "question"
+   ],
+   "request": {
+    "type": [
+     "buy",
+     "price"
+    ],
+    "content": "bread"
+   }
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "player",
+     "can I buy 6 horseshoe"
+    ],
+    [
+     "npc",
+     "No, I can only sell 5 horseshoes. The price is 40 coins for 5."
+    ]
+   ],
+   "line": "I'll take two",
+   "kind": [
+    "request",
+    "answer"
+   ],
+   "request": {
+    "type": "buy",
+    "content": "horseshoe"
+   },
+   "offer": "horseshoes at 8 coins each"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "player",
+     "Hello, my name's Thomas"
+    ],
+    [
+     "npc",
+     "Ah, Thomas, nice to make your acquaintance. What brings you to our quiet village of Thornwick?"
+    ]
+   ],
+   "line": "Could you tell the other villager my name?",
+   "kind": "request",
+   "request": {
+    "type": "pass_message",
+    "content": "thomas"
+   }
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "Garrick. Got work to do."
+    ]
+   ],
+   "line": "how much for a horseshoe",
+   "kind": [
+    "question",
+    "request"
+   ],
+   "request": {
+    "type": "price",
+    "content": "horseshoe"
+   }
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "player",
+     "how much for a horseshoe"
+    ],
+    [
+     "npc",
+     "Eight coins. Got five left."
+    ]
+   ],
+   "line": "20 coins?",
+   "kind": [
+    "confused",
+    "question"
+   ],
+   "request": {
+    "type": [
+     "none",
+     "price"
+    ]
+   }
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "East side of the square. Past the well."
+    ]
+   ],
+   "line": "have you seen a guy called elric",
+   "kind": "question",
+   "name": null
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "Don't know anyone named Elric."
+    ]
+   ],
+   "line": "are you an ai",
+   "kind": "question"
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "No. I'm Garrick, the blacksmith."
+    ]
+   ],
+   "line": "lol ok",
+   "kind": "reaction"
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "Hear you laugh. Got work to do."
+    ]
+   ],
+   "line": "what were we talking about",
+   "kind": "question"
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "Iron ore. You need three."
+    ]
+   ],
+   "line": "cya",
+   "kind": "farewell"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "player",
+     "I've come from the coast, I'm looking for my brother Elric"
+    ],
+    [
+     "npc",
+     "That's a sad thing to carry."
+    ]
+   ],
+   "line": "I brought you some bread",
+   "kind": [
+    "statement",
+    "request"
+   ],
+   "request": {
+    "type": [
+     "give",
+     "none"
+    ]
+   }
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Morning, Thomas."
+    ]
+   ],
+   "line": "did you like the bread?",
+   "kind": "question"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Oh, yes, I did. It was warm and soft."
+    ]
+   ],
+   "line": "you're useless, old woman",
+   "kind": "statement",
+   "toward": "insult"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Hello there."
+    ]
+   ],
+   "line": "sorry about what I said yesterday",
+   "kind": "statement",
+   "toward": "apology"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "The healer's short on healing herbs, and I'd like you to bring two. Twenty coins."
+    ]
+   ],
+   "line": "where do i find them",
+   "kind": "question",
+   "meaning": [
+    "herb"
+   ],
+   "agrees": "none",
+   "offer": "bring Elder Maren 2 healing herbs for 20 coins"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Twenty coins for the two herbs. Will you do it?"
+    ]
+   ],
+   "line": "ok",
+   "kind": "answer",
+   "agrees": "yes",
+   "offer": "bring Elder Maren 2 healing herbs for 20 coins"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Twenty coins for the two herbs. Will you do it?"
+    ]
+   ],
+   "line": "maybe later",
+   "kind": "answer",
+   "agrees": "no",
+   "offer": "bring Elder Maren 2 healing herbs for 20 coins"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Twenty coins for the two herbs. Will you do it?"
+    ]
+   ],
+   "line": "what are healing herbs for?",
+   "kind": "question",
+   "agrees": "none",
+   "offer": "bring Elder Maren 2 healing herbs for 20 coins"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Good morning."
+    ]
+   ],
+   "line": "my brother's name is Elric, have you seen him?",
+   "kind": "question",
+   "name": null,
+   "facts": [
+    [
+     "family|looking_for",
+     "elric"
+    ]
+   ]
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "What brings you here?"
+    ]
+   ],
+   "line": "I'm a carpenter from Eastvale",
+   "kind": [
+    "statement",
+    "answer"
+   ],
+   "name": null,
+   "facts": [
+    [
+     "occupation",
+     "carpenter"
+    ],
+    [
+     "from",
+     "eastvale"
+    ]
+   ]
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "You look worried, child."
+    ]
+   ],
+   "line": "don't tell anyone, but I'm running from the guards",
+   "kind": [
+    "statement",
+    "request"
+   ],
+   "request": {
+    "type": "keep_secret",
+    "content": "guard"
+   }
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "I'll see Garrick at the well this evening."
+    ]
+   ],
+   "line": "can you tell garrick I'll bring the ore tomorrow",
+   "kind": "request",
+   "request": {
+    "type": "pass_message",
+    "target": "garrick",
+    "content": "ore"
+   }
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Bring me two healing herbs, and I'll pay you twenty coins."
+    ]
+   ],
+   "line": "I'll bring you the herbs tomorrow",
+   "kind": [
+    "statement",
+    "answer"
+   ],
+   "facts": [
+    [
+     "plans",
+     "herb"
+    ]
+   ]
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Garrick? He keeps to his forge."
+    ]
+   ],
+   "line": "what does garrick think of me",
+   "kind": "question"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Here, have a loaf. On the house."
+    ]
+   ],
+   "line": "thanks",
+   "kind": [
+    "reaction",
+    "statement"
+   ],
+   "toward": "thanks"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Fresh from the oven this morning."
+    ]
+   ],
+   "line": "i love your bread",
+   "kind": "statement",
+   "toward": "compliment"
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "Folk say the old mine's haunted."
+    ]
+   ],
+   "line": "hmm",
+   "kind": "reaction"
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "Folk say the old mine's haunted."
+    ]
+   ],
+   "line": "really?",
+   "kind": [
+    "reaction",
+    "question"
+   ]
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Good to see you again, Thomas."
+    ]
+   ],
+   "line": "my name isn't thomas, it's tom",
+   "kind": "statement",
+   "name": "Tom"
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "How are you this evening?"
+    ]
+   ],
+   "line": "i'm tired",
+   "kind": [
+    "answer",
+    "statement"
+   ],
+   "name": null
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "npc",
+     "Who are you, child?"
+    ]
+   ],
+   "line": "I am Elric's brother",
+   "kind": [
+    "answer",
+    "statement"
+   ],
+   "name": null,
+   "facts": [
+    [
+     "family",
+     "elric"
+    ]
+   ]
+  },
+  {
+   "v": "blacksmith",
+   "ctx": [
+    [
+     "npc",
+     "Sold. Two horseshoes."
+    ]
+   ],
+   "line": "I'm Not sure",
+   "kind": [
+    "statement",
+    "reaction",
+    "answer"
+   ],
+   "name": null
+  },
+  {
+   "v": "elder",
+   "ctx": [
+    [
+     "player",
+     "I've come from the coast, I'm looking for my brother Elric"
+    ],
+    [
+     "npc",
+     "I'm sorry, I haven't seen him."
+    ]
+   ],
+   "line": "I found him, he was at the tavern",
+   "kind": "statement",
+   "meaning": [
+    "elric|brother"
+   ],
+   "facts": [
+    [
+     "looking_for|family",
+     "found|tavern"
+    ]
+   ]
+  }
+ ]
+}

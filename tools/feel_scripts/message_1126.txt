@@ -1,0 +1,20 @@
+# The owner's 14:06 session, 2026-11-26 (Claude): asking Maren to pass his name to Garrick. In the game the message was
+# stored word for word ("Could you also let the blacksmith know?"), "tell him my name's thomas" was read as buying, and
+# Garrick later said "Elder Maren told me to let you know. That's all." Good = Maren understands it is the name, agrees
+# (or says no and means it), "tell him what" gets a straight answer, and after they meet Garrick knows the name and
+# where he heard it, and can say what Maren told him.
+hello
+okay, by the way you can call me thomas.
+Could you also let the blacksmith know?
+tell him what
+no, tell him my name's thomas
+okay man
+okay bye bye
+/meet
+/talk blacksmith
+hi
+do you know my name?
+did you talk to elder maren about anything
+that's it?
+okay
+bye

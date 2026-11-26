@@ -1,0 +1,240 @@
+"""
+What a villager remembers, as records the game owns (step 3c of docs/CONVERSATION_FEEL.md; Claude, 2026-11-26).
+
+The model never reads raw old lines and never writes a memory. Code writes records from what step 1 understood and
+from what the game did, and recall turns the few that matter now into short plain sentences:
+
+  What you know about Thomas: from the coast; looking for his brother Elric.
+  Between you: you met 3 days ago and have talked 4 times. 2 days ago: Thomas brought you 3 loaves of bread.
+  Yesterday: Thomas called you useless (it hurt, and he hasn't made it right).
+  How you feel about Thomas: warm, a little wary.
+  You promised: to tell Garrick that Thomas's name is Thomas (not done yet).
+
+Records, per person the villager knows (the player is "player"):
+  name      {value, day, source}            told by them, or heard from someone (source = who)
+  slots     {from|family|looking_for|occupation|plans|likes|other: [{value, day, source}]}   replaced or added, never guessed
+  episodes  [{day, type, text, feeling, weight, open, emb, base}]   what happened between you; details fade, feelings last
+  rel       {trust, warmth, familiarity}   moved by episodes through the villager's own traits
+plus, per villager: promises [{to_whom, what, kind, state, day}] and decisions [{type, target, content, outcome, day}]
+(a refusal stands for the day: asking again does not re-roll it).
+"""
+import math
+import re
+
+# how an episode moves the relationship and how it feels, through the villager's traits (data/life.json):
+# temper makes slights sting and anger last, stability softens them, sociability warms to kindness
+FEELINGS = {
+    "insulted": lambda t: ("angry" if t["temper"] >= 0.6 else "hurt", -(2 + 3 * t["temper"] + 2 * (1 - t["stability"]))),
+    "apologised": lambda t: ("softened", 1 + 2 * t["stability"]),
+    "praised": lambda t: ("pleased", 0.5 + 1.5 * t["sociability"]),
+    "thanked": lambda t: ("pleased", 0.5),
+    "gave": lambda t: ("grateful", 1.5 + t["sociability"]),
+    "job_done": lambda t: ("grateful", 1.5 + t["diligence"]),
+    "agreed_job": lambda t: ("hopeful", 0.5),
+    "declined_job": lambda t: ("", -0.3 * t["temper"]),
+    "lied": lambda t: ("annoyed", -(1 + 2 * t["temper"])),
+}
+WEIGHT = {"insulted": 8, "apologised": 6, "praised": 4, "thanked": 3, "gave": 7, "job_done": 8, "agreed_job": 5,
+          "declined_job": 3, "lied": 6, "told": 5, "asked": 4}
+
+
+def cosine(a, b):
+    dot = sum(x * y for x, y in zip(a, b))
+    return dot / (math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b)) or 1.0)
+
+
+def new_person():
+    return {"name": None, "slots": {}, "episodes": [], "rel": {"trust": 0.0, "warmth": 0.0, "familiarity": 0.0},
+            "met_day": None, "talks": 0, "last_day": None}
+
+
+class Memory:
+    """One villager's records. `state` is a plain dict (saved as JSON by the caller)."""
+
+    def __init__(self, state, traits, embed, chatter):
+        self.s = state
+        self.s.setdefault("people", {})
+        self.s.setdefault("promises", [])
+        self.s.setdefault("decisions", [])
+        self.t = traits
+        self.embed, self.chatter = embed, chatter
+
+    def person(self, who="player"):
+        return self.s["people"].setdefault(who, new_person())
+
+    def display(self, who="player"):
+        p = self.person(who)
+        return p["name"]["value"] if p["name"] else "the traveller"
+
+    # ------------------------------------------------------------ writing (code only)
+    def set_name(self, name, day, source="them", who="player"):
+        p = self.person(who)
+        old = p["name"]["value"] if p["name"] else None
+        p["name"] = {"value": name, "day": day, "source": source}
+        return old
+
+    def add_fact(self, slot, value, day, source="them", who="player"):
+        """A slot keeps what they said; a new value for a single-valued slot replaces the old ("I found my brother")."""
+        p = self.person(who)
+        vals = p["slots"].setdefault(slot, [])
+        low = value.lower()
+        for v in vals:
+            if v["value"].lower() == low or low in v["value"].lower():
+                return
+        if slot in ("from", "occupation"):
+            vals.clear()
+        vals.append({"value": value, "day": day, "source": source})
+        p["slots"][slot] = vals[-4:]
+
+    def add_episode(self, type_, text, day, who="player", weight=None, feeling=None, open_=None):
+        """An episode: what happened between you. Its feeling and the change to the relationship come from traits."""
+        p = self.person(who)
+        f, delta = FEELINGS.get(type_, lambda t: ("", 0.0))(self.t)
+        ep = {"day": day, "type": type_, "text": text, "feeling": feeling if feeling is not None else f,
+              "weight": weight if weight is not None else WEIGHT.get(type_, 4),
+              "open": open_ if open_ is not None else (type_ in ("insulted", "lied"))}
+        emb = self.embed(text)
+        ep["emb"], ep["base"] = emb, sum(cosine(emb, c) for c in self.chatter()) / len(self.chatter())
+        p["episodes"].append(ep)
+        p["rel"]["warmth"] = max(-10.0, min(10.0, p["rel"]["warmth"] + delta))
+        if type_ in ("gave", "job_done"):
+            p["rel"]["trust"] = min(10.0, p["rel"]["trust"] + 2)
+        if type_ == "lied":
+            p["rel"]["trust"] = max(-10.0, p["rel"]["trust"] - 2)
+        if type_ == "apologised":  # an apology closes what it is about: the open slights
+            for e in p["episodes"]:
+                if e["type"] == "insulted" and e["open"]:
+                    e["open"] = False
+                    e["feeling"] = "forgiven" if self.t["temper"] < 0.6 else "still sore, but let it go"
+        return ep
+
+    def promise(self, kind, to_whom, what, day):
+        pr = {"kind": kind, "to_whom": to_whom, "what": what, "state": "open", "day": day}
+        self.s["promises"].append(pr)
+        return pr
+
+    def decided(self, type_, target, content, day):
+        """A decision already made today on the same request (a refusal stands; asking again doesn't re-roll)."""
+        for d in reversed(self.s["decisions"]):
+            if d["day"] == day and d["type"] == type_ and d["target"].lower() == target.lower():
+                return d
+        return None
+
+    def decide(self, type_, target, content, outcome, reason, day):
+        d = {"type": type_, "target": target, "content": content, "outcome": outcome, "reason": reason, "day": day}
+        self.s["decisions"] = (self.s["decisions"] + [d])[-30:]
+        return d
+
+    def talked(self, day, who="player"):
+        p = self.person(who)
+        if p["met_day"] is None:
+            p["met_day"] = day
+        if p["last_day"] != day or p["talks"] == 0:
+            p["talks"] += 1
+            p["rel"]["familiarity"] = min(10.0, p["rel"]["familiarity"] + 1)
+        p["last_day"] = day
+
+    def overnight(self, day):
+        """Tidy, in code: details fade (small episodes are forgotten after a few days), feelings stay in the
+        relationship, repeated gifts fold into one line. No model rewrites anything, so who-did-what can't flip."""
+        for p in self.s["people"].values():
+            keep = []
+            for e in p["episodes"]:
+                age = day - e["day"]
+                if e["open"] or e["weight"] >= 7 or age <= 3 or (e["weight"] >= 5 and age <= 7):
+                    keep.append(e)
+            p["episodes"] = keep[-25:]
+
+    # ------------------------------------------------------------ reading: a few plain sentences
+    def when(self, d, day):
+        n = day - d
+        return "earlier today" if n == 0 else "yesterday" if n == 1 else "%d days ago" % n
+
+    def feeling_label(self, who="player"):
+        r = self.person(who)["rel"]
+        w, tr = r["warmth"], r["trust"]
+        if w <= -5:
+            label = "you are angry with them" if self.t["temper"] >= 0.6 else "you are hurt and keep your distance"
+        elif w <= -2:
+            label = "cool toward them"
+        elif w < 2:
+            label = "neutral; you don't know them well" if r["familiarity"] < 3 else "easy with them"
+        elif w < 5:
+            label = "warm toward them"
+        else:
+            label = "fond of them"
+        if tr >= 4:
+            label += "; you trust them"
+        elif tr <= -3:
+            label += "; you don't trust them"
+        return label
+
+    def recall(self, meaning, day, who="player", past=False, k=3, lift=0.10):
+        """The episodes that matter now: those the talk came near (meaning closer than everyday chatter is), any open
+        strong feeling (an insult not made right is on their mind whatever is said), the last talk's if asked about."""
+        p = self.person(who)
+        eps = p["episodes"]
+        if not eps:
+            return []
+        q = self.embed(meaning) if meaning else None
+        scored = []
+        for e in eps:
+            gain = cosine(q, e["emb"]) - e["base"] if q else 0
+            if gain >= lift:
+                scored.append((gain + 0.01 * e["weight"] - 0.01 * (day - e["day"]), e))
+        out = [e for _, e in sorted(scored, key=lambda s: -s[0])[:k]]
+        for e in eps:
+            if e["open"] and e["weight"] >= 7 and e not in out:
+                out.append(e)
+        if past:
+            last = max(e["day"] for e in eps)
+            out += [e for e in eps if e["day"] == last and e not in out][:2]
+        return out[:k + 1]
+
+    def render(self, meaning, day, villager, who="player", past=False):
+        """The memory part of the reply prompt: short, plain, true."""
+        p = self.person(who)
+        nm = self.display(who)
+        Nm = nm[0].upper() + nm[1:]
+        lines = []
+        if p["name"]:
+            src = p["name"]["source"]
+            if src == "them":
+                lines.append("Their name is %s; they told you themselves." % p["name"]["value"])
+            else:
+                others = [h for h in self.s.get("heard", []) if h.get("about") == who]
+                lines.append("Their name is %s. You know it because %s came to you %s and told you their name, as they "
+                             "had asked %s to do%s." % (p["name"]["value"], src, self.when(p["name"]["day"], day),
+                                                       src.split()[-1], "" if others else "; that is all %s said about them" % src.split()[-1]))
+        facts = []
+        for slot, vals in p["slots"].items():
+            for v in vals:
+                facts.append(v["value"] + ("" if v["source"] == "them" else " (heard from %s)" % v["source"]))
+        if facts:
+            lines.append("What you know about %s: %s." % (nm, "; ".join(facts)))
+        if p["met_day"] is not None and p["met_day"] < day:
+            lines.append("You met %s %s; you have talked %d time%s." % (nm, self.when(p["met_day"], day), p["talks"], "" if p["talks"] == 1 else "s"))
+        eps = self.recall(meaning, day, who, past)
+        for e in eps:
+            feel = ""
+            if e["feeling"]:
+                feel = " (you felt %s%s)" % (e["feeling"], "; they haven't made it right" if e["open"] else "")
+            lines.append("%s: %s%s" % (self.when(e["day"], day).capitalize(), e["text"].replace("The traveller", Nm).replace("the traveller", nm), feel))
+        if p["talks"] or p["episodes"]:
+            lines.append("How you feel about %s: %s." % (nm, self.feeling_label(who)))
+        prom = [pr for pr in self.s["promises"] if pr["state"] == "open"]
+        for pr in prom:
+            what = pr["what"].replace("the traveller's", "their").replace("the traveller", "they")
+            if pr["kind"] == "pass_message":
+                lines.append("You promised them you would tell %s: %s (not done yet)." % (pr["to_whom"], what))
+            else:
+                lines.append("You promised them to keep this to yourself: %s." % what)
+        heard = self.s.get("heard", [])
+        for h in heard[-3:]:
+            if h.get("about") == who and day - h["day"] <= 3:
+                text = h["text"].replace("the traveller's", "their").replace("The traveller's", "Their")
+                if h.get("kind") == "message":  # who asked whom to tell whom, spelled out: small models flip it otherwise
+                    lines.append("%s, %s gave you a message from %s: %s." % (self.when(h["day"], day).capitalize(), h["from"], nm, text))
+                else:
+                    lines.append("%s, %s told you about %s: %s" % (self.when(h["day"], day).capitalize(), h["from"], nm, text))
+        return lines, eps

@@ -35,11 +35,59 @@ speaker or decide what matters: the prompt is small enough that it doesn't need 
 - Plain-text replies; no canned replacements. Speaking first comes from one thing on their mind.
 - The game still decides trust, trades and quests, as now.
 
+## The system: memory and requests (owner, 2026-11-26)
+
+**Why.** The playtest of 2026-11-26 14:06 showed every part handling the raw text on its own, with nothing working out
+what a line meant. "Could you also let the blacksmith know?" (meaning: my name) was stored and passed on word for word,
+"no, tell him my name's thomas" was read as buying, a stored "yes" was forced into a greeting, and the regex guard
+deleted true lines ("you brought me three iron ore for fifteen coins"). The owner: memory is the heart of the game
+(relationships that feel real), and villagers must actually *do* what they are asked, or say no, in a way small local
+models can't get wrong.
+
+**One path for every player line:**
+
+1. **Understand** (one short model call, fixed fields, checked by code). The line rewritten as a self-contained meaning
+   using the last turns, plus: kind (question / request / statement / answer / reaction / greeting / farewell), what it
+   refers back to, facts told about the speaker, and a request with its content ("asks Maren to tell Garrick: my name is
+   Thomas"). Code validates each field against the line (a told name must be in it, a message must have content); if it
+   does not hold, the meaning is "unclear" and the villager asks what they mean.
+2. **Decide** (code). Requests and events act on that meaning, never on keywords: jobs, trades, messages, trust.
+3. **Remember** (code writes, the model never parses). Memory is structured records the game owns:
+   - **What I know about you**: slots (name, from, family, looking for, work, likes), replaced when corrected
+     ("call me Tom") and never guessed.
+   - **What happened between us**: episodes (gave, helped, insulted, apologised, asked, refused, promised) with the day
+     and how it made the villager feel. Details fade over days; the feeling lasts longer.
+   - **Promises**, both ways, with a state (open / kept / broken): "I said I'd tell Garrick your name" is carried out by
+     the game when they meet, and a player's "I'll bring it tomorrow" is checked.
+   - **The relationship**: trust, warmth and familiarity, moved by episodes through the villager's own traits (the same
+     insult hurts Maren more than Garrick), with a plain label (stranger, acquaintance, friend, wary).
+   - **Heard from others**: with who said it.
+   Overnight, a background call tidies them: merges repeats, drops trivia, folds old episodes into one line.
+4. **Recall** (code). Everything shown to the model is a few short plain sentences, grouped: "What you know about
+   Thomas: ...", "Between you: ...", "You promised: ...". The slots and the relationship are always there; episodes
+   only when the talk comes near them (embedding relevance) or they are news (a message to pass, a promise due).
+5. **Reply, then verify.** The persona, what is true now, the recalled lines and one line saying what just happened.
+   The check compares the reply with what the villager knows (records, not regexes), so true things are never cut.
+
+**Requests are real decisions.** A request from step 1 (pass a message, tell me about X, keep a secret, meet me
+somewhere, give or lend, help with something) goes to code: *can* they (do they know it, have it, could they be there)
+and *will* they (their traits, mood and relationship with the asker, and the cost to them, with some chance so no two
+players get the same village). The outcome is concrete, and the game carries it out: Maren agrees, and when she meets
+Garrick he learns "the traveller's name is Thomas", so next time he greets him by name. Or she says no, with her
+reason, and she has to keep to that refusal. The model only voices a decision that was already made.
+
+**Tested in parts, from the playtests.** Each step has its own local test (no API cost): every logged line labelled
+with its correct meaning for step 1; record and recall tests for steps 3-4; and scenario tests across days for the
+whole path (the name passed to Garrick arrives; "yes" is never stored; an insult cools the relationship and the apology
+is recalled; a promise is kept or broken and remembered).
+
 ## The plan
 
 1. **The bar as scripts:** the owner's real lines (`tools/feel_scripts/*.txt`), typos kept.
 2. **A terminal prototype** (`tools/chat_proto.py`): tune the feel in minutes, outside Unreal; compare models by playing.
 3. **Add the game back one piece at a time** (quests and trades, gossip, moods, speaking first), playing after each.
+   Jobs are in (3a). Next, the system above, in the prototype, in order: 3b understand (with the labelled log lines),
+   3c records and recall, 3d requests and promises (two villagers, a message passed between them), 3e relationship.
 4. **Port to C++**, retire what the prototype shows is not needed (hooks, most guards, rule lists), and write the suite
    from the bar: name round-trips, who-said-what, no forced callbacks, sensible replies to confusion, judged on messy lines.
 5. Only if the local model is still the ceiling: fine-tune a 4-9B model on dialogues in this format.

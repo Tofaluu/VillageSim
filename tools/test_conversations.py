@@ -38,6 +38,7 @@ ROOT = te.ROOT
 SCEN = os.path.join(ROOT, "tools", "conversation_scenarios.json")
 OUT_DIR = os.path.join(ROOT, "Saved", "eval", "conversations")
 CALIB_CACHE = os.path.join(ROOT, "Saved", "eval", "judge_calibration.json")
+VERDICT_CACHE = os.path.join(ROOT, "Saved", "eval", "judge_verdicts.json")
 KEY_FILE = os.path.join(ROOT, "Saved", "anthropic_key.txt")  # the judge's API key; gitignored
 OLLAMA = os.environ.get("VILLAGE_OLLAMA_URL", "http://127.0.0.1:11434") + "/api/chat"
 STAMP = re.compile(r"^\[(\d{4})\.(\d\d)\.(\d\d)-(\d\d)\.(\d\d)\.(\d\d):(\d{3})\]")
@@ -448,7 +449,24 @@ class Suite:
                     items[("reply", len(steps) - 1)] = (t["brief"], t["transcript"] + ["Player: " + t["line"]], t["reply"], self.names[t["npc"]])
         print("\n== judge (%s, effort %s): %s%d replies" % (self.data["judge_model"], self.data.get("judge_effort", "low"),
               ("calibration cached %s, " % cached["date"]) if cached else "calibration + ", len(steps)))
-        res = self.judge_items(items) if items else {}
+        # verdict cache (owner, 2026-11-25: the judge must stay cheap): a reply already judged by this judge setup with the
+        # same brief and conversation is never paid for twice (re-judged runs, scenarios whose replies did not change)
+        vcache = {}
+        if os.path.exists(VERDICT_CACHE):
+            with open(VERDICT_CACHE, encoding="utf-8") as f:
+                vcache = json.load(f)
+        ikey = lambda v: hashlib.sha256((key + json.dumps(v, ensure_ascii=False)).encode("utf-8")).hexdigest()
+        res = {k: tuple(vcache[ikey(v)]) for k, v in items.items() if ikey(v) in vcache}
+        todo = {k: v for k, v in items.items() if k not in res}
+        if res:
+            print("  %d verdicts from the cache, %d to judge" % (len(res), len(todo)))
+        if todo:
+            fresh = self.judge_items(todo)
+            res.update(fresh)
+            vcache.update({ikey(todo[k]): list(r) for k, r in fresh.items()})
+            os.makedirs(os.path.dirname(VERDICT_CACHE), exist_ok=True)
+            with open(VERDICT_CACHE, "w", encoding="utf-8") as f:
+                json.dump(vcache, f, ensure_ascii=False)
         if cached:
             reliable, wrong = cached["reliable"], cached["wrong"]
         else:

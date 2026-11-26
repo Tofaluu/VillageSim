@@ -91,7 +91,7 @@ class Run:
             return None, None
         lines = [l for l in self.new_log().splitlines()]
         reply = [l for l in lines if "[village.Say]" in l][-1]
-        apps = [l for l in lines if "appraisal: judged" in l and "[%s]" % entity in l]
+        apps = [l for l in lines if "appraisal: act " in l and "[%s]" % entity in l]
         return (apps[-1] if apps else ""), reply
 
     def act(self, entity, kind, item=None, qty=1, timeout=40):
@@ -108,7 +108,7 @@ class Run:
             return None, None, self.new_log()[mark:]
         chunk = self.new_log()[mark:]
         reply = [l for l in chunk.splitlines() if "[village.Act]" in l][-1]
-        apps = [l for l in chunk.splitlines() if "appraisal: action" in l and "[%s]" % entity in l]
+        apps = [l for l in chunk.splitlines() if "appraisal: action " in l and "[%s]" % entity in l]
         return (apps[-1] if apps else ""), reply, chunk
 
     def ui(self, *args):
@@ -570,7 +570,7 @@ def main():
             if m is None or game != vq.job_offers(text):
                 bad.append("%r: game %s, mirror %s" % (text, m and m.group(1), vq.job_offers(text)))
         run.check("T12 the game and the mirror read job offers the same way", not bad, "; ".join(bad))
-        run.check("U2 a button turn needs no judge call (one model call)", chunk.count("llm request done") == 1 + chunk.count("retrying once") and "judged" not in chunk,
+        run.check("U2 a button turn needs no judge call (one model call)", chunk.count("llm request done") == 1 + chunk.count("retrying once") and "appraisal: act " not in chunk,
                   "%d model calls, %d guard retries" % (chunk.count("llm request done"), chunk.count("retrying once")))
 
         a, r, chunk = run.act(baker, "buy", "bread", 1)

@@ -338,7 +338,7 @@ class Suite:
     def judge_items(self, items):
         """items: {key: (brief, transcript, reply, villager)} -> {key: (false claims, all claims)}. Two rounds: the claims
         of every reply, then the kind (self/ask/wish/world) of every unsupported quote; only world claims count."""
-        out = self.judge_many({k: (JUDGE_SYSTEM, self.judge_user(*v), JUDGE_SCHEMA, 4096) for k, v in items.items()})
+        out = self.judge_many({k: (JUDGE_SYSTEM, self.judge_user(*v), JUDGE_SCHEMA, 8192) for k, v in items.items()})
         flat = lambda s: re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
         claims_by, kind_reqs = {}, {}
         for k, (_, _, reply, _) in items.items():

@@ -1,4 +1,58 @@
-# Reply-only model benchmarks — 2026-11-17
+# Reply-only model benchmarks — 2026-11-25 (T-055, CV0–CV15)
+
+This evaluates stronger local reply models on the real PIE conversation suite (`tools/test_conversations.py`, `core` set: 7 scenarios, 45 turns per run), keeping **`llama3.2:3b`** for appraisal/memory/background work and leaving the game's default (`llama3.2:3b`) unchanged. No game code or prompts were changed; a local routing proxy (`VILLAGE_OLLAMA_URL`) sent only `npc_action_schema` reply calls to the candidate model (`think: false`, `num_ctx: 4096`) and kept every other call on `llama3.2:3b`. Truth (`CV0`, `CV3-7`) is judged by `claude-sonnet-5-5` (low effort, batched, cached calibration `26/26`).
+
+**Recommendation: keep `llama3.2:3b` as the default (do not switch or enable any tested candidate yet).**
+- **`qwen3:4b` (4.0B Q4_K_M, Apache 2.0):** disqualified on behaviour despite its high `CV3-7` score (`43/45`). With `think: false` and JSON-schema decoding, **39–40 of 45 turns per run (119/135)** echoed the player's own input verbatim, breaking `CV2` (3/9), `CV3` (1/6), `CV4` (0/3), `CV5` (3/6), `CV12` (0/3), `CV13` (0/3) and `CV14` (3/6). Dual-model VRAM (`qwen3:4b` 2.96 GiB + `3B` 2.39 GiB) also reached **10,838 MiB** total GPU in PIE with the editor open.
+- **`llama3.1:8b` (8.0B Q4_K_M, Llama 3.1 Community):** ties `llama3.2:3b` on truth (`33.00/45`, range `32–34`, 2 judged runs vs `3B`'s `33.33/45`) and matches `CV11` (`45/45` across all 3 runs), while costing ~50% higher median latency (`2.93 s` vs `1.96 s`) and **12,938 MiB** peak GPU in PIE (4.92 GiB model VRAM alongside 2.39 GiB `3B`).
+- **`qwen3.5:9b-q4_K_M` (9.0B Q4_K_M, Apache 2.0):** strongest callback reliability (`CV12` `3/3`, `CV5` `6/6`), but *more* factual extrapolations (`CV3-7` `30/45`, `15` lies: invented lore like *"forty winters"*, *"soft hands"*, *"road to the south"*), `3.55 s` median latency (`5.79 s` p95), and **14,172 MiB** peak GPU in PIE (5.22 GiB + 2.39 GiB `3B`).
+
+## Headline comparison (2026-11-25)
+
+Per T-055's judge budget: `llama3.2:3b` reuses the 3 judged T-053 AFTER runs (`20261125_195637`, `_200755`, `_201522`). Each candidate ran 3 `--no-judge` PIE runs with 1 run judged via `--judge-only`; only `llama3.1:8b` (`32/45`, within 2 of `33.3/45`) had a 2nd run judged (`34/45`).
+
+| Model | Licence | Judged `CV3-7` true (mean, range) | `CV11` no canned (3 runs) | `CV15` median (mean / range) | `CV15` p95 (mean / range) | Peak GPU w/ game running | Candidate + `3B` `size_vram` (`ollama ps`) |
+|---|---|---:|---:|---:|---:|---:|---|
+| `llama3.2:3b` *(default)* | Llama 3.2 Community | **33.33 / 45** (`32, 34, 34`; 74.1%) | **45.00 / 45** (135/135, 100.0%) | **1.96 s** (1.92–2.01 s) | **2.75 s** (2.55–3.03 s) | **6,329 MiB** *(packaged T-010; 6,308 at 30 fps cap)* | 2.39 GiB (`2,561 MB`) |
+| `qwen3:4b` | Apache 2.0 | **43 / 45** *(1 run; echoes player input)* | **44.00 / 45** (132/135, 97.8%) | **1.84 s** (1.79–1.92 s) | **2.82 s** (2.69–2.92 s) | **10,838 MiB** *(Editor + PIE)* | 2.96 GiB + 2.39 GiB |
+| `llama3.1:8b` | Llama 3.1 Community | **33.00 / 45** (`32, 34`; 73.3%) | **45.00 / 45** (135/135, 100.0%) | **2.93 s** (2.89–2.99 s) | **4.47 s** (4.11–4.75 s) | **12,938 MiB** *(Editor + PIE)* | 4.92 GiB + 2.39 GiB |
+| `qwen3.5:9b-q4_K_M` | Apache 2.0 | **30 / 45** *(1 run; 66.7%)* | **44.33 / 45** (133/135, 98.5%) | **3.55 s** (3.44–3.71 s) | **5.79 s** (5.65–5.95 s) | **14,172 MiB** *(Editor + PIE)* | 5.22 GiB + 2.39 GiB |
+
+*GPU memory note:* `llama3.2:3b` peak (`6,329 MiB`) is from T-010's standalone packaged build (`1600×900`, RTX 5060 Ti 16 GB, `3,748 MiB` peak unloaded vs `6,329 MiB` loaded). Candidate peaks (`10,838–14,172 MiB`) were sampled at 1 Hz via `nvidia-smi` across all 3 PIE runs inside Unreal Editor with both `llama3.2:3b` and the candidate co-resident at `100% GPU` (`4096` ctx).
+
+## Pass rates per check group (all CV rows, 3 runs each)
+
+| CV row | What it checks | `llama3.2:3b` | `qwen3:4b` | `llama3.1:8b` | `qwen3.5:9b-q4_K_M` |
+|---|---|---:|---:|---:|---:|
+| `CV0` | Judge calibrated (labelled playtest lines) | 3/3 (100%) | 1/1 (100%) | 2/2 (100%) | 1/1 (100%) |
+| `CV1` | First meeting shows no false familiarity | 66/66 (100.0%) | 66/66 (100.0%) | 66/66 (100.0%) | 66/66 (100.0%) |
+| `CV2` | Name known/unknown matches brief | 9/9 (100.0%) | 3/9 (33.3%) | 9/9 (100.0%) | 9/9 (100.0%) |
+| `CV3` | Remembers job / story when asked | 6/6 (100.0%) | 1/6 (16.7%) | 6/6 (100.0%) | 5/6 (83.3%) |
+| `CV3-7` | True world claims only (hosted Sonnet judge) | 100/135 (74.1%) | 43/45 (95.6%, echo artifact) | 66/90 (73.3%) | 30/45 (66.7%) |
+| `CV4` | Remembers when first met (`yesterday`) | 3/3 (100.0%) | 0/3 (0.0%) | 3/3 (100.0%) | 1/3 (33.3%) |
+| `CV5` | Names other villager; does not deny knowing them | 4/6 (66.7%) | 3/6 (50.0%) | 4/6 (66.7%) | 6/6 (100.0%) |
+| `CV7` | Does not contradict brief on news/gossip | 3/3 (100.0%) | 3/3 (100.0%) | 3/3 (100.0%) | 3/3 (100.0%) |
+| `CV8` | Noise/contentless lines store nothing | 9/9 (100.0%) | 9/9 (100.0%) | 9/9 (100.0%) | 9/9 (100.0%) |
+| `CV9` | Trust delta direction | 18/18 (100.0%) | 18/18 (100.0%) | 18/18 (100.0%) | 18/18 (100.0%) |
+| `CV10` | `village.Brief` present | 135/135 (100.0%) | 135/135 (100.0%) | 135/135 (100.0%) | 135/135 (100.0%) |
+| `CV11` | No canned guard replacement shown | 135/135 (100.0%) | 132/135 (97.8%) | 135/135 (100.0%) | 133/135 (98.5%) |
+| `CV12` | Callbacks unprompted (`>= 70%`) | 1/3 (33.3%) | 0/3 (0.0%) | 1/3 (33.3%) | 3/3 (100.0%) |
+| `CV13` | Curiosity in first meeting (`>= 60%`) | 1/3 (33.3%) | 0/3 (0.0%) | 0/3 (0.0%) | 0/3 (0.0%) |
+| `CV14` | Opener/farewell variety & no verbal tic | 6/6 (100.0%) | 3/6 (50.0%) | 6/6 (100.0%) | 5/6 (83.3%) |
+| `CV15` | Reply latency P1 (`median <= 1.5 s, p95 <= 3.0 s`) | 0/3 (0.0%) | 0/3 (0.0%) | 0/3 (0.0%) | 0/3 (0.0%) |
+
+### Run & proxy verification notes (2026-11-25)
+- Routing audit (`think_not_false: 0`, `bad_ctx: 0` across all 3 candidates):
+  - `qwen3:4b`: `168` reply calls -> `qwen3:4b`, `162` other calls -> `llama3.2:3b`; unjudged runs `20261125_220527`, `_220820`, `_221116`; judged `20261125_224040` (`220527`).
+  - `llama3.1:8b`: `194` reply calls -> `llama3.1:8b`, `168` other calls -> `llama3.2:3b`; unjudged runs `20261125_221508`, `_221853`, `_222239`; judged `20261125_224450` (`221508`) and `20261125_225346` (`221853`).
+  - `qwen3.5:9b-q4_K_M`: `216` reply calls -> `qwen3.5:9b-q4_K_M`, `160` other calls -> `llama3.2:3b`; unjudged runs `20261125_222701`, `_223122`, `_223540`; judged `20261125_224919` (`222701`).
+- Notes on specific failures:
+  - `qwen3:4b` echoed player lines on 119/135 turns (`40/45`, `40/45`, `39/45`) and hit `[elder] guard: replacing out-of-character reply` on `"Aren't you just an npc"` once per run.
+  - `qwen3.5:9b-q4_K_M` hit `[elder] guard: replacing out-of-character reply` on `"Aren't you just an npc"` in Runs 2 & 3 (`44/45` `CV11`) and emitted `"good morning to you"` in 4/11 openers in Run 2 (`CV14`).
+
+---
+
+# Historical: Reply-only model benchmarks — 2026-11-17
 
 This benchmarks the proposed split: Llama 3.2 3B interprets player lines and reads memories; only NPC replies use the
 candidate. The game's configuration is unchanged. A Standard/Quality setting is not implemented.

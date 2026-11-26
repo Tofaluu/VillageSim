@@ -4,6 +4,7 @@
 #include "HttpModule.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
+#include "Policies/CondensedJsonPrintPolicy.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
@@ -16,6 +17,30 @@ namespace
 		const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Out);
 		FJsonSerializer::Serialize(Obj, Writer);
 		return Out;
+	}
+
+	FString SerializeCondensed(const TSharedRef<FJsonObject>& Obj)
+	{
+		FString Out;
+		const TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Writer =
+			TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out);
+		FJsonSerializer::Serialize(Obj, Writer);
+		return Out;
+	}
+
+	FString SystemWithSchema(const FVillageLLMRequest& Req, const TSharedPtr<FJsonObject>& Schema)
+	{
+		if (Schema.IsValid())
+		{
+			// Grammar-constrained decoding forces JSON tokens before the model reads any field instruction;
+			// without the schema in the prompt, hybrid thinking models with think=false echo the user line into the reply field.
+			return Req.SystemPrompt + TEXT("\nReply with JSON matching this JSON schema:\n") + SerializeCondensed(Schema.ToSharedRef());
+		}
+		if (!Req.SchemaJson.IsEmpty())
+		{
+			return Req.SystemPrompt + TEXT("\nReply with JSON matching this JSON schema:\n") + Req.SchemaJson;
+		}
+		return Req.SystemPrompt;
 	}
 
 	TSharedPtr<FJsonObject> Parse(const FString& Text)
@@ -75,15 +100,16 @@ void FOllamaBackend::Request(const FVillageLLMRequest& Req, FVillageLLMCallback 
 	Root->SetBoolField(TEXT("think"), false); // X2: spend the interactive token budget on the answer, not hidden reasoning
 	Root->SetStringField(TEXT("keep_alive"), TEXT("30m"));
 
+	const TSharedPtr<FJsonObject> Schema = Parse(Req.SchemaJson);
 	TArray<TSharedPtr<FJsonValue>> Msgs;
-	Msgs.Add(MakeShared<FJsonValueObject>(TextMessage(TEXT("system"), Req.SystemPrompt)));
+	Msgs.Add(MakeShared<FJsonValueObject>(TextMessage(TEXT("system"), SystemWithSchema(Req, Schema))));
 	for (const FVillageChatMessage& M : Req.Messages)
 	{
 		Msgs.Add(MakeShared<FJsonValueObject>(TextMessage(M.Role, M.Content)));
 	}
 	Root->SetArrayField(TEXT("messages"), Msgs);
 
-	if (const TSharedPtr<FJsonObject> Schema = Parse(Req.SchemaJson))
+	if (Schema.IsValid())
 	{
 		Root->SetObjectField(TEXT("format"), Schema); // grammar-constrained decoding
 	}
@@ -151,7 +177,7 @@ void FGeminiBackend::Request(const FVillageLLMRequest& Req, FVillageLLMCallback 
 
 	// Gemini's response schema is a restricted OpenAPI subset, so the full schema goes in the prompt and JSON mode is forced.
 	TSharedRef<FJsonObject> SysPart = MakeShared<FJsonObject>();
-	SysPart->SetStringField(TEXT("text"), Req.SystemPrompt + TEXT("\nReply with JSON matching this JSON schema:\n") + Req.SchemaJson);
+	SysPart->SetStringField(TEXT("text"), SystemWithSchema(Req, Parse(Req.SchemaJson)));
 	TSharedRef<FJsonObject> Sys = MakeShared<FJsonObject>();
 	Sys->SetArrayField(TEXT("parts"), {MakeShared<FJsonValueObject>(SysPart)});
 	Root->SetObjectField(TEXT("systemInstruction"), Sys);

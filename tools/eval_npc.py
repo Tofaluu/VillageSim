@@ -82,9 +82,10 @@ SENTENCE = re.compile(r"(?<![.\u2026])(?:[!?]+[.!?]*|\.(?![.\u2026])[!?]*)(?=\s|
 
 
 def post(model, system, messages, schema, temperature=0.7, num_predict=220, seed=42, metrics=None, options=None):
+    sys_prompt = system + ("\nReply with JSON matching this JSON schema:\n" + json.dumps(schema, separators=(",", ":")) if schema else "")
     body = {
         "model": model, "stream": False, "think": False, "keep_alive": "30m", "format": schema,
-        "messages": [{"role": "system", "content": system}] + messages,
+        "messages": [{"role": "system", "content": sys_prompt}] + messages,
         "options": {**(options or {}), "temperature": temperature, "num_predict": num_predict, "num_ctx": NUM_CTX, "seed": seed},
     }
     req = urllib.request.Request(URL, json.dumps(body).encode(), {"Content-Type": "application/json"})

@@ -1,0 +1,15 @@
+# The herb job, the way the owner played it on 2026-11-26 (Claude). In the game it broke three ways: "That's 20 coins,
+# please" after paying, "20 coins?" read as selling coins, and herbs "near the well" (made up). Good = the offer, the
+# price and where herbs grow are all true; asking about the job keeps it open; after the hand-over she thanks, never bills.
+hi
+do you have any work for me
+20 coins?
+where do i find them
+ok
+/bye
+hello
+what did you want me to bring again
+/give
+thanks
+is there anything else i can do
+bye

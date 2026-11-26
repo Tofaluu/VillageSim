@@ -64,7 +64,8 @@ def find_name(line):
 FILLER = {"yes", "yeah", "yep", "no", "nope", "ok", "okay", "oki", "sure", "fine", "good", "great", "thanks", "thank", "you",
           "what", "huh", "why", "hi", "hello", "hey", "bye", "goodbye", "gobai", "cya", "morning", "evening", "there", "the",
           "a", "an", "to", "do", "does", "is", "it", "that", "this", "so", "and", "but", "or", "i", "me", "my", "mean", "omg",
-          "lol", "hmm", "how", "today", "doing", "going", "nice", "day", "weather", "uh", "um", "well", "right", "not", "bad", "ask", "are", "talking", "about", "btw", "again", "of", "s"}
+          "lol", "hmm", "how", "today", "doing", "going", "nice", "day", "weather", "uh", "um", "well", "right", "not", "bad", "ask", "are", "talking", "about", "btw", "again", "of", "s",
+          "anything", "something", "else", "cool", "yea", "ya", "k", "kk", "alright"}
 
 
 # "what?", "huh", "what do you mean", "yes to what", "what are you talking about": they didn't follow
@@ -125,10 +126,25 @@ class Villager:
         self.wares = ""
         if sells or buys:
             self.wares = "Money here is coins, nothing else. You sell: %s. You buy: %s." % ("; ".join(sells) or "nothing", "; ".join(buys) or "nothing")
+        # jobs are game facts too (data/tasks.json): code decides offer / accept / done; the model only says it
+        self.cat = cat
+        self.intents = tasks["intents"]
+        self.jobs = [t for t in tasks["tasks"] if t["giver"] == vid]
+        # where things can be gathered: every villager knows the village's spots, each named by its nearest place
+        named = [(pl["names"][0], pl["x"], pl["y"]) for pl in life["places"].values() if pl.get("names")]
+        gather = json.load(open(os.path.join(ROOT, "data", "gather.json"), encoding="utf-8"))["spots"]
+        spots = {}
+        for g in gather:
+            near = min(named, key=lambda n: (n[1] - g["x"]) ** 2 + (n[2] - g["y"]) ** 2)[0]
+            spots.setdefault(cat[g["item"]]["name"], []).append("near " + near)
+        self.gathering = "; ".join("%s grows or lies %s" % (k, " and ".join(v)) for k, v in spots.items())
         self.path = os.path.join(STATE_DIR, vid + ".json")
-        self.state = {"day": 1, "period": 1, "player_name": None, "met": False, "memories": []}
+        self.state = {"day": 1, "period": 1, "player_name": None, "met": False, "memories": [],
+                      "job": None, "inv": dict(items["start_inventory"].get("player", {}))}
         if not fresh and os.path.exists(self.path):
             self.state = json.load(open(self.path, encoding="utf-8"))
+        self.state.setdefault("job", None)
+        self.state.setdefault("inv", dict(items["start_inventory"].get("player", {})))
         self.history = []  # this conversation's turns, as chat messages
         self.samples = random.sample(self.voice.get("samples", []), min(3, len(self.voice.get("samples", []))))
 
@@ -185,6 +201,85 @@ class Villager:
         self.state["memories"].append({"text": text, "importance": importance, "day": self.state["day"], "emb": emb, "base": base})
         return ["%s (importance %d)" % (text, importance)]
 
+    # -------------------------------------------------------------- jobs: decided by code from data/tasks.json
+    def has_intent(self, line, kind):
+        """Whole words or whole phrases from tasks.json intents (the same vocabulary the game uses)."""
+        low = " " + re.sub(r"[^a-z' ]+", " ", line.lower()) + " "
+        it = self.intents.get(kind, {})
+        return any(" %s " % w in low for w in it.get("words", [])) or any(" %s " % p in low for p in it.get("phrases", []))
+
+    def items_text(self, req):
+        out = []
+        for i, n in req.items():
+            nm = self.cat[i]["name"]
+            plural = nm + "s" if n > 1 and nm + "s" in self.cat[i].get("aliases", []) else nm
+            out.append("%d %s" % (n, plural))
+        return " and ".join(out)
+
+    def task(self, tid):
+        return next(t for t in self.jobs if t["id"] == tid)
+
+    def job_fact(self):
+        """The job as it stands, for the prompt: the model can answer any question about it ('20 coins?') from this."""
+        j = self.state["job"]
+        if not j:
+            return ""
+        t = self.task(j["id"])
+        want, pay = self.items_text(t["requires"]), "%d coins" % t["reward"].get("coin", 0)
+        if j["status"] == "offered":
+            return ("You just offered them a job: bring you %s, for %s. They haven't said yes or no yet." % (want, pay))
+        if j["status"] == "accepted":
+            return ("They agreed %s to do a job for you: bring you %s; you will pay them %s when they do. They haven't "
+                    "brought it yet." % (self.when(j["day"]), want, pay))
+        return ("They did a job for you %s: they brought you %s and you paid them %s. That job is finished and paid; you "
+                "have no other work for them." % (self.when(j["day"]), want, pay))
+
+    def job_event(self, line):
+        """What a typed line does to the job (the game's buttons do the same). Returns the note for the model, or ''."""
+        j = self.state["job"]
+        if j and j["status"] == "offered" and len(self.history) - j.get("asked_at", 0) >= 6:
+            self.state["job"] = j = None  # an offer left unanswered for three lines lapses ("lol ok" later is not a yes)
+        question = line.rstrip().endswith("?") or QUESTION_START.match(line)
+        if j and j["status"] == "offered" and not question:
+            yes, no = self.has_intent(line, "accept"), self.has_intent(line, "decline")
+            if yes and not no:
+                j.update(status="accepted", day=self.state["day"])
+                return "they said yes to your job: thank them and say plainly what to bring you"
+            if no and not yes:
+                self.state["job"] = None
+                return "they turned your job down: take it in your own way"
+        if self.has_intent(line, "ask_work"):
+            if j and j["status"] == "accepted":
+                return "they ask for work, but they already have your job and haven't brought it: remind them"
+            if j and j["status"] == "offered":
+                return "they ask about the job you just offered: explain it again simply"
+            open_jobs = [t for t in self.jobs if not (j and j["status"] == "done" and j["id"] == t["id"])]
+            if open_jobs:
+                t = open_jobs[0]
+                self.state["job"] = {"id": t["id"], "status": "offered", "day": self.state["day"], "asked_at": len(self.history)}
+                return ("they are asking for work. You have exactly one job: bring you %s, for %d coins (%s). Offer that "
+                        "job, nothing else, and ask if they'll do it" % (self.items_text(t["requires"]), t["reward"].get("coin", 0),
+                                                                          t["offer"].split(";")[0].replace("the player", "them")))
+            return "they are asking for work: you have none for them now; say so, don't make one up"
+        return ""
+
+    def give(self):
+        """The Give button: hands over what the job needs if the player has it (or else everything job-related they hold)."""
+        j, inv = self.state["job"], self.state["inv"]
+        if not (j and j["status"] == "accepted"):
+            return None, "they try to hand you something, but you haven't asked them for anything: say so kindly"
+        t = self.task(j["id"])
+        if any(inv.get(i, 0) < n for i, n in t["requires"].items()):
+            return None, "they want to hand over your job's things, but they don't have all of %s yet: tell them" % self.items_text(t["requires"])
+        for i, n in t["requires"].items():
+            inv[i] -= n
+        pay = t["reward"].get("coin", 0)
+        inv["coin"] = inv.get("coin", 0) + pay
+        j.update(status="done", day=self.state["day"])
+        line = "Here, take %s." % self.items_text(t["requires"])
+        return line, ("they just handed you %s for your job, and you have already paid them %d coins: the job is done "
+                      "and paid; thank them, and don't ask for money" % (self.items_text(t["requires"]), pay))
+
     # -------------------------------------------------------------- the prompt: short, true, relevant
     def system_prompt(self, memories):
         s = self.state
@@ -204,6 +299,10 @@ class Villager:
         lines.append(self.village)
         if self.wares:
             lines.append(self.wares)
+        if self.gathering:
+            lines.append("Where things are found: %s." % self.gathering)
+        if self.job_fact():
+            lines.append(self.job_fact())
         if memories:
             lines += ["", "What you remember that may matter now (bring it up only if it fits):"]
             lines += ["- %s (%s)" % (m["text"], self.when(m["day"])) for m in memories]
@@ -213,12 +312,13 @@ class Villager:
                   "event not named here. If asked about those, say plainly you don't know; never make one up, and never say a "
                   "name, face or place seems familiar.",
                   "", "Talk like a real person in a real conversation: answer what they just said, in one or two short "
-                  "sentences, in your own voice, in plain everyday words (no poetic images). Ordinary manners: answer "
+                  "sentences, in your own voice, in plain everyday words (no poetic images; don't describe the weather, the sun or the morning unless they bring it up). Ordinary manners: answer "
                   "questions, return a greeting, give your name when they give theirs. Don't push your wares unless "
                   "they ask about buying. If you don't understand them, say so and ask what they mean."]
         return "\n".join(lines)
 
-    def say(self, line):
+    def say(self, line, event=None):
+        """event: a note from a button (Give) instead of from the typed words."""
         t0 = time.time()
         name = find_name(line)
         if name:
@@ -230,10 +330,11 @@ class Villager:
         system = self.system_prompt(memories)
         # what the line means, found by code, goes right next to the line: small models follow a note there far better
         # than one at the end of the prompt (a goodbye note at the end was ignored)
-        note = ""
-        if FAREWELL.search(line):
+        note = event or self.job_event(line)
+        job_note = bool(note)
+        if not note and FAREWELL.search(line):
             note = "they are saying goodbye: say goodbye back, briefly"
-        elif CONFUSED.search(line) and self.history:
+        elif not note and CONFUSED.search(line) and self.history:
             note = "they didn't follow your last line: explain what you meant, or answer plainly; don't repeat yourself"
         said = "%s\n(%s)" % (line, note) if note else line
         msgs = [{"role": "system", "content": system}] + self.history + [{"role": "user", "content": said}]
@@ -244,11 +345,14 @@ class Villager:
             retry = self.generate(msgs)
             if not self.check(retry):
                 reply = retry
+            elif self.check_truth(reply):  # an untruth is worse than a repeat; and never keep a sentence claiming one
+                kept = [x for x in re.split(r"(?<=[.!?])\s+", retry) if not self.check_truth(x)]
+                reply = " ".join(kept) if kept else retry
         self.last_problem = problem
         t_reply = time.time() - t0
         self.history += [{"role": "user", "content": line}, {"role": "assistant", "content": reply}]
         self.state["recent"] = (self.state.get("recent", []) + [reply])[-12:]  # tics show up across conversations
-        added = self.remember(line, reply)
+        added = [] if job_note else self.remember(line, reply)  # the job itself is kept as a game fact
         self.save()
         return reply, t_reply, memories, added, name
 
@@ -257,8 +361,8 @@ class Villager:
                                  "options": {"temperature": 0.7, "num_ctx": 4096, "num_predict": 80}, "messages": msgs})
         return two_sentences(out["message"]["content"].strip().strip('"'))
 
-    def check(self, reply):
-        """The one check: things a person would never do, found by code. Returns the reason, or None."""
+    def check_truth(self, reply):
+        """Claims that aren't so: recognising a name or face they were never told about."""
         low = reply.lower()
         if FAMILIAR.search(low):
             return "you were not told of this before: don't say it sounds familiar or that you've heard of it"
@@ -266,6 +370,14 @@ class Villager:
         for who in re.findall(r"\b(?:heard (?:of|about)|know|knew|seen|met|remember)\s+([A-Z][a-z]+)\b", reply):
             if who.lower() not in known and not re.search(r"\b(?:not|never|n't)\b[^.!?]{0,20}$", reply[:reply.find(who)].lower()):
                 return "you don't know anyone called %s: say so plainly" % who
+        return None
+
+    def check(self, reply):
+        """The one check: things a person would never do, found by code. Returns the reason, or None."""
+        truth = self.check_truth(reply)
+        if truth:
+            return truth
+        low = reply.lower()
         said_before = [m["content"] for m in self.history if m["role"] == "assistant"] + self.state.get("recent", [])
         mine = [re.findall(r"[a-z']+", t.lower()) for t in said_before]
         words = re.findall(r"[a-z']+", low)
@@ -273,9 +385,19 @@ class Villager:
         for old in mine:
             if grams & {tuple(old[i:i + 5]) for i in range(len(old) - 4)}:
                 return "you said that already: say something new, in different words"
+        # the same opening every time ("Garrick. ...", "Ah, ...") reads as a tic: compare the first words with the
+        # last few replies (this conversation first, then the last ones before it)
+        opener = lambda t: tuple(re.findall(r"[a-z']+", re.split(r"[.!?,;:—-]", t.lower(), maxsplit=1)[0])[:3])
+        mine_open = opener(reply)
+        recent_replies = ([m["content"] for m in self.history if m["role"] == "assistant"] or self.state.get("recent", []))[-3:]
+        player = (self.state["player_name"] or "").lower()
+        if mine_open and player not in mine_open and any(opener(t) == mine_open for t in recent_replies):  # "Thomas." answers "what's my name"
+            return "you started a recent reply the same way: begin differently, and don't say your own name again"
         return None
 
     def end_conversation(self):
+        if self.state["job"] and self.state["job"]["status"] == "offered":
+            self.state["job"] = None  # walking away is not a yes
         if self.history and not self.state["met"]:
             self.state["met"], self.state["first_met"] = True, self.state["day"]
         self.history = []
@@ -286,6 +408,8 @@ class Villager:
 HELP = """/bye     end this conversation (memories stay; the next one starts fresh)
 /day     end the conversation and move to the next day
 /time    move the time of day on
+/give    the Give button: hand over what their job needs
+/inv     what you carry
 /mem     show what they remember
 /prompt  show the prompt the model got last
 /quit    leave"""
@@ -334,6 +458,16 @@ def main():
             for m in v.state["memories"]:
                 print("   - %s (importance %d, %s)" % (m["text"], m["importance"], v.when(m["day"])))
             print("   name known: %s" % v.state["player_name"]); continue
+        if line == "/inv":
+            print("   you carry: %s" % ", ".join("%s x%d" % (k, n) for k, n in v.state["inv"].items() if n)); continue
+        if line == "/give":
+            said, event = v.give()
+            line = said or "Here."
+            print("you> (gives) " + line)
+            reply, secs, used, added, name = v.say(line, event)
+            last_prompt = v.system_prompt(used)
+            print("%s> %s" % (v.name, reply))
+            print(); continue
         if line == "/prompt":
             print(last_prompt); continue
         reply, secs, used, added, name = v.say(line)

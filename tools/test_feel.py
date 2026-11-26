@@ -39,6 +39,8 @@ def run(sc, args):
             cur.end_conversation(); v.meet(); continue
         if cmd == "/day":
             cur.end_conversation(); v.next_day(); continue
+        if cmd == "/inv":
+            continue
         button = {"/give": "give", "/accept": "accept", "/decline": "decline"}.get(cmd)
         reply = cur.say({"give": "Here, take these.", "accept": "Yes, it's a deal.", "decline": "No thanks, not now."}[button]
                         if button else line, button)
@@ -60,20 +62,22 @@ def run(sc, args):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default="qwen3:4b-instruct-2507-q4_K_M")
+    ap.add_argument("--model", default=cp.TIERS["16gb"])
     ap.add_argument("--understand-model")
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--only")
     ap.add_argument("--show", action="store_true", help="print every conversation")
+    ap.add_argument("--cases", default="feel_cases.json")
     args = ap.parse_args()
-    scs = json.load(open(os.path.join(ROOT, "tools", "feel_cases.json"), encoding="utf-8"))["scenarios"]
+    scs = json.load(open(os.path.join(ROOT, "tools", args.cases), encoding="utf-8"))["scenarios"]
     only = {int(x) for x in args.only.split(",")} if args.only else None
     total = ok = 0
     t0 = time.time()
     for n, sc in enumerate(scs):
         if only and n not in only:
             continue
-        checks = sum(1 for s in sc["steps"] if isinstance(s, dict) or not s.startswith("/"))
+        checks = sum(1 for s in sc["steps"] if not (s if isinstance(s, str) else s["line"]).startswith("/") or
+                     (s if isinstance(s, str) else s["line"]) in ("/give", "/accept", "/decline"))
         per = {}
         for r in range(args.runs):
             fails, log = run(sc, args)

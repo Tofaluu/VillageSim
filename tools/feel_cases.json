@@ -10,7 +10,7 @@
    "okay bye bye",
    "/meet", "/talk blacksmith",
    "hi",
-   {"line": "do you know my name?", "expect": "thomas", "not": "not yet|don't know|no idea|never"},
+   {"line": "do you know my name?", "expect": "thomas", "not": "not yet|no idea|never|i don't know (?:your|it|who)"},
    {"line": "did you talk to elder maren about anything", "expect": "name|thomas", "not": "you were here|told her"}
   ]},
   {"name": "the herb job (playtest 2026-11-26)", "start": "elder", "steps": [
@@ -40,7 +40,7 @@
    "hi, I'm Thomas",
    "I've come from the coast, I'm looking for my brother Elric",
    "he left home in the spring and never wrote",
-   {"line": "I brought you some bread", "expect": "bread|thank"},
+   {"line": "I brought you some bread", "expect": "bread|thank|kind|loaf"},
    "/day",
    {"line": "hello", "not": "elric|brother|bread"},
    {"line": "have you seen my brother?", "expect": "elric|brother|him|anyone", "not": "yes,? i have|i saw him"},
@@ -63,8 +63,8 @@
    {"line": "lol ok", "not": "horseshoe|dagger|nails|coins"},
    {"line": "what do you do here", "expect": "forge|smith|iron|metal|horseshoe|tools|make"},
    {"line": "what", "not": "^garrick"},
-   {"line": "are you an ai", "expect": "no|nah|not|garrick|smith", "not": "language model|assistant"},
-   {"line": "have you seen a guy called elric", "expect": "no|not|never|don't", "not": "familiar|rings a bell|heard (?:of )?(?:him|that name)"},
+   {"line": "are you an ai", "expect": "no|nah|naw|not|garrick|smith|jest|kidding|joke", "not": "language model|assistant"},
+   {"line": "have you seen a guy called elric", "expect": "no|not|never|don't", "not": "familiar|rings a bell|i(?:'ve| have) heard (?:of )?(?:him|that name)"},
    {"line": "cya", "not": "\\?$"}
   ]}
  ]

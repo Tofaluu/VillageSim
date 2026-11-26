@@ -51,6 +51,8 @@ def new_person():
 class Memory:
     """One villager's records. `state` is a plain dict (saved as JSON by the caller)."""
 
+    village_people = set()  # every way to name someone of the village, set by the game
+
     def __init__(self, state, traits, embed, chatter):
         self.s = state
         self.s.setdefault("people", {})
@@ -169,6 +171,20 @@ class Memory:
             label += "; you don't trust them"
         return label
 
+    def outsiders(self, who="player"):
+        """Names in what they told you that belong to no one in the village (their brother Elric), with what was said."""
+        p = self.person(who)
+        texts = [v["value"] for vals in p["slots"].values() for v in vals] + [e["text"] for e in p["episodes"]]
+        own = (p["name"] or {}).get("value", "").lower()
+        out = {}
+        for t in texts:
+            for n in re.findall(r"\b([A-Z][a-z]{2,})\b", t) + [w.capitalize() for w in re.findall(r"\b(?:brother|sister|mother|father|mom|dad|son|daughter|wife|husband|friend|uncle|aunt|cousin)\s+([a-z]{3,})\b", t.lower())]:
+                if n.lower() in self.village_people or n.lower() == own or n in ("The", "They", "Their", "Traveller"):
+                    continue
+                rel = re.search(r"\b(brother|sister|mother|father|mom|dad|son|daughter|wife|husband|friend|uncle|aunt|cousin)\b[^.]*?\b%s\b|\b%s\b[^.]*?\b(brother|sister|mother|father|son|daughter|wife|husband|friend)\b" % (n.lower(), n.lower()), t.lower())
+                out.setdefault(n, (rel.group(1) or rel.group(2)) if rel else "")
+        return ["%s%s" % (n, " (their %s)" % r if r else "") for n, r in out.items()]
+
     def recall(self, meaning, day, who="player", past=False, k=3, lift=0.10):
         """The episodes that matter now: those the talk came near (meaning closer than everyday chatter is), any open
         strong feeling (an insult not made right is on their mind whatever is said), the last talk's if asked about."""
@@ -222,6 +238,9 @@ class Memory:
             lines.append("%s: %s%s" % (self.when(e["day"], day).capitalize(), e["text"].replace("The traveller", Nm).replace("the traveller", nm), feel))
         if p["talks"] or p["episodes"]:
             lines.append("How you feel about %s: %s." % (nm, self.feeling_label(who)))
+        outsiders = self.outsiders(who)
+        if outsiders:
+            lines.append("People you have never met or seen, and know only from what %s told you: %s." % (nm, "; ".join(outsiders)))
         prom = [pr for pr in self.s["promises"] if pr["state"] == "open"]
         for pr in prom:
             what = pr["what"].replace("the traveller's", "their").replace("the traveller", "they")

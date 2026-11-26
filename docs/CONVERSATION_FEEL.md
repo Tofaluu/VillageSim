@@ -91,3 +91,37 @@ is recalled; a promise is kept or broken and remembered).
 4. **Port to C++**, retire what the prototype shows is not needed (hooks, most guards, rule lists), and write the suite
    from the bar: name round-trips, who-said-what, no forced callbacks, sensible replies to confusion, judged on messy lines.
 5. Only if the local model is still the ceiling: fine-tune a 4-9B model on dialogues in this format.
+
+## Where it stands (2026-11-26, end of day)
+
+Steps 3a-3e are built in the prototype; owner checkpoint **PTC** (docs/PLAYTESTS.md) comes before step 4.
+
+- **Files:** `tools/understand.py` (step 1), `tools/memory.py` (records, recall, the relationship),
+  `tools/chat_proto.py` (decide, reply, the check, a village of two with `/talk`, `/meet`, `/day`).
+- **Models:** the 16 GB tier is `qwen3.5:9b-q4_K_M` for both steps, with `bge-m3` for recall (about 6 GB of VRAM;
+  11.6 GB in use with the editor open). The 8 GB tier is `qwen3:4b-instruct-2507` (`--tier 8gb`): same system, a little
+  less understanding and plainer talk. As the speaker, the 9B is clearly more of a person: it asks back, recalls exactly,
+  and is far less poetic. The 4B and 9B together (9 GB) left too little room beside the editor. A turn takes about
+  2-3 s on the 9B and 1-2 s on the 4B.
+- **Tests (local, no API cost):**
+  - `tools/test_understand.py`: step 1 on 103 logged lines (tuned on), `understand_heldout.json` (50; looked at and tuned
+    against since) and `understand_heldout2.json` (30, fresh: run once at 26/30 for the 9B, 25/30 for the 4B; general
+    fixes after that one look, never tuned on line by line).
+  - `tools/test_feel.py`: whole-system scenarios, several runs each. `feel_cases.json` holds the owner's playtests and
+    `feel_heldout.json` holds new situations; both have been tuned on by now, so new scenarios go in a new file.
+  - The regex checks only catch the plain failures. Reading whole runs (`--show`, `tools/feel_scripts/long_week.txt`)
+    is what found most problems.
+- **Lessons:**
+  - Code may add a sure sign or reject what isn't grounded in the words. It must never overrule the model because a word
+    list lacks a word: that cost 13 points on held-out lines.
+  - When a field is wrong, the model's own meaning sentence is usually right, so content is recovered from it.
+  - The tone of the talk bleeds into reading a line, so an insult or a compliment is checked again on the line alone.
+  - Say who did what to whom with names, never "you paid them".
+  - Persona and manner text drives tics: "a small remark about the day" became weather in every greeting.
+- **Data changed for the feel:**
+  - `data/voices.json`: Maren's manner, which was "a small remark about the day or your old bones".
+  - `tools/personas.json`: Maren was "a little long-winded... calm, old-fashioned phrases"; she is now "speaks plainly in
+    a calm, old-fashioned way". The game picks this up after `set_personas.py` is run.
+- **Known weak spots:** a small invented detail now and then ("you look a great deal like him"); greetings are plain;
+  walking somewhere together is only a decision here (the game has the movement); gossip beyond promised messages, moods
+  and speaking first are still the game's, not yet joined to this.

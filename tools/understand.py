@@ -49,7 +49,7 @@ SCHEMA = {
 }
 
 GUIDE = """You read one line a traveller says to {villager} in a village game, and write down what it means.
-The people in the village: {others}.{known}{offer}
+The people in the village: {others}.
 
 Fields:
 - meaning: one sentence in the third person ("The traveller ..."), standing on its own: replace "he", "him", "it",
@@ -65,10 +65,12 @@ Fields:
   with their name) | looking_for (what or who they are looking for, and if they found it) | occupation (their trade) |
   plans (what they say they will do) | likes | other. Only what THIS line says (not earlier lines), with "he",
   "him" etc. replaced by who they are; "I found him" updates looking_for. A question tells no facts. [] if none.
-- request: what they ask {villager} to DO (a question that only wants an answer is not a request). type: work (asks for a job, chores or if {villager} needs help) | buy |
+- request: what they ask {villager} to DO (a question that only wants an answer is not a request; "where can I
+  sleep" asks for an answer). type: work (asks for a job, chores or if {villager} needs help) | buy |
   sell (buy = the traveller buys from {villager}; sell = the traveller sells to {villager}, "would you buy my X") |
   price (asks what something costs) | give (the traveller hands or offers {villager} something) | pass_message
-  (tell someone else something: target = who, by name; content = the message, with "my name" etc. filled in) |
+  (tell someone else something: target = who, by name; content = the whole message as it should be passed on,
+  with "my name", "him", "her" filled in: "keep an eye out for the traveller's brother Elric, tall with red hair") |
   accompany (go somewhere with them: target = where) | keep_secret (asks {villager} not to tell: content = the
   secret) | other (anything else, like asking {villager} to pretend or play a role) | none.
   For buy, sell, price and give, content = the thing, with how many ("2 horseshoes"). "" when not needed.
@@ -212,6 +214,10 @@ def check(u, line, ctx, vid, world, player_name, offer):
     # facts: the value must share a word with the line; a question tells only what it states outright
     facts = []
     stop = {"i", "my", "the", "a", "to", "is", "and", "you", "me", "of", "for", "in", "at", "he", "his", "was", "it"}
+    if u.get("kind") in ("question", "request", "greeting", "farewell", "confused", "reaction") and not re.search(r"[,.;!]\s*\S|\b(?:and|but|so)\b", line.strip()):
+        if u.get("facts"):
+            notes.append("facts from a bare %s dropped" % u.get("kind"))
+        u["facts"] = []
     for f in u.get("facts") or []:
         val = (f.get("value") or "").strip()
         if not val or f.get("slot") not in SLOTS:
@@ -230,6 +236,8 @@ def check(u, line, ctx, vid, world, player_name, offer):
     r = {"type": rt, "target": (r.get("target") or "").strip(), "content": (r.get("content") or "").strip()}
     if rt == "none" and world.intent(line, "ask_work") and not offer:
         r["type"] = rt = "work"  # the game's own job words ("need any help", "any chores")
+    if rt == "give" and re.search(r"\b(?:gimme|give me|lemme have|let me have|hand me)\b", low):
+        r["type"] = rt = "buy"
     if rt in ("buy", "none") and world.intent(line, "sell"):
         r["type"] = rt = "sell"  # "would you buy my ore": the traveller sells (the game's own words)
     if rt != "none" and u["name"] and rt != "pass_message" and u["name"].lower() in r["content"].lower():
@@ -252,6 +260,9 @@ def check(u, line, ctx, vid, world, player_name, offer):
         elif rt in ("buy", "sell", "give") and not (set(words(r["content"])) & lw):
             notes.append("%s of %r: not in the talk, dropped" % (rt, r["content"]))
             r = {"type": "none", "target": "", "content": ""}
+    if r["type"] == "keep_secret" and not r["content"]:
+        m = re.search(r"(?:that|:)\s+(.+?)\.?$", u.get("meaning") or "")
+        r["content"] = m.group(1) if m else (u.get("meaning") or line)
     if r["type"] == "pass_message":
         # the target is a person: "him" means the one just named; the content must exist; "my name" is filled in
         who = world.person_in(r["target"], exclude=vid) if r["target"] else None
@@ -269,17 +280,30 @@ def check(u, line, ctx, vid, world, player_name, offer):
             m = re.search(r"\btell\s+[^.]*?\bthat\s+(.+?)\.?$", u.get("meaning") or "")
             if m:
                 r["content"] = m.group(1)
+        just_told = next((t for who, t in reversed(ctx[-3:]) if who == "player"), "")
+        if not r["content"] and re.search(r"\b(?:know|too|also|as well)\b", low) and just_told:
+            if find_name(just_told):  # "call me thomas" ... "let the blacksmith know?"
+                r["content"] = "the traveller's name is %s" % find_name(just_told)
+            else:
+                r["content"] = 'the traveller said: "%s"' % just_told
+        if re.search(r"\b(?:him|her|them|it)\b", r["content"].lower()):
+            m = re.search(r"\btell\s+(?:the\s+)?[A-Za-z ]+?\s+(?:to|that)\s+(.+?)\.?$", u.get("meaning") or "")
+            if m and not re.search(r"\b(?:him|her|them|it)\b", m.group(1).lower()):
+                r["content"] = m.group(1)
         name = player_name or u["name"]
         if name and ("name" in r["content"].lower() or (not r["content"] and "name" in lw)) and \
                 (name.lower() in r["content"].lower() or re.search(r"\b(?:my|their|his|her|the traveller's) name\b", r["content"].lower() + " " + low)):
             r["content"] = "the traveller's name is %s" % name  # "tell him my name": one form, so the game can act on it
-        elif r["content"]:  # any other message must come from what was said ("tell him what" carries no message)
+        elif r["content"] and not r["content"].startswith("the traveller said:"):  # it must come from what was said
             filler = {"tell", "him", "her", "them", "what", "know", "let", "say", "said", "that", "the", "a", "to", "you",
                       "they", "are", "is", "called", "i", "me", "my", "could", "can", "would", "also", "please", "he", "she"}
-            if not (set(words(r["content"])) - filler) & (lw - filler):
+            said = lw | {w for who, t in ctx[-4:] if who == "player" for w in words(t)}
+            if not (set(words(r["content"])) - filler) & (said - filler):
                 notes.append("message %r is not in what was said" % r["content"])
                 r["content"] = ""
-        if not r["content"] or not r["target"]:
+        if r["target"] and not r["content"] and u.get("kind") not in ("question", "confused") and not QUESTION.search(line)                 and not CONFUSED.search(line):
+            notes.append("message without content: asking again (the game looks up what was asked before)")
+        elif not r["content"] or not r["target"]:
             notes.append("message without %s: unclear" % ("content" if not r["content"] else "a person"))
             r = {"type": "none", "target": "", "content": ""}
             u["kind"] = "confused"
@@ -321,9 +345,11 @@ def understand(line, ctx, vid, world, player_name=None, offer=None, model=DEFAUL
     villager = world.name(vid)
     known = ("\nThe traveller's name is %s." % player_name) if player_name else ""
     off = ("\n%s has just offered the traveller: %s; they haven't answered yet." % (villager, offer)) if offer else ""
-    system = GUIDE.format(villager=villager, others=", ".join(world.others(vid)), known=known, offer=off, schema=json.dumps(SCHEMA))
+    system = GUIDE.format(villager=villager, others=", ".join(world.others(vid)), schema=json.dumps(SCHEMA))
     talk = "\n".join('%s: "%s"' % (villager if who == "npc" else "Traveller", t) for who, t in ctx[-4:])
     user = "%s\nTraveller: \"%s\"\n->" % (talk, line) if talk else "Traveller: \"%s\"\n->" % line
+    if known or off:
+        user = (known + off).strip() + "\n\n" + user
     out = post({"model": model, "stream": False, "think": False, "keep_alive": "30m", "format": SCHEMA,
                 "options": {"temperature": 0, "num_predict": 220, "num_ctx": 4096},
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]})

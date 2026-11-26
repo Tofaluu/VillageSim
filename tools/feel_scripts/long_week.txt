@@ -1,0 +1,45 @@
+# A long playthrough in the owner's style (Claude, 2026-11-26): four days, both villagers, every system at once, to read
+# end to end the way a playtest reads. Good = it reads like talking to two real people who remember what mattered.
+hello
+whats ur name
+im thomas, just got here from the coast
+what do you do here
+got any work
+ok sure
+where do i find ore
+cool, cya
+/talk elder
+hi
+my name's thomas
+i'm looking for my brother elric, have you seen him
+he's tall, red hair, left home in spring
+ok thanks
+could you tell garrick to keep an eye out for him?
+bye
+/day
+hello again
+any news?
+/talk blacksmith
+hey garrick
+did maren tell you anything
+/give
+thanks man
+anything else
+ur kinda grumpy u know
+lol sorry, just messing
+bye
+/day
+/talk elder
+morning
+do you remember what i look like? no wait, what my brother looks like
+how long have you lived here
+do you ever get lonely
+i'll visit you more then
+bye maren
+/day
+/talk blacksmith
+yo
+do u remember me
+what did i do for you
+whats my brothers name
+cya

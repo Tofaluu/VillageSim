@@ -327,7 +327,7 @@ def check(u, line, ctx, vid, world, player_name, offer):
     if r["type"] == "keep_secret" and not r["content"]:
         m = re.search(r"(?:that|:)\s+(.+?)\.?$", u.get("meaning") or "")
         r["content"] = m.group(1) if m else (u.get("meaning") or line)
-    if r["type"] == "pass_message" and ASKED_ABOUT_TOLD.search(line) and not ASK_TO_TELL.search(line):
+    if r["type"] == "pass_message" and (ASKED_ABOUT_TOLD.search(line) or (QUESTION.search(line) and re.search(r"\bmessage\b", low)))             and not ASK_TO_TELL.search(line):
         notes.append("asks whether a message was passed: a question, not a new message")  # "did you tell him?"
         r = {"type": "none", "target": "", "content": ""}
         u["kind"] = "question"

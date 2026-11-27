@@ -41,6 +41,15 @@ WEIGHT = {"insulted": 8, "apologised": 6, "praised": 4, "thanked": 3, "gave": 7,
           "declined_job": 3, "lied": 6, "told": 5, "asked": 4, "traded": 5}
 
 
+def agree(text, who):
+    """'they has nails if you needs them' -> 'they have nails if you need them' (after a name became they/you)."""
+    irregular = {"has": "have", "is": "are", "was": "were", "does": "do"}
+    def fix(m):
+        v = m.group(2)
+        return m.group(1) + " " + irregular.get(v, v[:-1] if v.endswith("s") and not v.endswith("ss") else v)
+    return re.sub(r"\b(%s) (has|is|was|does|owes|needs|wants|likes|knows|says|brought|found)\b" % who, fix, text, flags=re.I)
+
+
 def cosine(a, b):
     dot = sum(x * y for x, y in zip(a, b))
     return dot / (math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b)) or 1.0)
@@ -295,7 +304,8 @@ class Memory:
         if p["name"]:
             n = p["name"]["value"]
             return re.sub(r"\b[Tt]he traveller\b", n, text)
-        return re.sub(r"\b[Tt]he traveller\b", "they", re.sub(r"\b[Tt]he traveller's\b", "their", text))
+        t = re.sub(r"\b[Tt]he traveller\b", "they", re.sub(r"\b[Tt]he traveller's\b", "their", text))
+        return agree(t, "they")
 
     @staticmethod
     def to_you(text, villager):
@@ -303,4 +313,4 @@ class Memory:
         for n in sorted({villager, villager.split()[-1]}, key=len, reverse=True):
             text = re.sub(r"\b%s's\b" % re.escape(n), "your", text)
             text = re.sub(r"\b%s\b" % re.escape(n), "you", text)
-        return text
+        return agree(text, "you")

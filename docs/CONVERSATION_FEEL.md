@@ -210,3 +210,22 @@ kept across days, the player's life recalled right. Faults found, each traced in
    not where a traveller comes from. If they ask two things, answer both.
 
 New scenarios `tools/feel_blind2_1126.json` (written after the fixes, so a guard, not evidence): 52/52 over 2 runs.
+
+## The bar, and round 3 (2026-11-26 night): 4/10 on the fixed scale
+
+**Bar for PTC (owner, 2026-11-26):** two fresh blind runs in a row at 8+ with different player styles, no fault about
+what happened (deals, items, coins, messages, promises, who is who) in either transcript as Claude reads it, and the
+held-out suites holding. From brief 3 on, every brief carries the same score scale (8 = "mostly real people; a few small
+slips in wording, none about what happened"), so rounds compare. Briefs: 3 terse trader, 4 curious gossip
+(`tools/blind_playtest/prompt3.txt`, `prompt4.txt`). Stop and hand over as is if three rounds don't move the score.
+
+Round 3 (`tools/feel_scripts/gemini_blind3_1126.md`, a terse trader): faults and general fixes:
+1. "got 3 right here. 18 coins" gave the ore away as a gift. A price named is an offer to sell (quoted at the game's
+   price) or a haggle on a job's pay (the pay stands), never a gift; a price that matches the deal on the table is its yes.
+2. Prices made up by the reply model ("a single loaf is one coin, so two loaves require four"). Every "N coins" in a
+   reply must be one of the game's prices, the deal on the table, a job's pay, the player's purse or a number in the
+   decision; quote notes give each and total, and say the player's own figure doesn't change the price.
+3. A trade read in an impossible direction (selling charcoal they don't carry) is turned round.
+4. "maren give you my message?" (no "did") is a question about a message; "debt", "once you bring" without a job are
+   claims the game has no record for; "they has" after a name became "they" is mended.
+New scenarios `tools/feel_blind3_1126.json`: 46/46 over 2 runs (written after the fixes).

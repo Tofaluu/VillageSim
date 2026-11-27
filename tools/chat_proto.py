@@ -179,7 +179,8 @@ class Villager:
         self.traits = self.info["traits"]
         self.persona = next(p["persona"] for p in personas.values() if p["entity"] == vid)
         self.voice = voices.get(vid, {})
-        others = ["%s (%s)" % (o["name"], o["role"].replace("the ", "")) for k, o in w.villagers.items() if k != vid]
+        others = ["%s (%s, %s)" % (o["name"], o["role"].replace("the ", ""), o.get("pronouns", "they/them"))
+                  for k, o in w.villagers.items() if k != vid]
         self.village_line = "Thornwick is a small village. The other people here: %s. Places, and which way they lie from the well: %s." % (
             ", ".join(others), place_directions(life["places"]))
         tasks, items = village.tasks, village.items
@@ -229,8 +230,11 @@ class Villager:
         t = self.task(j["id"])
         want, pay = self.items_text(t["requires"]), "%d coins" % t["reward"].get("coin", 0)
         if j["status"] == "accepted":
-            return ("%s agreed %s to do a job for you: bring you %s; you will pay %s when they do. Not brought yet."
-                    % (self.mem.display().capitalize(), self.mem.when(j["day"], self.v.day), want, pay))
+            got = {i: n for i, n in (j.get("delivered") or {}).items() if n}
+            left = {i: n - got.get(i, 0) for i, n in t["requires"].items() if n - got.get(i, 0) > 0}
+            so_far = ("Brought so far: %s; still to come: %s." % (self.items_text(got), self.items_text(left))) if got else "Not brought yet."
+            return ("%s agreed %s to do a job for you: bring you %s; you will pay %s when all of it is brought. %s"
+                    % (self.mem.display().capitalize(), self.mem.when(j["day"], self.v.day), want, pay, so_far))
         return ("%s did a job for you %s: brought you %s, and you paid them %s. Finished and paid."
                 % (self.mem.display().capitalize(), self.mem.when(j["day"], self.v.day), want, pay))
 
@@ -321,18 +325,25 @@ class Villager:
                 return self.give()
             if item:
                 return self.trade("sell", self.v.world.item_names[item] if not qty else "%d %s" % (qty, self.v.world.item_names[item]), line, asked)
+        things = sorted({i for a, i in self.v.world.items.items() if i != "coin" and " %s " % a in " %s " % " ".join(words(line))})
+        if len(things) >= 2 and re.search(r"\bfor\b", line.lower()) and rt0 in ("give", "sell", "buy") and not button:
+            nm = [self.cat[i]["name"] for i in things]
+            return ("they offer to swap %s; you don't swap goods, only sell for coins and buy for coins: say plainly what "
+                    "each costs or what you'd pay, and nothing changes hands" % " and ".join(nm))
         handing = rt0 == "give" or (u["kind"] in ("statement", "answer", "request") and HANDOVER.search(line) and not QUESTION.search(line))
         if handing and item_said and not button:
             if o and o["type"] == "sell" and o["item"] == item_said:
                 return self.give()  # "here's the two lumps" after agreeing a price: the sale
             if item_said in self.job_items():
-                return self.give()  # "I brought those two herbs": the job's things, handed over
+                return self.give(item_said)  # "I brought those two herbs": the job's things, handed over
         agrees = u["agrees"] if not button else {"accept": "yes", "decline": "no"}.get(button, "none")
         named = item_said or re.search(r"\b(\d+|one|two|three|four|five|six)\b", line.lower())
         if o and o["type"] in ("buy", "sell") and rt0 in ("buy", "sell") and named and not button and not self.names_offer(o, line):
             agrees = "none"  # "I'll take two" after a quote for five: a new ask, quoted again ("yeah deal" is a yes)
         if o and o.get("eclipsed") and agrees != "none" and not button and not self.names_offer(o, line):
             agrees = "none"  # "yep thats right" to the villager's last question, not to the ore sale three lines back
+        if o and agrees == "yes" and not button and o["type"] != "job" and item_said and item_said != o["item"]:
+            agrees = "none"  # "deal!! one herb for five" while bread was quoted: a new ask for the herb
         if o and agrees in ("yes", "no"):
             st["offer"] = None
             if o["type"] == "job":
@@ -489,12 +500,12 @@ class Villager:
         nums = {str(o.get("cost", "")), str(o.get("qty", ""))} - {""}
         return bool(re.search(r"\b(?:deal|job|trade|offer|price|work)\b", low) or set(re.findall(r"\d+", low)) & nums)
 
-    def give(self):
-        """The Give button, or the things handed over in words: it completes whatever is open between you. Handing
-        over what a quoted sale needs is the yes to it; handing over a job's things before saying yes takes the job
-        and finishes it at once."""
+    def give(self, item=None):
+        """The Give button, or a thing handed over in words: it completes what is open between you, if what is handed
+        is what that needs. Handing over what a quoted sale needs is the yes to it; handing over a job's things before
+        saying yes takes the job. "take these 2 ore" while a dagger is quoted is the ore for the job, not the dagger."""
         o, inv = self.st["offer"], self.v.inv
-        if o and o["type"] in ("buy", "sell"):
+        if o and o["type"] in ("buy", "sell") and (item is None or item == o["item"]):
             self.st["offer"] = None
             return self.trade_done(o)
         if o and o["type"] == "job" and not (self.st["job"] and self.st["job"]["status"] == "accepted"):
@@ -511,11 +522,23 @@ class Villager:
         if not (j and j["status"] == "accepted"):
             return "they try to hand you something, but you haven't asked them for anything: say so kindly"
         t = self.task(j["id"])
-        if any(inv.get(i, 0) < n for i, n in t["requires"].items()):
-            return "they want to hand over your job's things, but don't have all of %s yet: tell them" % self.items_text(t["requires"])
-        for i, n in t["requires"].items():
+        got = j.setdefault("delivered", {})
+        need = {i: n - got.get(i, 0) for i, n in t["requires"].items() if n - got.get(i, 0) > 0}
+        hand = {i: min(inv.get(i, 0), n) for i, n in need.items() if inv.get(i, 0) > 0}
+        if not hand:
+            return "they want to hand over your job's things, but have none of %s on them: tell them" % self.items_text(need)
+        for i, n in hand.items():  # what they have of it, now: the rest can come later
             inv[i] -= n
             self.st["stock"][i] = self.st["stock"].get(i, 0) + n
+            got[i] = got.get(i, 0) + n
+        left = {i: t["requires"][i] - got.get(i, 0) for i in t["requires"] if t["requires"][i] - got.get(i, 0) > 0}
+        if left:
+            self.moved, self.received, self.gave = True, list(hand), []
+            self.mem.add_episode("job_part", "The traveller brought you %s for your job (%s still to come)."
+                                 % (self.items_text(hand), self.items_text(left)), self.v.day)
+            return ("they just handed you %s for your job; you still need %s before it's done, and you pay the %d coins "
+                    "when it is: thank them and say plainly what is left" % (self.items_text(hand), self.items_text(left),
+                                                                            t["reward"].get("coin", 0)))
         pay = t["reward"].get("coin", 0)
         inv["coin"] = inv.get("coin", 0) + pay
         j.update(status="done", day=self.v.day)
@@ -1164,11 +1187,12 @@ class Village:
         return out
 
     def next_day(self):
-        out = self.meet()
+        """Night passes; in the morning the villagers meet (so what they pass on is this morning's news)."""
         self.state["day"] += 1
         self.state["period"] = 1
         for vil in self.villagers.values():
             vil.mem.overnight(self.day)
+        out = self.meet()
         self.save()
         return out
 

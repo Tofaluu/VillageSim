@@ -170,6 +170,7 @@
   },
   "villagers": {
     "elder": {
+      "pronouns": "she/her",
       "name": "Elder Maren",
       "home": "elder_bed",
       "work": "gate",
@@ -220,6 +221,7 @@
       ]
     },
     "blacksmith": {
+      "pronouns": "he/him",
       "name": "Garrick",
       "home": "forge_bed",
       "work": "forge_anvil",

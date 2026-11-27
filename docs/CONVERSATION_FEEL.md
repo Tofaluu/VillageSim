@@ -253,3 +253,19 @@ goes on (a bigger reply model only once the transcripts show the faults are the 
 learned; "do you remember what I told you about my grandfather?" answered with inventions (now the records word for
 word, or "I don't remember"); "want to buy a loaf?" from the player read as buying; "here is a bundle of nails" claimed.
 New scenarios `tools/feel_blind5_1126.json`: 32/32 over 2 runs (after the fixes). Brief 6: a sceptic setting traps.
+
+Round 6 (`gemini_blind6_1126.md`, a sceptic): 4/10. More of what is left is now the reply model saying the game's facts
+wrong (who has what, a price, what the other said) and fewer are the code's; fixes: an objection ("now it's two coins?")
+is not a yes; prices are checked by the way they go (what you charge is your selling price, what you pay your buying
+price, "a coin" too); more ways of reporting the other villager need a record; "you took my ... ore" after receiving it.
+`feel_blind6_1126.json` 29/30. A side test of `gemma4:12b` for both steps: step 1 as good as the 9B (fresh 28/30,
+held-out 49/50); its reply run was stopped for low memory (with the 9B loaded too, gemma ran mostly from system RAM),
+so no verdict; it needs the 9B unloaded first (owner's call: it was not restarted).
+
+Round 7 (`gemini_blind7_1127.md`, a chaotic joker): 4/10, the fifth 4. Faults were the game's again, from new gaps:
+Give completed whatever deal was open whatever was handed ("take these 2 ore" bought the quoted dagger); a yes named
+another thing ("deal for one herb" closed a bread quote); swaps ("3 ore and 5 coins for the dagger") read as a sale;
+jobs took only all at once (now a part at a time, recorded, paid when complete); Garrick called Maren "he" (life.json
+now has `pronouns` for the two villagers in play, shown in the prompt and used to resolve a message's pronouns:
+"Sir Blorp says she owes him" for Maren is "Maren owes him"); the morning meeting was dated the night before (now
+the day turns, then they meet, so it is "earlier today"). `feel_blind7_1127.json` 40/40 (after the fixes).

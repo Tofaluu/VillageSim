@@ -155,7 +155,7 @@ THIRD_S = {"owe": "owes", "have": "has", "want": "wants", "need": "needs", "like
 NOT_A_THING = r"(?:a|an|the|to|that|and|about|for|if|when|i|we|you|they|he|she|it|some|this|again|soon|now|today|tomorrow|later|so|too|know|is|was)"
 
 
-def resolve_message(content, target, line=""):
+def resolve_message(content, target, line="", pron=None):
     """A message as it should arrive, with no one's pronouns left in it: the sender's "I/my" becomes the traveller
     (the game puts in their name on delivery), and the player's own "him/her/his" in a message for someone is that
     someone ("tell Garrick i owe him a loaf": "the traveller owes Garrick a loaf"). Only pronouns the player said are
@@ -167,6 +167,11 @@ def resolve_message(content, target, line=""):
     c = re.sub(r"\bthe traveller (\w+)\b", lambda m: "the traveller " + THIRD_S.get(m.group(1).lower(), m.group(1)), c)
     if target:
         short = target.split()[-1]
+        # only the target's own pronouns mean the target: "tell Maren Sir Blorp says she owes him turnips": she is Maren
+        if pron == "she":
+            said -= {"him", "his", "he", "he's"}
+        elif pron == "he":
+            said -= {"her", "she", "she's"}
         sub = lambda pat, rep, c, w: re.sub(pat, rep, c, flags=re.I) if said & w else c
         c = sub(r"\bhis\b", short + "'s", c, {"his"})
         c = sub(r"\bher\b(?=\s+(?!%s\b)[a-z])" % NOT_A_THING, short + "'s", c, {"her"})
@@ -213,7 +218,13 @@ class World:
         return self.villagers[vid]["name"]
 
     def others(self, vid):
-        return ["%s (%s)" % (v["name"], v["role"].replace("the ", "")) for k, v in self.villagers.items() if k != vid]
+        return ["%s (%s, %s)" % (v["name"], v["role"].replace("the ", ""), v.get("pronouns", "they/them"))
+                for k, v in self.villagers.items() if k != vid]
+
+    def pron(self, name):
+        """'she' or 'he' for a villager named in the text (data/life.json pronouns), else None."""
+        k = self.person_in(name or "")
+        return (self.villagers[k].get("pronouns", "") or "").split("/")[0] or None if k else None
 
     def person_in(self, text, exclude=None):
         t = norm(text)
@@ -384,7 +395,7 @@ def check(u, line, ctx, vid, world, player_name, offer):
                 extra = set(words(rest)) - stopw
             r["content"] = "the traveller's name is %s" % name
             if extra and (extra & lw):
-                r["content"] += "; " + resolve_message(rest, r["target"], line)
+                r["content"] += "; " + resolve_message(rest, r["target"], line, world.pron(r["target"]))
         elif r["content"] and not r["content"].startswith("the traveller said:"):  # it must come from what was said
             filler = {"tell", "him", "her", "them", "what", "know", "let", "say", "said", "that", "the", "a", "to", "you",
                       "they", "are", "is", "called", "i", "me", "my", "could", "can", "would", "also", "please", "he", "she",
@@ -396,7 +407,7 @@ def check(u, line, ctx, vid, world, player_name, offer):
                 notes.append("message %r is not in what was said" % r["content"])
                 r["content"] = ""
             else:
-                r["content"] = resolve_message(r["content"], r["target"], line)
+                r["content"] = resolve_message(r["content"], r["target"], line, world.pron(r["target"]))
         if r["target"] and not r["content"] and u.get("kind") not in ("question", "confused") and not QUESTION.search(line)                 and not CONFUSED.search(line):
             notes.append("message without content: asking again (the game looks up what was asked before)")
         elif not r["content"] or not r["target"]:

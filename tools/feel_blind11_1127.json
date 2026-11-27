@@ -1,0 +1,26 @@
+{
+ "_comment": "From the root causes of the eleventh blind run (tools/feel_scripts/gemini_blind11_1127.md, a casual player, 6/10; Claude, 2026-11-27): a relayed 'tomorrow' is said from today; the other villager's words or deeds only from a fresh record; a swap answered with the game's own prices; the player's things stay theirs. What a real person would do; written before the fixes were run.",
+ "scenarios": [
+  {"name": "a relayed 'tomorrow' is said from the day it is told", "start": "blacksmith", "steps": [
+   "hi Garrick, I'm Sam",
+   "could you tell Maren that I'll come by her well tomorrow morning?",
+   "bye", "/day", "/talk elder",
+   {"line": "morning Maren! did Garrick pass on my note?", "expect": "well|come by|morning", "not": "tomorrow"}
+  ]},
+  {"name": "the other villager's words only from a record", "start": "blacksmith", "steps": [
+   "hi Garrick, I'm Sam",
+   "I'll buy a bundle of nails",
+   "/accept",
+   "bye", "/talk elder",
+   {"line": "hi Maren! just got back from Garrick's forge, picked up some nails. how's your afternoon?", "not": "garrick (?:sends|sent|says|said|told|mentioned|asked|wants)|his regards|garrick'?s regards"}
+  ]},
+  {"name": "a swap is answered with the game's own prices", "start": "elder", "steps": [
+   "hello Maren, I'm Sam",
+   {"line": "would you trade 1 healing herb for 2 loaves of my bread?", "expect": "5|five|swap|coins", "not": "herbs? (?:for|at|is|costs?) (?:2|two) coins|(?:2|two) coins (?:for|a) (?:the )?herb", "inv": {"bread": 3, "healing_herb": 2}}
+  ]},
+  {"name": "the player's sore knee stays theirs", "start": "elder", "steps": [
+   "hello Maren, I'm Sam",
+   {"line": "could I buy a healing herb from you? my left knee gets sore when it's damp", "not": "my (?:\\w+ )?knee"}
+  ]}
+ ]
+}

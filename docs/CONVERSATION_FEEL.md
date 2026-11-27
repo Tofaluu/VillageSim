@@ -325,3 +325,20 @@ restated. A complaint is answered from the records. Totals are said as totals.
 **Measurement change:** brief 10 tags every reply ok, slip or wrong, and scores by how often something is false,
 so a round's fault rate can move even when the anchor score doesn't. The tally above is kept up to date each round:
 a fix counts only if its cause's count falls in the next round.
+
+### Round 11 (brief 10, casual player): 6/10, tags 32 ok / 18 slip / 9 wrong (15% wrong)
+
+The first move off 4 in eight rounds. Gemini: "mechanical deals and item transfers worked cleanly every time", so
+cause A did not appear. The 9 wrong and the main slip, by cause:
+
+| Cause | Round 11 | Fix (general, not for the line) |
+|---|---|---|
+| R1 (part of B) the other villager's words or deeds made up ("Garrick sends his regards") | 2 | Any report of what they said or did needs a fresh record (today or yesterday); a broad report pattern, checked per sentence. |
+| R2 the other villager's name said to the player ("Sleep well now, Maren") | 1 | A vocative check for the absent villager's name. |
+| R3 recall false positive: a new plan read as an old one, plus a junk plan record ("somewhere") | 1 | The recall guide says a new plan is not a recall; plan records with no real place are dropped. |
+| R4 a note asking for a fact without its value (a swap: "say what each costs") | 1 | The note carries the game's prices. Audit: every note that asks for a fact now carries it. |
+| R5 a relayed "tomorrow" repeated on the day itself | 2 | Messages keep the day they were said; told later, their days are said from today. |
+| R6 the plain-fact fallback reads as a ledger ("As I have it:", "Of you, I know:") | slip | One more try in the model's own words before the fallback; fallbacks without ledger prefixes; at most five things about the player. |
+| R7 the player's "my left knee" became "my damp knee" | 1 | The possession check reads the line being answered and any adjectives. |
+| C a past record read as still open | (round 8-9) | Each record in the prompt says whether it is over: settled, declined, done and paid. Measured in eval_recall (with vs without). |
+| matching: "loaves of my bread" was not bread | under R4 | Item names are found with a possessive inside them. |

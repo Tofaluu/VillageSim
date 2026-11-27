@@ -86,7 +86,8 @@ Fields:
   between them (a challenge or complaint counts: "you owe me", "that was me yesterday"): deals (past trades: what
   was bought or sold, who paid whom, what is owed) | message (whether a message was passed on, what another
   villager said or passed on) | traveller (what {villager} knows about the traveller: their name, home, work,
-  family, what they told before) | plan (a meeting or plan agreed earlier) | job (a job between them, what was
+  family, what they told before) | plan (a meeting or plan agreed EARLIER that they ask about or bring up:
+  "here as we planned", "remember what we said for today?"; making a new plan, "see you tomorrow", is not) | job (a job between them, what was
   agreed for it). [] when the line asks none of these (a new offer, a price today, {villager}'s own life).
 
 Examples:
@@ -133,7 +134,10 @@ def words(text):
 
 
 def norm(text):
-    return " " + " ".join(words(text)) + " "
+    """Words, spaced, for finding things: "loaves of my bread" is "loaves of bread" (round 11: a possessive in the
+    middle of a thing's name hid it)."""
+    t = " " + " ".join(words(text)) + " "
+    return re.sub(r" of (?:my|your|his|her|our|their|the|some|these|those|that|this|fresh|good) ", " of ", t)
 
 
 # ---------------------------------------------------------------- sure signs, read by code
@@ -328,6 +332,9 @@ def check(u, line, ctx, vid, world, player_name, offer):
         if not (set(words(val)) - stop) & (lw - stop):
             notes.append("fact %s=%r dropped (not in the line)" % (f["slot"], val))
             continue
+        if f["slot"] == "from" and re.fullmatch(r"(?:back )?home|away|far away|abroad|elsewhere|somewhere|the road|out there|around", val.lower().strip(" .")):
+            notes.append("fact from=%r dropped (no place)" % val)
+            continue
         if f["slot"] == "from" and (set(words(val)) & world.here):
             notes.append("fact from=%r dropped (that is here: they are a traveller)" % val)
             continue
@@ -382,6 +389,18 @@ def check(u, line, ctx, vid, world, player_name, offer):
         elif rt in ("buy", "sell", "give") and not (set(words(r["content"])) & lw):
             notes.append("%s of %r: not in the talk, dropped" % (rt, r["content"]))
             r = {"type": "none", "target": "", "content": ""}
+    if r["type"] in ("none", "buy", "sell", "price", "give", "work") and not QUESTION.search(line):
+        # "tell garrick hold 5 nails for me": asked outright to tell the other villager something is a message,
+        # whatever else the model made of it (a sure sign, like a name said outright)
+        m = re.match(r"^\W*(?:(?:can|could|would|will|pls|please|plz)\s+(?:you\s+)?)?(?:tell|let)\s+(.+?)\W*$", line, re.I)
+        ws = m.group(1).split() if m else []
+        who = world.person_in(ws[0], exclude=vid) if len(ws) > 1 else None
+        if who is not None:  # "garrick hold 5 nails", "elder maren that...": the name, one word or two
+            n = 2 if len(ws) > 2 and world.person_in(ws[1], exclude=vid) == who else 1
+            content = re.sub(r"^(?:know\s+)?(?:that\s+)?", "", " ".join(ws[n:]), flags=re.I)
+            notes.append("asked outright to tell %s: a message" % world.name(who))
+            r = {"type": "pass_message", "target": world.name(who), "content": content}
+            u["kind"] = "request"
     if r["type"] == "keep_secret" and not r["content"]:
         m = re.search(r"(?:that|:)\s+(.+?)\.?$", u.get("meaning") or "")
         r["content"] = m.group(1) if m else (u.get("meaning") or line)

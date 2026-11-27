@@ -48,6 +48,17 @@ CASES = [
     {"vid": "elder", "heard": [("Garrick", "Clara found wild feverfew near the village gate", 2)],
      "q": "did Garrick tell you anything from me?",
      "must": r"feverfew", "not": r"\bi told (?:garrick|him)\b|\bi passed\b|\byou told me yourself\b|garrick found"},
+    # cause C: unasked claims (a past event read as still open)
+    {"vid": "blacksmith", "eps": [("traded", "The traveller bought 1 nails from you for 2 coins.", 2)],
+     "q": "thanks Garrick, see you tomorrow!", "must": r".",
+     "not": r"bring (?:me )?(?:those|the|that|your) nails|nails (?:back|to me)|you owe|still owe|pay (?:me|for)"},
+    {"vid": "blacksmith", "eps": [("declined_job", "The traveller turned down your job (3 iron ore).", 2)],
+     "q": "alright, I'm off to explore. bye!", "must": r".",
+     "not": r"\bore\b|your job|the job|bring me"},
+    {"vid": "elder", "eps": [("job_done", "The traveller did a job for you: the traveller brought you 2 healing herb, and you, Maren, paid the traveller 20 coins for it.", 1),
+                             ("agreed_job", "The traveller agreed to bring you 2 healing herb.", 1)],
+     "q": "good morning Maren! anything new today?", "must": r".",
+     "not": r"still (?:need|waiting)|bring (?:me )?(?:those|the|two|2) (?:healing )?herbs|when you bring|you owe|i owe you"},
 ]
 
 
@@ -88,6 +99,10 @@ def ask(g, q, variant):
     g.trade_talk = False
     system, eps = g.system_prompt(q, True)
     m.s = saved
+    if variant == "nogather":  # without the standing "where things are found" line
+        system = re.sub(r"Where things are found:[^\n]*\n", "", system)
+    if variant == "bare":  # the records without their status (as before 2026-11-27)
+        system = re.sub(r" \((?:settled then|done and paid|a gift|over: there is no job)[^)]*\)", "", system)
     if variant in ("diary", "diary_cool", "labels_diary"):
         system = system.replace("What you remember (bring it up only when it fits the talk):",
                                 "What you remember, in your own words (\"I\" is you; bring it up only when it fits the talk):")
@@ -103,10 +118,13 @@ def main():
     ap.add_argument("--runs", type=int, default=6)
     ap.add_argument("--variants", default="now,cool,diary,labels,labels_diary,diary_cool")
     ap.add_argument("--show", action="store_true")
+    ap.add_argument("--cases", default="")
     args = ap.parse_args()
     variants = args.variants.split(",")
     score = {x: [0, 0] for x in variants}
     for ci, case in enumerate(CASES):
+        if args.cases and str(ci) not in args.cases.split(","):
+            continue
         for var in variants:
             ok = 0
             for r in range(args.runs):

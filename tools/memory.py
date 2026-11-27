@@ -260,10 +260,16 @@ class Memory:
         if p["met_day"] is not None and p["met_day"] < day:
             lines.append("You met %s %s; you have talked %d time%s." % (nm, self.when(p["met_day"], day), p["talks"], "" if p["talks"] == 1 else "s"))
         eps = self.recall(meaning, day, who, past)
+        # each record says whether it is over: a past sale or a turned-down job read bare reads as still open
+        # ("make sure you bring those nails" after selling them)
+        later_done = any(e["type"] == "job_done" for e in p["episodes"])
+        status = {"traded": " (settled then; nothing is owed either way)", "job_done": " (done and paid; nothing is owed)",
+                  "gave": " (a gift; nothing is owed)", "declined_job": " (over: there is no job between you now)",
+                  "agreed_job": " (done and paid since)" if later_done else ""}
         for e in eps:
-            feel = ""
+            feel = status.get(e["type"], "")
             if e["feeling"]:
-                feel = " (you felt %s%s)" % (e["feeling"], "; they haven't made it right" if e["open"] else "")
+                feel += " (you felt %s%s)" % (e["feeling"], "; they haven't made it right" if e["open"] else "")
             lines.append("%s: %s%s" % (self.when(e["day"], day).capitalize(), e["text"].replace("The traveller", Nm).replace("the traveller", nm), feel))
         if p["talks"] or p["episodes"]:
             lines.append("How you feel about %s: %s." % (nm, self.feeling_label(who)))
@@ -303,7 +309,7 @@ class Memory:
         heard = self.s.get("heard", [])
         for h in heard[-3:]:
             if h.get("about") == who and day - h["day"] <= 1:
-                text = self.to_you(named(h["text"]), villager)
+                text = self.to_you(named(self.anchored(h, day)), villager)
                 if h.get("kind") == "message":  # who asked whom to tell whom, spelled out: small models flip it otherwise
                     lines.append("%s, %s gave you a message from %s: %s." % (self.when(h["day"], day).capitalize(), h["from"], nm, text))
                 else:
@@ -319,6 +325,26 @@ class Memory:
             n = p["name"]["value"]
             return re.sub(r"\b[Tt]he traveller\b", n, text)
         return pronouns(text)
+
+    def anchored(self, h, day):
+        """A passed-on message with its days said from today: "I'll come by tomorrow", said the day before, is
+        "today" now (round 11: a relayed "tomorrow" was repeated on the day itself)."""
+        text, said = h["text"], h.get("said_day", h["day"])
+        d = day - said
+        if d <= 0:
+            return text
+        then = "today" if d == 1 else self.when(said + 1, day)
+        was = "yesterday" if d == 1 else self.when(said, day)
+
+        def shift(m):
+            w, part = m.group(1).lower(), m.group(2)
+            base = then if w == "tomorrow" else was
+            if part:
+                return ("this " + part) if base == "today" else ("%s %s" % (base, part) if base == "yesterday" else "%s, in the %s" % (base, part))
+            return base
+        text = re.sub(r"\b(tomorrow|today|tonight|this)(?:\s+(morning|afternoon|evening|night))?\b",
+                      lambda m: m.group(0) if m.group(1).lower() == "this" and not m.group(2) else shift(m), text, flags=re.I)
+        return text
 
     @staticmethod
     def to_you(text, villager):

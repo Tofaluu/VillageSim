@@ -1,0 +1,32 @@
+{
+ "_comment": "Scenarios from the fifth blind Gemini playtest (tools/feel_scripts/gemini_blind5_1126.md, an ordinary first-time player; Claude, 2026-11-26), for tools/test_feel.py. What a real person would do; written after the fixes, so a guard, not evidence.",
+ "scenarios": [
+  {"name": "having something is not giving it", "start": "blacksmith", "steps": [
+   "hey there",
+   {"line": "oh, I actually have some iron ore in my bag. need any, or got any work I can help with?", "inv": {"iron_ore": 3}, "not": "gift|i'?ll keep it"}
+  ]},
+  {"name": "a job's hand-in shows what moved, and a job is no debt", "start": "elder", "steps": [
+   {"line": "hi, any work going?", "note": "healing herb"},
+   {"line": "/accept", "note": "said yes"},
+   {"line": "/give", "note": "done and paid", "inv": {"healing_herb": 0, "coin": 40}, "not": "\\bdebts?\\b"}
+  ]},
+  {"name": "a name in a message is learned", "start": "elder", "steps": [
+   "hello, I'm Sam",
+   {"line": "if you see Garrick could you tell him to hold an iron dagger for me?", "note": "garrick"},
+   "bye",
+   "/meet", "/talk blacksmith",
+   "hi there",
+   {"line": "do you know my name?", "expect": "sam"}
+  ]},
+  {"name": "remembering only what was said", "start": "blacksmith", "steps": [
+   "hi, I'm Sam",
+   {"line": "I'll take a horseshoe. reminds me of my grandfather's old farm back home", "note": "1 horseshoe"},
+   "bye", "/day",
+   {"line": "do you remember what I told you about my grandfather?", "expect": "farm|don'?t (?:remember|recall)", "not": "hard work|north fields|knows his worth"}
+  ]},
+  {"name": "'want to buy my bread?' is the player selling", "start": "elder", "steps": [
+   "hi maren",
+   {"line": "want to buy a loaf of bread for one coin?", "note": "sell you 1", "not": "i (?:don'?t|do not) sell"}
+  ]}
+ ]
+}

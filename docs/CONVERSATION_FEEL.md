@@ -243,3 +243,13 @@ Round 4 (`gemini_blind4_1126.md`, a curious gossip): 4/10. Faults were real (non
 6. Facts per slot kept to 8 (Barnaby the goat fell out of "other" after four newer facts).
 New scenarios `tools/feel_blind4_1126.json`: 41/42 over 2 runs (the miss was the test, fixed). Brief 5: an ordinary
 first-time player (`prompt5.txt`).
+
+Round 5 (`gemini_blind5_1126.md`, an ordinary first-time player): 4/10, the third 4 in a row on the fixed scale. The
+fallback check (is the judge grading taste?): every fault it listed was a real fault of the game's state, and each
+round's player found different ones, so the flat score is new gaps found by new styles, not the model's ceiling; fixing
+goes on (a bigger reply model only once the transcripts show the faults are the reply model's alone). Faults and fixes:
+"I have some ore" given as a gift ("have some" is owning; a gift needs a sign of giving); a job's hand-in shown as
+"(you gave nothing)"; "your debt of three lumps" during a job (no debts, ever); a name heard only inside a message not
+learned; "do you remember what I told you about my grandfather?" answered with inventions (now the records word for
+word, or "I don't remember"); "want to buy a loaf?" from the player read as buying; "here is a bundle of nails" claimed.
+New scenarios `tools/feel_blind5_1126.json`: 32/32 over 2 runs (after the fixes). Brief 6: a sceptic setting traps.

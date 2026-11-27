@@ -146,10 +146,10 @@ COMMON_CAPS = {"the", "traveller", "traveler", "they", "their", "he", "she", "it
 # the player handing things over in words ("here's the two lumps", "I brought those herbs")
 HANDOVER = re.compile(r"\bhere(?:'s|s| is| are| you go| they are)\b|\bhere,|^\s*here\b|\bbrought\b|\btake (?:these|them|this|it)\b|\bhand(?:ing)? (?:you|over|them|it)\b", re.I)
 # a gift needs a sign of giving: "i got some herbs in my pack" tells, it doesn't hand over
-GIFT_SIGN = re.compile(r"\b(?:for you|you can have|have (?:a|one|some|it|this|these|them)|take (?:a|one|some|it|this)|gift|giving you|give you|"
-                       r"want (?:one|some|it)|like (?:one|some))\b", re.I)
+GIFT_SIGN = re.compile(r"\b(?:for you|you can have|have (?:a|one|some|it|this|these|them) (?:on me|for free|as a gift)|take (?:a|one|some|it|this)|"
+                       r"gift|giving you|give you|(?:want|like) (?:one|some|it)\s*\?)", re.I)
 # a reply saying something changed hands: only true when the game just moved it
-CLAIMS = re.compile(r"\bhere(?:'s| is| are),? (?:your|the|take)\b|\btake (?:these|this|them|your)\b|\b(?:i'?ve|i have|i) (?:just )?"
+CLAIMS = re.compile(r"\bhere(?:'s| is| are),? (?:your|the|take|a|an|some)\b|\btake (?:these|this|them|your)\b|\b(?:i'?ve|i have|i) (?:just )?"
                     r"(?:given|paid|handed) you\b|\byou'?ve earned your\b|\bdeal (?:closed|done)\b|\b(?:it'?s|all) settled\b|"
                     r"\bcoins? in your hand\b|\b(?:on|onto) the (?:bench|anvil|counter)\b|\bpaid you\b", re.I)
 # a reply speaking of a job between you: only true when there is one
@@ -365,7 +365,7 @@ class Villager:
             nm = mem.person()["name"]
             if nm:
                 how = "they told you themselves" if nm["source"] == "them" else "%s told you" % nm["source"]
-                return "they ask if you know their name: it is %s (%s)" % (nm["value"], how)
+                return "they ask if you know their name: you do, it is %s (%s): say the name itself" % (nm["value"], how)
             return "they ask if you know their name: they have never told you it; say so"
         if u["kind"] == "question":  # "did you talk to Maren?", "what did Garrick say about me": what they really said
             other = v_other = None
@@ -407,6 +407,21 @@ class Villager:
             return ("they speak of past dealings in %s. What really happened: %s. %s. If what they say differs, say plainly "
                     "what really happened (don't agree to a wrong price, count or day)" % (
                         nm, "; ".join(recs) if recs else "nothing, no dealings in it between you", price or "you don't trade in it"))
+        if u["kind"] == "question" and re.search(r"\b(?:remember|recall|forgot|forget)\b|\bwhat (?:did )?i (?:tell|told|say|said)\b", line.lower()) \
+                and not item_said:
+            stop = {"what", "you", "remember", "recall", "told", "tell", "said", "about", "the", "did", "do", "me", "i", "my",
+                    "first", "day", "yesterday", "that", "a", "of", "when", "again", "can", "still", "quick", "question"}
+            keys = set(w for w in words(line) if len(w) > 2) - stop
+            p = mem.person()
+            facts = [v["value"] for vals in p["slots"].values() for v in vals]
+            eps = [e["text"] for e in p["episodes"]]
+            found = [mem.plain(t) for t in facts + eps if keys & set(words(t))]
+            if keys and found:
+                return ("they ask what you remember. All you have on it, word for word: %s. Say it as it is; add nothing, "
+                        "and if part of it is missing, say you don't remember that part" % "; ".join(found[:4]))
+            if keys:
+                return ("they ask what you remember about %s: you have nothing on it. Say plainly you don't remember; "
+                        "never make something up" % " ".join(sorted(keys)))
         strangers = self.strangers(line + " " + u["meaning"])
         if strangers and u["kind"] in ("statement", "answer", "question"):
             return ("they talk about %s: you have never met or seen %s; you know only what they tell you"
@@ -503,7 +518,7 @@ class Villager:
         pay = t["reward"].get("coin", 0)
         inv["coin"] = inv.get("coin", 0) + pay
         j.update(status="done", day=self.v.day)
-        self.moved = True
+        self.moved, self.received, self.gave = True, list(t["requires"]), ["coin"]
         self.mem.add_episode("job_done", "The traveller did a job for you: the traveller brought you %s, and you, %s, paid the traveller %d coins for it."
                              % (self.items_text(t["requires"]), self.name.split()[-1], pay), self.v.day)
         return ("they just handed you %s for your job, and you have already paid them %d coins: it's done and paid; "
@@ -879,6 +894,8 @@ class Villager:
             if not any(d in after for d in done) and not (done and re.match(r"\s*(?:him|her|them)\b", after)):
                 return "you have not done that: don't say you did or arranged anything you didn't do"
         j, o = self.st["job"], self.st["offer"]
+        if re.search(r"\bdebts?\b", reply, re.I):
+            return "there are no debts between you (a job is a job, paid when it's done): don't speak of a debt"
         if not (j and j["status"] == "accepted") and (re.search(r"\byou (?:still )?owe me\b", reply, re.I) or
                                                      not (o and o["type"] == "job") and JOB_CLAIM.search(reply)):
             return "there is no job or debt between you: don't speak as if they owe you work, goods or money"
@@ -1130,6 +1147,9 @@ class Village:
                         out.append("%s told %s %s's name" % (a.name, b.name, m.group(1).capitalize()))
                 if rest:
                     text = a.mem.plain(rest) if a.mem.person()["name"] else rest  # by the name the teller knows them by
+                    an = a.mem.person()["name"]
+                    if an and not b.mem.person()["name"] and an["value"].lower() in text.lower():
+                        b.mem.set_name(an["value"], self.day, source=a.name)  # "Sam asked me to tell you...": now you know it
                     b.mem.s.setdefault("heard", []).append({"from": a.name, "about": "player", "day": self.day,
                                                              "kind": "message", "text": text})
                     pr["state"] = "kept"

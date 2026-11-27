@@ -308,6 +308,8 @@ def check(u, line, ctx, vid, world, player_name, offer):
         r["type"] = rt = "work"  # the game's own job words ("need any help", "any chores")
     if rt == "give" and re.search(r"\b(?:gimme|give me|lemme have|let me have|hand me)\b", low):
         r["type"] = rt = "buy"
+    if rt in ("buy", "none") and re.search(r"\b(?:do you |d'?you |you |u )?(?:want|wanna|would you like|need) to buy (?:a|an|one|some|my|this|these|two|three|\d)\b|\bwanna buy (?:a|an|one|some|my)\b", low):
+        r["type"] = rt = "sell"  # asked whether THEY want to buy: the traveller is selling
     if rt in ("buy", "none") and world.intent(line, "sell"):
         r["type"] = rt = "sell"  # "would you buy my ore": the traveller sells (the game's own words)
     if rt != "none" and u["name"] and rt != "pass_message" and u["name"].lower() in r["content"].lower():

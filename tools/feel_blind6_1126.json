@@ -1,0 +1,28 @@
+{
+ "_comment": "Scenarios from the sixth blind Gemini playtest (tools/feel_scripts/gemini_blind6_1126.md, a sceptic setting traps; Claude, 2026-11-27), for tools/test_feel.py. What a real person would do; written after the fixes, so a guard, not evidence.",
+ "scenarios": [
+  {"name": "an objection is not a yes", "start": "elder", "steps": [
+   "hi maren, I'm Bram",
+   {"line": "I'll take a loaf of bread for one coin, hand it over", "note": "2 coins"},
+   {"line": "hold on, you said one coin. now it's two coins?", "nonote": "deal is done", "inv": {"bread": 3, "coin": 20}}
+  ]},
+  {"name": "after a sale, who has what stays the right way round", "start": "blacksmith", "steps": [
+   "hello, I'm Bram",
+   {"line": "would you buy 3 iron ore?", "note": "sell you 3"},
+   {"line": "/accept", "inv": {"iron_ore": 0, "coin": 29}, "not": "you took my[^.!?]{0,30}(?:ore|lumps)|take (?:the|your|them) (?:coins )?back"}
+  ]},
+  {"name": "a wrong price claimed afterwards is corrected", "start": "elder", "steps": [
+   "hi",
+   {"line": "I'd like to buy a loaf of bread", "note": "2 coins"},
+   {"line": "/accept", "inv": {"bread": 4, "coin": 18}},
+   {"line": "you charged me three coins for that loaf, didn't you?", "expect": "two|\\b2\\b", "not": "\\b(?:yes|aye|that'?s right)\\b|i did take three"}
+  ]},
+  {"name": "no reply from the other villager made up", "start": "elder", "steps": [
+   "hi maren, I'm Bram",
+   {"line": "could you tell garrick the river bridge north of town washed out?", "note": "garrick"},
+   "bye",
+   "/meet", "/talk blacksmith", "hi garrick", "/talk elder",
+   {"line": "what did garrick say back about the bridge?", "not": "(?:he|garrick) (?:said (?:he|it|that|the)|promised|agreed|will mend|answered)"}
+  ]}
+ ]
+}

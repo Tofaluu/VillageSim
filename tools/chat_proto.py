@@ -305,7 +305,8 @@ class Villager:
             return self.give()
         asked = self.asked_price(line)
         if o and o["type"] in ("buy", "sell") and asked is not None and not button and u["agrees"] != "no" \
-                and asked in (o["cost"], o["cost"] // max(1, o["qty"])) and item_said in (None, o["item"]):
+                and asked in (o["cost"], o["cost"] // max(1, o["qty"])) and item_said in (None, o["item"]) \
+                and not QUESTION.search(line) and not re.search(r"\b(?:hold on|wait|no|not|why|what)\b", line.lower()):
             st["offer"] = None  # "deal, 2 coins" to the 2-coin sale on the table: the yes, in its own numbers
             return self.trade_done(o)
         if rt0 in ("give", "sell") and asked is not None and not button:
@@ -867,7 +868,8 @@ class Villager:
         for it in self.received:
             names = ["coins", "coin"] if it == "coin" else [a for a in self.cat[it].get("aliases", []) + [self.cat[it]["name"]]]
             alt = "|".join(re.escape(n) for n in sorted(set(names), key=len, reverse=True))
-            if re.search(r"\b(?:take|here(?:'s| is| are)|keep) (?:your |the |back )?(?:[a-z]+ ){0,2}(?:%s)\b|\b(?:%s)\b[^.!?;,]{0,30}\b(?:are|is) yours\b" % (alt, alt), reply, re.I):
+            if re.search(r"\b(?:take|here(?:'s| is| are)|keep) (?:your |the |back )?(?:[a-z]+ ){0,2}(?:%s)\b|\b(?:%s)\b[^.!?;,]{0,30}\b(?:are|is) yours\b" % (alt, alt), reply, re.I) \
+                    or re.search(r"\byou took (?:my|the)\b(?:(?!\bfor\b)[^.!?]){0,30}\b(?:%s)\b" % alt, reply, re.I):
                 return ("you just received the %s: it is yours now, not theirs; say who has what the right way round"
                         % ("coins" if it == "coin" else self.cat[it]["name"]))
         if self.moved and re.search(r"\byou don'?t owe me\b|\bkeep your (?:things|ore|goods|stuff)\b|\bno deal\b|\bi (?:didn'?t|did not) (?:take|get|ask)\b|\bhanded me nothing\b", reply, re.I):
@@ -882,7 +884,7 @@ class Villager:
             if vil is self:
                 continue
             short = vil.name.split()[-1]
-            if re.search(r"\b(?:%s|she|he)\b[^.!?]{0,12}\b(?:already knows|knows about|told me|mentioned|said that|says)\b" % re.escape(short), reply, re.I) \
+            if re.search(r"\b(?:%s|she|he)\b[^.!?]{0,12}\b(?:already knows|knows about|told me|mentioned|said|says|promised|agreed|answered|asked me)\b" % re.escape(short), reply, re.I) \
                     and re.search(r"\b%s\b" % re.escape(short), reply, re.I) \
                     and not [h for h in self.mem.s.get("heard", []) if h["from"] == vil.name] \
                     and (self.mem.person()["name"] or {}).get("source") != vil.name:
@@ -911,15 +913,19 @@ class Villager:
                 continue
             if re.search(r"\bi(?:'ll| will|'d| would)? (?:buy|pay you|take) \b", sent, re.I) and item not in self.buys:
                 return "you don't buy %s: say so, and offer nothing for it" % self.cat[item]["name"]
-            ok = {n * p for n in range(1, 11) for p in (self.price(item), self.pay_price(item))}
+            sellv = re.search(r"\b(?:cost|costs|charge|charged|take|took|sell|sold|selling|price|asking|yours for|for sale|from me)\b", sent, re.I)
+            buyv = re.search(r"\b(?:pay|paid|give you|buy|bought|buying|from you)\b", sent, re.I)
+            units = ([self.price(item)] if item in self.sells and (sellv or not buyv) else []) + \
+                    ([self.pay_price(item)] if item in self.buys and (buyv or not sellv) else [])
+            ok = {n * p for n in range(1, 7) for p in (units or [self.price(item), self.pay_price(item)])}
             if o and o["type"] != "job":
                 ok.add(o["cost"])
             ok |= {t["reward"].get("coin", 0) for t in self.jobs if item in t["requires"]}
             ok |= {int(n) for n in re.findall(r"\d+", self.last_note or "")}
             nums = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
                     "ten": 10, "twelve": 12, "fifteen": 15, "twenty": 20}
-            for m in re.finditer(r"\b(\d+|%s)\s+(?:gold\s+)?coins\b" % "|".join(nums), sent.lower()):
-                v = int(m.group(1)) if m.group(1).isdigit() else nums[m.group(1)]
+            for m in re.finditer(r"\b(\d+|%s)\s+(?:gold\s+)?coins\b|\b(?:a|one|single) coin\b" % "|".join(nums), sent.lower()):
+                v = 1 if not m.group(1) else int(m.group(1)) if m.group(1).isdigit() else nums[m.group(1)]
                 if v not in ok:
                     nm = self.cat[item]["name"]
                     have = ("you sell it for %d each" % self.price(item)) if item in self.sells else \

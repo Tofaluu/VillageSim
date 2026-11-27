@@ -69,7 +69,10 @@ if __name__ == "__main__":
             sys.exit("start blacksmith or start elder")
         ready = os.path.join(HERE, "prestarted_" + who)
         if os.path.exists(ready):  # a fresh game the host started already (a sandboxed player can't spawn one): once
-            os.remove(ready)
+            try:
+                os.remove(ready)
+            except OSError:
+                pass  # a sandbox may not let the player delete it; the game is still the fresh one the host started
             print(open(os.path.join(HERE, "intro.txt"), encoding="utf-8").read())
             sys.exit(0)
         try:

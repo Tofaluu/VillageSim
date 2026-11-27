@@ -269,3 +269,20 @@ jobs took only all at once (now a part at a time, recorded, paid when complete);
 now has `pronouns` for the two villagers in play, shown in the prompt and used to resolve a message's pronouns:
 "Sir Blorp says she owes him" for Maren is "Maren owes him"); the morning meeting was dated the night before (now
 the day turns, then they meet, so it is "earlier today"). `feel_blind7_1127.json` 40/40 (after the fixes).
+
+## Rounds 8-10 on the new method, and where it stands (2026-11-27)
+
+Method since round 8: the game's facts reach the reply as named blanks the model places and code fills (deals, jobs,
+wares, stock, messages passed on); one decision per part of a line; what changed hands and prices read back in any
+wording (`tools/claims.py`, those two kinds); replays of past sessions (`tools/replay_session.py`) counted line by
+line. Replay of round 3's 64 lines: about 9 false statements before, 2-3 after, every deal right.
+
+Fresh blind runs stayed at 4/10 on the fixed scale (8 routine player, 9 patient player in character, 10 terse trader;
+reports `tools/feel_scripts/gemini_blind{8,9,10}_1127.md`). Faults left, in order of weight:
+1. Typed haggling still moves goods wrongly at times (a refusal with a counter-price read as agreement; a second
+   trade run while the player argues): the reading of free-form deal talk by the understand step.
+2. The reply model in free talk (no fact attached): who passed what to whom, a price stated wrong despite the blanks,
+   small inventions about the past.
+3. Every Gemini tester plays adversarially (traps, three asks per line), and the scale puts any wrong deal at 4.
+Owner decision pending (see the session summary): narrow typed deals to the buttons and a plain yes to the quote on
+the table, owner playtest now, or keep looping.

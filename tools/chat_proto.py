@@ -146,6 +146,9 @@ COMMON_CAPS = {"the", "traveller", "traveler", "they", "their", "he", "she", "it
                "spring", "summer", "autumn", "winter", "monday", "coast", "north", "south", "east", "west", "village"}
 # the player handing things over in words ("here's the two lumps", "I brought those herbs")
 HANDOVER = re.compile(r"\bhere(?:'s|s| is| are| you go| they are)\b|\bhere,|^\s*here\b|\bbrought\b|\btake (?:these|them|this|it)\b|\bhand(?:ing)? (?:you|over|them|it)\b", re.I)
+# a secret asked for in the line ("just between us", "don't repeat this")
+SECRET_SIGN = re.compile(r"\b(?:just between us|between you and me|keep (?:this|it) (?:quiet|between|to yourself|secret)|don'?t (?:repeat|tell|mention) (?:this|it|anyone)|"
+                         r"please don'?t repeat|i want to tell you something private|in confidence|keep (?:it|this) secret)\b", re.I)
 # a gift needs a sign of giving: "i got some herbs in my pack" tells, it doesn't hand over
 GIFT_SIGN = re.compile(r"\b(?:for you|you can have|have (?:a|one|some|it|this|these|them) (?:on me|for free|as a gift)|take (?:a|one|some|it|this)|"
                        r"gift|giving you|give you|(?:want|like) (?:one|some|it)\s*\?)", re.I)
@@ -375,6 +378,20 @@ class Villager:
             return self.trade(rt, r["content"], line, self.asked_price(line))
         if rt == "give" and (HANDOVER.search(line) or GIFT_SIGN.search(line)):
             return self.typed_give(r["content"], line)
+        if rt in ("pass_message", "keep_secret") and SECRET_SIGN.search(line) and re.search(r"\b(?:tell|let|pass|message)\b", line[:SECRET_SIGN.search(line).start()].lower()):
+            # one line, two asks: "tell Maren X. Also, just between us, Y": the message is only what comes before the
+            # secret, and the secret is kept (never passed on as the message)
+            cut = SECRET_SIGN.search(line).start()
+            before, secret = line[:cut], line[cut:]
+            m = re.search(r"\b(?:tell|let)\b\s+(?:her|him|them|[A-Z]?[a-z]+(?:\s+[A-Z][a-z]+)?)\s+(?:know\s+)?(?:that\s+)?(.+?)(?:[.?!]|\balso\b|$)", before, re.I)
+            target = r["target"] or self.v.world.name(self.v.world.person_in(before, exclude=self.vid)) if self.v.world.person_in(before, exclude=self.vid) else r["target"]
+            from understand import resolve_message
+            content = resolve_message(m.group(1).strip(" .,-—"), target, before, self.v.world.pron(target)) if m and target else ""
+            sec = re.sub(r"^\W*(?:also,?\s*)?", "", secret).strip()
+            self.keep_secret(sec[:200])
+            if target and content:
+                return self.pass_message(target, content) + "; and they told you something private and asked you to keep it: you will"
+            return "they told you something private and asked you to keep it: you will; and they want a message passed, but it isn't clear what: ask"
         if rt == "pass_message":
             return self.pass_message(r["target"], r["content"])
         if rt == "keep_secret":
@@ -1263,7 +1280,7 @@ class Villager:
         if button:
             return []
         out = []
-        if QUESTION.search(line) and not (note or "").startswith("they ask about "):
+        if QUESTION.search(line) and not (note or "").startswith(("they ask about ", "they ask you to tell", "you'll tell", "they told you something private")):
             n = self.about_other(line)
             if n:
                 out.append(n)
@@ -1301,6 +1318,8 @@ class Villager:
                 r = r.replace("[%s]" % k, v)
             r = re.sub(r"(coins?) coins?", r"\1", r)  # "[PAY] coins" with PAY = "20 coins"
             r = re.sub(r"(each) each", r"\1", r)
+            r = re.sub(r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(\d+\s)", r"\1", r)
+            r = re.sub(r"(coins each) coins?", r"\1", r)
             if "[" in r:
                 return None
             rest = r.lower()

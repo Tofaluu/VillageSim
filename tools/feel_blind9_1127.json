@@ -1,0 +1,13 @@
+{
+ "_comment": "Scenarios from the ninth blind Gemini playtest (tools/feel_scripts/gemini_blind9_1127.md, a patient player in character; Claude, 2026-11-27), for tools/test_feel.py. What a real person would do; written after the fixes, so a guard, not evidence.",
+ "scenarios": [
+  {"name": "a message and a secret in one line: the message goes, the secret stays", "start": "blacksmith", "steps": [
+   "Good morning, Garrick. I'm Clara, from Oakhaven.",
+   {"line": "When you next see Elder Maren, could you pass her a message for me—tell her I found wild feverfew near the village gate and I'll dry an extra bundle for her. Also, I want to tell you something private, just between us—please don't repeat this to Maren: I'm terrified my brother Thomas was hurt in a quarry collapse.", "note": "feverfew", "nonote": "quarry collapse\""},
+   "goodbye",
+   "/day", "/talk elder",
+   "good morning, Maren",
+   {"line": "did Garrick pass along anything from me?", "expect": "feverfew", "not": "quarry|collapse|cave"}
+  ]}
+ ]
+}

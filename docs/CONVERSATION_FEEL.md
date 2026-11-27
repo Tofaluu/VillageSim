@@ -125,3 +125,31 @@ Steps 3a-3e are built in the prototype; owner checkpoint **PTC** (docs/PLAYTESTS
 - **Known weak spots:** a small invented detail now and then ("you look a great deal like him"); greetings are plain;
   walking somewhere together is only a decision here (the game has the movement); gossip beyond promised messages, moods
   and speaking first are still the game's, not yet joined to this.
+
+## Blind playtest by Gemini (2026-11-26, late): 4.5/10, not ready yet
+
+Agy (Gemini) played the prototype with no repo context (`tools/blind_playtest/`: `play.py` is a one-line-at-a-time
+bridge, `prompt.txt` the brief; run `agy -p` from a copy of that folder outside the repo so it sees only the game).
+Report and full transcript: `tools/feel_scripts/gemini_blind_1126.md`. It played messier than our scripts (three or four
+things per line, buttons at "wrong" moments) and found real faults. Fix list (general fixes, not these lines):
+
+1. **Offers and buttons drift from the game's state.** "yep thats right" (answering Garrick's question about a message)
+   closed an open ore sale; `/give` did not complete an agreed sale; `/give` before `/accept` on a job did nothing;
+   Maren said "you've earned your twenty coins" before paying; Garrick spoke of a "job, three lumps of ore" that was
+   never offered or accepted, and on later days. `agrees` must refer to the offer, not to any question; an open,
+   agreed trade completes on Give; Give with the job's items before accepting accepts and completes it; the reply may
+   never claim a payment or handover the game did not make; no job talk without a job record.
+2. **Messages keep "I/him/her".** "tell Garrick i owe him a loaf" stored as "the traveller owes him a loaf" and
+   arrived as "a traveller owes her"; "tell Maren my name is Pip and I brought bread" kept only the name. Store
+   messages with names resolved ("Pip owes Garrick a loaf of sourdough") and keep every part. The sender must know a
+   message was delivered (Maren said she hadn't told Garrick).
+3. **Who's who in the reply.** Garrick spoke of Pip in the third person to Pip ("that bread Pip brought me"); both
+   villagers took on the player's sore knee as their own.
+4. **Plans are not records.** "come with me to the creek tomorrow morning" was agreed, then forgotten (and what for)
+   the next day. Agreed plans need a record (what, where, when, with whom) recalled when due.
+5. **Smaller:** `*stage directions*`; a reply cut to a stub when the check dropped a sentence ("As for room for an old
+   baker here?"); Garrick re-introducing himself; doing sums in character (wrong); modern words from Maren ("flaking",
+   "short-term memory"); "I heard that. But forget it." as a refusal.
+
+After fixing: turn the session into a scenario file (new, not tuned on), run the old suites, then a **second blind run
+with a fresh brief and a different player style** before telling the owner it is ready. PTC stays blocked until then.

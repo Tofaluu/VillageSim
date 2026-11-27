@@ -37,3 +37,9 @@ __pycache__/
 *.py[cod]
 .venv/
 .uv/
+
+# blind playtest bridge: run-time files
+tools/blind_playtest/state.json
+tools/blind_playtest/intro.txt
+tools/blind_playtest/report.md
+tools/blind_playtest/agy.log

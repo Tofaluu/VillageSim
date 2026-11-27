@@ -30,6 +30,10 @@ KINDS = ["greeting", "farewell", "question", "request", "statement", "answer", "
 REQUESTS = ["none", "work", "buy", "sell", "price", "give", "pass_message", "accompany", "keep_secret", "other"]
 SLOTS = ["from", "family", "looking_for", "occupation", "plans", "likes", "other"]
 TOWARD = ["none", "insult", "compliment", "apology", "thanks"]
+# what a line asks the villager to recall or confirm about what already passed between them: the game answers these
+# from its records (the model, asked "who paid who?", answers from its priors and flips about half the time;
+# tools/eval_recall.py, 2026-11-27)
+RECALL = ["deals", "message", "traveller", "plan", "job"]
 
 SCHEMA = {
     "type": "object",
@@ -44,8 +48,9 @@ SCHEMA = {
             "required": ["type", "target", "content"]},
         "agrees": {"type": "string", "enum": ["none", "yes", "no"]},
         "toward": {"type": "string", "enum": TOWARD},
+        "recall": {"type": "array", "items": {"type": "string", "enum": RECALL}},
     },
-    "required": ["meaning", "kind", "name", "facts", "request", "agrees", "toward"],
+    "required": ["meaning", "kind", "name", "facts", "request", "agrees", "toward", "recall"],
 }
 
 GUIDE = """You read one line a traveller says to {villager} in a village game, and write down what it means.
@@ -77,31 +82,41 @@ Fields:
   For buy, sell, price and give, content = the thing, with how many ("2 horseshoes"). "" when not needed.
 - agrees: yes or no only when the line answers an offer or a yes/no question {villager} just made; else none.
 - toward: how the line treats {villager}: insult | compliment | apology | thanks | none.
+- recall: what the line asks {villager} to remember, confirm or settle about what ALREADY happened or was agreed
+  between them (a challenge or complaint counts: "you owe me", "that was me yesterday"): deals (past trades: what
+  was bought or sold, who paid whom, what is owed) | message (whether a message was passed on, what another
+  villager said or passed on) | traveller (what {villager} knows about the traveller: their name, home, work,
+  family, what they told before) | plan (a meeting or plan agreed earlier) | job (a job between them, what was
+  agreed for it). [] when the line asks none of these (a new offer, a price today, {villager}'s own life).
 
 Examples:
 {villager}: "Ah, Thomas. A fine name."
 Traveller: "could you let the farmer know too?"
--> {{"meaning": "The traveller asks {villager} to tell the farmer that the traveller's name is Thomas.", "kind": "request", "name": "", "facts": [], "request": {{"type": "pass_message", "target": "the farmer", "content": "the traveller's name is Thomas"}}, "agrees": "none", "toward": "none"}}
+-> {{"meaning": "The traveller asks {villager} to tell the farmer that the traveller's name is Thomas.", "kind": "request", "name": "", "facts": [], "request": {{"type": "pass_message", "target": "the farmer", "content": "the traveller's name is Thomas"}}, "agrees": "none", "toward": "none", "recall": []}}
 
 {villager}: "I need four planks. Ten coins. Will you do it?"
 Traveller: "sure thing"
--> {{"meaning": "The traveller agrees to bring {villager} four planks for ten coins.", "kind": "answer", "name": "", "facts": [], "request": {{"type": "none", "target": "", "content": ""}}, "agrees": "yes", "toward": "none"}}
+-> {{"meaning": "The traveller agrees to bring {villager} four planks for ten coins.", "kind": "answer", "name": "", "facts": [], "request": {{"type": "none", "target": "", "content": ""}}, "agrees": "yes", "toward": "none", "recall": []}}
 
 {villager}: "What brings you here?"
 Traveller: "im a fisher from the south, looking for work. i'll head north after"
--> {{"meaning": "The traveller says they are a fisher from the south, looking for work, and will head north afterwards.", "kind": "answer", "name": "", "facts": [{{"slot": "occupation", "value": "fisher"}}, {{"slot": "from", "value": "the south"}}, {{"slot": "looking_for", "value": "work"}}, {{"slot": "plans", "value": "head north after"}}], "request": {{"type": "work", "target": "", "content": ""}}, "agrees": "none", "toward": "none"}}
+-> {{"meaning": "The traveller says they are a fisher from the south, looking for work, and will head north afterwards.", "kind": "answer", "name": "", "facts": [{{"slot": "occupation", "value": "fisher"}}, {{"slot": "from", "value": "the south"}}, {{"slot": "looking_for", "value": "work"}}, {{"slot": "plans", "value": "head north after"}}], "request": {{"type": "work", "target": "", "content": ""}}, "agrees": "none", "toward": "none", "recall": []}}
 
 {villager}: "You look tired."
 Traveller: "keep this quiet, but i lost my sister's ring. my sister mira, she lives in the city"
--> {{"meaning": "The traveller asks {villager} to keep it secret that they lost their sister Mira's ring; Mira lives in the city.", "kind": "request", "name": "", "facts": [{{"slot": "family", "value": "sister Mira, lives in the city"}}, {{"slot": "other", "value": "lost their sister's ring"}}], "request": {{"type": "keep_secret", "target": "", "content": "they lost their sister's ring"}}, "agrees": "none", "toward": "none"}}
+-> {{"meaning": "The traveller asks {villager} to keep it secret that they lost their sister Mira's ring; Mira lives in the city.", "kind": "request", "name": "", "facts": [{{"slot": "family", "value": "sister Mira, lives in the city"}}, {{"slot": "other", "value": "lost their sister's ring"}}], "request": {{"type": "keep_secret", "target": "", "content": "they lost their sister's ring"}}, "agrees": "none", "toward": "none", "recall": []}}
 
 {villager}: "The weather's turning."
 Traveller: "huh?"
--> {{"meaning": "The traveller did not follow what {villager} said about the weather.", "kind": "confused", "name": "", "facts": [], "request": {{"type": "none", "target": "", "content": ""}}, "agrees": "none", "toward": "none"}}
+-> {{"meaning": "The traveller did not follow what {villager} said about the weather.", "kind": "confused", "name": "", "facts": [], "request": {{"type": "none", "target": "", "content": ""}}, "agrees": "none", "toward": "none", "recall": []}}
+
+{villager}: "Good morning."
+Traveller: "morning. did Maren pass on my message? and who paid who for that ore yesterday?"
+-> {{"meaning": "The traveller asks {villager} whether Maren passed on their message, and who paid whom for the ore yesterday.", "kind": "question", "name": "", "facts": [], "request": {{"type": "none", "target": "", "content": ""}}, "agrees": "none", "toward": "none", "recall": ["message", "deals"]}}
 
 {villager}: "The weather's turning."
 Traveller: "are you a ghost"
--> {{"meaning": "The traveller asks whether {villager} is a ghost.", "kind": "question", "name": "", "facts": [], "request": {{"type": "none", "target": "", "content": ""}}, "agrees": "none", "toward": "none"}}
+-> {{"meaning": "The traveller asks whether {villager} is a ghost.", "kind": "question", "name": "", "facts": [], "request": {{"type": "none", "target": "", "content": ""}}, "agrees": "none", "toward": "none", "recall": []}}
 
 Answer with JSON only, in this shape:
 {schema}"""
@@ -323,6 +338,15 @@ def check(u, line, ctx, vid, world, player_name, offer):
         else:
             val = re.sub(r"\bhis\b(?=\s+(?:cousin|brother|sister|mother|father|son|daughter|wife|husband|friend|uncle|aunt|goat|dog|cat|hat|house|cottage)\b)", "their", val, flags=re.I)
         facts.append({"slot": f["slot"], "value": val})
+    if not any(f["slot"] == "occupation" for f in facts) and u.get("kind") != "question":
+        # the model often drops the work beside a name or a place ("I'm Clara. I kept ledgers in Oakhaven"): one
+        # plain form of saying what you do or did, taken as said
+        m = re.search(r"\bi (?:was|am|'m|used to be|work(?:ed)? as|kept|keep|ran|run|made a living as) "
+                      r"((?:a |an )?[a-z]+(?: [a-z]+){0,4}?)(?=\s+(?:in|at|before|until|back|for years|by trade)\b|[.,;!?]|$)", low)
+        bad = r"^(?:a |an )?(?:new|here|just|looking|going|from|sorry|fine|good|ok|okay|tired|lost|glad|happy|not|so|very|the|your|traveller|traveler|stranger)\b"
+        if m and not re.match(bad, m.group(1)) and not (u["name"] and u["name"].lower() in m.group(1)) \
+                and not line[m.start(1):m.start(1) + 1].isupper():  # "I'm Clara": a name, not work
+            facts.append({"slot": "occupation", "value": m.group(1).strip()})
     u["facts"] = facts
     # the request
     r = u.get("request") or {}
@@ -330,7 +354,7 @@ def check(u, line, ctx, vid, world, player_name, offer):
     r = {"type": rt, "target": (r.get("target") or "").strip(), "content": (r.get("content") or "").strip()}
     if rt == "none" and world.intent(line, "ask_work") and not offer:
         r["type"] = rt = "work"  # the game's own job words ("need any help", "any chores")
-    if rt == "give" and re.search(r"\b(?:gimme|give me|lemme have|let me have|hand me)\b", low):
+    if rt == "give" and re.search(r"\b(?:gimme|give me|lemme have|let me have|hand me|i'?ll (?:take|have|get)|i will (?:take|have)|i'?d like)\b", low):
         r["type"] = rt = "buy"
     if rt in ("buy", "none") and re.search(r"\b(?:do you |d'?you |you |u )?(?:want|wanna|would you like|need) to buy (?:a|an|one|some|my|this|these|two|three|\d)\b|\bwanna buy (?:a|an|one|some|my)\b", low):
         r["type"] = rt = "sell"  # asked whether THEY want to buy: the traveller is selling
@@ -452,6 +476,7 @@ def check(u, line, ctx, vid, world, player_name, offer):
     u["agrees"] = a
     if u.get("toward") not in TOWARD:
         u["toward"] = "none"
+    u["recall"] = [x for x in dict.fromkeys(u.get("recall") or []) if x in RECALL]
     to_name = re.search(r"sorry,? (\w+)", low)  # "sorry maren": sorry, said to someone by name
     if (APOLOGY.search(line) or (to_name and to_name.group(1) in world.people)) and not INSULT_AT_YOU.search(line)             and not QUESTION.search(line):
         u["toward"] = "apology"  # "sorry man, i was rude": owning up to rudeness is not rudeness

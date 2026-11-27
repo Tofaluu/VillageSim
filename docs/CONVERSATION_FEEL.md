@@ -286,3 +286,42 @@ reports `tools/feel_scripts/gemini_blind{8,9,10}_1127.md`). Faults left, in orde
 3. Every Gemini tester plays adversarially (traps, three asks per line), and the scale puts any wrong deal at 4.
 Owner decision pending (see the session summary): narrow typed deals to the buttons and a plain yes to the quote on
 the table, owner playtest now, or keep looping.
+
+## Root causes, not patches (2026-11-27)
+
+Rounds 3-10 were each fixed line by line and the score stayed at 4. So every fault reported in the ten blind runs
+was sorted by cause (reports in `tools/feel_scripts/gemini_blind*_11*.md`):
+
+| Cause | Faults | Rounds | What it is |
+|---|---|---|---|
+| A. Typed negotiation moved goods without consent | ~15 | 1-7, 9, 10 | A haggle, a question about the terms or a complaint was read as a yes, or re-quoted into a new deal. Plus a "numbers match = yes" shortcut. |
+| B. History told wrong | ~20 | every round | Who paid whom, who passed what message, invented or merged personal details. Mostly in answer to **pointed** questions and challenges. |
+| C. Unasked claims about state | ~6 | 5, 8, 9 | "Make sure you bring those nails", "you've got work if you want it". The model volunteers state it doesn't have. |
+| D. A second question in a line dropped | ~4 | 8, 9 | One decision per line. |
+| E. Wording and arithmetic slips | ~8 | most | Small. |
+
+**Investigating B** (`tools/eval_recall.py`: same records, free talk, judged by code). Three hypotheses about the
+prompt were tested and refuted:
+- records in the villager's frame make the model swap pronouns;
+- unlabelled personal facts make it guess;
+- a temperature of 0.7 adds errors.
+
+The current rendering scored best (42/48); first-person diary wording, slot labels and a temperature of 0.3 were all
+equal or worse. The real split is the kind of question. Asked openly ("what did we trade?"), the model was right 8/8.
+Asked pointedly ("who paid who for that ore?"), it answered from its priors (smiths sell) and flipped about half the
+time. Gemini testers ask pointed questions all the time, and so would a real player checking up on a deal.
+
+**Design change for B:** the understanding step now has a `recall` field: what the line asks the villager to recall
+or settle about the shared past (deals, message, traveller, plan, job). It reads the 232 player questions from the
+transcripts well, catching the many pointed ones the old keyword regexes missed. Each part it names is answered from the records
+as facts (DEALS, ABOUT, PLANS, NEWS, job), checked by the blanks validator (numbers and the way round must be the
+game's). A live action in the same line (a trade, a new plan) comes first; talk about the deal in hand is never
+taken as a question about the past.
+
+**Design change for A:** consent. Typed words move goods only on a plain yes to the terms on the table, with no
+objection in the line. A counter keeps the deal open at the game's price. A question about the terms gets them
+restated. A complaint is answered from the records. Totals are said as totals.
+
+**Measurement change:** brief 10 tags every reply ok, slip or wrong, and scores by how often something is false,
+so a round's fault rate can move even when the anchor score doesn't. The tally above is kept up to date each round:
+a fix counts only if its cause's count falls in the next round.

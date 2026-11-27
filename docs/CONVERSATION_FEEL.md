@@ -183,5 +183,30 @@ Results (qwen3.5 9B both steps): blind scenarios 42/51 before -> 152/153 (3 runs
 the two misses are wording: "near my cottage" about where herbs grow, "the one from yesterday" without the name).
 Old suites: feel_cases back to its level (herb job 18/18 after "20 coins?" on a job offer stopped counting as a new
 trade; "name passed to Garrick" 16/18 and "memory that matters" 18/18 on the final code), feel_heldout 66/66; step 1
-97/103 tuned (98 before), 48/50 held-out (47), 28/30 fresh (26). Next: the second blind run (`tools/blind_playtest/prompt2.txt`:
-a patient, in-character player over three days), then PTC.
+97/103 tuned (98 before), 48/50 held-out (47), 28/30 fresh (26).
+
+## Second blind run (2026-11-26 night): 5/10
+
+Brief `tools/blind_playtest/prompt2.txt` (a patient player in character, over three days); report and transcript
+`tools/feel_scripts/gemini_blind2_1126.md`. Agy's sandbox cannot start the game server itself, so the host starts it and
+leaves `prestarted_<villager>` for `play.py start` to pick up. Better than the first run: the job and its pay, a secret
+kept across days, the player's life recalled right. Faults found, each traced in the code, and the general fix:
+
+1. **Long lines lost.** Step 1's JSON was cut off at 220 tokens, so a long line with a message in it read as
+   "confused" and the message was never stored. Room for 600 tokens; a cut reading is noted, never passed off as a kind.
+2. **The wrong thing, the wrong count.** The longest item name won, and the first number anywhere was the count
+   ("three loaves ... would you like one" gave all three; "one bundle ... for two coins" sold two; "nails before ... a
+   horseshoe now" sold nails). `World.item_in` now takes the thing after the last buy/sell/give word (else the last
+   named) and the number standing with it, or one said about it later. A gift offered as a question is the villager's to
+   take or refuse (no if they have plenty of it), and nothing moves on a no.
+3. **Who has what.** Trade notes spell out who now has what, and a reply giving back what the villager just received
+   ("nine coins and three chunks of ore are yours") is retried. Trades are now memories with their day (Garrick called
+   a two-day-old sale "yesterday" and forgot the nails).
+4. **Messages.** "Did you happen to ... pass along my message?" is a question about a message, not a new one; a message
+   with no real content ("the traveller's message") is not stored; when nothing is understood it stays a question.
+5. **Made up.** Directions to places come from the map (each place's way from the well); a villager says nothing done
+   elsewhere that no record backs ("I've already asked Garrick to check the boards") and offers only its wares and its job
+   (Maren gave away a cottage, rent-free); "you owe me" is checked even while a job is on offer; "from Thornwick" is
+   not where a traveller comes from. If they ask two things, answer both.
+
+New scenarios `tools/feel_blind2_1126.json` (written after the fixes, so a guard, not evidence): 52/52 over 2 runs.

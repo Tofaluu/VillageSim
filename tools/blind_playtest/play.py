@@ -39,6 +39,8 @@ def serve(villager):
             p.kill(); c.sendall(b"(game over)"); c.close(); return
         p.stdin.write(line + "\n"); p.stdin.flush()
         out = until_prompt()
+        for a, b in (("—", " - "), ("–", "-"), ("‘", "'"), ("’", "'"), ("“", '"'), ("”", '"'), ("…", "...")):
+            out = out.replace(a, b)  # plain punctuation: a player's console may not be UTF-8
         c.sendall(out.encode("utf-8")); c.close()
         if p.poll() is not None:
             return
@@ -65,6 +67,11 @@ if __name__ == "__main__":
         who = sys.argv[2] if len(sys.argv) > 2 else "blacksmith"
         if who not in ("blacksmith", "elder"):
             sys.exit("start blacksmith or start elder")
+        ready = os.path.join(HERE, "prestarted_" + who)
+        if os.path.exists(ready):  # a fresh game the host started already (a sandboxed player can't spawn one): once
+            os.remove(ready)
+            print(open(os.path.join(HERE, "intro.txt"), encoding="utf-8").read())
+            sys.exit(0)
         try:
             send("__stop__")
         except OSError:

@@ -142,7 +142,8 @@ INSULT_AT_YOU = re.compile(r"\b(?:you'?re|ur|you are|you)\b.*\b(?:idiot|stupid|u
 PRONOUNS = {"him", "her", "them", "he", "she", "they", "someone", "the other villager", "other villager", "everyone"}
 
 
-ASKED_ABOUT_TOLD = re.compile(r"\b(?:did|have|has|had)\s+(?:you|she|he|they|\w+)\s+(?:\w+\s+)?(?:tell|told|pass|passed|mention|mentioned|say|said|give|gave)\b", re.I)
+ASKED_ABOUT_TOLD = re.compile(r"\b(?:did|have|has|had)\s+(?:you|she|he|they|\w+)\b[^?.!]{0,60}?\b(?:tell|told|pass|passed|"
+                              r"mention|mentioned|say|said|give|gave|deliver|delivered)\b", re.I)
 ASK_TO_TELL = re.compile(r"\b(?:can|could|would|will|pls|please|plz)\s+(?:you\s+)?(?:\w+\s+)?(?:tell|let|pass|say|mention|give)\b|^\s*(?:tell|let|pass)\b", re.I)
 FIRST_PERSON = [(r"\bi'm\b|\bim\b|\bi am\b", "the traveller is"), (r"\bi'll\b|\bi will\b", "the traveller will"),
                 (r"\bi've\b|\bi have\b", "the traveller has"), (r"\bi'd\b", "the traveller would"),
@@ -205,6 +206,8 @@ class World:
                 self.items[a.lower()] = i
         self.item_names = {i: it["name"] for i, it in items["items"].items()}
         self.intents = tasks["intents"]
+        # this village: where the player is now, never where they come from ("I came to Thornwick" is not "from")
+        self.here = {"thornwick", "here"}
 
     def name(self, vid):
         return self.villagers[vid]["name"]
@@ -218,12 +221,32 @@ class World:
         return found[0] if found else None
 
     def item_in(self, text):
+        """The thing a line is about, and how many: (item id, count word or ""). With several things named, the one
+        after the last buy/sell/give word ("I bought nails before; now I'd like one horseshoe": the horseshoe), else
+        the last named. The count is the number standing with it ("two bundles of nails"), or one said after it
+        about it ("three loaves ... would you like one": one), never a number for something else ("for two coins")."""
         t = norm(text)
+        taken, found = [], []  # (start, end, item, count)
         for a, i in sorted(self.items.items(), key=lambda x: -len(x[0])):
-            if " %s " % a in t and i != "coin":
-                m = re.search(r"\b(\d+|one|two|three|four|five|six|a|an|some)\s+%s\b" % re.escape(a), t)
-                return i, (m.group(1) if m else "")
-        return None, ""
+            if i == "coin":
+                continue
+            for m in re.finditer(r"(?<= )%s(?= )" % re.escape(a), t):
+                if any(s < m.end() and m.start() < e for s, e in taken):
+                    continue
+                taken.append((m.start(), m.end()))
+                c = re.search(r"\b(\d+|one|two|three|four|five|six|a|an|some)\s+$", t[:m.start()])
+                c = re.search(r"\b(\d+|one|two|three|four|five|six|a|an|some)\s+(?:\w+\s+)?$", t[:m.start()]) if not c else c
+                found.append((m.start(), m.end(), i, c.group(1) if c else ""))
+        if not found:
+            return None, ""
+        found.sort()
+        verbs = [m.end() for m in re.finditer(r"\b(?:buy|sell|take|like|want|give|trade|order|need|have one|get)\b", t)]
+        after = [f for f in found if verbs and f[0] >= verbs[-1]]
+        s, e, item, count = after[0] if after else found[-1]
+        later = re.search(r"\b(?:like|want|take|have|spare|give you|offer you)\s+(one|two|three|a couple|some)\b(?!\s+(?:of\s+)?[a-z]+s\b)", t[e:])
+        if later and not after:
+            count = later.group(1)
+        return item, count
 
     def intent(self, line, kind):
         t = norm(line)
@@ -264,6 +287,9 @@ def check(u, line, ctx, vid, world, player_name, offer):
         if not (set(words(val)) - stop) & (lw - stop):
             notes.append("fact %s=%r dropped (not in the line)" % (f["slot"], val))
             continue
+        if f["slot"] == "from" and (set(words(val)) & world.here):
+            notes.append("fact from=%r dropped (that is here: they are a traveller)" % val)
+            continue
         facts.append({"slot": f["slot"], "value": val})
     u["facts"] = facts
     # the request
@@ -290,8 +316,10 @@ def check(u, line, ctx, vid, world, player_name, offer):
                 if item:
                     break
         if item:
-            m = re.search(r"\b(\d+|one|two|three|four|five|six)\b", low)
-            num = qty or (m.group(1) if m else "")
+            num = qty if qty not in ("a", "an", "some") else ("1" if qty != "some" else "")
+            if not num and not world.item_in(line)[0]:  # "I'll take two": the count is in this line, the thing before it
+                m = re.search(r"\b(\d+|one|two|three|four|five|six)\b(?!\s+coins?)", low)
+                num = m.group(1) if m else ""
             r["content"] = ("%s %s" % (num, world.item_names[item])).strip() if num else world.item_names[item]
         elif rt in ("buy", "sell", "give") and not (set(words(r["content"])) & lw):
             notes.append("%s of %r: not in the talk, dropped" % (rt, r["content"]))
@@ -349,7 +377,10 @@ def check(u, line, ctx, vid, world, player_name, offer):
                 r["content"] += "; " + resolve_message(rest, r["target"], line)
         elif r["content"] and not r["content"].startswith("the traveller said:"):  # it must come from what was said
             filler = {"tell", "him", "her", "them", "what", "know", "let", "say", "said", "that", "the", "a", "to", "you",
-                      "they", "are", "is", "called", "i", "me", "my", "could", "can", "would", "also", "please", "he", "she"}
+                      "they", "are", "is", "called", "i", "me", "my", "could", "can", "would", "also", "please", "he", "she",
+                      # a placeholder is not a message ("the traveller's message", "pass the word"): ask what it is
+                      "traveller", "traveller's", "message", "messages", "word", "something", "news", "it", "this", "pass", "on"}
+            filler |= set(words(r["target"]))
             said = lw | {w for who, t in ctx[-4:] if who == "player" for w in words(t)}
             if not (set(words(r["content"])) - filler) & (said - filler):
                 notes.append("message %r is not in what was said" % r["content"])
@@ -361,7 +392,7 @@ def check(u, line, ctx, vid, world, player_name, offer):
         elif not r["content"] or not r["target"]:
             notes.append("message without %s: unclear" % ("content" if not r["content"] else "a person"))
             r = {"type": "none", "target": "", "content": ""}
-            u["kind"] = "confused"
+            u["kind"] = "question" if QUESTION.search(line) else "confused"
     u["request"] = r
     # kind: sure signs first
     k = u.get("kind") if u.get("kind") in KINDS else "statement"
@@ -406,12 +437,15 @@ def understand(line, ctx, vid, world, player_name=None, offer=None, model=DEFAUL
     if known or off:
         user = (known + off).strip() + "\n\n" + user
     out = post({"model": model, "stream": False, "think": False, "keep_alive": "30m", "format": SCHEMA,
-                "options": {"temperature": 0, "num_predict": 220, "num_ctx": 4096},
+                "options": {"temperature": 0, "num_predict": 600, "num_ctx": 4096},  # long lines need room: cut JSON is lost
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]})
     try:
         u = json.loads(out["message"]["content"])
-    except ValueError:
+    except ValueError:  # still cut or broken: say so in the notes, never pass silently as "confused"
         u = {"meaning": "", "kind": "confused", "name": "", "facts": [], "request": {}, "agrees": "none", "toward": "none"}
+        u = check(u, line, ctx, vid, world, player_name, offer)
+        u["notes"].append("the model's reading was not whole JSON: nothing read from it")
+        return u
     u = check(u, line, ctx, vid, world, player_name, offer)
     if u["toward"] in ("insult", "compliment") and not APOLOGY.search(line):
         # the tone of the talk bleeds into the reading ("got any work for me" after an insult read as one): the line

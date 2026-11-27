@@ -38,7 +38,7 @@ FEELINGS = {
     "lied": lambda t: ("annoyed", -(1 + 2 * t["temper"])),
 }
 WEIGHT = {"insulted": 8, "apologised": 6, "praised": 4, "thanked": 3, "gave": 7, "job_done": 8, "agreed_job": 5,
-          "declined_job": 3, "lied": 6, "told": 5, "asked": 4}
+          "declined_job": 3, "lied": 6, "told": 5, "asked": 4, "traded": 5}
 
 
 def cosine(a, b):

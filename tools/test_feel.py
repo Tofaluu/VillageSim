@@ -4,6 +4,7 @@ proves nothing). Local only, no API cost. Uses a separate state file, so the own
 
     python tools/test_feel.py                 # every scenario, 3 runs each
     python tools/test_feel.py --runs 5 --only 0,4 --show
+    python tools/test_feel.py --cases all --covers trade,job    # only what a change touches, across every feel_*.json
 """
 import argparse
 import json
@@ -21,6 +22,25 @@ sys.stdout.reconfigure(encoding="utf-8")
 
 # game wording that must never reach the player
 LEAKS = re.compile(r"\bthe traveller\b|\bwhat just happened\b|\bthey mean:|\(they |\bnote:|JUST NOW")
+
+
+# what part of the game a scenario exercises, read from its lines (a scenario may also list its own "covers")
+COVERS = [
+    ("trade", r"\b(?:buy|sell|price|how much|deal|nails|horseshoe|dagger|lumps?|ore|coins?)\b|/accept"),
+    ("job", r"\b(?:work|job|herbs?|errand|help)\b|/give|/decline"),
+    ("message", r"\b(?:tell|pass|message|let the|let him|let her)\b|/meet"),
+    ("name", r"\b(?:my name|call me|i'?m [a-z]+|name'?s)\b"),
+    ("memory", r"/day|\b(?:remember|yesterday|again|earlier|before)\b"),
+    ("plan", r"\b(?:tomorrow|come with|walk with|go with)\b"),
+    ("gift", r"\b(?:have a|here,|would you like one|gift|brought)\b"),
+    ("voice", r"\b(?:times|bro|flake|how long|npc|pretend|ghost|real|what\?|huh)\b"),
+    ("social", r"\b(?:sorry|useless|idiot|stupid|thanks|insult|rude|secret|quiet|brother|sister|lost)\b"),
+]
+
+
+def covers(sc):
+    text = " ".join((x if isinstance(x, str) else x["line"]) for x in sc["steps"]).lower()
+    return set(sc.get("covers") or [k for k, rx in COVERS if re.search(rx, text)])
 
 
 def run(sc, args):
@@ -56,7 +76,7 @@ def run(sc, args):
         if st.get("nonote") and re.search(st["nonote"], note or "", re.I):
             bad.append("decision has /%s/ (got %r)" % (st["nonote"], note))
         for item, n in (st.get("inv") or {}).items():
-            if v.inv.get(item, 0) != n:
+            if v.inv.get(item, 0) not in (n if isinstance(n, list) else [n]):
                 bad.append("player carries %d %s, should be %d" % (v.inv.get(item, 0), item, n))
         if LEAKS.search(reply):
             bad.append("leak: %s" % LEAKS.search(reply).group(0))
@@ -72,10 +92,17 @@ def main():
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--only")
     ap.add_argument("--show", action="store_true", help="print every conversation")
-    ap.add_argument("--cases", default="feel_cases.json")
+    ap.add_argument("--cases", default="feel_cases.json", help="a file, or 'all' for every feel_*.json")
+    ap.add_argument("--covers", help="only scenarios that cover any of these parts, e.g. trade,message (see each "
+                                     "scenario's 'covers'): run what a change touches, all only when it touches everything")
     args = ap.parse_args()
-    scs = json.load(open(os.path.join(ROOT, "tools", args.cases), encoding="utf-8"))["scenarios"]
+    files = sorted(f for f in os.listdir(os.path.join(ROOT, "tools")) if f.startswith("feel_") and f.endswith(".json")) \
+        if args.cases == "all" else [args.cases]
+    scs = [s for f in files for s in json.load(open(os.path.join(ROOT, "tools", f), encoding="utf-8"))["scenarios"]]
     only = {int(x) for x in args.only.split(",")} if args.only else None
+    if args.covers:
+        want = set(args.covers.split(","))
+        only = {n for n, s in enumerate(scs) if want & covers(s)} & (only or set(range(len(scs))))
     total = ok = 0
     t0 = time.time()
     for n, sc in enumerate(scs):

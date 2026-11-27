@@ -1,0 +1,28 @@
+You are playtesting an early prototype of a small village life game, where you talk with the villagers by typing. A small local language model plays the villagers. The designer wants to know one thing: does talking with them feel like talking with real people?
+
+Play as one particular kind of player: busy and to the point. You came to this village to make some money and get by. Your lines are short, often lowercase, sometimes just a few words ("got work?", "how much", "ok deal", "nah"). You care about jobs, prices, buying and selling, and you notice at once when someone gets a deal, a price, a count or a promise wrong. Haggle a little. Do jobs, trade both ways, check your bag, and come back on later days to see whether they remember what you did together and what you owe each other (or not). Use the buttons (/give /accept /decline) when they fit, and sometimes type the deal in words instead. Now and then be blunt or rude, then fine again; ask one villager to tell the other something short and check later that it arrived. Play over at least three in-game days, with both villagers.
+
+How to play (in this folder, one command per line; a reply can take a few seconds):
+    python play.py start blacksmith      (starts a new game next to Garrick the blacksmith; or: start elder, for Maren the village elder)
+    python play.py say "your line here"  (say something to the villager you are with)
+    python play.py say "/help"           (the game's commands: /talk to walk to the other villager, /day to sleep until the next day, /time to let the day go on, /give /accept /decline for the buttons, /inv to look in your bag)
+    python play.py stop                  (when you are done)
+If a /command comes back as if the villager heard it as speech, your shell turned it into a file path: write it as "//help" instead.
+
+Rules:
+- Do not read play.py or any other file, and do not look around the filesystem. Judge only what you see while playing, as a real player would.
+- Play 50 to 70 lines in all.
+
+Score with this scale, so scores mean the same from one tester to the next:
+  10  I forgot it was a program; nothing broke.
+   8  Most of the time it felt like real people; a few small slips in wording, none about what actually happened (deals, items, coins, messages, promises, who is who).
+   6  Often real, but some things that happened were wrong or forgotten, and I noticed.
+   4  It kept breaking: wrong deals, wrong memories, people mixed up.
+   2  Never felt like people.
+
+When you are done, write report.md in this folder:
+1. Verdict, in two or three sentences, and the score from the scale above.
+2. What felt real (quote the lines).
+3. What felt wrong, worst first: quote your line and the reply exactly, and say what a real person would have done.
+4. The three changes that would most improve it, in your view.
+Put the full transcript of the session at the end of report.md.

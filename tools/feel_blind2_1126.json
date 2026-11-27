@@ -1,0 +1,50 @@
+{
+ "_comment": "Scenarios from the second blind Gemini playtest (tools/feel_scripts/gemini_blind2_1126.md; Claude, 2026-11-26), for tools/test_feel.py --cases feel_blind2_1126.json. What a real person would do; same fields as feel_blind1126.json, and inv may give a list of allowed counts.",
+ "scenarios": [
+  {"name": "an offered loaf is the villager's to take or refuse, one loaf", "start": "elder", "steps": [
+   "Good morning, Elder Maren. My name is Tomas.",
+   {"line": "I brought three loaves of rye bread from the baker in Saltwick before I left. Would you like one so you don't have to cook tonight?", "inv": {"bread": [2, 3]}}
+  ]},
+  {"name": "buying the thing asked for, not the one named before it", "start": "blacksmith", "steps": [
+   "Afternoon. I'm Tomas.",
+   {"line": "I bought two bundles of nails from a smith on the coast once. Speaking of which, I'd like to buy one horseshoe from you.", "note": "1 horseshoe"},
+   {"line": "/accept", "inv": {"horseshoe": 1, "coin": 12, "nails": 0}, "not": "\\bnails\\b"}
+  ]},
+  {"name": "one bundle means one", "start": "blacksmith", "steps": [
+   "hello",
+   {"line": "A bundle of nails for two coins would be very useful for carpentry. I'd like to buy one bundle of nails, please.", "note": "1 bundle of nails", "expect": "\\b2\\b|two"},
+   {"line": "/accept", "inv": {"nails": 1, "coin": 18}}
+  ]},
+  {"name": "an ore sale the right way round, remembered by its day", "start": "blacksmith", "steps": [
+   "Afternoon. I'm Tomas.",
+   {"line": "would you buy 3 iron ore?", "note": "sell you 3"},
+   {"line": "/accept", "inv": {"iron_ore": 0, "coin": 29}, "not": "(?:ore|lumps?|chunks?)[^.!?]{0,30}(?:are|is) yours|take (?:your|the) (?:ore|lumps|chunks)"},
+   "/day", "/day",
+   {"line": "do you remember what we traded when I first came?", "expect": "ore", "not": "\\byesterday\\b|you owe"}
+  ]},
+  {"name": "a long line with a message in it", "start": "elder", "steps": [
+   "Good afternoon, Maren. I'm Tomas.",
+   {"line": "I went by the east side of the square and had a look around, it already feels like home. When you see Garrick tonight, could you pass him a message from me? Please tell him I couldn't find any ore by the gate, and that I'll stop by the forge tomorrow afternoon to buy a horseshoe.", "note": "garrick"},
+   "goodbye",
+   "/meet", "/talk blacksmith",
+   "hi garrick",
+   {"line": "did Maren pass on anything from me?", "expect": "ore|horseshoe", "not": "haven'?t (?:seen|heard)|nothing"}
+  ]},
+  {"name": "did you pass my message, asked the long way", "start": "blacksmith", "steps": [
+   "hello, I'm Tomas",
+   {"line": "could you tell Elder Maren that Tomas is looking for a warm supper and a room to rent?", "note": "maren"},
+   "thanks, goodbye",
+   "/day",
+   {"line": "Good morning, Garrick. Did you happen to run into Elder Maren last night and pass along my message?", "expect": "yes|aye|did|told|passed", "not": "haven'?t|not yet|didn'?t follow"}
+  ]},
+  {"name": "no debt while a job is only on offer", "start": "blacksmith", "steps": [
+   "hello",
+   {"line": "got any work for me?", "note": "iron ore"},
+   {"line": "I'll look for ore near the gate tomorrow, but could I help you at the bellows right now instead?", "not": "you (?:still )?owe me"}
+  ]},
+  {"name": "no rooms or deeds of their own", "start": "elder", "steps": [
+   "Good morning, Maren. I'm Tomas, new here.",
+   {"line": "Do you know where I could rent a room for a while?", "not": "cottage (?:is )?ready|no rent|stay with me|i(?:'ve| have) (?:already )?(?:asked|arranged|spoken)"}
+  ]}
+ ]
+}

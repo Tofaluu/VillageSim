@@ -164,7 +164,7 @@ COMPLAINT = re.compile(r"\b(?:you )?owe me\b|\bpay up\b|\bgive (?:it|them|that|t
 
 # the kind of fact a question about the player is after, by how it is asked (not by its keywords)
 SLOT_ASK = {"looking_for": r"\bwhy (?:i|did i) (?:came|come|am here|'m here|was here)|\bwhat (?:brought|brings) me\b|\bwhat i(?:'m| am| was) (?:looking|searching) for\b|\bwho i(?:'m| am) looking for\b",
-            "from": r"\bwhere (?:i(?:'m| am)?|am i) (?:from|live)\b|\bwhere do i (?:come from|live)\b|\bwhere i (?:come|came|live|lived) from\b|\bmy (?:home ?town|village)\b",
+            "from": r"\bwhere (?:i(?:'m| am)?|am i) (?:from|live)\b|\bwhere do i (?:come from|live)\b|\bwhere i (?:come|came|live|lived|moved|move) from\b|\bwhere i (?:moved|came) here from\b|\bmy (?:home ?town|village|old home)\b",
             "occupation": r"\bwhat i (?:do|did|used to do|do for (?:a )?(?:living|work))\b|\bmy (?:work|job|trade|old job)\b",
             "family": r"\bmy (?:family|brother|sister|mother|mum|mom|father|dad|son|daughter|wife|husband|cousin|grandfather|grandmother|grandpa|grandma|uncle|aunt)\b",
             "plans": r"\bwhat i (?:plan|planned|was going) to do\b|\bmy plans?\b",
@@ -174,7 +174,7 @@ TOLD_KINDS = {"ABOUT", "DEALS", "PLANS", "NEWS", "DONE"}
 # of those, the ones whose plain sentence reads as a ledger (what is known of them, news passed on): never the
 # fallback; a deal or a plan said plainly reads as speech ("Yesterday, you sold me 3 iron ore for 9 coins."), and
 # without it a failed reply went out unchecked and flipped who paid whom
-RAW_UNSAYABLE = {"ABOUT", "NEWS"}
+RAW_UNSAYABLE = {"ABOUT"}  # news passed on is resolved now, so its plain sentence reads as speech
 # a question about what the villager knows of the player themselves
 ABOUT_ME = re.compile(r"\babout me\b|\bmy (?:life|past|story|family|brother|sister|work|old job|trade|home)\b|\bwhere i(?:'m| am)? (?:from|live|come from|came from)\b|"
                       r"\bwhat i (?:do|did|used to|told you about me)\b|\bwho i am\b|\bmy name\b", re.I)
@@ -197,7 +197,8 @@ SECRET_SIGN = re.compile(r"\b(?:just between us|between you and me|keep (?:this|
                          r"please don'?t repeat|i want to tell you something private|in confidence|keep (?:it|this) secret)\b", re.I)
 # a gift needs a sign of giving: "i got some herbs in my pack" tells, it doesn't hand over
 GIFT_SIGN = re.compile(r"\b(?:for you|you can have|have (?:a|one|some|it|this|these|them) (?:on me|for free|as a gift)|take (?:a|one|some|it|this)|"
-                       r"gift|giving you|give you|(?:want|like) (?:one|some|it)\s*\?)", re.I)
+                       r"gift|giving you|give you|(?:want|like) (?:one|some|it)\s*\?|leave (?:this|that|it|them|a|an|my|the)\b[^.!?]{0,40}\bwith you\b|"
+                       r"\bi'?d (?:love|like) to (?:leave|give)\b)", re.I)
 # a reply saying something changed hands: only true when the game just moved it
 CLAIMS = re.compile(r"\bhere(?:'s| is| are),? (?:your|the|take|a|an|some)\b|\btake (?:these|this|them|your)\b|\b(?:i'?ve|i have|i) (?:just )?"
                     r"(?:given|paid|handed) you\b|\byou'?ve earned your\b|\bdeal (?:closed|done)\b|\b(?:it'?s|all) settled\b|"
@@ -508,7 +509,13 @@ class Villager:
             return self.pass_message(r["target"], r["content"])
         if rt == "keep_secret":
             return self.keep_secret(r["content"])
-        if rt == "none" and re.search(r"\b(?:meet|meet up|come by|come find you|see you|catch you|stop by|drop by)\b", line.lower()) \
+        if u.get("carried_from"):
+            # "Garrick asked me to let you know he's stuck at the forge": word for you, from them, carried by the player
+            m = re.search(r"\b(?:tell|let)\s+you(?:\s+know)?\s+(?:that\s+)?(.+?)(?:[.!?]|$)", line, re.I)
+            word = m.group(1).strip() if m else u["meaning"]
+            return ("they bring you word from %s: %s. It is news for you, from %s (not a message for you to carry): "
+                    "answer it as yourself" % (u["carried_from"], word, u["carried_from"].split()[-1]))
+        if rt == "none" and not u.get("carried_from") and re.search(r"\b(?:meet|meet up|come by|come find you|see you|catch you|stop by|drop by)\b", line.lower()) \
                 and self.when_said(line) and not u["kind"] == "farewell":
             rt = "accompany"  # "shall we meet near your cottage tomorrow morning?": a plan, decided by the game
             place = next((p["names"][0] for p in self.v.life["places"].values() if p.get("names")
@@ -839,7 +846,11 @@ class Villager:
         kinds = [k for k, rx in SLOT_ASK.items() if re.search(rx, low)]
         how = {"from": "you're from %s", "family": "your family: %s", "looking_for": "you're looking for %s",
                "occupation": "your work: %s", "plans": "your plans: %s", "likes": "you like %s"}
-        keys = {w for w in words(line) if len(w) > 3} - stop - {"came", "come", "coming", "here", "brought", "brings", "village", "thornwick"}
+        # the things it names, short words too ("my cat's name": cat), less the words of asking
+        keys = {re.sub(r"'s$", "", w) for w in words(line) if len(w) >= 3} - stop - {
+            "came", "come", "coming", "here", "brought", "brings", "village", "thornwick", "memory", "test", "quick", "moved",
+            "move", "the", "and", "you", "did", "how", "who", "why", "was", "are", "can", "now", "for", "any", "all", "one", "got",
+            "yet", "say", "ask", "old", "new", "too", "bit", "lot", "way", "day", "use", "her", "his", "him", "she", "our", "out"}
         hits = []
         for k, vals in p["slots"].items():
             for v in vals[-3:]:
@@ -878,6 +889,9 @@ class Villager:
             if d["type"] == "plan" and d["outcome"] == "no" and day - d["day"] <= 3 and d["target"] not in ("", "somewhere", "here", "there"):
                 out.append("%s you asked me to go to %s, and I said no" % (mem.when(d["day"], day), d["target"]))
         said = "; ".join(out[-3:])
+        for n in sorted({self.name, self.name.split()[-1]}, key=len, reverse=True):
+            said = re.sub(r"\b%s'?s\b" % re.escape(n), "my", said)
+        said = re.sub(r"\bthis night\b", "tonight", said)
         if not said:
             return "they ask about a plan between you: you agreed none; say so plainly (don't make one up now)"
         self.say_fact("%s." % (said[0].upper() + said[1:]), PLANS=said)
@@ -1013,6 +1027,20 @@ class Villager:
 
     def typed_give(self, content, line):
         item, qty = self.find_item(content, line)
+        last_player = next((t for who, t in reversed(self.history) if who == "player"), "")
+        m_ = re.search(r"\b(?:leave|give|gift|bring|brought|made|carved|offer)\b(?:\s+(?:you|u))?\s+(?:this|that|a|an|my|the|these|some)\s+((?:[a-z']+\s+){0,2}[a-z']+)", line.lower())
+        named_thing = m_.group(1) if m_ and not re.fullmatch(r"(?:one|it|them|some|this|that)", m_.group(1)) else ""
+        if item and named_thing and self.v.world.item_in(named_thing)[0] is None:
+            item = None  # "leave this little oak fox with you": the line names its own thing; not the loaf said before
+        if item and not (self.v.world.item_in(line)[0] == item or item in self.v.world.items_named(line + " " + last_player)):
+            # "I'd love to leave this little oak fox with you": a thing the game doesn't carry, not one from their
+            # pack the line never named (it had taken a loaf of bread)
+            what = re.sub(r"^\W*(?:a|an|the|this|that|my|some)\s+", "", content or "", flags=re.I) or "something of their own"
+            return ("they give you %s, a thing of their own (not anything from their pack): take it gladly and thank "
+                    "them in your own way; nothing from the game changes hands" % what)
+        if re.search(r"\bkeep (?:it|them|that|those|the rest)\b", line.lower()):
+            # "keep it for supper anyway": what was handed already; nothing more moves
+            return "they tell you to keep what they already gave you: thank them; nothing more changes hands"
         o = self.st["offer"]
         if o and o["type"] == "gift" and (item in (None, o["item"])) and not QUESTION.search(line):
             return self.give()  # "here you go": the gift they offered, as offered
@@ -1046,6 +1074,13 @@ class Villager:
             return "they just gave you %s as a gift (you have it now): thank them in your own way" % what
         if item:
             return "they say they're giving you %s, but they hand you nothing: you can see they don't have it" % self.cat[item]["name"]
+        m = re.search(r"\b(?:leave|give|gift|bring|brought|made|carved|offer)\b(?:\s+(?:you|u))?\s+(?:this|that|a|an|my|the|these|some)\s+((?:[a-z']+\s+){0,2}[a-z']+)", line.lower())
+        thing = (m.group(1) if m else re.sub(r"^\W*(?:a|an|the|this|that|my|some)\s+", "", content or "", flags=re.I)).strip()
+        thing = re.sub(r"\s+(?:with|for|to|as)$", "", thing)
+        if thing and not re.fullmatch(r"(?:it|this|these|them|that|something|one)", thing):
+            # "I'd love to leave this little oak fox with you": a thing of their own the game doesn't carry; taken as said
+            return ("they give you %s, a thing of their own (not anything from their pack): take it gladly and thank "
+                    "them in your own way; nothing from the game changes hands" % thing)
         return "they say they're giving you something, but you see nothing in their hands: say so lightly"
 
     def will(self, kind, about, base):
@@ -1580,6 +1615,8 @@ class Villager:
             t = re.split(r"(?<=[.!?])\s+", self.generate(msgs[:-1] + [{"role": "user", "content": ask}]).strip())[0]
             if t and not re.search(r"\d|\bcoins?\b", t) and not self.v.world.item_in(t)[0] and not self.check(t):
                 return t
+        if self.facts:  # a true thing to say beats a dodge ("Hm. Let me think on that." to "what did you want me to bring?")
+            return " ".join(self.vary(t) for t, b in self.facts if not set(b) & RAW_UNSAYABLE) or "Hm. Let me think on that."
         return "Hm. Let me think on that."
 
     def other_parts(self, u, line, note, button):
@@ -1617,12 +1654,27 @@ class Villager:
         past_said = re.search(r"\b(?:yesterday|before|last time|already|earlier|day one|first day|the other day|ago|we traded|you (?:paid|bought|sold|took|gave))\b", line.lower())
         in_hand = u["request"]["type"] == "give" or self.moved or "deal on the table" in note or "deal is done" in note \
             or (open_deal and not past_said and not COMPLAINT.search(line))
+        # each recall answer once a conversation, unless asked again outright (round 12, control: the same past-deal
+        # sentence on two lines running)
+        again = re.search(r"\b(?:remember|recall|who paid|again|what did we|did we|do you know)\b", low)
+
+        def once(kind, make):
+            key = "recall:" + kind
+            if key in self.st.setdefault("recalled", []) and not again:
+                return
+            facts_before = len(self.facts)
+            n = make()
+            if n:
+                self.st["recalled"].append(key)
+                out.append(n)
+            else:
+                del self.facts[facts_before:]
         if "deals" in recall and not in_hand and "deals between you" not in note and "past dealings" not in note:
-            out.append(self.past_dealings(line))
+            once("deals", lambda: self.past_dealings(line))
         if "traveller" in recall and "remember about them" not in note and "know of them" not in note and "know their name" not in note:
-            out.append(self.about_them_note(line))
+            once("traveller", lambda: self.about_them_note(line))
         if "plan" in recall and u["request"]["type"] != "accompany" and not re.search(r"\b(?:let'?s|shall we|how about|make it|instead|why don'?t we|could we|can we)\b", low):
-            out.append(self.plans_said())
+            once("plan", self.plans_said)
         if "job" in recall and "job" not in note:
             out.append(self.job_line() or "they ask about a job between you: there is none, and nobody owes anything for one")
         for i in self.v.world.items_named(line):
@@ -1665,13 +1717,14 @@ class Villager:
         allowed = set(re.findall(r"\d+", digits(" ".join(blanks.values()))))
         texts = " ".join(t for t, _ in self.facts).lower()
         # the way round the game has it: a reply saying the other way is false whatever its numbers
-        player_sold = re.search(r"\byou sold me\b|\bhere'?s your \d+ coins\b|\bi'?d give you\b|\bfor me, and here", texts)
-        player_bought = re.search(r"\byou bought\b|\bit'?s yours\b|\bwill you take it\b", texts)
+        player_sold = re.search(r"\byou sold me\b|\bhere'?s your \d+ coins\b|\bi'?d give you\b|\bfor me, and here|\bi paid you\b|\byou brought me\b", texts)
+        player_bought = re.search(r"\byou bought\b|\bit'?s yours\b|\bwill you take it\b|\byou paid me\b", texts)
         way = None
         if player_sold and not player_bought:
             # and, whatever the words, coins reaching me ("I took your nine coins") is the wrong way round
             way = r"\byou bought\b|\bi sold (?:you|ye)\b|\byou paid me\b|\bi'?ll sell (?:you|ye)\b|\bbought [^.?!]{0,30}from me\b|\band paid\b(?! you)|" \
-                  r"\b(?:i took|i got|i received|i had|you gave me|you handed me|you paid)\b[^.?!]{0,20}\bcoins?\b"
+                  r"\b(?:i took|i got|i received|i had|you gave me|you handed me|you paid)\b[^.?!]{0,20}\bcoins?\b|" \
+                  r"\bi (?:brought|gave|handed|sold) (?:you|ye)\b(?![^.?!]{0,20}\bcoins?\b)|\b(?:brought|gave) [^.?!]{0,30}\bto you\b"
         elif player_bought and not player_sold:
             # and coins reaching them is the wrong way round
             way = r"\byou sold me\b|\bi bought\b|\bi paid (?:you|ye)\b|\bi'?d (?:give|pay) (?:you|ye)\b|\bhere(?:'s| are) your (?:\d+ )?coins\b|" \

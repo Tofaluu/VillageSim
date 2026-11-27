@@ -180,6 +180,14 @@ def resolve_message(content, target, line="", pron=None):
     someone ("tell Garrick i owe him a loaf": "the traveller owes Garrick a loaf"). Only pronouns the player said are
     read this way: one the model wrote may mean the player."""
     c = content
+    # an instruction to the one it is for becomes what it says ("warn Maren about a bold fox" -> "watch out for a bold
+    # fox"; "tell her the gate's fixed" -> "the gate's fixed"): delivered, it had read "Garrick told me warn me about"
+    if target:
+        who = r"(?:%s|%s|her|him|them|the elder|the smith|the blacksmith)" % (re.escape(target), re.escape(target.split()[-1]))
+        c = re.sub(r"^\s*(?:to\s+)?warn\s+%s\s+(?:about|of)\s+" % who, "watch out for ", c, flags=re.I)
+        c = re.sub(r"^\s*(?:to\s+)?remind\s+%s\s+(?:about|of)\s+" % who, "don't forget ", c, flags=re.I)
+        c = re.sub(r"^\s*(?:to\s+)?remind\s+%s\s+(?:that\s+|to\s+)" % who, "", c, flags=re.I)
+        c = re.sub(r"^\s*(?:to\s+)?(?:tell|let)\s+%s\s+(?:know\s+)?(?:that\s+)?" % who, "", c, flags=re.I)
     said = set(words(line)) if line else {"him", "her", "his", "he", "she", "he's", "she's"}
     for pat, rep in FIRST_PERSON:
         c = re.sub(pat, rep, c, flags=re.I)
@@ -265,7 +273,8 @@ class World:
                     continue
                 taken.append((m.start(), m.end()))
                 c = re.search(r"\b(\d+|one|two|three|four|five|six|a|an|some)\s+$", t[:m.start()])
-                c = re.search(r"\b(\d+|one|two|three|four|five|six|a|an|some)\s+(?:\w+\s+)?$", t[:m.start()]) if not c else c
+                # a measure between ("two chunks of iron ore", "a bundle of nails"): the count still stands with it
+                c = re.search(r"\b(\d+|one|two|three|four|five|six|a|an|some)\s+(?:\w+\s+)?(?:of\s+)?$", t[:m.start()]) if not c else c
                 found.append((m.start(), m.end(), i, c.group(1) if c else ""))
         if not found:
             return None, ""
@@ -364,6 +373,13 @@ def check(u, line, ctx, vid, world, player_name, offer):
     r = {"type": rt, "target": (r.get("target") or "").strip(), "content": (r.get("content") or "").strip()}
     if rt == "none" and world.intent(line, "ask_work") and not offer:
         r["type"] = rt = "work"  # the game's own job words ("need any help", "any chores")
+    if rt == "none" and not QUESTION.search(line):
+        # "I'd love to leave this little oak fox with you": giving, whatever the model made of it (a sure sign)
+        m = re.search(r"\b(?:i'?d (?:love|like) to|let me|i want to|i'?m going to|i'?ll|i wanna)\s+(?:leave|give)\s+(?:you\s+|u\s+)?((?:this|that|a|an|my|the|some)\s+(?:[a-z']+\s+){0,2}[a-z']+)", low)
+        if m:
+            r = {"type": "give", "target": "", "content": m.group(1)}
+            rt = "give"
+            notes.append("giving, said outright")
     if rt == "none" and re.search(r"\bi'?ll (?:take|have|buy) (?:a|an|one|two|three|the|\d+)\b", low) and world.item_in(line)[0]:
         # "anyway, i'll take a horseshoe": buying, whatever else the line asks (a sure sign)
         r["type"] = rt = "buy"
@@ -397,6 +413,14 @@ def check(u, line, ctx, vid, world, player_name, offer):
         elif rt in ("buy", "sell", "give") and not (set(words(r["content"])) & lw):
             notes.append("%s of %r: not in the talk, dropped" % (rt, r["content"]))
             r = {"type": "none", "target": "", "content": ""}
+    if r["type"] in ("pass_message", "accompany", "none", "other"):
+        m = re.search(r"\b(\w+)\s+(?:asked|wanted|told|said for)\s+me\s+to\s+(?:tell|let)\s+you\b|\b(\w+)\s+says\s+to\s+tell\s+you\b", line, re.I)
+        sender = world.person_in((m.group(1) or m.group(2)) if m else "", exclude=vid) if m else None
+        if sender is not None:
+            notes.append("word from %s for %s, carried by the traveller: not a message to pass" % (world.name(sender), world.name(vid)))
+            u["carried_from"] = world.name(sender)
+            r = {"type": "none", "target": "", "content": ""}
+            u["kind"] = "statement"
     if r["type"] in ("none", "buy", "sell", "price", "give", "work") and not QUESTION.search(line):
         # "tell garrick hold 5 nails for me": asked outright to tell the other villager something is a message,
         # whatever else the model made of it (a sure sign, like a name said outright)

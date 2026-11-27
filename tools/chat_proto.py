@@ -169,6 +169,12 @@ SLOT_ASK = {"looking_for": r"\bwhy (?:i|did i) (?:came|come|am here|'m here|was 
             "family": r"\bmy (?:family|brother|sister|mother|mum|mom|father|dad|son|daughter|wife|husband|cousin|grandfather|grandmother|grandpa|grandma|uncle|aunt)\b",
             "plans": r"\bwhat i (?:plan|planned|was going) to do\b|\bmy plans?\b",
             "likes": r"\bwhat i (?:like|love|hate)\b|\bmy favou?rite\b|\b(?:i(?:'m| am)?|i was) allergic\b|\ballergic to\b"}
+# facts that are records told, not values: said in the model's own words, never pasted
+TOLD_KINDS = {"ABOUT", "DEALS", "PLANS", "NEWS", "DONE"}
+# of those, the ones whose plain sentence reads as a ledger (what is known of them, news passed on): never the
+# fallback; a deal or a plan said plainly reads as speech ("Yesterday, you sold me 3 iron ore for 9 coins."), and
+# without it a failed reply went out unchecked and flipped who paid whom
+RAW_UNSAYABLE = {"ABOUT", "NEWS"}
 # a question about what the villager knows of the player themselves
 ABOUT_ME = re.compile(r"\babout me\b|\bmy (?:life|past|story|family|brother|sister|work|old job|trade|home)\b|\bwhere i(?:'m| am)? (?:from|live|come from|came from)\b|"
                       r"\bwhat i (?:do|did|used to|told you about me)\b|\bwho i am\b|\bmy name\b", re.I)
@@ -387,7 +393,7 @@ class Villager:
             return ("they want %d coins instead, for the deal on the table (you offered %s). Your price stands: say it "
                     "plainly in your own manner and ask if they'll take it; nothing has changed hands" % (asked, o["text"]))
         things = self.v.world.items_named(line)
-        if len(things) >= 2 and re.search(r"\bfor\b|\b(?:trade|swap|exchange|barter)\b", line.lower()) and rt0 in ("give", "sell", "buy", "price", "none") and not button:
+        if len(things) >= 2 and not button and rt0 in ("give", "sell", "buy", "price", "none") and self.goods_for_goods(line, things):
             # goods for goods: not done; each thing gets the one price that fits it, from the game: what is theirs
             # ("my bread", "give you my ore") what you'd pay; what they want, what you sell it for (round 11: given
             # both of the herb's prices, the model said the wrong one)
@@ -418,19 +424,32 @@ class Villager:
                 return self.give()
             if item:
                 return self.trade("sell", self.v.world.item_names[item] if not qty else "%d %s" % (qty, self.v.world.item_names[item]), line, asked)
-        handing = rt0 == "give" or (u["kind"] in ("statement", "answer", "request") and HANDOVER.search(line) and not QUESTION.search(line))
+        handing = (rt0 == "give" or (u["kind"] in ("statement", "answer", "request") and HANDOVER.search(line))) and not QUESTION.search(line)  # "would you want them?" offers; it does not hand over
         if handing and item_said and not button:
             if o and o["type"] == "sell" and o["item"] == item_said and (asked is None or asked in (o["cost"], o["cost"] // max(1, o["qty"]))):
                 return self.give()  # "here's the two lumps" after agreeing a price: the sale
             if item_said in self.job_items():
                 return self.give(item_said)  # "I brought those two herbs": the job's things, handed over
+        j_ = st["job"]
+        if not button and QUESTION.search(line) and item_said in self.job_items() and j_ and j_["status"] == "accepted" \
+                and self.v.inv.get(item_said, 0) > 0 and rt0 in ("give", "none", "sell"):
+            # "I've got the 2 herbs, want them now?": the job's things offered; yes, hand them over
+            t = self.task(j_["id"])
+            return ("they offer the things for your job (%s) now: say yes and ask them to hand them over; you pay %d "
+                    "coins when they do, no more (nothing has changed hands yet)" % (self.items_text(t["requires"]), t["reward"].get("coin", 0)))
+        if handing and not item_said and not button and HANDOVER.search(line):
+            # "sure, here they are" names nothing: it completes what is open between you, the sale on the table or the
+            # job they agreed to (it had gone out as a gift of one herb)
+            j_ = st["job"]
+            if (o and o["type"] in ("sell", "gift")) or (j_ and j_["status"] == "accepted" and any(self.v.inv.get(i, 0) for i in self.job_items())):
+                return self.give()
         agrees = u["agrees"] if not button else {"accept": "yes", "decline": "no"}.get(button, "none")
         named = item_said or re.search(r"\b(\d+|one|two|three|four|five|six)\b", line.lower())
         if o and o["type"] in ("buy", "sell") and rt0 in ("buy", "sell") and named and not button and not self.names_offer(o, line):
             agrees = "none"  # "I'll take two" after a quote for five: a new ask, quoted again ("yeah deal" is a yes)
         if o and o.get("eclipsed") and agrees != "none" and not button and not self.names_offer(o, line):
             agrees = "none"  # "yep thats right" to the villager's last question, not to the ore sale three lines back
-        if o and agrees != "none" and not button and o["type"] != "job" and asked is not None \
+        if o and agrees != "none" and not button and o["type"] in ("buy", "sell") and asked is not None \
                 and asked not in (o["cost"], o["cost"] // max(1, o["qty"])):
             agrees = "none"  # "ok deal, 1 pair for 8 coins" while charcoal at 4 was on the table: a new ask (a counter, quoted again)
         if o and agrees == "yes" and not button and not consents(line):
@@ -440,9 +459,9 @@ class Villager:
                               THING=self.items_text({o["item"]: o["qty"]}), PRICE=self.price_text(o))
                 return ("they're talking about the deal on the table, but haven't plainly agreed to it: you offered %s, and "
                         "nothing has changed hands yet. Say the terms plainly and ask if they agree" % o["text"])
-        if o and agrees == "yes" and not button and o["type"] != "job" and item_said and item_said != o["item"]:
+        if o and agrees == "yes" and not button and o["type"] in ("buy", "sell") and item_said and item_said != o["item"]:
             agrees = "none"  # "deal!! one herb for five" while bread was quoted: a new ask for the herb
-        if o and agrees in ("yes", "no"):
+        if o and agrees in ("yes", "no") and o["type"] != "gift":  # a gift waits for the handover, not a yes
             st["offer"] = None
             if o["type"] == "job":
                 if agrees == "yes":
@@ -632,9 +651,12 @@ class Villager:
         if nm:
             known.add(nm["value"].lower())
         out = []
-        for w in re.findall(r"\b[A-Z][a-z]{2,}\b", text):
-            lw = w.lower()
-            if lw not in known and lw not in out and lw not in COMMON_CAPS:
+        for m in re.finditer(r"\b[A-Z][a-z]{2,}\b", text):
+            w, lw = m.group(0), m.group(0).lower()
+            # a capital at the start of a sentence is only a capital ("Lucky day!"): a name only where it is mid-sentence
+            if re.search(r"(?:^|[.!?—:;\-\"]\s*)$", text[:m.start()]) and lw not in self.v.world.people:
+                continue
+            if lw not in known and lw.capitalize() not in out and w not in out and lw not in COMMON_CAPS:
                 out.append(w)
         for w in re.findall(r"\b(?:called|named|name is|name's)\s+([a-z]{3,})\b", text.lower()):
             if w not in known and w.capitalize() not in out and w not in COMMON_CAPS:
@@ -693,6 +715,16 @@ class Villager:
         if o and o["type"] in ("buy", "sell") and (item is None or item == o["item"]):
             self.st["offer"] = None
             return self.trade_done(o)
+        if o and o["type"] == "gift" and (item is None or item == o["item"]):
+            self.st["offer"] = None
+            if inv.get(o["item"], 0) < o["qty"]:
+                return "they go to hand over the gift, but they don't have it on them any more: say so lightly"
+            inv[o["item"]] -= o["qty"]
+            self.st["stock"][o["item"]] = self.st["stock"].get(o["item"], 0) + o["qty"]
+            what = self.items_text({o["item"]: o["qty"]})
+            self.moved, self.received = True, [o["item"]]
+            self.mem.add_episode("gave", "The traveller gave you %s as a gift." % what, self.v.day)
+            return "they just gave you %s as a gift (you have it now): thank them in your own way" % what
         if o and o["type"] == "job" and not (self.st["job"] and self.st["job"]["status"] == "accepted"):
             t = self.task(o["id"])
             if any(inv.get(i, 0) < n for i, n in t["requires"].items()):
@@ -773,9 +805,22 @@ class Villager:
         out = ["your name is %s" % p["name"]["value"]] if p["name"] else []
         for slot, vals in p["slots"].items():
             for v in vals[-3:]:
+                if re.search(r"\bunknown\b|\bsomewhere\b|^\W*$", v["value"], re.I):
+                    continue
                 t = re.sub(r"\btheir\b", "your", re.sub(r"\bthey(?:'re| are)\b", "you're", re.sub(r"\bthey\b", "you", self.mem.plain(v["value"]))))
                 out.append(how.get(slot, "%s") % t + ("" if v["source"] == "them" else " (so %s told me)" % v["source"].split()[-1]))
         return "; ".join(out[:5])  # the latest few, not a recital
+
+    def goods_for_goods(self, line, things):
+        """Goods offered against goods: one thing "for" another with nothing but a count or a few words between
+        ("1 herb for 2 loaves of my bread", "my ore and 5 coins for the dagger"), or swap words with two things."""
+        low = norm(line)
+        names = "|".join(re.escape(a) for i in things for a in sorted(set([self.cat[i]["name"]] + self.cat[i].get("aliases", [])), key=len, reverse=True))
+        if re.search(r"\b(?:swap|exchange|barter|trade (?:you|u|my|your|\d|one|two|a))\b", low):
+            return True
+        alt = lambda i: "|".join(re.escape(a) for a in sorted(set([self.cat[i]["name"]] + self.cat[i].get("aliases", [])), key=len, reverse=True))
+        return any(re.search(r"\b(?:%s)\b(?: and (?:\w+ ){0,3}coins?)? for (?:\w+ ){0,4}?(?:%s)\b" % (alt(a), alt(b)), low)
+                   for a in things for b in things if a != b)
 
     def about_them_note(self, line):
         """A question about the player themselves, answered from the records: about one thing ("my grandfather"),
@@ -968,16 +1013,30 @@ class Villager:
 
     def typed_give(self, content, line):
         item, qty = self.find_item(content, line)
+        o = self.st["offer"]
+        if o and o["type"] == "gift" and (item in (None, o["item"])) and not QUESTION.search(line):
+            return self.give()  # "here you go": the gift they offered, as offered
+        j = self.st["job"]
+        if item and item in self.job_items() and j and j["status"] == "accepted" and not QUESTION.search(line):
+            return self.give(item)  # a job's own things handed over are the job, not a gift
+        m = re.search(r"\b(?:like|want|have|take|give you|giving you|spare you|for you,?)\s+(one|two|three|a couple|\d+)\b(?!\s*coins?)", line.lower())
+        if m:  # the count offered, not the count carried ("three loaves ... would you like one": one)
+            qty = {"one": 1, "two": 2, "three": 3, "a couple": 2}.get(m.group(1)) or int(m.group(1))
         offered = QUESTION.search(line) or (re.search(r"\b(?:you can have|for free|if you (?:want|like)|want one|want some)\b", line, re.I)
                                             and not HANDOVER.search(line))
         if item and self.v.inv.get(item, 0) >= qty and offered:
-            # "would you like one?": an offer, not yet a gift; yes or no is theirs to decide (no need if they have plenty)
+            # "would you like one?": an offer, not yet a gift; yes or no is theirs to decide (no need if they have
+            # plenty), and a yes waits for the handover ("here you go", or Give), as a deal does
             have = self.st["stock"].get(item, 0)
             score, reason = self.will("gift", item, 0.5 - 0.15 * have)
             nm = self.cat[item]["name"]
             if score < 0:
                 return ("they offer you %d %s as a gift; you thank them but say no (%s): nothing changes hands"
                         % (qty, nm, "you have plenty of your own" if have >= 2 else reason))
+            self.st["offer"] = {"type": "gift", "item": item, "qty": qty, "cost": 0, "asked_at": len(self.history),
+                                "text": "their gift of %s" % self.items_text({item: qty})}
+            return ("they offer you %s as a gift; you'd gladly take it: say yes and thank them (they haven't handed it "
+                    "over yet)" % self.items_text({item: qty}))
         if item and self.v.inv.get(item, 0) >= qty:
             self.v.inv[item] -= qty
             self.st["stock"][item] = self.st["stock"].get(item, 0) + qty
@@ -1167,7 +1226,10 @@ class Villager:
         if self.st.get("told_name"):
             lines.append("They already know your name.")
         if self.st["offer"]:
-            lines.append("You have just offered %s %s; they haven't said yes or no yet." % (mem.display(), self.st["offer"]["text"]))
+            if self.st["offer"]["type"] == "gift":
+                lines.append("They have offered you %s as a gift; they haven't handed it over yet." % self.items_text({self.st["offer"]["item"]: self.st["offer"]["qty"]}))
+            else:
+                lines.append("You have just offered %s %s; they haven't said yes or no yet." % (mem.display(), self.st["offer"]["text"]))
         mlines, eps = mem.render(meaning, v.day, self.name, past=past)
         if mlines:
             lines += ["", "What you remember (bring it up only when it fits the talk):"] + ["- " + x for x in mlines]
@@ -1282,7 +1344,7 @@ class Villager:
             units = ([self.price(item)] if item in self.sells and (sellv or not buyv) else []) + \
                     ([self.pay_price(item)] if item in self.buys and (buyv or not sellv) else [])
             ok = {n * p for n in range(1, 7) for p in (units or [self.price(item), self.pay_price(item)])}
-            if o and o["type"] != "job":
+            if o and o["type"] in ("buy", "sell"):
                 ok.add(o["cost"])
             ok |= {t["reward"].get("coin", 0) for t in self.jobs if item in t["requires"]}
             ok |= {int(n) for n in re.findall(r"\d+", self.last_note or "")}
@@ -1297,7 +1359,7 @@ class Villager:
                     return "%d coins is not your price for %s (%s): say only the real price" % (v, nm, have)
         ok = {self.price(i) for i in self.sells if i in self.cat} | {self.pay_price(i) for i in self.buys if i in self.cat}
         o, j = self.st["offer"], self.st["job"]
-        if o and o["type"] != "job":
+        if o and o["type"] in ("buy", "sell"):
             ok.add(o["cost"])
         for t in self.jobs:
             ok.add(t["reward"].get("coin", 0))
@@ -1311,7 +1373,7 @@ class Villager:
             if v not in ok:
                 quote = "; ".join("%s %d" % (self.cat[i]["name"], self.price(i)) for i in self.sells if i in self.cat)
                 return ("%d coins is not a price of yours: say only the real prices (you sell: %s each)%s"
-                        % (v, quote or "nothing", "; the deal on the table is %d coins" % o["cost"] if o and o["type"] != "job" else ""))
+                        % (v, quote or "nothing", "; the deal on the table is %d coins" % o["cost"] if o and o["type"] in ("buy", "sell") else ""))
         return None
 
     def check_who(self, reply):
@@ -1322,7 +1384,10 @@ class Villager:
                 before = reply[:m.start()].rstrip().lower()
                 vocative = re.search(r"(?:^|[.!?,;:—-]|\b(?:hello|hi|hey|thanks|thank you|morning|mornin'?|evening|well|ah|"
                                      r"oh|now|look|listen|dear|yes|no|aye|so|right|sorry|welcome|goodbye|bye|night))$", before)
-                if m.group(1) or (m.group(2) and not vocative):
+                # spoken to only when a comma or the end follows the name ("Clara, ..." / "..., Clara."): "Clara paid me"
+                # at the start of a sentence speaks of them
+                addressed = vocative and re.match(r"\s*(?:[,.!?;:—-]|$)", reply[m.start() + len(pn):])
+                if m.group(1) or (m.group(2) and not addressed):
                     return ("you are talking to %s right now: say \"you\" to them, never \"%s ...\" as if they were "
                             "somewhere else" % (pn, pn))
         # the other villager isn't here: never spoken to by name ("Sleep well now, Maren." said to Sam)
@@ -1457,7 +1522,7 @@ class Villager:
             elif hard(reply):  # what is untrue goes, sentence by sentence; a style fault alone is not worth a stub
                 kept = [x for x in re.split(r"(?<=[.!?])\s+", retry) if not hard(x)]
                 reply = " ".join(kept) if kept else self.safe_line(msgs, said)
-        if self.v.facts and self.facts and not blanked:
+        if self.v.facts and self.facts and not blanked and all(not (set(b) & RAW_UNSAYABLE) for _, b in self.facts):
             # the blanks failed: the game's facts in its own plain sentences, and of the model's words only what states
             # no fact of its own (no number, thing, coins, or deal word), so a fact can't come out wrong or backwards
             own = [x for x in re.split(r"(?<=[.!?])\s+", reply) if x and not re.search(
@@ -1466,7 +1531,7 @@ class Villager:
             reply = " ".join([self.vary(t) for t, _ in self.facts] + own[:1])
         # a reply carrying the game's facts was checked against them already (values, numbers, the way round); the
         # claim reader on top misread a past deal told right as goods moving now and dropped it
-        reply, self.claim_faults = (reply, []) if (self.v.facts and self.facts) else self.check_claims(reply, msgs, said)
+        reply, self.claim_faults = (reply, []) if (self.v.facts and self.facts and blanked) else self.check_claims(reply, msgs, said)
         if getattr(self, "asking", None) and "?" in reply:
             self.st["asked"].append(self.asking)  # asked once; not again
         self.history += [("player", line), ("npc", reply)]
@@ -1533,9 +1598,16 @@ class Villager:
             recall.append("deals")
         if "traveller" in recall and "deals" in recall and not (ABOUT_ME.search(line) or any(re.search(rx, low) for rx in SLOT_ASK.values())):
             recall.remove("traveller")
-        if (QUESTION.search(line) or "message" in recall) and not note.startswith(("they ask about ", "they ask you to tell", "you'll tell", "they told you something private")):
+        looks_back = re.search(r"\b(?:remember|recall|forget|forgot|agreed|planned|we said|you said|i said|told you|as we|like we|"
+                               r"supposed to|yesterday|earlier|before|already|last time|the other day|ago|first day|day one|"
+                               r"owe|still|again|did (?:you|we|i|he|she)|didn'?t (?:you|we|i))\b", low)
+        asks_me = ABOUT_ME.search(line) or any(re.search(rx, low) for rx in SLOT_ASK.values())
+        recall = [r_ for r_ in recall if (r_ == "traveller" and (asks_me or looks_back)) or (r_ != "traveller" and looks_back)]
+        if QUESTION.search(line) and not note.startswith(("they ask about ", "they ask you to tell", "you'll tell", "they told you something private")):
             n = self.about_other(line)
-            if n:
+            # once a conversation, unless asked again outright (round 12: "I passed your message to Garrick" on every line)
+            if n and (n not in self.st.setdefault("recalled", []) or re.search(r"\b(?:message|pass(?:ed)?|did (?:you|he|she) (?:tell|say|mention))\b", low)):
+                self.st["recalled"].append(n)
                 out.append(n)
         # what the line asks you to recall or settle about the shared past: answered from the records, never from
         # the model's own idea of it; a live action in the same line (a trade, a handover, a new plan) comes first
@@ -1549,7 +1621,7 @@ class Villager:
             out.append(self.past_dealings(line))
         if "traveller" in recall and "remember about them" not in note and "know of them" not in note and "know their name" not in note:
             out.append(self.about_them_note(line))
-        if "plan" in recall and u["request"]["type"] != "accompany":
+        if "plan" in recall and u["request"]["type"] != "accompany" and not re.search(r"\b(?:let'?s|shall we|how about|make it|instead|why don'?t we|could we|can we)\b", low):
             out.append(self.plans_said())
         if "job" in recall and "job" not in note:
             out.append(self.job_line() or "they ask about a job between you: there is none, and nobody owes anything for one")
@@ -1576,10 +1648,17 @@ class Villager:
                    "DEALS": "what really passed between you, who gave what, said as it is",
                    "ABOUT": "what you know about them, from what they told you",
                    "PLANS": "the plans agreed between you"}
-        listing = "; ".join("[%s] (%s)" % (k, meaning.get(k, k.lower())) for k in blanks)
+        # told facts (what you know of them, the past deals, plans, news) are records: a blank filled with one reads
+        # as a ledger ("your family: older brother, runs the boatyard"), so these are given as what is true, to say in
+        # its own words; values (prices, counts, goods) stay blanks the game fills
+        told = {k: v for k, v in blanks.items() if k in TOLD_KINDS}
+        listing = "; ".join("[%s] (%s)" % (k, meaning.get(k, k.lower())) for k in blanks if k not in told)
         ask = (said + "\n(Answer in your own words and your own manner, one or two sentences, answering everything they "
-               "asked. The game's facts go in as blanks it fills in: %s. Put each blank where it fits your sentence; "
-               "never write a number, price or count yourself.)" % listing)
+               "asked.%s%s)" % (
+                   (" The game's facts go in as blanks it fills in: %s. Put each blank where it fits your sentence; never "
+                    "write a number, price or count yourself." % listing) if listing else "",
+                   (" What is true, to say in your own plain words (keep every number and who did what exactly as it "
+                    "is, add nothing, and don't recite it like a list): %s." % "; ".join(told.values())) if told else ""))
         need = [k for k in blanks if k in ("PRICE", "PAY", "NEWS", "GOT", "LEFT", "STOCK", "DONE", "WARES", "WANTS", "DEALS", "ABOUT", "PLANS")]  # the goods may go unsaid
         names = [o.name.split()[-1].lower() for o in self.v.villagers.values() if o is not self]
 
@@ -1590,9 +1669,13 @@ class Villager:
         player_bought = re.search(r"\byou bought\b|\bit'?s yours\b|\bwill you take it\b", texts)
         way = None
         if player_sold and not player_bought:
-            way = r"\byou bought\b|\bi sold you\b|\byou paid me\b|\bi'?ll sell you\b|\bbought [^.?!]{0,30}from me\b"
+            # and, whatever the words, coins reaching me ("I took your nine coins") is the wrong way round
+            way = r"\byou bought\b|\bi sold (?:you|ye)\b|\byou paid me\b|\bi'?ll sell (?:you|ye)\b|\bbought [^.?!]{0,30}from me\b|\band paid\b(?! you)|" \
+                  r"\b(?:i took|i got|i received|i had|you gave me|you handed me|you paid)\b[^.?!]{0,20}\bcoins?\b"
         elif player_bought and not player_sold:
-            way = r"\byou sold me\b|\bi bought\b|\bi paid you\b|\bi'?d (?:give|pay) you\b|\bhere(?:'s| are) your (?:\d+ )?coins\b"
+            # and coins reaching them is the wrong way round
+            way = r"\byou sold me\b|\bi bought\b|\bi paid (?:you|ye)\b|\bi'?d (?:give|pay) (?:you|ye)\b|\bhere(?:'s| are) your (?:\d+ )?coins\b|" \
+                  r"\b(?:i gave you|i handed you|you got|you took|you received)\b[^.?!]{0,20}\bcoins?\b"
 
         def present(k, r):
             v = blanks[k]
@@ -1607,6 +1690,8 @@ class Villager:
         def fill(r):
             if any(not present(k, r) for k in need):
                 return None
+            if any("[%s]" % k in r for k in told) or re.search(r"\byour (?:work|family|plans|home):|\bas i have it:|\bof you, i know:", r, re.I):
+                return None  # a record pasted, not said
             if "in all" in blanks.get("PRICE", "") and re.search(r"\[PRICE\]\s*(?:each|apiece|a piece|per\b|for each|a (?:loaf|chunk|lump|bundle|bunch|herb|one))", r, re.I):
                 return None  # a total placed as the price of one
             each = re.search(r"in all, (\d+) each", blanks.get("PRICE", ""))
@@ -1710,6 +1795,7 @@ class Villager:
         if self.st["offer"]:
             self.st["offer"] = None  # walking away is not a yes
         self.history = []
+        self.st["recalled"] = []  # a new conversation may ask again
 
 
 class Village:

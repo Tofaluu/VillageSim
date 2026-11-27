@@ -342,3 +342,48 @@ cause A did not appear. The 9 wrong and the main slip, by cause:
 | R7 the player's "my left knee" became "my damp knee" | 1 | The possession check reads the line being answered and any adjectives. |
 | C a past record read as still open | (round 8-9) | Each record in the prompt says whether it is over: settled, declined, done and paid. Measured in eval_recall (with vs without). |
 | matching: "loaves of my bread" was not bread | under R4 | Item names are found with a possessive inside them. |
+
+### Round 12 (brief 11, chatty gossip-lover): 4/10, tags 14 ok / 20 slip / 16 wrong (32% wrong)
+
+A step back. Most of it was **regressions from the round-11 fixes**, which only showed on long, chatty lines with
+several topics:
+- the plain-fact fallback printed raw records ("you're from moved from (unknown); your work: testing neighbors");
+- the swap rule, widened in round 11, fired on any two things and a "for" ("I don't swap goods, only coins");
+- the "tell <villager> ..." rule took the message raw, unresolved ("Garrick told me warn me about a bold fox");
+- recall answers came back on every line, and a new plan was read as an old one;
+- the work backup stored "testing neighbors" as the player's work.
+
+One fault was older: a gift of "one" loaf took all three.
+
+**The cause behind the regressions was the testing.** The scenarios are short lines with one intent each; the blind
+players write long lines with three topics, and routing that passes the scenarios misfires on those. From now on,
+before any blind round, the real player lines of the last rounds are replayed through the code
+(`tools/replay_session.py`), and misfire signs are counted by code (a swap note without a swap, raw record text, a
+sentence repeated in one conversation, goods moved by typed words that aren't a plain yes or a handover). The code
+Gemini played is the baseline.
+
+Fixes:
+- a swap needs goods set against goods, two different things;
+- a told fact (what is known of them, the past deals, plans, news) is never printed raw: if the model's own words
+  fail, the ordinary checked reply stands, with the note;
+- recall answers need a sign that the line looks back, are given once per conversation, and a plan proposal is not a recall;
+- a gift takes the count offered;
+- the "tell" message goes through the same resolving as any message;
+- the work backup takes only plain forms of work;
+- slot values that say nothing are dropped.
+
+A control round (the round-10 code on brief 10) is queued, to separate the brief's effect from the code's.
+
+### Control round: the round-10 code on brief 10 (the round-11 brief and player): 4/10, 31 ok / 13 slip / 10 wrong (18.5%)
+
+Report: `tools/feel_scripts/gemini_control_r10code_1127.md`.
+
+What it separates:
+- **Wrong replies:** 18.5% on the old code against 15% on the new, the same brief and player. Most of the drop from
+  rounds 3-10 was the brief (a gentler player, and a scale by frequency), not the code.
+- **The score:** 4 against 6. The difference is deals and items: the old code still broke them (half of a two-ore
+  deal moved; a gift of a carved fox took a loaf of bread; a sale turned round), and the new code had none.
+
+So the honest reading of round 11's 6: the code fixed deals; free talk improved only a little. Its faults (a message
+from the other villager read as one to pass on; an event before they ever met; a job "done earlier" invented) are a
+test set the fixes have not seen: replayed through the current code, they say whether the causes are fixed.

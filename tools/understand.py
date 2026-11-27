@@ -332,6 +332,9 @@ def check(u, line, ctx, vid, world, player_name, offer):
         if not (set(words(val)) - stop) & (lw - stop):
             notes.append("fact %s=%r dropped (not in the line)" % (f["slot"], val))
             continue
+        if re.search(r"\bunknown\b|\(.*\)|^(?:somewhere|nowhere|here|there)$", val, re.I):
+            notes.append("fact %s=%r dropped (says nothing)" % (f["slot"], val))
+            continue
         if f["slot"] == "from" and re.fullmatch(r"(?:back )?home|away|far away|abroad|elsewhere|somewhere|the road|out there|around", val.lower().strip(" .")):
             notes.append("fact from=%r dropped (no place)" % val)
             continue
@@ -348,8 +351,8 @@ def check(u, line, ctx, vid, world, player_name, offer):
     if not any(f["slot"] == "occupation" for f in facts) and u.get("kind") != "question":
         # the model often drops the work beside a name or a place ("I'm Clara. I kept ledgers in Oakhaven"): one
         # plain form of saying what you do or did, taken as said
-        m = re.search(r"\bi (?:was|am|'m|used to be|work(?:ed)? as|kept|keep|ran|run|made a living as) "
-                      r"((?:a |an )?[a-z]+(?: [a-z]+){0,4}?)(?=\s+(?:in|at|before|until|back|for years|by trade)\b|[.,;!?]|$)", low)
+        m = re.search(r"\bi (?:was an?|am an?|'m an?|used to be an?|work(?:ed)? as an?|kept|ran|made a living as an?) "
+                      r"([a-z]+(?: [a-z]+){0,4}?)(?=\s+(?:in|at|before|until|back|for years|by trade)\b|[.,;!?]|$)", low)
         bad = r"^(?:a |an )?(?:new|here|just|looking|going|from|sorry|fine|good|ok|okay|tired|lost|glad|happy|not|so|very|the|your|traveller|traveler|stranger)\b"
         if m and not re.match(bad, m.group(1)) and not (u["name"] and u["name"].lower() in m.group(1)) \
                 and not line[m.start(1):m.start(1) + 1].isupper():  # "I'm Clara": a name, not work
@@ -361,6 +364,11 @@ def check(u, line, ctx, vid, world, player_name, offer):
     r = {"type": rt, "target": (r.get("target") or "").strip(), "content": (r.get("content") or "").strip()}
     if rt == "none" and world.intent(line, "ask_work") and not offer:
         r["type"] = rt = "work"  # the game's own job words ("need any help", "any chores")
+    if rt == "none" and re.search(r"\bi'?ll (?:take|have|buy) (?:a|an|one|two|three|the|\d+)\b", low) and world.item_in(line)[0]:
+        # "anyway, i'll take a horseshoe": buying, whatever else the line asks (a sure sign)
+        r["type"] = rt = "buy"
+        if not r["content"]:
+            r["content"] = world.item_names[world.item_in(line)[0]]
     if rt == "give" and re.search(r"\b(?:gimme|give me|lemme have|let me have|hand me|i'?ll (?:take|have|get)|i will (?:take|have)|i'?d like)\b", low):
         r["type"] = rt = "buy"
     if rt in ("buy", "none") and re.search(r"\b(?:do you |d'?you |you |u )?(?:want|wanna|would you like|need) to buy (?:a|an|one|some|my|this|these|two|three|\d)\b|\bwanna buy (?:a|an|one|some|my)\b", low):
@@ -398,6 +406,7 @@ def check(u, line, ctx, vid, world, player_name, offer):
         if who is not None:  # "garrick hold 5 nails", "elder maren that...": the name, one word or two
             n = 2 if len(ws) > 2 and world.person_in(ws[1], exclude=vid) == who else 1
             content = re.sub(r"^(?:know\s+)?(?:that\s+)?", "", " ".join(ws[n:]), flags=re.I)
+            content = resolve_message(content, world.name(who), line, world.pron(world.name(who)))
             notes.append("asked outright to tell %s: a message" % world.name(who))
             r = {"type": "pass_message", "target": world.name(who), "content": content}
             u["kind"] = "request"

@@ -86,7 +86,7 @@ def place_directions(places):
 
 
 # "I've already asked Garrick to...": something done off where you were, which only a record can make true
-OFFSTAGE = re.compile(r"\bi(?:'ve| have)? (?:already |just )?(?:asked|told|spoken (?:to|with)|talked to|arranged|set aside|"
+OFFSTAGE = re.compile(r"\bi(?:'ve| have)? (?:already |just )?(?:asked|told|passed|gave|spoken (?:to|with)|talked to|arranged|set aside|"
                       r"sent|made sure|seen to|had a word with)\b", re.I)
 
 
@@ -550,6 +550,10 @@ class Villager:
         is what that needs. Handing over what a quoted sale needs is the yes to it; handing over a job's things before
         saying yes takes the job. "take these 2 ore" while a dagger is quoted is the ore for the job, not the dagger."""
         o, inv = self.st["offer"], self.v.inv
+        if item is not None and item in self.job_items():
+            o = None if o and o["type"] in ("buy", "sell") else o  # "I brought those two herbs": the job, not a quote
+            if self.st["offer"] and self.st["offer"]["type"] in ("buy", "sell"):
+                self.st["offer"] = None
         if o and o["type"] in ("buy", "sell") and (item is None or item == o["item"]):
             self.st["offer"] = None
             return self.trade_done(o)
@@ -648,10 +652,17 @@ class Villager:
         if rt == "price":
             if item in self.sells:
                 have = self.st["stock"].get(item, 0)
+                if have and item not in self.job_items():  # the quote stands as an offer of one (Accept or "deal" buys it)
+                    self.st["offer"] = {"type": "buy", "item": item, "qty": 1, "cost": self.price(item), "asked_at": len(self.history),
+                                        "text": "to sell them 1 %s for %d coins" % (nm, self.price(item))}
                 self.say_fact("%s is %d coins each." % (nm.capitalize(), self.price(item)), THING=nm, PRICE="%d coins each" % self.price(item)) if have \
                     else self.say_fact("I've no %s left to sell." % nm, THING=nm, STOCK="none left")
                 return "they ask the price of %s: %d coins each, and you have %s; say it plainly" % (nm, self.price(item), have or "none left")
             if item in self.buys:
+                if self.v.inv.get(item, 0) > 0 and item not in self.job_items():  # the quote stands as an offer to buy what they have
+                    q = self.v.inv[item]
+                    self.st["offer"] = {"type": "sell", "item": item, "qty": q, "cost": q * self.pay_price(item), "asked_at": len(self.history),
+                                        "text": "to buy %d %s from them for %d coins" % (q, nm, q * self.pay_price(item))}
                 self.say_fact("I don't sell %s, but I pay %d coins each for it." % (nm, self.pay_price(item)), THING=nm, PRICE="%d coins each" % self.pay_price(item))
                 return "they ask about %s: you don't sell it, but you buy it for %d coins each; say so" % (nm, self.pay_price(item))
             return "they ask about %s: you neither sell nor buy it; say so and name no price" % nm
@@ -1328,10 +1339,14 @@ class Villager:
     def check_claims(self, reply, msgs, said):
         """Read the reply back into its claims (tools/claims.py) and check them against the records: one retry with the
         corrections, then any sentence still false is dropped. Returns (reply, what was wrong)."""
-        if not self.v.claims:  # off by default: on the 9B its false alarms made replies stiff (replays, 2026-11-27)
+        # what changed hands and prices, read back in any wording (the full set only with claims=True: on the 9B
+        # its other kinds raised false alarms that made replies stiff, replays 2026-11-27)
+        kinds = claims_mod.KINDS if self.v.claims else ("moved", "prices")
+        every = "|".join(re.escape(a) for i, it in self.cat.items() for a in set(it.get("aliases", []) + [it["name"]]))
+        if not re.search(r"\b(?:%s)\b|\b(?:here|take|yours|hand|handed|have it|got it|paid|pay)\b" % every, reply.lower()):
             return reply, []
         others = [o.name for k, o in self.v.villagers.items() if k != self.vid]
-        read = lambda r: claims_mod.check(claims_mod.read(r, self.name, others, post, self.v.model), self)
+        read = lambda r: claims_mod.check(claims_mod.read(r, self.name, others, post, self.v.model), self, kinds)
         bad = read(reply)
         if not bad:
             return reply, []

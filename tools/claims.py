@@ -63,9 +63,14 @@ def read(reply, speaker, others, post, model):
     return {k: [x for x in c.get(k, []) if isinstance(x, dict)] for k in SCHEMA["properties"]}
 
 
-def check(claims, vil):
-    """The claims that the game's records don't hold, as [(quote, correction)]. vil: the chat_proto Villager."""
+KINDS = ("moved", "prices", "stock", "others", "promises")
+
+
+def check(claims, vil, kinds=KINDS):
+    """The claims that the game's records don't hold, as [(quote, correction)]. vil: the chat_proto Villager.
+    kinds: which kinds to check (the game uses moved and prices: the two a small model reads back reliably)."""
     bad = []
+    claims = {k: (v if k in kinds else []) for k, v in claims.items()}
     w, cat = vil.v.world, vil.cat
     thing = lambda t: "coin" if re.search(r"\bcoins?\b|\bgold\b", (t or "").lower()) and not w.item_in(t or "")[0] \
         else w.item_in(t or "")[0]

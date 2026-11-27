@@ -261,6 +261,19 @@ class World:
             count = later.group(1)
         return item, count
 
+    def items_named(self, text):
+        """Every distinct thing named, each mention read once ("iron dagger" is the dagger, not also iron ore)."""
+        t = norm(text)
+        taken, found = [], set()
+        for a, i in sorted(self.items.items(), key=lambda x: -len(x[0])):
+            for m in re.finditer(r"(?<= )%s(?= )" % re.escape(a), t):
+                if any(s < m.end() and m.start() < e for s, e in taken):
+                    continue
+                taken.append((m.start(), m.end()))
+                if i != "coin":
+                    found.add(i)
+        return sorted(found)
+
     def intent(self, line, kind):
         t = norm(line)
         it = self.intents.get(kind, {})
@@ -332,7 +345,7 @@ def check(u, line, ctx, vid, world, player_name, offer):
     if rt in ("buy", "sell", "price", "give"):
         item, qty = world.item_in(line)
         if not item:  # "I'll take two": the thing was named just before
-            for who, t in reversed(ctx[-2:]):
+            for who, t in sorted(reversed(ctx[-4:]), key=lambda x: x[0] != "player"):
                 item, _ = world.item_in(t)
                 if item:
                     break

@@ -24,7 +24,7 @@ def player_lines(path):
     text = text[text.find("Transcript"):] if "Transcript" in text else text
     start, out = "blacksmith", []
     for raw in text.splitlines():
-        m = re.match(r"^\s*(?:\d+\.\s*)?(?:>|Player>|\$)\s*(.+)$", raw)
+        m = re.match(r"^\s*(?:\d+\.\s*|\[Line \d+\]\s*)?(?:>|Player>|\$)\s*(.+)$", raw)
         if not m:
             continue
         line = m.group(1).strip().strip("`")
@@ -43,9 +43,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("transcript")
     ap.add_argument("--model", default=cp.TIERS["16gb"])
+    ap.add_argument("--claims", action="store_true", help="turn on the claim check (tools/claims.py)")
+    ap.add_argument("--no-facts", action="store_true", help="the model states facts itself (the old way)")
     args = ap.parse_args()
     start, lines = player_lines(args.transcript)
-    v = cp.Village(args.model, args.model, fresh=True)
+    v = cp.Village(args.model, args.model, fresh=True, claims=args.claims, facts=not args.no_facts)
     cur = v.villagers[start]
     print("== replay of %s (%d lines), %s, starting with %s\n" % (os.path.basename(args.transcript), len(lines), args.model, cur.name))
     for n, line in enumerate(lines, 1):
@@ -71,6 +73,8 @@ def main():
         print("%d. you> %s\n   %s> %s" % (n, line, cur.name, reply))
         if L.get("moved_text"):
             print("   (%s)" % L["moved_text"])
+        for q, c in L.get("claim_faults") or []:
+            print("   [claim fixed: \"%s\" -> %s]" % (q, c))
         if L.get("note"):
             print("   [decided: %s]" % L["note"])
         print("   [inv: %s]" % ", ".join("%s x%d" % (k, c) for k, c in v.inv.items() if c))

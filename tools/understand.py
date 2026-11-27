@@ -71,7 +71,8 @@ Fields:
   price (asks what something costs) | give (the traveller hands or offers {villager} something) | pass_message
   (tell someone else something: target = who, by name; content = the whole message as it should be passed on,
   with "my name", "him", "her" filled in: "keep an eye out for the traveller's brother Elric, tall with red hair") |
-  accompany (go somewhere with them: target = where) | keep_secret (asks {villager} not to tell: content = the
+  accompany (go somewhere with them, now or later: target = where; content = what for and when, "to look at the
+  glowing mushroom, tomorrow morning") | keep_secret (asks {villager} not to tell: content = the
   secret) | other (anything else, like asking {villager} to pretend or play a role) | none.
   For buy, sell, price and give, content = the thing, with how many ("2 horseshoes"). "" when not needed.
 - agrees: yes or no only when the line answers an offer or a yes/no question {villager} just made; else none.
@@ -139,6 +140,41 @@ WORK_WORDS = {"work", "job", "jobs", "help", "chore", "chores", "task", "tasks",
 APOLOGY = re.compile(r"\b(?:sorry (?:about|for|man|mate|dude|bro)|(?:i'?m|im|so|really|very) sorry|sorry,? i\b|my bad|didn'?t mean (?:it|that|to)|forgive me|i apologi[sz]e|i was (?:rude|wrong|out of line|mean))\b", re.I)
 INSULT_AT_YOU = re.compile(r"\b(?:you'?re|ur|you are|you)\b.*\b(?:idiot|stupid|useless|fool|junk|worthless|ugly|dumb|annoying|liar|pathetic)", re.I)
 PRONOUNS = {"him", "her", "them", "he", "she", "they", "someone", "the other villager", "other villager", "everyone"}
+
+
+ASKED_ABOUT_TOLD = re.compile(r"\b(?:did|have|has|had)\s+(?:you|she|he|they|\w+)\s+(?:\w+\s+)?(?:tell|told|pass|passed|mention|mentioned|say|said|give|gave)\b", re.I)
+ASK_TO_TELL = re.compile(r"\b(?:can|could|would|will|pls|please|plz)\s+(?:you\s+)?(?:\w+\s+)?(?:tell|let|pass|say|mention|give)\b|^\s*(?:tell|let|pass)\b", re.I)
+FIRST_PERSON = [(r"\bi'm\b|\bim\b|\bi am\b", "the traveller is"), (r"\bi'll\b|\bi will\b", "the traveller will"),
+                (r"\bi've\b|\bi have\b", "the traveller has"), (r"\bi'd\b", "the traveller would"),
+                (r"\bmyself\b", "the traveller"), (r"\bmy\b", "the traveller's"), (r"\bmine\b", "the traveller's"),
+                (r"\bme\b", "the traveller"), (r"\bi\b", "the traveller")]
+THIRD_S = {"owe": "owes", "have": "has", "want": "wants", "need": "needs", "like": "likes", "love": "loves", "hate": "hates",
+           "know": "knows", "think": "thinks", "miss": "misses", "live": "lives", "go": "goes", "come": "comes", "say": "says",
+           "hope": "hopes", "wish": "wishes", "mean": "means", "do": "does", "am": "is", "was": "was", "can": "can"}
+NOT_A_THING = r"(?:a|an|the|to|that|and|about|for|if|when|i|we|you|they|he|she|it|some|this|again|soon|now|today|tomorrow|later|so|too|know|is|was)"
+
+
+def resolve_message(content, target, line=""):
+    """A message as it should arrive, with no one's pronouns left in it: the sender's "I/my" becomes the traveller
+    (the game puts in their name on delivery), and the player's own "him/her/his" in a message for someone is that
+    someone ("tell Garrick i owe him a loaf": "the traveller owes Garrick a loaf"). Only pronouns the player said are
+    read this way: one the model wrote may mean the player."""
+    c = content
+    said = set(words(line)) if line else {"him", "her", "his", "he", "she", "he's", "she's"}
+    for pat, rep in FIRST_PERSON:
+        c = re.sub(pat, rep, c, flags=re.I)
+    c = re.sub(r"\bthe traveller (\w+)\b", lambda m: "the traveller " + THIRD_S.get(m.group(1).lower(), m.group(1)), c)
+    if target:
+        short = target.split()[-1]
+        sub = lambda pat, rep, c, w: re.sub(pat, rep, c, flags=re.I) if said & w else c
+        c = sub(r"\bhis\b", short + "'s", c, {"his"})
+        c = sub(r"\bher\b(?=\s+(?!%s\b)[a-z])" % NOT_A_THING, short + "'s", c, {"her"})
+        c = sub(r"\bhim\b", short, c, {"him"})
+        c = sub(r"\bher\b", short, c, {"her"})
+        if not re.search(r"\b(?:brother|sister|mother|father|son|daughter|wife|husband|friend|uncle|aunt|cousin|man|woman)\b", c, re.I):
+            c = sub(r"\b(?:he|she)'s\b", short + " is", c, {"he's", "she's"})
+            c = sub(r"\b(?:he|she)\b", short, c, {"he", "she"})
+    return c
 
 
 def find_name(line):
@@ -263,6 +299,10 @@ def check(u, line, ctx, vid, world, player_name, offer):
     if r["type"] == "keep_secret" and not r["content"]:
         m = re.search(r"(?:that|:)\s+(.+?)\.?$", u.get("meaning") or "")
         r["content"] = m.group(1) if m else (u.get("meaning") or line)
+    if r["type"] == "pass_message" and ASKED_ABOUT_TOLD.search(line) and not ASK_TO_TELL.search(line):
+        notes.append("asks whether a message was passed: a question, not a new message")  # "did you tell him?"
+        r = {"type": "none", "target": "", "content": ""}
+        u["kind"] = "question"
     if r["type"] == "pass_message":
         # the target is a person: "him" means the one just named; the content must exist; "my name" is filled in
         who = world.person_in(r["target"], exclude=vid) if r["target"] else None
@@ -293,7 +333,20 @@ def check(u, line, ctx, vid, world, player_name, offer):
         name = player_name or u["name"]
         if name and ("name" in r["content"].lower() or (not r["content"] and "name" in lw)) and \
                 (name.lower() in r["content"].lower() or re.search(r"\b(?:my|their|his|her|the traveller's) name\b", r["content"].lower() + " " + low)):
-            r["content"] = "the traveller's name is %s" % name  # "tell him my name": one form, so the game can act on it
+            # "tell him my name": one form, so the game can act on it; whatever else the message says is kept too
+            # ("tell her my name is Pip and I brought bread")
+            rest = re.sub(r"\b(?:the traveller's|their|my|his|her)\s+name\s*(?:is|'s)\s+\w+\s*(?:[,;]|\band\b)?\s*", "",
+                          r["content"], flags=re.I).strip(" ,;.")
+            rest = re.sub(r"^(?:that\s+)?(?:they|i|he|she)\b", "the traveller", rest, flags=re.I)  # the one just named
+            stopw = {name.lower(), "the", "traveller", "traveller's", "is", "and", "that", "name", "called", "their", "my"}
+            extra = set(words(rest)) - stopw
+            tail = re.search(r"\bname(?:'s| is)\s+\w+,?\s+and\s+(?:that\s+)?(.+?)\W*$", low)
+            if not (extra & lw) and tail:  # the model kept only the name: the rest is in the line itself
+                rest = re.sub(r"^(?:they|i)\b", "the traveller", tail.group(1))
+                extra = set(words(rest)) - stopw
+            r["content"] = "the traveller's name is %s" % name
+            if extra and (extra & lw):
+                r["content"] += "; " + resolve_message(rest, r["target"], line)
         elif r["content"] and not r["content"].startswith("the traveller said:"):  # it must come from what was said
             filler = {"tell", "him", "her", "them", "what", "know", "let", "say", "said", "that", "the", "a", "to", "you",
                       "they", "are", "is", "called", "i", "me", "my", "could", "can", "would", "also", "please", "he", "she"}
@@ -301,6 +354,8 @@ def check(u, line, ctx, vid, world, player_name, offer):
             if not (set(words(r["content"])) - filler) & (said - filler):
                 notes.append("message %r is not in what was said" % r["content"])
                 r["content"] = ""
+            else:
+                r["content"] = resolve_message(r["content"], r["target"], line)
         if r["target"] and not r["content"] and u.get("kind") not in ("question", "confused") and not QUESTION.search(line)                 and not CONFUSED.search(line):
             notes.append("message without content: asking again (the game looks up what was asked before)")
         elif not r["content"] or not r["target"]:

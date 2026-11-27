@@ -7,7 +7,7 @@
 import os, socket, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TOOLS = os.path.dirname(HERE)
+TOOLS = os.environ.get("VILLAGE_TOOLS", os.path.dirname(HERE))  # set it when this folder is copied out of the repo
 STATE = os.path.join(HERE, "state.json")
 PORT = 47613
 PROMPT = "you> "

@@ -153,3 +153,35 @@ things per line, buttons at "wrong" moments) and found real faults. Fix list (ge
 
 After fixing: turn the session into a scenario file (new, not tuned on), run the old suites, then a **second blind run
 with a fresh brief and a different player style** before telling the owner it is ready. PTC stays blocked until then.
+
+### The fixes (Claude, 2026-11-26 night)
+
+The session became `tools/feel_blind1126.json` (9 scenarios, written before the fixes; `test_feel.py` now also checks
+`inv`, what the player really carries, and `nonote`). Before the fixes: 42/51. Each fix is a general rule:
+
+1. **Offers follow the game's state.** An open offer is *eclipsed* once the player moves on to another ask; a later
+   "yep" counts for it only if the line points back at it (its thing, its price, "the deal", "the job"), and step 1 is
+   no longer told about it. Give (button or "here's the two lumps", "I brought those herbs") completes whatever is open:
+   a quoted sale, an accepted job, or an offered job not yet accepted (taken and finished at once). A reply may not say
+   anything changed hands unless the game moved it this line, and may not speak of a job or debt when there is none
+   (the prompt says so too: "There is no job between you and them, and they owe you nothing"). A declined job is let go.
+2. **Messages are stored with no one's pronouns.** The player's "I/my" becomes the traveller (their name on delivery),
+   and the player's own "him/her/his" is the person it is for: "tell Garrick i owe him a loaf" arrives as "Pip owes you a
+   loaf". A name message keeps everything else it said ("my name is Pip and I brought bread"). The sender remembers
+   passing it on ("did you tell him?" is a question about that, not a new message, and is answered from the record).
+3. **Who's who.** The prompt names the person in front of them ("speak to them as you"); a reply that speaks of them by
+   name in the third person, or calls their sore knee its own (anything the player called "my X"), is retried.
+4. **Plans are records.** "Come with me to the creek tomorrow morning" is decided now (work hours, traits, mood) and kept
+   as a plan (what, where, day, time of day), recalled until it is due and as missed after; a refusal is recalled too.
+   Villagers no longer make plans or promises of their own.
+5. **Smaller:** stage directions stripped; a sentence cut off by the length limit dropped; a lead-in ("As for room for a
+   baker here?") never left as the whole answer; calling the villager by name means they know it (no re-introduction);
+   no big sums; modern words (`MODERN` in chat_proto.py) retried unless quoted back; a refusal says why. "lump(s)"
+   is iron ore in `data/items.json`.
+
+Results (qwen3.5 9B both steps): blind scenarios 42/51 before -> 152/153 (3 runs) and 100/102 (2 runs, final code;
+the two misses are wording: "near my cottage" about where herbs grow, "the one from yesterday" without the name).
+Old suites: feel_cases back to its level (herb job 18/18 after "20 coins?" on a job offer stopped counting as a new
+trade; "name passed to Garrick" 16/18 and "memory that matters" 18/18 on the final code), feel_heldout 66/66; step 1
+97/103 tuned (98 before), 48/50 held-out (47), 28/30 fresh (26). Next: the second blind run (`tools/blind_playtest/prompt2.txt`:
+a patient, in-character player over three days), then PTC.

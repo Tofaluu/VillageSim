@@ -17,6 +17,9 @@ Records, per person the villager knows (the player is "player"):
   rel       {trust, warmth, familiarity}   moved by episodes through the villager's own traits
 plus, per villager: promises [{to_whom, what, kind, state, day}] and decisions [{type, target, content, outcome, day}]
 (a refusal stands for the day: asking again does not re-roll it).
+Messages are stored with nobody's pronouns in them ("the traveller owes Garrick a loaf"); the listener hears them as
+"Pip owes you a loaf", and the sender remembers passing them on. Plans (kind "plan" promises) keep what, where and when,
+and are recalled until the day is past (then as missed).
 """
 import math
 import re
@@ -110,8 +113,10 @@ class Memory:
                     e["feeling"] = "forgiven" if self.t["temper"] < 0.6 else "still sore, but let it go"
         return ep
 
-    def promise(self, kind, to_whom, what, day):
+    def promise(self, kind, to_whom, what, day, **extra):
+        """kind: pass_message (to_whom, what), keep_secret (what), plan (what, where, due_day, due_period)."""
         pr = {"kind": kind, "to_whom": to_whom, "what": what, "state": "open", "day": day}
+        pr.update(extra)
         self.s["promises"].append(pr)
         return pr
 
@@ -139,6 +144,9 @@ class Memory:
     def overnight(self, day):
         """Tidy, in code: details fade (small episodes are forgotten after a few days), feelings stay in the
         relationship, repeated gifts fold into one line. No model rewrites anything, so who-did-what can't flip."""
+        for pr in self.s["promises"]:
+            if pr["kind"] == "plan" and pr["state"] == "open" and pr["due_day"] < day:
+                pr["state"] = "missed"  # the day came and went: they remember they were meant to go
         for p in self.s["people"].values():
             keep = []
             for e in p["episodes"]:
@@ -241,19 +249,58 @@ class Memory:
         outsiders = self.outsiders(who)
         if outsiders:
             lines.append("People you have never met or seen, and know only from what %s told you: %s." % (nm, "; ".join(outsiders)))
-        prom = [pr for pr in self.s["promises"] if pr["state"] == "open"]
-        for pr in prom:
-            what = pr["what"].replace("the traveller's", "their").replace("the traveller", "they")
+        named = lambda t: self.plain(t, who)
+        for pr in self.s["promises"]:
+            what = named(pr["what"])
+            recent = day - pr.get("done_day", pr["day"]) <= 3
             if pr["kind"] == "pass_message":
-                lines.append("You promised them you would tell %s: %s (not done yet)." % (pr["to_whom"], what))
-            else:
-                lines.append("You promised them to keep this to yourself: %s." % what)
+                if pr["state"] == "open":
+                    lines.append("You promised %s you would tell %s: %s (not done yet)." % (nm, pr["to_whom"], what))
+                elif pr["state"] == "kept" and recent:
+                    lines.append("%s you passed on %s's message to %s, as you promised: %s. It is done."
+                                 % (self.when(pr.get("done_day", pr["day"]), day).capitalize(), nm, pr["to_whom"], what))
+                elif pr["state"] == "moot" and recent:
+                    lines.append("%s you went to tell %s %s's name, but %s already knew it." % (
+                        self.when(pr.get("done_day", pr["day"]), day).capitalize(), pr["to_whom"], nm, pr["to_whom"].split()[-1]))
+            elif pr["kind"] == "keep_secret" and pr["state"] == "open":
+                lines.append("You promised %s to keep this to yourself: %s." % (nm, what))
+            elif pr["kind"] == "plan" and (pr["state"] == "open" or (pr["state"] == "missed" and day - pr["due_day"] <= 2)):
+                due = "today" if pr["due_day"] == day else self.when(pr["due_day"], day) if pr["due_day"] < day else \
+                    "tomorrow" if pr["due_day"] == day + 1 else "in %d days" % (pr["due_day"] - day)
+                agreed = self.when(pr["day"], day)
+                if pr["state"] == "missed":
+                    lines.append("%s %s you were to go with %s to %s, as you had agreed %s (%s). You did not go." % (
+                        due.capitalize(), pr["due_period"], nm, pr["where"], agreed, what))
+                else:
+                    at = ("tonight" if pr["due_period"] == "night" else "this " + pr["due_period"]) if due == "today" \
+                        else "%s %s" % (due, pr["due_period"])
+                    lines.append("A plan you agreed to %s: go with %s to %s %s (%s)." % (agreed, nm, pr["where"], at, what))
+        for d in self.s["decisions"]:
+            if d["type"] == "plan" and d["outcome"] == "no" and day - d["day"] <= 2:
+                lines.append("%s %s asked you to go with them to %s (%s); you said no (%s)." % (
+                    self.when(d["day"], day).capitalize(), nm, d["target"], named(d["content"]), d["reason"]))
         heard = self.s.get("heard", [])
         for h in heard[-3:]:
             if h.get("about") == who and day - h["day"] <= 3:
-                text = h["text"].replace("the traveller's", "their").replace("The traveller's", "Their")
+                text = self.to_you(named(h["text"]), villager)
                 if h.get("kind") == "message":  # who asked whom to tell whom, spelled out: small models flip it otherwise
                     lines.append("%s, %s gave you a message from %s: %s." % (self.when(h["day"], day).capitalize(), h["from"], nm, text))
                 else:
                     lines.append("%s, %s told you about %s: %s" % (self.when(h["day"], day).capitalize(), h["from"], nm, text))
         return lines, eps
+
+    def plain(self, text, who="player"):
+        """A record in the words a reply needs: the traveller by the name you know them by, or 'they'."""
+        p = self.person(who)
+        if p["name"]:
+            n = p["name"]["value"]
+            return re.sub(r"\b[Tt]he traveller\b", n, text)
+        return re.sub(r"\b[Tt]he traveller\b", "they", re.sub(r"\b[Tt]he traveller's\b", "their", text))
+
+    @staticmethod
+    def to_you(text, villager):
+        """A message as its listener hears it: 'Pip owes Garrick a loaf' to Garrick is 'Pip owes you a loaf'."""
+        for n in sorted({villager, villager.split()[-1]}, key=len, reverse=True):
+            text = re.sub(r"\b%s's\b" % re.escape(n), "your", text)
+            text = re.sub(r"\b%s\b" % re.escape(n), "you", text)
+        return text

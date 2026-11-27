@@ -65,6 +65,30 @@ def two_sentences(text):
     return " ".join(parts[:2])
 
 
+LEAD_IN = re.compile(r"^(?:and\s+)?(?:as for|as to|about|regarding|now,? as for)\b.*\?$", re.I)
+
+
+def tidy(text, cut=False):
+    """Spoken words only, at most two whole sentences: no *stage directions*, no sentence cut off by the length
+    limit, and a lead-in ("As for room for a baker here?") never left standing alone as if it were the answer."""
+    t = re.sub(r"\*[^*]*\*", " ", text.strip().strip('"')).replace("*", "")
+    t = re.sub(r"^\([^)]*\)\s*", "", t)
+    t = re.sub(r"\s+", " ", t).strip()
+    parts = [p for p in re.split(r"(?<=[.!?])\s+", t) if p]
+    if cut and len(parts) > 1 and not re.search(r"[.!?][\"')]*$", parts[-1]):
+        parts = parts[:-1]
+    out = []
+    for p in parts:
+        if out and LEAD_IN.match(out[-1]):
+            out[-1] = out[-1] + " " + p
+        else:
+            out.append(p)
+    out = out[:2]
+    if len(out) > 1 and LEAD_IN.match(out[-1]):
+        out = out[:-1]
+    return " ".join(out)
+
+
 def noise(*keys):
     """A fixed draw in [-0.5, 0.5) from the keys: the same ask on the same day gets the same mood, no two days alike."""
     h = hashlib.sha256("|".join(str(k) for k in keys).encode()).digest()
@@ -95,6 +119,24 @@ COMMON_CAPS = {"the", "traveller", "traveler", "they", "their", "he", "she", "it
                "that", "there", "then", "thanks", "thank", "sorry", "good", "morning", "evening", "night", "lol", "cool",
                "maybe", "please", "just", "not", "never", "nothing", "anything", "something", "everyone", "someone",
                "spring", "summer", "autumn", "winter", "monday", "coast", "north", "south", "east", "west", "village"}
+# the player handing things over in words ("here's the two lumps", "I brought those herbs")
+HANDOVER = re.compile(r"\bhere(?:'s|s| is| are| you go| they are)\b|\bhere,|^\s*here\b|\bbrought\b|\btake (?:these|them|this|it)\b|\bhand(?:ing)? (?:you|over|them|it)\b", re.I)
+# a reply saying something changed hands: only true when the game just moved it
+CLAIMS = re.compile(r"\bhere(?:'s| is| are),? (?:your|the|take)\b|\btake (?:these|this|them|your)\b|\b(?:i'?ve|i have|i) (?:just )?"
+                    r"(?:given|paid|handed) you\b|\byou'?ve earned your\b|\bdeal (?:closed|done)\b|\b(?:it'?s|all) settled\b|"
+                    r"\bcoins? in your hand\b|\b(?:on|onto) the (?:bench|anvil|counter)\b|\bpaid you\b", re.I)
+# a reply speaking of a job between you: only true when there is one
+JOB_CLAIM = re.compile(r"\byour job\b|\byou(?:'ve| have)(?: got)? a job\b|\bthe job you\b|\byou agreed to bring\b|"
+                       r"\byou(?:'ll| will) bring me\b|\b(?:still )?waiting on (?:you|your|that|the)\b|\byou owe me\b", re.I)
+# words from the player's world, not the village's (a reply may quote the player's word back, in quotes)
+MODERN = {"flake", "flaking", "flaked", "flaky", "amnesia", "stressed", "vibe", "vibes", "awesome", "bro", "dude", "guys",
+          "lol", "totally", "literally", "basically", "chill", "toxic", "trauma", "anxiety", "therapy", "mindset",
+          "multitask", "feedback", "prompt", "prompts", "chatbot", "computer", "phone", "internet", "online", "email",
+          "npc", "glitch", "random", "update", "ngl", "tbh"}
+MODERN_PHRASES = re.compile(r"\bshort[- ]term\b|\bmemory loss\b|\bmental health\b|\bno worries\b|\bmy bad\b", re.I)
+THEIR_THINGS = r"(?:bad |sore |old |poor |aching |stiff |hurt |injured )?([a-z]+)"
+NOT_THINGS = {"name", "way", "own", "word", "words", "mind", "god", "dear", "lord", "apologies", "friend", "time", "day",
+              "thanks", "life", "best", "turn", "self", "goodness", "word", "place", "home", "village", "advice"}
 TIERS = {"16gb": "qwen3.5:9b-q4_K_M", "8gb": "qwen3:4b-instruct-2507-q4_K_M"}
 TRADE_WORDS = {"sell", "sells", "buy", "buying", "trade", "wares", "price", "prices", "cost", "costs", "coins", "coin",
                "make", "makes", "goods", "shop", "much", "selling", "forge", "smith", "craft"}
@@ -208,25 +250,43 @@ class Villager:
         return out
 
     def offer_text(self):
+        """The offer step 1 reads a yes or no against; once the talk has moved on to another ask, none."""
         o = self.st["offer"]
-        return o["text"] if o else None
+        return o["text"] if o and not o.get("eclipsed") else None
 
     # ------------------------------------------------------------ 2. decide: code, from what was understood
     def decide(self, u, line, button=None):
         """Returns the note for the reply ('what just happened'), or ''. Every game change happens here."""
         day, mem, st, inv = self.v.day, self.mem, self.st, self.v.inv
         o = st["offer"]
+        rt0 = u["request"]["type"]
         if o:  # an offer lapses after three lines about something else (asking about it keeps it open)
             o["idle"] = 0 if u["kind"] in ("question", "confused", "answer") or u["agrees"] != "none" else o.get("idle", 0) + 1
             if o["idle"] >= 3:
                 st["offer"] = o = None
-        # buttons and answers to an open offer come first
+        item_said = self.v.world.item_in(line)[0]
+        if o and not button and (rt0 in ("pass_message", "keep_secret", "accompany", "other") or
+                                 (rt0 in ("buy", "sell", "price") and item_said and not self.names_offer(o, line))):
+            o["eclipsed"] = True  # the talk moved on to another ask: a later "yep" answers that, not this offer
+        if o and o["type"] == "job" and not o.get("eclipsed") and rt0 in ("price", "buy", "sell") and not item_said and not button:
+            # "20 coins?" while a job is on offer: about the job's pay, not a trade
+            return ("they ask about the job you offered: bring you %s, and you pay %s; say it plainly and ask if they'll do it"
+                    % (o["want"], o["text"].rsplit(" for ", 1)[-1]))
+        # buttons, handovers and answers to an open offer come first
         if button == "give":
-            return self.give_job()
+            return self.give()
+        handing = rt0 == "give" or (u["kind"] in ("statement", "answer", "request") and HANDOVER.search(line) and not QUESTION.search(line))
+        if handing and item_said and not button:
+            if o and o["type"] == "sell" and o["item"] == item_said:
+                return self.give()  # "here's the two lumps" after agreeing a price: the sale
+            if item_said in self.job_items():
+                return self.give()  # "I brought those two herbs": the job's things, handed over
         agrees = u["agrees"] if not button else {"accept": "yes", "decline": "no"}.get(button, "none")
-        named = self.v.world.item_in(line)[0] or re.search(r"\b(\d+|one|two|three|four|five|six)\b", line.lower())
-        if o and o["type"] in ("buy", "sell") and u["request"]["type"] in ("buy", "sell") and named and not button:
+        named = item_said or re.search(r"\b(\d+|one|two|three|four|five|six)\b", line.lower())
+        if o and o["type"] in ("buy", "sell") and rt0 in ("buy", "sell") and named and not button:
             agrees = "none"  # "I'll take two" after a quote for five: a new ask, quoted again ("yeah deal" is a yes)
+        if o and o.get("eclipsed") and agrees != "none" and not button and not self.names_offer(o, line):
+            agrees = "none"  # "yep thats right" to the villager's last question, not to the ore sale three lines back
         if o and agrees in ("yes", "no"):
             st["offer"] = None
             if o["type"] == "job":
@@ -235,7 +295,8 @@ class Villager:
                     mem.add_episode("agreed_job", "The traveller agreed to bring you %s." % o["want"], day)
                     return "they said yes to your job: thank them and say plainly what to bring you (%s)" % o["want"]
                 mem.add_episode("declined_job", "The traveller turned down your job (%s)." % o["want"], day)
-                return "they turned your job down: take it in your own way"
+                return ("they said no to your job: that is fine with you; let it go (don't ask again, and don't tell them "
+                        "to do it anyway)")
             if o["type"] in ("buy", "sell"):
                 if agrees == "no":
                     return "they don't want the deal after all: fine"
@@ -253,7 +314,7 @@ class Villager:
         if rt == "keep_secret":
             return self.keep_secret(r["content"])
         if rt == "accompany":
-            return self.accompany(r["target"])
+            return self.accompany(r["target"], r["content"], line, u["meaning"])
         if u["kind"] == "question" and re.search(r"\b(?:my|their|the traveller's) name\b", u["meaning"] + " " + line.lower()) \
                 and not re.search(r"\byour name\b", line.lower()):
             nm = mem.person()["name"]
@@ -269,14 +330,27 @@ class Villager:
                     break
             if other:
                 oname = self.v.world.name(other)
+                short = oname.split()[-1]
+                mine = []  # what you did with their messages for that person: "did you tell him?"
+                for pr in mem.s["promises"]:
+                    if pr["kind"] != "pass_message" or pr["to_whom"] != oname:
+                        continue
+                    what = mem.plain(pr["what"])
+                    if pr["state"] == "kept":
+                        mine.append('you DID pass on their message to %s, %s: "%s"' % (short, mem.when(pr.get("done_day", pr["day"]), day), what))
+                    elif pr["state"] == "moot":
+                        mine.append("you went to tell %s their name, but %s already knew it" % (short, short))
+                    elif pr["state"] == "open":
+                        mine.append('you promised to tell %s "%s" but haven\'t seen %s since' % (short, what, short))
                 told = []
                 nm = mem.person()["name"]
                 if nm and nm["source"] == oname:
                     told.append("their name (%s), because they asked %s to tell you" % (nm["value"], oname.split()[-1]))
-                told += [h["text"].replace("the traveller's", "their") for h in mem.s.get("heard", []) if h["from"] == oname]
+                told += [Memory.to_you(mem.plain(h["text"]), self.name) for h in mem.s.get("heard", []) if h["from"] == oname]
+                said = "; ".join(mine) + "; " if mine else ""
                 if told:
-                    return "they ask about %s: all %s has told you about them is %s" % (oname, oname.split()[-1], "; ".join(told))
-                return "they ask about %s: %s hasn't told you anything about them" % (oname, oname.split()[-1])
+                    return "they ask about %s: %sall %s has told you about them is %s" % (oname, said, short, "; ".join(told))
+                return "they ask about %s: %s%s hasn't told you anything about them" % (oname, said, short)
         strangers = self.strangers(line + " " + u["meaning"])
         if strangers and u["kind"] in ("statement", "answer", "question"):
             return ("they talk about %s: you have never met or seen %s; you know only what they tell you"
@@ -325,6 +399,41 @@ class Villager:
         return ("they ask for work. You have exactly one job: bring you %s, for %d coins (%s). Offer that job, nothing "
                 "else, and ask if they'll do it" % (want, pay, why))
 
+    def job_items(self):
+        """The things the job between you needs: the accepted one, or the one just offered."""
+        j, o = self.st["job"], self.st["offer"]
+        if j and j["status"] == "accepted":
+            return self.task(j["id"])["requires"]
+        if o and o["type"] == "job":
+            return self.task(o["id"])["requires"]
+        return {}
+
+    def names_offer(self, o, line):
+        """Does the line point back at this offer (its thing, its price, 'the deal', 'the job')?"""
+        low = line.lower()
+        items = self.task(o["id"])["requires"] if o["type"] == "job" else {o["item"]: o["qty"]}
+        if self.v.world.item_in(line)[0] in items:
+            return True
+        nums = {str(o.get("cost", "")), str(o.get("qty", ""))} - {""}
+        return bool(re.search(r"\b(?:deal|job|trade|offer|price|work)\b", low) or set(re.findall(r"\d+", low)) & nums)
+
+    def give(self):
+        """The Give button, or the things handed over in words: it completes whatever is open between you. Handing
+        over what a quoted sale needs is the yes to it; handing over a job's things before saying yes takes the job
+        and finishes it at once."""
+        o, inv = self.st["offer"], self.v.inv
+        if o and o["type"] in ("buy", "sell"):
+            self.st["offer"] = None
+            return self.trade_done(o)
+        if o and o["type"] == "job" and not (self.st["job"] and self.st["job"]["status"] == "accepted"):
+            t = self.task(o["id"])
+            if any(inv.get(i, 0) < n for i, n in t["requires"].items()):
+                return ("they want to hand over what your job needs, but they don't have all of %s on them: say so "
+                        "(the job is still theirs if they want it)" % self.items_text(t["requires"]))
+            self.st["offer"] = None
+            self.st["job"] = {"id": o["id"], "status": "accepted", "day": self.v.day}
+        return self.give_job()
+
     def give_job(self):
         j, inv = self.st["job"], self.v.inv
         if not (j and j["status"] == "accepted"):
@@ -338,6 +447,7 @@ class Villager:
         pay = t["reward"].get("coin", 0)
         inv["coin"] = inv.get("coin", 0) + pay
         j.update(status="done", day=self.v.day)
+        self.moved = True
         self.mem.add_episode("job_done", "The traveller did a job for you: the traveller brought you %s, and you, %s, paid the traveller %d coins for it."
                              % (self.items_text(t["requires"]), self.name.split()[-1], pay), self.v.day)
         return ("they just handed you %s for your job, and you have already paid them %d coins: it's done and paid; "
@@ -398,7 +508,11 @@ class Villager:
             inv["coin"] -= o["cost"]
             inv[o["item"]] = inv.get(o["item"], 0) + o["qty"]
             stock[o["item"]] -= o["qty"]
+            self.moved = True
             return "the deal is done: you handed them %d %s and they paid you %d coins; confirm it" % (o["qty"], nm, o["cost"])
+        if inv.get(o["item"], 0) < o["qty"]:
+            return "they agree, but they don't have %d %s on them any more: say so" % (o["qty"], nm)
+        self.moved = True
         inv[o["item"]] -= o["qty"]
         inv["coin"] = inv.get("coin", 0) + o["cost"]
         stock[o["item"]] = stock.get(o["item"], 0) + o["qty"]
@@ -410,6 +524,7 @@ class Villager:
             self.v.inv[item] -= qty
             self.st["stock"][item] = self.st["stock"].get(item, 0) + qty
             what = "%d %s" % (qty, self.cat[item]["name"])
+            self.moved = True
             self.mem.add_episode("gave", "The traveller gave you %s as a gift." % what, self.v.day)
             return "they just gave you %s as a gift (you have it now): thank them in your own way" % what
         if item:
@@ -426,8 +541,13 @@ class Villager:
             score -= 0.8
         reason = ("it touches %s, which you keep to yourself" % guard[0] if guard else
                   "you don't feel kindly toward them after how they treated you" if rel["warmth"] <= -4 else
-                  "you hardly know them" if rel["familiarity"] < 2 and score < 0 else "you'd rather not today")
+                  "you hardly know them" if rel["familiarity"] < 2 and score < 0 else
+                  "you don't feel like running other people's errands today")
         return score, reason
+
+    def message_words(self, content):
+        """A stored message as the reply note says it: "their name is Pip; Pip brought bread"."""
+        return self.mem.plain(re.sub(r"^the traveller's name is", "their name is", content))
 
     def pass_message(self, target, content):
         if not target:
@@ -451,10 +571,12 @@ class Villager:
         score, reason = self.will("pass_message", content, 0.4)
         if score < 0:
             self.mem.decide("pass_message", target, content, "no", reason, self.v.day)
-            return "they ask you to tell %s: \"%s\". You won't (%s): say no, in your own way" % (target, content, reason)
+            return ("they ask you to tell %s: \"%s\". You won't (%s): say no plainly, and why, in your own words"
+                    % (target, self.message_words(content), reason))
         self.mem.decide("pass_message", target, content, "yes", "", self.v.day)
         self.mem.promise("pass_message", target, content, self.v.day)
-        return 'they ask you to tell %s: "%s". You agree, and will tell %s when you next see them: say so' % (target, content, target.split()[-1])
+        return ('they ask you to tell %s: "%s". You agree, and will tell %s when you next see them: say so'
+                % (target, self.message_words(content), target.split()[-1]))
 
     def keep_secret(self, content):
         score, reason = self.will("keep_secret", content, 0.5 + 0.5 * (self.info.get("values", {}).get("secrets", 0.5) - 0.5))
@@ -464,8 +586,46 @@ class Villager:
         self.mem.add_episode("told", "The traveller told you in confidence: %s." % content, self.v.day, weight=8)
         return "they told you a secret (%s) and asked you to keep it: you will; say so" % content
 
-    def accompany(self, target):
+    def when_said(self, text):
+        """A time later than now in the words ("tomorrow morning", "this evening", "later"): (day, period) or None."""
+        low, day, now = text.lower(), self.v.day, self.v.period
+        per = next((p for p in sorted(PERIODS, key=len, reverse=True) if re.search(r"\b%s\b" % p, low)), None)
+        if re.search(r"\btonight\b", low):
+            per = "night"
+        if re.search(r"\bnoon\b", low):
+            per = "midday"
+        if re.search(r"\bday after tomorrow\b", low):
+            return day + 2, per or "morning"
+        if re.search(r"\btomorrow\b", low):
+            return day + 1, per or "morning"
+        if per and PERIODS.index(per) > now:
+            return day, per
+        if re.search(r"\blater\b", low) and now + 1 < len(PERIODS):
+            return day, PERIODS[now + 1]
+        return None
+
+    def accompany(self, target, content="", line="", meaning=""):
         place = target or "somewhere"
+        later = self.when_said(line + " " + content)
+        if later:  # a plan: decided now, through who they are; kept as a record (what, where, when) and recalled when due
+            due_day, per = later
+            when = ("tomorrow " if due_day == self.v.day + 1 else "" if due_day == self.v.day else "in two days, ") + \
+                   ("tonight" if per == "night" and due_day == self.v.day else ("this " if due_day == self.v.day else "") + per)
+            a, b = self.info.get("work_hours", [9, 17])
+            h = PERIOD_HOUR[PERIODS.index(per)]
+            what = meaning or content or "to go to %s together" % place
+            what = re.sub(r"\s*\b(?:(?:the )?day after tomorrow|tomorrow|tonight|later|this|in the)(?: (?:early )?(?:morning|midday|afternoon|evening|night))?\b", "", what)
+            what = re.sub(r"\s+([,.])", r"\1", what).strip()
+            if a <= h < b:
+                self.mem.decide("plan", place, what, "no", "you will be working then", self.v.day)
+                return "they ask you to go with them to %s %s, but you will be working then (until %d o'clock): say so" % (place, when, int(b))
+            score, reason = self.will("accompany", place, 0.2)
+            if score < 0:
+                self.mem.decide("plan", place, what, "no", reason, self.v.day)
+                return "they ask you to go with them to %s %s; you won't (%s): say so plainly" % (place, when, reason)
+            self.mem.promise("plan", "", what, self.v.day, where=place, due_day=due_day, due_period=per)
+            return ("they ask you to go with them to %s %s (%s); you agree: say so, and say when you'll meet"
+                    % (place, when, self.mem.plain(what)))
         if self.at_work():
             a, b = self.info.get("work_hours", [9, 17])
             return "they ask you to walk with them to %s, but you are working until %d o'clock: say so" % (place, int(b))
@@ -528,6 +688,9 @@ class Villager:
         p = mem.person()
         if p["met_day"] is None:
             lines.append("A traveller you have never met is talking to you.")
+        if p["name"]:
+            lines.append("You are talking with %s, who is right here: speak to them as \"you\", never of %s by name "
+                         "as if they were somewhere else." % (p["name"]["value"], p["name"]["value"]))
         lines.append(self.village_line)
         if self.wares_line() and self.trade_talk:  # only when the talk is about trade: otherwise it becomes a tic
             lines.append(self.wares_line())
@@ -535,6 +698,8 @@ class Villager:
             lines.append("Where things are found: %s." % v.gathering)
         if self.job_line():
             lines.append(self.job_line())
+        elif not (self.st["offer"] and self.st["offer"]["type"] == "job"):
+            lines.append("There is no job between you and them, and they owe you nothing.")
         want = self.curious()
         if want:
             lines.append("Something you'd like to know about them, if the talk allows (ask once, simply): %s." % want)
@@ -552,13 +717,16 @@ class Villager:
                   "", "Talk like a real person: answer what they just said, in one or two short sentences, in plain everyday "
                   "words (no poetic images, no weather talk unless they bring it up). Answer questions, return a greeting, "
                   "give your name when they give theirs. Don't push your wares unless they ask. Never ask for or mention "
-                  "money they don't owe you."]
+                  "money they don't owe you. Only words: no *actions* or stage directions. You can't do big sums in "
+                  "your head. Use plain old village words, never modern ones or slang, even if they do. Make no plans "
+                  "or promises of your own (to meet later, go somewhere, keep something for them): when they ask, "
+                  "you are told what you decided."]
         return "\n".join(lines), eps
 
     def generate(self, msgs):
         out = post("/api/chat", {"model": self.v.model, "stream": False, "think": False, "keep_alive": "30m",
                                  "options": {"temperature": 0.7, "num_ctx": 4096, "num_predict": 90}, "messages": msgs})
-        return two_sentences(out["message"]["content"].strip().strip('"'))
+        return tidy(out["message"]["content"], out.get("done_reason") == "length")
 
     def check_truth(self, reply):
         if FAMILIAR.search(reply):
@@ -572,10 +740,59 @@ class Villager:
                 return "you don't know anyone called %s: say so plainly" % who
         return None
 
+    def check_state(self, reply):
+        """What the reply says happened or stands between you must be what the game did and holds."""
+        if not self.moved and CLAIMS.search(reply):
+            return "nothing has changed hands just now: don't say anything was paid, handed over or settled"
+        j, o = self.st["job"], self.st["offer"]
+        if not (j and j["status"] == "accepted") and not (o and o["type"] == "job") and JOB_CLAIM.search(reply):
+            return "there is no job or debt between you: don't speak as if they owe you work, goods or money"
+        return None
+
+    def check_who(self, reply):
+        """The person in front of you is 'you', and what is theirs (their sore knee) is not yours."""
+        pn = (self.mem.person()["name"] or {}).get("value")
+        if pn:
+            for m in re.finditer(r"\b%s\b('s)?(\s+[a-z]+)?" % re.escape(pn), reply):
+                before = reply[:m.start()].rstrip().lower()
+                vocative = re.search(r"(?:^|[.!?,;:—-]|\b(?:hello|hi|hey|thanks|thank you|morning|mornin'?|evening|well|ah|"
+                                     r"oh|now|look|listen|dear|yes|no|aye|so|right|sorry|welcome|goodbye|bye|night))$", before)
+                if m.group(1) or (m.group(2) and not vocative):
+                    return ("you are talking to %s right now: say \"you\" to them, never \"%s ...\" as if they were "
+                            "somewhere else" % (pn, pn))
+        theirs = set()
+        for who, t in self.history:
+            if who == "player":
+                theirs |= set(re.findall(r"\bmy\s+" + THEIR_THINGS, t.lower()))
+        for e in self.mem.person()["episodes"]:
+            theirs |= set(re.findall(r"\b(?:their|the traveller's)\s+" + THEIR_THINGS, e["text"].lower()))
+        theirs -= NOT_THINGS | set(words(self.persona))
+        for x in re.findall(r"\bmy\s+" + THEIR_THINGS, reply.lower()):
+            if x in theirs:
+                return "the %s is theirs (they told you about their %s), not yours: don't speak of it as your own" % (x, x)
+        return None
+
+    def check_voice(self, reply, system=""):
+        if not reply.strip():
+            return "answer them in words"
+        big = [n for n in re.findall(r"\d[\d,]*", reply) if int(n.replace(",", "") or 0) >= 100 and n not in system]
+        if big or re.search(r"\b(?:hundred|thousand)\b", reply, re.I) and not re.search(r"\b(?:hundred|thousand)\b", system, re.I):
+            return "you can't work out sums like that in your head: say so plainly, don't give a number"
+        for w in words(reply):
+            if w in MODERN and not re.search(r"[\"'“‘]%s[\"'”’]" % re.escape(w), reply, re.I):
+                return "\"%s\" is not a word from your world: say it the way an old villager would" % w
+        m = MODERN_PHRASES.search(reply)
+        if m:
+            return "\"%s\" is not how anyone in your world talks: say it the old way" % m.group(0)
+        return None
+
     def check(self, reply):
         truth = self.check_truth(reply)
         if truth:
             return truth
+        for c in (self.check_state(reply), self.check_who(reply), self.check_voice(reply, getattr(self, "system", ""))):
+            if c:
+                return c
         own = re.escape(self.name.split()[-1])
         if self.st.get("told_name") and re.search(r"\b(?:name'?s|i'?m|i am|call me)\s+(?:elder\s+)?%s\b" % own, reply, re.I):
             return "they already know your name: don't introduce yourself again"
@@ -602,9 +819,12 @@ class Villager:
     def say(self, line, button=None):
         t0 = time.time()
         mem, v = self.mem, self.v
+        self.moved = False  # set when the game moves things or coins this line: only then may a reply say so
         pname = (mem.person()["name"] or {}).get("value")
+        if re.search(r"\b%s\b" % re.escape(self.name.split()[-1].lower()), line.lower()):
+            self.st["told_name"] = True  # they called you by your name: they know it, so no introducing yourself
         if button:
-            u = {"meaning": {"give": "The traveller hands over what the job needs.", "accept": "The traveller says yes to the offer.",
+            u = {"meaning": {"give": "The traveller hands something over.", "accept": "The traveller says yes to the offer.",
                              "decline": "The traveller says no to the offer."}[button],
                  "kind": "answer", "name": "", "facts": [], "request": {"type": "none", "target": "", "content": ""},
                  "agrees": "none", "toward": "none", "notes": []}
@@ -620,6 +840,7 @@ class Villager:
         self.trade_talk = (r in ("buy", "sell", "price") or bool(self.st["offer"] and self.st["offer"]["type"] != "job")
                            or bool(v.world.item_in(about)[0]) or bool(set(words(about)) & TRADE_WORDS))
         system, eps = self.system_prompt(u["meaning"] or line, past)
+        self.system = system
         msgs = [{"role": "system", "content": system}]
         for who, t in self.history:
             msgs.append({"role": "user" if who == "player" else "assistant", "content": t})
@@ -641,10 +862,12 @@ class Villager:
                 retry2 = self.generate(msgs)
                 if not self.check(retry2) or (self.check_truth(retry) and not self.check_truth(retry2)):
                     retry = retry2
+            hard = lambda x: (self.check_truth(x) or self.check_state(x) or self.check_who(x)
+                              or self.check_voice(x, system))
             if not self.check(retry):
                 reply = retry
-            elif self.check_truth(reply):
-                kept = [x for x in re.split(r"(?<=[.!?])\s+", retry) if not self.check_truth(x)]
+            elif hard(reply):  # what is untrue goes, sentence by sentence; a style fault alone is not worth a stub
+                kept = [x for x in re.split(r"(?<=[.!?])\s+", retry) if not hard(x)]
                 reply = " ".join(kept) if kept else retry
         if getattr(self, "asking", None) and "?" in reply:
             self.st["asked"].append(self.asking)  # asked once; not again
@@ -704,21 +927,25 @@ class Village:
                 b = next((x for x in self.villagers.values() if x.name == pr["to_whom"]), None)
                 if not b:
                     continue
-                m = re.match(r"the traveller's name is (\w+)", pr["what"], re.I)
-                if m:
+                pr["done_day"] = self.day
+                rest = pr["what"]
+                m = re.match(r"the traveller's name is (\w+)(?:\s*;\s*(.*))?$", rest, re.I)
+                if m:  # the name is a record itself; anything else the message said is passed on as well
+                    rest = (m.group(2) or "").strip()
                     known = b.mem.person()["name"]
                     if known and known["value"].lower() == m.group(1).lower():
-                        pr["state"] = "moot"
-                        out.append("%s went to tell %s the traveller's name, but %s already knew it" % (a.name, b.name, b.name))
-                        continue
-                    b.mem.set_name(m.group(1).capitalize(), self.day, source=a.name)
+                        pr["state"] = "moot" if not rest else "kept"
+                        out.append("%s went to tell %s %s's name, but %s already knew it" % (a.name, b.name, a.mem.display(), b.name))
+                    else:
+                        b.mem.set_name(m.group(1).capitalize(), self.day, source=a.name)
+                        pr["state"] = "kept"
+                        out.append("%s told %s %s's name" % (a.name, b.name, m.group(1).capitalize()))
+                if rest:
+                    text = a.mem.plain(rest) if a.mem.person()["name"] else rest  # by the name the teller knows them by
+                    b.mem.s.setdefault("heard", []).append({"from": a.name, "about": "player", "day": self.day,
+                                                             "kind": "message", "text": text})
                     pr["state"] = "kept"
-                    out.append("%s told %s: %s" % (a.name, b.name, pr["what"]))
-                    continue  # the name is the record itself: one plain line, not a message about a message
-                b.mem.s.setdefault("heard", []).append({"from": a.name, "about": "player", "day": self.day, "kind": "message",
-                                                         "text": pr["what"]})
-                pr["state"] = "kept"
-                out.append("%s told %s: %s" % (a.name, b.name, pr["what"]))
+                    out.append("%s told %s: %s" % (a.name, b.name, text))
         self.save()
         return out
 

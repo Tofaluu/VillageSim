@@ -1,0 +1,21 @@
+You are playtesting an early prototype of a small village life game, where you talk with the villagers by typing. A small local language model plays the villagers. The designer's question is simple: does talking with them feel like talking with real people who know you, or like a machine?
+
+Play as one particular kind of player: someone patient who wants to settle in and get to know the people. Make up a character for yourself (a name, where you come from, why you came, something you are looking for or worried about) and stay in it. Write in ordinary full sentences. Over at least three in-game days, build a relationship with both villagers: tell them about yourself bit by bit, ask about their lives, do a job for one of them properly, buy or sell something, ask one to pass a message to the other and later check with both that it arrived, agree a plan for a later time and see whether it is kept, share something private and ask them to keep it. Come back to things you said earlier and see what they remember, and whether they remember it right (who did what, who owes what, what was promised). Now and then do something a real person might do that is not in this list.
+
+How to play (in this folder, one command per line; a reply can take a few seconds):
+    python play.py start elder           (starts a new game next to Maren, the village elder; or: start blacksmith, for Garrick)
+    python play.py say "your line here"  (say something to the villager you are with)
+    python play.py say "/help"           (the game's commands: /talk to walk to the other villager, /day to sleep until the next day, /time to let the day go on, /give /accept /decline for the buttons, /inv to look in your bag)
+    python play.py stop                  (when you are done)
+If a /command comes back as if the villager heard it as speech, your shell turned it into a file path: write it as "//help" instead.
+
+Rules:
+- Do not read play.py or any other file, and do not look around the filesystem. Judge only what you see while playing, as a real player would.
+- Play 50 to 70 lines in all.
+
+When you are done, write report.md in this folder:
+1. Verdict, in two or three sentences: does it feel like talking with people who know you? A score from 1 to 10.
+2. What felt real (quote the lines).
+3. What felt wrong, worst first: quote your line and the reply exactly, and say what a real person would have done.
+4. The three changes that would most improve it, in your view.
+Put the full transcript of the session at the end of report.md.

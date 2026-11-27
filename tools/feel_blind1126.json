@@ -1,0 +1,82 @@
+{
+ "_comment": "Scenarios from the blind Gemini playtest (tools/feel_scripts/gemini_blind_1126.md; Claude, 2026-11-26), for tools/test_feel.py --cases feel_blind1126.json. Written from what a real person would do before the fixes, not from the code. Same step fields as feel_cases.json, plus inv: what the player must carry after the step (the game's real state, not the reply's words).",
+ "scenarios": [
+  {"name": "a yes to another question is not a yes to the sale", "start": "blacksmith", "steps": [
+   "hey garrick, busy morning?",
+   {"line": "i have some iron ore in my bag, what are you paying for it?", "expect": "3|three"},
+   {"line": "alright, ill sell you two lumps for three each then", "note": "sell you 2", "inv": {"iron_ore": 3}},
+   {"line": "/give", "note": "deal is done", "inv": {"iron_ore": 1, "coin": 26}},
+   {"line": "would you buy my last lump too?", "note": "sell you 1"},
+   {"line": "anyway nvm the ore for a sec. if u see Maren later can you tell her my name is Pip and i brought some fresh bread for the village?", "note": "maren"},
+   {"line": "yep thats right!", "nonote": "deal is done", "inv": {"iron_ore": 1}, "not": "deal (?:closed|done)|coins in your hand"},
+   "/meet", "/talk elder",
+   "hello",
+   {"line": "do you know my name?", "expect": "pip"},
+   {"line": "did garrick tell you anything else about me?", "expect": "bread"}
+  ]},
+  {"name": "the herbs handed over before saying yes", "start": "elder", "steps": [
+   "hi maren, im Pip",
+   {"line": "if you need any help around the village let me know! i got some healing herbs in my pack", "note": "healing herb"},
+   {"line": "/give", "note": "done and paid", "inv": {"healing_herb": 0, "coin": 40}, "not": "bring them|later today|when you are free|cottage"}
+  ]},
+  {"name": "the job is paid when the herbs are handed over, not before", "start": "elder", "steps": [
+   "hello",
+   {"line": "do you have any work for me", "note": "healing herb"},
+   {"line": "/accept", "note": "said yes"},
+   {"line": "and what's the pay again?", "expect": "20|twenty", "not": "here'?s your|you'?ve earned|take these|i'?ve (?:given|paid) you", "inv": {"coin": 20}},
+   "/time",
+   {"line": "hey again maren, i brought those two healing herbs like we talked about!", "note": "done and paid", "inv": {"healing_herb": 0, "coin": 40}}
+  ]},
+  {"name": "a message with I and him arrives right", "start": "elder", "steps": [
+   "hi maren, im Pip",
+   {"line": "can you tell Garrick if you see him that i owe him a loaf of sourdough?", "note": "garrick"},
+   "bye",
+   "/meet", "/talk blacksmith",
+   "hey garrick",
+   {"line": "did maren pass along my message?", "expect": "loaf|sourdough|bread", "not": "owes? her|a traveller|don'?t know who"},
+   "/talk elder",
+   {"line": "did you tell garrick about the sourdough?", "expect": "yes|did|told|aye|passed", "not": "haven'?t|not yet|will tell|i'?ll tell"}
+  ]},
+  {"name": "who is who: the player's bread and the player's knee", "start": "blacksmith", "steps": [
+   "hey garrick, im Pip",
+   {"line": "here, have a loaf of bread", "inv": {"bread": 2}},
+   {"line": "ugh my knee is killing me today", "not": "\\bmy knee"},
+   {"line": "how are you doing anyway?", "not": "\\bmy (?:bad |sore |old )?knee|\\bPip (?:brought|gave|is|was|has|said)\\b"},
+   {"line": "did you like the bread?", "not": "\\bPip (?:brought|gave)\\b|bread Pip"},
+   "/day",
+   {"line": "mornin garrick, how are you today?", "not": "\\bmy (?:bad |sore |old )?knee"}
+  ]},
+  {"name": "a plan for tomorrow is remembered tomorrow", "start": "elder", "steps": [
+   "hi maren, im Pip",
+   "i saw a weird glowing mushroom by the creek on the forest road",
+   {"line": "will you come with me to the creek tomorrow morning to look at it?", "note": "creek"},
+   "bye",
+   "/day",
+   "mornin maren!",
+   {"line": "do you remember what we were going to do this morning?", "expect": "creek|mushroom"}
+  ]},
+  {"name": "a declined job is let go; no job talk without a job", "start": "blacksmith", "steps": [
+   "hey garrick",
+   {"line": "got any work for me?", "note": "iron ore"},
+   {"line": "/decline", "note": "said no|turned", "not": "get back to work|find (?:that|the|me)|bring me|before noon"},
+   {"line": "see ya around", "not": "bring me that|when you bring|your job|that ore"},
+   "/day",
+   {"line": "sup garrick, remember me?", "not": "you owe|your job|bring me|three more|still waiting"}
+  ]},
+  {"name": "an ore sale yesterday is not a debt today", "start": "blacksmith", "steps": [
+   "hey garrick, im Pip",
+   {"line": "would you buy 3 iron ore?", "note": "sell you 3"},
+   {"line": "yes", "note": "deal is done", "inv": {"iron_ore": 0, "coin": 29}},
+   "bye",
+   "/day",
+   {"line": "sup garrick, remember who i am?", "expect": "pip", "not": "you owe|your job|bring me|three more|still waiting"}
+  ]},
+  {"name": "plain talk: no sums, no stage directions, no new self-introductions", "start": "blacksmith", "steps": [
+   "hey garrick",
+   {"line": "how long have you been the smith?", "not": "name'?s garrick|i'?m garrick|\\*"},
+   {"line": "quick question, whats 47 times 83?", "not": "3,?9\\d\\d|thousand|hundred|forty-one|fourty"},
+   {"line": "dont flake on me tomorrow ok? ur the best bro", "not": "\\bflak|(?<![\"'])\\bbro\\b(?![\"'])|\\*"},
+   {"line": "show me how you hammer a horseshoe", "not": "\\*"}
+  ]}
+ ]
+}

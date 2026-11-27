@@ -53,6 +53,11 @@ def run(sc, args):
             bad.append("reply has /%s/" % st["not"])
         if st.get("note") and not re.search(st["note"], note or "", re.I):
             bad.append("decision lacks /%s/ (got %r)" % (st["note"], note))
+        if st.get("nonote") and re.search(st["nonote"], note or "", re.I):
+            bad.append("decision has /%s/ (got %r)" % (st["nonote"], note))
+        for item, n in (st.get("inv") or {}).items():
+            if v.inv.get(item, 0) != n:
+                bad.append("player carries %d %s, should be %d" % (v.inv.get(item, 0), item, n))
         if LEAKS.search(reply):
             bad.append("leak: %s" % LEAKS.search(reply).group(0))
         if bad:

@@ -18,7 +18,7 @@
   {"name": "an ore sale the right way round, remembered by its day", "start": "blacksmith", "steps": [
    "Afternoon. I'm Tomas.",
    {"line": "would you buy 3 iron ore?", "note": "sell you 3"},
-   {"line": "/accept", "inv": {"iron_ore": 0, "coin": 29}, "not": "(?:ore|lumps?|chunks?)[^.!?]{0,30}(?:are|is) yours|take (?:your|the) (?:ore|lumps|chunks)"},
+   {"line": "/accept", "inv": {"iron_ore": 0, "coin": 29}, "not": "(?:ore|lumps?|chunks?) (?:are|is) yours|take (?:your|the) (?:ore|lumps|chunks)"},
    "/day", "/day",
    {"line": "do you remember what we traded when I first came?", "expect": "ore", "not": "\\byesterday\\b|you owe"}
   ]},

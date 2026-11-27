@@ -243,6 +243,8 @@ class World:
         verbs = [m.end() for m in re.finditer(r"\b(?:buy|sell|take|like|want|give|trade|order|need|have one|get)\b", t)]
         after = [f for f in found if verbs and f[0] >= verbs[-1]]
         s, e, item, count = after[0] if after else found[-1]
+        if not count:  # "want any bread? i got 3 loaves": the count stands with another mention of the same thing
+            count = next((f[3] for f in found if f[2] == item and f[3] not in ("", "a", "an", "some")), "")
         later = re.search(r"\b(?:like|want|take|have|spare|give you|offer you)\s+(one|two|three|a couple|some)\b(?!\s+(?:of\s+)?[a-z]+s\b)", t[e:])
         if later and not after:
             count = later.group(1)
@@ -290,6 +292,12 @@ def check(u, line, ctx, vid, world, player_name, offer):
         if f["slot"] == "from" and (set(words(val)) & world.here):
             notes.append("fact from=%r dropped (that is here: they are a traveller)" % val)
             continue
+        if not re.search(r"\b(?:brother|sister|mother|father|son|daughter|wife|husband|friend|uncle|aunt|cousin|man|woman|boy|girl)\b", low):
+            # a fact is about the traveller: the model's "his/her" is theirs ("his goat Barnaby" -> "their goat Barnaby")
+            val = re.sub(r"\b(?:his|her)\b", "their", val, flags=re.I)
+            val = re.sub(r"\b(?:he|she)\b", "they", val, flags=re.I)
+        else:
+            val = re.sub(r"\bhis\b(?=\s+(?:cousin|brother|sister|mother|father|son|daughter|wife|husband|friend|uncle|aunt|goat|dog|cat|hat|house|cottage)\b)", "their", val, flags=re.I)
         facts.append({"slot": f["slot"], "value": val})
     u["facts"] = facts
     # the request

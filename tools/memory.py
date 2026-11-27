@@ -41,6 +41,18 @@ WEIGHT = {"insulted": 8, "apologised": 6, "praised": 4, "thanked": 3, "gave": 7,
           "declined_job": 3, "lied": 6, "told": 5, "asked": 4, "traded": 5}
 
 
+def pronouns(text):
+    """'the traveller' as a person says it of someone whose name they don't know: they, them, their (never 'the
+    traveller', which small models repeat to the player's face)."""
+    t = re.sub(r"\bThe traveller's\b", "Their", text)
+    t = re.sub(r"\bthe traveller's\b", "their", t)
+    t = re.sub(r"\b(for|to|with|about|from|of|met|know|knew|tell|told|ask|asked|thank|thanked|paid|gave|give|like|see|saw)"
+               r" the traveller\b", r"\1 them", t, flags=re.I)
+    t = re.sub(r"\bThe traveller\b", "They", t)
+    t = re.sub(r"\bthe traveller\b", "they", t)
+    return agree(t, "they")
+
+
 def agree(text, who):
     """'they has nails if you needs them' -> 'they have nails if you need them' (after a name became they/you)."""
     irregular = {"has": "have", "is": "are", "was": "were", "does": "do"}
@@ -98,7 +110,7 @@ class Memory:
         if slot in ("from", "occupation"):
             vals.clear()
         vals.append({"value": value, "day": day, "source": source})
-        p["slots"][slot] = vals[-4:]
+        p["slots"][slot] = vals[-8:]
 
     def add_episode(self, type_, text, day, who="player", weight=None, feeling=None, open_=None):
         """An episode: what happened between you. Its feeling and the change to the relationship come from traits."""
@@ -296,6 +308,8 @@ class Memory:
                     lines.append("%s, %s gave you a message from %s: %s." % (self.when(h["day"], day).capitalize(), h["from"], nm, text))
                 else:
                     lines.append("%s, %s told you about %s: %s" % (self.when(h["day"], day).capitalize(), h["from"], nm, text))
+        if not p["name"]:
+            lines = [pronouns(x) for x in lines]
         return lines, eps
 
     def plain(self, text, who="player"):
@@ -304,8 +318,7 @@ class Memory:
         if p["name"]:
             n = p["name"]["value"]
             return re.sub(r"\b[Tt]he traveller\b", n, text)
-        t = re.sub(r"\b[Tt]he traveller\b", "they", re.sub(r"\b[Tt]he traveller's\b", "their", text))
-        return agree(t, "they")
+        return pronouns(text)
 
     @staticmethod
     def to_you(text, villager):

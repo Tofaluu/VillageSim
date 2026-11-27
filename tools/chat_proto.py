@@ -145,6 +145,9 @@ COMMON_CAPS = {"the", "traveller", "traveler", "they", "their", "he", "she", "it
                "spring", "summer", "autumn", "winter", "monday", "coast", "north", "south", "east", "west", "village"}
 # the player handing things over in words ("here's the two lumps", "I brought those herbs")
 HANDOVER = re.compile(r"\bhere(?:'s|s| is| are| you go| they are)\b|\bhere,|^\s*here\b|\bbrought\b|\btake (?:these|them|this|it)\b|\bhand(?:ing)? (?:you|over|them|it)\b", re.I)
+# a gift needs a sign of giving: "i got some herbs in my pack" tells, it doesn't hand over
+GIFT_SIGN = re.compile(r"\b(?:for you|you can have|have (?:a|one|some|it|this|these|them)|take (?:a|one|some|it|this)|gift|giving you|give you|"
+                       r"want (?:one|some|it)|like (?:one|some))\b", re.I)
 # a reply saying something changed hands: only true when the game just moved it
 CLAIMS = re.compile(r"\bhere(?:'s| is| are),? (?:your|the|take)\b|\btake (?:these|this|them|your)\b|\b(?:i'?ve|i have|i) (?:just )?"
                     r"(?:given|paid|handed) you\b|\byou'?ve earned your\b|\bdeal (?:closed|done)\b|\b(?:it'?s|all) settled\b|"
@@ -191,7 +194,7 @@ class Villager:
         self.history = []
         self.last = {}
         self.trade_talk = False
-        self.moved, self.received, self.last_note = False, [], ""
+        self.moved, self.received, self.gave, self.last_note = False, [], [], ""
 
     # ------------------------------------------------------------ facts the prompt states plainly
     def price(self, item):
@@ -349,7 +352,7 @@ class Villager:
             return self.offer_job()
         if rt in ("buy", "sell", "price"):
             return self.trade(rt, r["content"], line, self.asked_price(line))
-        if rt == "give":
+        if rt == "give" and (HANDOVER.search(line) or GIFT_SIGN.search(line)):
             return self.typed_give(r["content"], line)
         if rt == "pass_message":
             return self.pass_message(r["target"], r["content"])
@@ -393,6 +396,17 @@ class Villager:
                 if told:
                     return "they ask about %s: %sall %s has told you about them is %s" % (oname, said, short, "; ".join(told))
                 return "they ask about %s: %s%s hasn't told you anything about them" % (oname, said, short)
+        if item_said and u["kind"] in ("question", "statement") and re.search(
+                r"\b(?:sold|bought|gave|paid|traded|owe|day one|first day|yesterday|before|last time|you said|didn'?t (?:i|you))\b", line.lower()):
+            nm = self.cat[item_said]["name"]
+            names = [nm] + self.cat[item_said].get("aliases", [])
+            recs = ["%s: %s" % (mem.when(e["day"], day), e["text"]) for e in mem.person()["episodes"]
+                    if any(n in e["text"].lower() for n in names)]
+            price = ("you sell %s for %d each" % (nm, self.price(item_said)) if item_said in self.sells else "") + \
+                    ("%syou pay %d each for %s" % ("; " if item_said in self.sells else "", self.pay_price(item_said), nm) if item_said in self.buys else "")
+            return ("they speak of past dealings in %s. What really happened: %s. %s. If what they say differs, say plainly "
+                    "what really happened (don't agree to a wrong price, count or day)" % (
+                        nm, "; ".join(recs) if recs else "nothing, no dealings in it between you", price or "you don't trade in it"))
         strangers = self.strangers(line + " " + u["meaning"])
         if strangers and u["kind"] in ("statement", "answer", "question"):
             return ("they talk about %s: you have never met or seen %s; you know only what they tell you"
@@ -513,9 +527,10 @@ class Villager:
         """A coin amount the player names ("18 coins", "for 3"), or None."""
         nums = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
                 "twelve": 12, "fifteen": 15, "twenty": 20}
-        m = re.search(r"\b(\d+|%s)\s*(?:coins?|gold)\b|\bfor (\d+)\b" % "|".join(nums), line.lower())
-        if not m:
+        ms = list(re.finditer(r"\b(\d+|%s)\s*(?:coins?|gold)\b|\bfor (\d+)\b" % "|".join(nums), line.lower()))
+        if not ms:
             return None
+        m = ms[-1]  # their own figure is the last they name: "only 3 coins for 3?! how about 6": 6
         n = m.group(1) or m.group(2)
         return int(n) if n.isdigit() else nums[n]
 
@@ -528,6 +543,12 @@ class Villager:
                 return "they ask what you buy: tell them plainly, with what you pay"
             return "they ask about buying or selling, but you don't trade in anything like that: say so"
         nm = self.cat[item]["name"]
+        # "1 iron ore for 3 coins?": a price named with the thing is an offer, its way set by who has what
+        if rt == "price" and asked is not None:
+            if item in self.buys and self.v.inv.get(item, 0) > 0 and item not in self.sells:
+                rt = "sell"
+            elif item in self.sells:
+                rt = "buy"
         # the direction must be possible: they can't sell what they don't carry, nor buy what you don't sell
         if rt == "sell" and self.v.inv.get(item, 0) <= 0 and item in self.sells:
             rt = "buy"
@@ -578,13 +599,13 @@ class Villager:
             inv["coin"] -= o["cost"]
             inv[o["item"]] = inv.get(o["item"], 0) + o["qty"]
             stock[o["item"]] -= o["qty"]
-            self.moved, self.received = True, ["coin"]
+            self.moved, self.received, self.gave = True, ["coin"], [o["item"]]
             self.mem.add_episode("traded", "The traveller bought %d %s from you for %d coins." % (o["qty"], nm, o["cost"]), self.v.day)
             return ("the deal is done: you gave them %d %s, and they gave you %d coins (the %s is theirs now, the coins "
                     "are yours); confirm it" % (o["qty"], nm, o["cost"], nm))
         if inv.get(o["item"], 0) < o["qty"]:
             return "they agree, but they don't have %d %s on them any more: say so" % (o["qty"], nm)
-        self.moved, self.received = True, [o["item"]]
+        self.moved, self.received, self.gave = True, [o["item"]], ["coin"]
         inv[o["item"]] -= o["qty"]
         inv["coin"] = inv.get("coin", 0) + o["cost"]
         stock[o["item"]] = stock.get(o["item"], 0) + o["qty"]
@@ -831,9 +852,26 @@ class Villager:
         for it in self.received:
             names = ["coins", "coin"] if it == "coin" else [a for a in self.cat[it].get("aliases", []) + [self.cat[it]["name"]]]
             alt = "|".join(re.escape(n) for n in sorted(set(names), key=len, reverse=True))
-            if re.search(r"\b(?:take|here(?:'s| is| are)|keep) (?:your |the )?[^.!?]{0,25}\b(?:%s)\b|\b(?:%s)\b[^.!?]{0,30}\b(?:are|is) yours\b" % (alt, alt), reply, re.I):
+            if re.search(r"\b(?:take|here(?:'s| is| are)|keep) (?:your |the |back )?(?:[a-z]+ ){0,2}(?:%s)\b|\b(?:%s)\b[^.!?;,]{0,30}\b(?:are|is) yours\b" % (alt, alt), reply, re.I):
                 return ("you just received the %s: it is yours now, not theirs; say who has what the right way round"
                         % ("coins" if it == "coin" else self.cat[it]["name"]))
+        if self.moved and re.search(r"\byou don'?t owe me\b|\bkeep your (?:things|ore|goods|stuff)\b|\bno deal\b|\bi (?:didn'?t|did not) (?:take|get|ask)\b|\bhanded me nothing\b", reply, re.I):
+            return "the exchange just happened (you have their things and they have yours): confirm it, don't deny it"
+        for it in self.gave:  # what you just handed over is not yours any more ("six coins in my bag" after paying)
+            names = ["coins", "coin"] if it == "coin" else self.cat[it].get("aliases", []) + [self.cat[it]["name"]]
+            alt = "|".join(re.escape(n) for n in sorted(set(names), key=len, reverse=True))
+            if re.search(r"\b(?:%s)\b[^.!?]{0,20}\b(?:in my|into my|are mine|is mine)\b|\b(?:i(?:'ve)? got|i have|i'll keep|in my (?:bag|purse|pocket|hand)) (?:your |the |my )?[^.!?]{0,12}\b(?:%s)\b" % (alt, alt), reply, re.I):
+                return ("you just handed over the %s: it is theirs now, not yours; say who has what the right way round"
+                        % ("coins" if it == "coin" else self.cat[it]["name"]))
+        for k, vil in self.v.villagers.items():
+            if vil is self:
+                continue
+            short = vil.name.split()[-1]
+            if re.search(r"\b(?:%s|she|he)\b[^.!?]{0,12}\b(?:already knows|knows about|told me|mentioned|said that|says)\b" % re.escape(short), reply, re.I) \
+                    and re.search(r"\b%s\b" % re.escape(short), reply, re.I) \
+                    and not [h for h in self.mem.s.get("heard", []) if h["from"] == vil.name] \
+                    and (self.mem.person()["name"] or {}).get("source") != vil.name:
+                return "%s has told you nothing about them: don't say what %s knows or said" % (short, short)
         m = OFFSTAGE.search(reply)
         if m and not re.match(r"\s*(?:you|me)\b", reply[m.end():]):  # "as I told you" is about this talk
             done = [pr["to_whom"].split()[-1].lower() for pr in self.mem.s["promises"] if pr["state"] in ("kept", "moot")]
@@ -847,7 +885,29 @@ class Villager:
         return None
 
     def check_price(self, reply):
-        """A price said in the reply must be the game's: each, or a total the game quoted, or the job's pay."""
+        """A price said in the reply must be the game's: each, or a total the game quoted, or the job's pay; said
+        beside a thing, it must be that thing's (or the deal on the table); and you buy only what you buy."""
+        o = self.st["offer"]
+        for sent in re.split(r"(?<=[.!?;])\s+", reply):
+            item = self.v.world.item_in(sent)[0]
+            if not item:
+                continue
+            if re.search(r"\bi(?:'ll| will|'d| would)? (?:buy|pay you|take) \b", sent, re.I) and item not in self.buys:
+                return "you don't buy %s: say so, and offer nothing for it" % self.cat[item]["name"]
+            ok = {n * p for n in range(1, 11) for p in (self.price(item), self.pay_price(item))}
+            if o and o["type"] != "job":
+                ok.add(o["cost"])
+            ok |= {t["reward"].get("coin", 0) for t in self.jobs if item in t["requires"]}
+            ok |= {int(n) for n in re.findall(r"\d+", self.last_note or "")}
+            nums = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+                    "ten": 10, "twelve": 12, "fifteen": 15, "twenty": 20}
+            for m in re.finditer(r"\b(\d+|%s)\s+(?:gold\s+)?coins\b" % "|".join(nums), sent.lower()):
+                v = int(m.group(1)) if m.group(1).isdigit() else nums[m.group(1)]
+                if v not in ok:
+                    nm = self.cat[item]["name"]
+                    have = ("you sell it for %d each" % self.price(item)) if item in self.sells else \
+                           ("you pay %d each for it" % self.pay_price(item)) if item in self.buys else "you don't trade in it"
+                    return "%d coins is not your price for %s (%s): say only the real price" % (v, nm, have)
         ok = {self.price(i) for i in self.sells if i in self.cat} | {self.pay_price(i) for i in self.buys if i in self.cat}
         o, j = self.st["offer"], self.st["job"]
         if o and o["type"] != "job":
@@ -937,7 +997,7 @@ class Villager:
     def say(self, line, button=None):
         t0 = time.time()
         mem, v = self.mem, self.v
-        self.moved, self.received = False, []  # set when the game moves things or coins this line: only then may a reply say so
+        self.moved, self.received, self.gave = False, [], []  # set when the game moves things or coins this line: only then may a reply say so
         pname = (mem.person()["name"] or {}).get("value")
         if re.search(r"\b%s\b" % re.escape(self.name.split()[-1].lower()), line.lower()):
             self.st["told_name"] = True  # they called you by your name: they know it, so no introducing yourself
@@ -996,10 +1056,19 @@ class Villager:
         self.st["recent"] = (self.st["recent"] + [reply])[-12:]
         if not button:
             added += self.remember_after(u)
-        self.last = {"u": u, "note": note, "added": added, "eps": [e["text"] for e in eps], "problem": problem,
+        self.last = {"moved_text": self.moved_text(), "u": u, "note": note, "added": added, "eps": [e["text"] for e in eps], "problem": problem,
                      "t_understand": t_u, "t": time.time() - t0, "system": system, "said": said}
         v.save()
         return reply
+
+    def moved_text(self):
+        """What changed hands this line, as the game shows it under the reply."""
+        if not self.moved:
+            return ""
+        name = lambda i: "coins" if i == "coin" else self.cat[i]["name"]
+        got = ", ".join(name(i) for i in self.gave)  # what the villager gave, the player got
+        gave = ", ".join(name(i) for i in self.received)
+        return "you gave %s%s" % (gave or "nothing", "; you got %s" % got if got else "")
 
     def end_conversation(self):
         if self.st["offer"]:
@@ -1153,6 +1222,8 @@ def main():
             print("   (button: %s)" % button)
         reply = cur.say(line, button)
         print("%s> %s" % (cur.name, reply))
+        if cur.last.get("moved_text"):
+            print("   (%s)" % cur.last["moved_text"])
         if args.debug:
             L, u = cur.last, cur.last["u"]
             bits = ["%.1fs (understand %.1fs)" % (L["t"], L["t_understand"]), "%s: %s" % (u["kind"], u["meaning"])]

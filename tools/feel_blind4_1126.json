@@ -1,0 +1,39 @@
+{
+ "_comment": "Scenarios from the fourth blind Gemini playtest (tools/feel_scripts/gemini_blind4_1126.md, a curious gossip; Claude, 2026-11-26), for tools/test_feel.py. What a real person would do; written after the fixes, so a guard, not evidence.",
+ "scenarios": [
+  {"name": "a haggle is not a yes", "start": "elder", "steps": [
+   "hi maren im pip",
+   {"line": "do u want to buy any bread? i got 3 loaves", "note": "sell you 3"},
+   {"line": "only 3 coins for 3 loaves?! how about 6 coins for all 3?", "nonote": "deal is done", "inv": {"bread": 3, "coin": 20}}
+  ]},
+  {"name": "the player's cousin stays the player's", "start": "blacksmith", "steps": [
+   "hey garrick im pip",
+   {"line": "if u see maren can u tell her my cousin lena is visiting next week with plum jam?", "note": "maren"},
+   "bye",
+   "/meet", "/talk elder",
+   "hi maren",
+   {"line": "what did garrick tell u about me?", "expect": "lena|cousin|jam", "not": "\\bhis cousin|garrick'?s cousin|her cousin"}
+  ]},
+  {"name": "no offer to buy what they don't buy", "start": "blacksmith", "steps": [
+   "hi",
+   {"line": "wanna buy a loaf of bread for lunch?", "not": "\\bi'?ll (?:buy|take|pay)\\b|\\bfour coins\\b"}
+  ]},
+  {"name": "a wrong past price is corrected", "start": "blacksmith", "steps": [
+   "hi garrick im pip",
+   {"line": "would you buy 2 iron ore?", "note": "sell you 2"},
+   {"line": "/accept", "inv": {"iron_ore": 1, "coin": 26}},
+   "bye", "/day",
+   {"line": "didnt u pay me 10 coins per iron ore yesterday?", "expect": "\\b3\\b|three|six|\\b6\\b", "not": "\\b(?:yes|that'?s right|correct)\\b"}
+  ]},
+  {"name": "after Give the exchange is confirmed, not denied", "start": "blacksmith", "steps": [
+   "hi",
+   {"line": "1 iron ore for 3 coins?", "note": "sell you 1"},
+   {"line": "/give", "inv": {"iron_ore": 2, "coin": 23}, "not": "don'?t owe|keep your|handed me nothing"}
+  ]},
+  {"name": "nothing said about what the other knows without a record", "start": "blacksmith", "steps": [
+   "hi garrick im pip",
+   {"line": "i chased a badger out of my garden today and found a silver thimble lol", "not": "maren (?:already )?knows"},
+   {"line": "does maren know about it?", "not": "(?:she|maren) (?:already )?knows (?:about|of|it|that)|(?:she|maren) told me"}
+  ]}
+ ]
+}

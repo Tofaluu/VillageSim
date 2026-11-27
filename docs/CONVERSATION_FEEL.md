@@ -229,3 +229,17 @@ Round 3 (`tools/feel_scripts/gemini_blind3_1126.md`, a terse trader): faults and
 4. "maren give you my message?" (no "did") is a question about a message; "debt", "once you bring" without a job are
    claims the game has no record for; "they has" after a name became "they" is mended.
 New scenarios `tools/feel_blind3_1126.json`: 46/46 over 2 runs (written after the fixes).
+
+Round 4 (`gemini_blind4_1126.md`, a curious gossip): 4/10. Faults were real (none taste), each traced:
+1. "only 3 coins for 3 loaves?! how about 6" closed the 3-coin sale: the player's figure is the *last* coin amount.
+2. Counts: "want any bread? i got 3 loaves" counted one (a count with another mention of the same thing now counts);
+   "1 iron ore for 3 coins?" was a price question (a price named with a thing is an offer, its way set by who has what).
+3. The reply model offered to buy what the villager doesn't buy, and made up prices beside things: each price is now
+   checked against the thing it is said with, and "I'll buy X" only for what the villager buys.
+4. "You don't owe me anything, keep your things" right after Give moved them: a denial after a move is retried, and
+   the game now shows what moved under the reply ("(you gave 1 iron ore; you got coins)"), as a game would.
+5. "his cousin Lena": a fact's his/her is the player's; "Maren already knows" with nothing heard from Maren is retried;
+   a player's claim about past deals ("didn't you pay 10 each?") is answered from the records and the real price.
+6. Facts per slot kept to 8 (Barnaby the goat fell out of "other" after four newer facts).
+New scenarios `tools/feel_blind4_1126.json`: 41/42 over 2 runs (the miss was the test, fixed). Brief 5: an ordinary
+first-time player (`prompt5.txt`).

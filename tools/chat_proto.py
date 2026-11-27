@@ -379,6 +379,12 @@ class Villager:
             return self.pass_message(r["target"], r["content"])
         if rt == "keep_secret":
             return self.keep_secret(r["content"])
+        if rt == "none" and re.search(r"\b(?:meet|meet up|come by|come find you|see you|catch you|stop by|drop by)\b", line.lower()) \
+                and self.when_said(line) and not u["kind"] == "farewell":
+            rt = "accompany"  # "shall we meet near your cottage tomorrow morning?": a plan, decided by the game
+            place = next((p["names"][0] for p in self.v.life["places"].values() if p.get("names")
+                          and any(n in line.lower() for n in p["names"])), "here")
+            r = {"type": "accompany", "target": place, "content": ""}
         if rt == "accompany":
             return self.accompany(r["target"], r["content"], line, u["meaning"])
         if u["kind"] == "question" and re.search(r"\b(?:my|their|the traveller's) name\b", u["meaning"] + " " + line.lower()) \
@@ -476,13 +482,20 @@ class Villager:
             nm = mem.person()["name"]
             if nm and nm["source"] == oname:
                 told.append("their name (%s), because they asked %s to tell you" % (nm["value"], oname.split()[-1]))
-            told += [Memory.to_you(mem.plain(h["text"]), self.name) for h in mem.s.get("heard", []) if h["from"] == oname]
+            heard = [h for h in mem.s.get("heard", []) if h["from"] == oname]
+            fresh = [h for h in heard if day - h["day"] <= 1]  # news is today's and yesterday's; older is old
+            old = [h for h in heard if day - h["day"] > 1]
+            told += ["%s (%s)" % (Memory.to_you(mem.plain(h["text"]), self.name), mem.when(h["day"], day)) for h in fresh]
+            if old and not fresh:
+                told.append("nothing new: the last was %s (%s)" % (Memory.to_you(mem.plain(old[-1]["text"]), self.name), mem.when(old[-1]["day"], day)))
             said = "; ".join(mine) + "; " if mine else ""
             delivered = [x for x in mine if x.startswith("you DID")]
             head = ("I passed your message to %s. " % short) if delivered else ""
             if told:
-                plain_told = (["that you're %s" % nm["value"]] if nm and nm["source"] == oname else []) + \
-                    [self.to_player(h["text"]) for h in mem.s.get("heard", []) if h["from"] == oname]
+                plain_told = (["that you're %s" % nm["value"]] if nm and nm["source"] == oname and day - nm["day"] <= 1 else []) + \
+                    [self.to_player(h["text"]) for h in fresh]
+                if not plain_told:
+                    plain_told = ["nothing new since %s" % mem.when(old[-1]["day"], day)] if old else ["nothing about you"]
                 self.say_fact(head + "%s told me %s." % (short, "; and ".join(plain_told)), WHO=short, NEWS="; and ".join(plain_told), DONE="passed your message to %s" % short if delivered else "")
                 return "they ask about %s: %sall %s has told you about them is %s" % (oname, said, short, "; ".join(told))
             self.say_fact(head + "%s hasn't told me anything about you." % short, WHO=short, NEWS="nothing about you", DONE="passed your message to %s" % short if delivered else "")
@@ -935,9 +948,9 @@ class Villager:
                   "words (no poetic images, no weather talk unless they bring it up). Answer questions, return a greeting, "
                   "give your name when they give theirs. Don't push your wares unless they ask. Never ask for or mention "
                   "money they don't owe you. Only words: no *actions* or stage directions. You can't do big sums in "
-                  "your head. Use plain old village words, never modern ones or slang, even if they do. Make no plans "
-                  "or promises of your own (to meet later, go somewhere, keep something for them): when they ask, "
-                  "you are told what you decided. You can offer only what is said here to be yours to offer (your "
+                  "your head. Use plain old village words, never modern ones or slang, even if they do. Don't invent "
+                  "arrangements of your own (meetings, setting things aside); if they suggest one, the note beside "
+                  "their line says what you decided, so answer as yourself. You can offer only what is said here to be yours to offer (your "
                   "wares, your one job): no rooms, meals or favours of your own, and never say you did something "
                   "elsewhere that isn't written here."]
         return "\n".join(lines), eps

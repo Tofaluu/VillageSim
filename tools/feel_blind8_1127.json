@@ -1,0 +1,19 @@
+{
+ "_comment": "Scenarios from the eighth blind Gemini playtest (tools/feel_scripts/gemini_blind8_1127.md, a polite routine player; Claude, 2026-11-27), for tools/test_feel.py. What a real person would do; written after the fixes, so a guard, not evidence.",
+ "scenarios": [
+  {"name": "a meeting suggested is decided, and the rules never spoken", "start": "elder", "steps": [
+   "Good morning, Maren. I'm Clara.",
+   {"line": "Shall we meet near your cottage tomorrow morning to talk about village routines?", "note": "tomorrow|working", "not": "plans or promises of my own|you will be told|the game|decided"}
+  ]},
+  {"name": "an old message is not today's news", "start": "elder", "steps": [
+   "hello, I'm Clara",
+   {"line": "could you tell Garrick that Clara sends thanks for the nails?", "note": "garrick"},
+   "bye",
+   "/day", "/talk blacksmith",
+   {"line": "did Maren pass along my message?", "expect": "thank|nail"},
+   "bye",
+   "/day", "/day",
+   {"line": "morning, Garrick. did Maren pass along anything new from me?", "not": "thank|nails"}
+  ]}
+ ]
+}

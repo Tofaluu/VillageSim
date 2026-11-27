@@ -302,7 +302,7 @@ class Memory:
                     self.when(d["day"], day).capitalize(), nm, d["target"], named(d["content"]), d["reason"]))
         heard = self.s.get("heard", [])
         for h in heard[-3:]:
-            if h.get("about") == who and day - h["day"] <= 3:
+            if h.get("about") == who and day - h["day"] <= 1:
                 text = self.to_you(named(h["text"]), villager)
                 if h.get("kind") == "message":  # who asked whom to tell whom, spelled out: small models flip it otherwise
                     lines.append("%s, %s gave you a message from %s: %s." % (self.when(h["day"], day).capitalize(), h["from"], nm, text))

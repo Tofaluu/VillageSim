@@ -71,7 +71,7 @@ Fields:
   price (asks what something costs) | give (the traveller hands or offers {villager} something) | pass_message
   (tell someone else something: target = who, by name; content = the whole message as it should be passed on,
   with "my name", "him", "her" filled in: "keep an eye out for the traveller's brother Elric, tall with red hair") |
-  accompany (go somewhere with them, now or later: target = where; content = what for and when, "to look at the
+  accompany (go somewhere with them or meet them, now or later, "shall we meet at the well tomorrow?": target = where; content = what for and when, "to look at the
   glowing mushroom, tomorrow morning") | keep_secret (asks {villager} not to tell: content = the
   secret) | other (anything else, like asking {villager} to pretend or play a role) | none.
   For buy, sell, price and give, content = the thing, with how many ("2 horseshoes"). "" when not needed.

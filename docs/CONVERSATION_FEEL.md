@@ -387,3 +387,28 @@ What it separates:
 So the honest reading of round 11's 6: the code fixed deals; free talk improved only a little. Its faults (a message
 from the other villager read as one to pass on; an event before they ever met; a job "done earlier" invented) are a
 test set the fixes have not seen: replayed through the current code, they say whether the causes are fixed.
+
+### Round 13 (brief 12, casual texter with typos): 4/10, 19 ok / 20 slip / 13 wrong (25%)
+
+Gemini: "the underlying inventory and coin system handled every transaction accurately". What failed was narration:
+- **Direction in narration** (3-4): a mixed account of two deals ("you gave me two herbs and paid me twenty coins,
+  while buying a loaf from me") went unchecked, because the direction check gave up when the facts held deals both
+  ways; "there are the three lumps of ore for you" after buying them.
+  **Fix:** one general check against the deal records on every reply, clause by clause. The deal a clause speaks of is
+  the one its numbers fit, or the thing's only way; it also holds "that ore is mine" against who carries it.
+- **Plan records garbage at the source** (3): the place was the model's target even when it was a time ("go to
+  tomorrow morning this morning"), the purpose was the model's whole sentence, a refusal was listed beside the plan
+  agreed after it, and a meeting at the villager's own workplace during work hours was refused.
+  **Fix:** the place is one of the village's places; the purpose is short words or nothing; a refusal superseded by a
+  plan is dropped; a meeting at one's own workplace while working is a yes; "you said no" is held to who said it.
+- **The counter-price from the wrong item**: "2 ore for 6 and the nails for 2" read 2 as the ore's price.
+  **Fix:** with several things priced, the figure said with the deal's own thing.
+- **Own name as a greeting** ("Garrick, that's a hard job"), and **narration of oneself** ("Garrick grunts, wiping
+  soot..."): voice checks.
+- **Recall answers dropped**: a correct account of one deal was rejected because the check wanted every number of every
+  deal, and the plain fallback then went to the claim reader. **Fix:** one deal said whole is an answer; the game's own
+  sentence skips the claim reader.
+
+Running tally since the code took over deals (rounds 11-13 and the control): deals and items moved right in every
+round; the wrong replies are almost all narration of state (who did what, plans, what was said), which is now checked
+against the records rather than left to the model.

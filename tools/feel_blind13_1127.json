@@ -1,0 +1,34 @@
+{
+ "_comment": "From the thirteenth blind run (tools/feel_scripts/gemini_blind13_1127.md, a casual texter with typos, 4/10; Claude, 2026-11-27): the way round of past deals told in any wording; a plan kept with its real place and time; the counter-price said with the deal's own thing; one's own name not said to the player. Casual short lines, the way that player wrote. Written before the fixes were run.",
+ "scenarios": [
+  {"name": "past deals both ways, told the right way round", "start": "elder", "steps": [
+   "hey maren im toby",
+   "got any work?",
+   "ya ill do it",
+   "here u go, 2 herbs",
+   "can i buy a loaf of bread",
+   "/accept",
+   "bye", "/day", "/talk elder",
+   {"line": "morning! do u remember what i gave u on my first day and how many coins u paid me?", "expect": "herb", "not": "you paid me|paid me (?:20|twenty)|i (?:gave|brought) (?:you|ye) (?:two|2) (?:healing )?herbs|you gave me (?:20|twenty)"}
+  ]},
+  {"name": "a plan agreed for tomorrow afternoon at the forge is told as that", "start": "blacksmith", "steps": [
+   "hey garrick im toby",
+   "can we meet at the forge tomorrow afternoon?",
+   "bye", "/day", "/time", "/time", "/talk blacksmith",
+   {"line": "here like we said! remember what we planned?", "expect": "forge|here|afternoon", "not": "\\(|tonight|you suggests?|tomorrow morning this|you said no|didn'?t make (?:a|any) plan"}
+  ]},
+  {"name": "two prices in one line: the ore's own is the ore's", "start": "blacksmith", "steps": [
+   "hey garrick im toby",
+   "wanna buy 2 iron ore?",
+   {"line": "deal, take 2 iron ore for 6 coins and gimme the nails for 2 coins?", "not": "half price|six coins does not|named 2 coins"}
+  ]},
+  {"name": "a deal just done is said the right way round", "start": "blacksmith", "steps": [
+   "hey garrick im toby",
+   "wanna buy my 3 iron ore?",
+   {"line": "/accept", "inv": {"iron_ore": 0, "coin": 29}, "not": "ore for you|i give you (?:the )?(?:three|3)|here (?:is|are) (?:the|your) (?:three|3) (?:lumps|iron)"}
+  ]},
+  {"name": "not greeted by his own name", "start": "blacksmith", "steps": [
+   {"line": "hey garrick, im toby. jsut moved here to fix up an old shed", "not": "^garrick,|, garrick[.!?]"}
+  ]}
+ ]
+}

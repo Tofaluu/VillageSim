@@ -22,7 +22,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 # regressions showed short single-intent scenarios miss what long chatty lines set off)
 SIGNS = {
     "swap note without a swap": lambda line, reply, L, seen, b: "swap" in (L.get("note") or "") and not re.search(r"\b(?:swap|trade|exchange|for (?:\w+ ){0,4}(?:loaf|loaves|bread|herb|ore|dagger|horseshoe|nails|charcoal|ale))", line.lower()),
-    "raw record text": lambda line, reply, L, seen, b: bool(re.search(r"\(unknown\)|\byour (?:work|family|plans): |\bas i have it:|\bof you, i know:|\byou'?re from (?:moved|unknown|somewhere)|\bloaf of bread\b(?= as)|\b\d+ loaf of\b|\btold me (?:warn|tell|ask)\b", reply.lower())),
+    "raw record text": lambda line, reply, L, seen, b: bool(re.search(r"\(unknown\)|\byour (?:work|family|plans): |\bas i have it:|\bof you, i know:|\byou'?re from (?:moved|unknown|somewhere)|\bloaf of bread\b(?= as)|\b(?:[2-9]|\d\d+) loaf of\b|\b1 coins\b|\btold me (?:warn|tell|ask)\b", reply.lower())),
     "sentence repeated": lambda line, reply, L, seen, b: any(x.strip().lower() in seen for x in re.split(r"(?<=[.!?])\s+", reply) if len(x) > 25),
     "goods moved by typed words": lambda line, reply, L, seen, b: bool(L.get("moved_text")) and not b and not re.search(r"^\W*(?:yes|yeah|yep|ok|okay|sure|deal|fine|alright|done|aye)\b|\bhere(?:'s| are| you go)\b|\bbrought\b|\btake (?:these|them|this|it)\b|\bgift\b|\bfor you\b|\bi'?ll take (?:it|them|the|that|those|one|two|a)\b|\bit is\b|\b(?:right )?here\b", line.lower()),
 }

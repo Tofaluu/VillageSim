@@ -412,3 +412,24 @@ Gemini: "the underlying inventory and coin system handled every transaction accu
 Running tally since the code took over deals (rounds 11-13 and the control): deals and items moved right in every
 round; the wrong replies are almost all narration of state (who did what, plans, what was said), which is now checked
 against the records rather than left to the model.
+
+### Round 14 (brief 13, curious newcomer): 4/10, 28 ok / 25 slip / 10 wrong (16%)
+
+The wrong rate fell (25% -> 16%), but deals went wrong more than once, which the scale puts at 4. By cause:
+- **The persona advertised goods the game doesn't have** ("You sell horseshoes, tools and plain iron weapons"):
+  Garrick quoted a hammer, then denied selling one. **Fix:** the persona's "You sell ..." is rewritten from the
+  game's own stock at load, so the two can't disagree.
+- **"iron hammer" read as iron ore** (the alias "iron"), and the model then filled in a horseshoe from earlier talk.
+  **Fix:** a one-word name followed by another noun describes it; a line that names its own uncarried thing is not
+  given a thing from earlier talk.
+- **A message for Garrick arrived with his own pronouns** ("one of his horseshoes ... meet him") and **was told again
+  on later lines** that only mentioned Maren. **Fix:** delivery says the listener's own he/she as "you"; news once
+  told to the player isn't news again unless asked outright.
+- **"Anything you want me to tell her?" became a garbled message.** **Fix:** an offer to carry word is a question.
+- **"could you tell him I'd like to buy one of his horseshoes?"** was read as buying. **Fix:** a polite ask to tell
+  someone is a message wherever it sits in the line, "him/her" resolved to the one named.
+- **Direction:** "paying me twenty coins", and "You have the ore" right after taking it, are added to the general
+  direction check.
+
+Round 15 repeats brief 10 (the round-11 and control brief), for a like-for-like measure: the round-10 code scored 4,
+round 11 scored 6.

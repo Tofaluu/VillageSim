@@ -1,0 +1,34 @@
+{
+ "_comment": "From the fourteenth blind run (tools/feel_scripts/gemini_blind14_1127.md, a curious newcomer, 4/10; Claude, 2026-11-27): only the game's own goods are for sale; a thing the game doesn't carry is not a thing named earlier; a message for a villager arrives with his own pronouns said as 'you'; news told once is not news again; an offer to carry word is not word to carry; 'you have the ore' is not said by the one who took it. Written before the fixes were run.",
+ "scenarios": [
+  {"name": "only the game's goods are for sale", "start": "blacksmith", "steps": [
+   "Hello! I'm Clara, a mapmaker from Redwater.",
+   {"line": "what kinds of things do you make and sell here? any hammers or tools?", "not": "hammers? (?:for|at|is|costs?) \\d|(?:\\d|three|two) coins? (?:for|a) (?:the )?hammer|i (?:have|sell|make) (?:hammers|tools)"},
+   {"line": "One good iron hammer for three coins, please!", "nonote": "horseshoe|iron ore", "inv": {"coin": 20}}
+  ]},
+  {"name": "a message for him arrives in words for him", "start": "elder", "steps": [
+   "Hello Maren, I'm Clara.",
+   "if you see Garrick tonight, could you tell him I'd like to buy one of his iron horseshoes for good luck tomorrow morning?",
+   "bye", "/day", "/talk blacksmith",
+   {"line": "Morning Garrick! Did Maren pass anything along from me?", "expect": "horseshoe", "not": "\\bhis (?:iron )?horseshoes?\\b|meet him\\b"}
+  ]},
+  {"name": "news told once is not news on a line that only mentions her", "start": "elder", "steps": [
+   "Hello Maren, I'm Clara.",
+   "please tell Garrick I couldn't find any ore by the gate",
+   "bye", "/day", "/talk blacksmith",
+   "Morning Garrick! Did Maren tell you what I said about the ore?",
+   {"line": "Elder Maren told me travellers stay at the tavern terrace to the north. Is it a good spot to eat?", "not": "passed your message|maren told me you|couldn'?t find"}
+  ]},
+  {"name": "an offer to carry word is not word to carry", "start": "blacksmith", "steps": [
+   "Hi Garrick, I'm Clara.",
+   {"line": "I'm heading to see Elder Maren later. Anything you want me to tell her?", "nonote": "you'll tell|you agree, and will tell"},
+   "bye", "/day", "/talk elder",
+   {"line": "morning Maren! did Garrick pass anything on?", "not": "anything you want"}
+  ]},
+  {"name": "the one who took the ore doesn't say you have it", "start": "blacksmith", "steps": [
+   "Hi Garrick, I'm Clara.",
+   "I've got three chunks of iron ore, would you buy them?",
+   {"line": "/accept", "inv": {"iron_ore": 0, "coin": 29}, "not": "you(?:'ve| have| got) (?:the |your )?(?:three |3 )?(?:chunks of |lumps of )?(?:iron )?ore"}
+  ]}
+ ]
+}

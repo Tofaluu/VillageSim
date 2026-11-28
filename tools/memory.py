@@ -309,7 +309,7 @@ class Memory:
         heard = self.s.get("heard", [])
         for h in heard[-3:]:
             if h.get("about") == who and day - h["day"] <= 1:
-                text = self.to_you(named(self.anchored(h, day)), villager)
+                text = self.to_you(named(self.anchored(h, day)), villager, getattr(self, "listener_pron", None))
                 if h.get("kind") == "message":  # who asked whom to tell whom, spelled out: small models flip it otherwise
                     lines.append("%s, %s gave you a message from %s: %s." % (self.when(h["day"], day).capitalize(), h["from"], nm, text))
                 else:
@@ -347,9 +347,16 @@ class Memory:
         return text
 
     @staticmethod
-    def to_you(text, villager):
-        """A message as its listener hears it: 'Pip owes Garrick a loaf' to Garrick is 'Pip owes you a loaf'."""
+    def to_you(text, villager, pron=None):
+        """A message as its listener hears it: 'Pip owes Garrick a loaf' to Garrick is 'Pip owes you a loaf'; with the
+        listener's pronouns known, 'one of his horseshoes ... meet him' to Garrick is 'one of your horseshoes ... meet
+        you' (round 14: delivered with his own pronouns left in)."""
         for n in sorted({villager, villager.split()[-1]}, key=len, reverse=True):
             text = re.sub(r"\b%s's\b" % re.escape(n), "your", text)
             text = re.sub(r"\b%s\b" % re.escape(n), "you", text)
+        if pron in ("he", "she"):
+            poss, obj = ("his", "him") if pron == "he" else ("her", "her")
+            text = re.sub(r"\b%s\b" % poss, "your", text)
+            if obj != poss:
+                text = re.sub(r"\b%s\b" % obj, "you", text)
         return agree(text, "you")

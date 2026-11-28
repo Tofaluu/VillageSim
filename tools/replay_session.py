@@ -38,10 +38,17 @@ def player_lines(path):
         re.match(r"^\s*(?:[-*]\s*)?(?:\d+\.\s*)?\*\*(?:Player|Command)(?: \[\d+\])?:\*\*\s*(.+?)(?:\s*->.*)?\s*$|^\s*`>\s*(.+?)`\s*$", raw)
         for raw in text.splitlines()) if m]
     if tagged:
+        cmds = [(m.start(), m.group(1)) for m in re.finditer(r"\(command `(/[^`]+)`", text)]
+        if cmds:  # commands written inline: put them in order among the lines
+            order = [(m.start(), re.sub(r"^`|`$", "", (m.group(1) or m.group(2)).strip())) for m in re.finditer(
+                r"(?m)^\s*(?:[-*]\s*)?(?:\d+\.\s*)?\*\*(?:Player|Command)(?: \[\d+\])?:\*\*\s*(.+?)(?:\s*->.*)?\s*$|^\s*`>\s*(.+?)`\s*$", text)]
+            tagged = [t for _, t in sorted(order + cmds)]
+        tagged = [re.sub(r"`.*$", "", t).strip() if t.startswith("/") else t for t in tagged]
         for line in tagged:
+            line = re.sub(r'^python play\.py say\s+', "", line).strip().strip('"')
             if re.match(r"python play\.py|/help|/quit|/mem|/prompt", line):
                 continue
-            out.append(re.sub(r'^python play\.py say\s+', "", line).strip('"'))
+            out.append(line)
         return start, out
     for raw in text.splitlines():
         m = re.match(r"^\s*(?:\d+\.\s*|\[Line \d+\]\s*)?(?:>|Player>|\$)\s*(.+)$", raw)
@@ -52,9 +59,9 @@ def player_lines(path):
         if s:
             start = s.group(1)
             continue
-        if re.match(r"python play\.py|stop$|/help|/quit", line):
+        line = re.sub(r'^python play\.py say\s+', "", line).strip().strip('"')  # the line said, then what to skip
+        if re.match(r"python play\.py|stop$|/help|/quit|/mem|/prompt", line):
             continue
-        line = re.sub(r'^python play\.py say\s+', "", line).strip('"')
         out.append(line)
     return start, out
 
@@ -63,13 +70,17 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("transcript")
     ap.add_argument("--model", default=cp.TIERS["16gb"])
+    ap.add_argument("--reply-model", help="a different model for the reply only (the understanding step keeps --model)")
+    ap.add_argument("--drafts", action="store_true", help="read each reply back and write it again when false")
+    ap.add_argument("--dump", help="write each turn's exact model input and reply here (JSON lines), for training examples")
     ap.add_argument("--claims", action="store_true", help="turn on the claim check (tools/claims.py)")
     ap.add_argument("--no-facts", action="store_true", help="the model states facts itself (the old way)")
     args = ap.parse_args()
     start, lines = player_lines(args.transcript)
-    v = cp.Village(args.model, args.model, fresh=True, claims=args.claims, facts=not args.no_facts)
+    v = cp.Village(args.reply_model or args.model, args.model, fresh=True, claims=args.claims, facts=not args.no_facts, drafts=args.drafts)
     cur = v.villagers[start]
     tally = {k: [] for k in SIGNS}
+    times = []
     seen = []  # sentences said in this conversation
     print("== replay of %s (%d lines), %s, starting with %s\n" % (os.path.basename(args.transcript), len(lines), args.model, cur.name))
     for n, line in enumerate(lines, 1):
@@ -92,9 +103,18 @@ def main():
         said = {"give": "Here, take these.", "accept": "Yes, it's a deal.", "decline": "No thanks, not now."}[button] if button else line
         reply = cur.say(said, button)
         L = cur.last
+        times.append(L.get("t", 0))
+        if args.dump:
+            import json as _json
+            with open(args.dump, "a", encoding="utf-8") as fh:
+                fh.write(_json.dumps({"n": n, "villager": cur.name, "line": line, "msgs": L.get("msgs"), "reply": reply,
+                                      "note": L.get("note", ""), "moved": L.get("moved_text", "")}, ensure_ascii=False) + "\n")
         print("%d. you> %s\n   %s> %s" % (n, line, cur.name, reply))
         if L.get("moved_text"):
             print("   (%s)" % L["moved_text"])
+        for d_, why in getattr(cur, "draft_log", []) or []:
+            print("   [draft redone: \"%s\" -> %s]" % (d_[:80], why[:100]))
+        cur.draft_log = []
         for q, c in L.get("claim_faults") or []:
             print("   [claim fixed: \"%s\" -> %s]" % (q, c))
         if L.get("note"):
@@ -108,6 +128,9 @@ def main():
     for k, ns in tally.items():
         print("  %-28s %d  %s" % (k, len(ns), ns))
     print("  %-28s %d" % ("total", sum(len(x) for x in tally.values())))
+    if times:
+        st = sorted(times)
+        print("  seconds per turn: mean %.1f, median %.1f, slowest 10%% from %.1f" % (sum(st) / len(st), st[len(st) // 2], st[int(len(st) * 0.9)]))
 
 
 if __name__ == "__main__":

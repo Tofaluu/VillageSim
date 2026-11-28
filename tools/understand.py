@@ -133,6 +133,22 @@ def words(text):
     return re.findall(r"[a-z0-9']+", text.lower())
 
 
+# words that may follow a thing's name without being a thing it describes ("iron for you", "iron, please")
+AFTER_THING = {"for", "and", "or", "to", "at", "is", "are", "was", "from", "in", "of", "please", "you", "u", "i", "it",
+               "that", "this", "then", "too", "now", "each", "a", "an", "the", "coins", "coin", "here", "there", "if",
+               "but", "so", "with", "on", "please", "thanks", "today", "please", "my", "me", "left", "back", "yet", "again",
+               "right", "instead", "as", "would", "will", "can", "could", "do", "did", "does", "have", "has", "sell", "buy"}
+
+
+def describes(alias, t, m):
+    """A one-word name followed straight by another word that is not a small word is that word's description
+    ("iron hammer", "bread knife"), not the thing itself."""
+    if " " in alias:
+        return False
+    nxt = re.match(r"\s*([a-z']+)", t[m.end():])
+    return bool(nxt) and nxt.group(1) not in AFTER_THING and not nxt.group(1).isdigit()
+
+
 def norm(text):
     """Words, spaced, for finding things: "loaves of my bread" is "loaves of bread" (round 11: a possessive in the
     middle of a thing's name hid it)."""
@@ -269,6 +285,8 @@ class World:
             if i == "coin":
                 continue
             for m in re.finditer(r"(?<= )%s(?= )" % re.escape(a), t):
+                if describes(a, t, m):
+                    continue  # "iron hammer": "iron" says what the hammer is made of; it isn't the ore
                 if any(s < m.end() and m.start() < e for s, e in taken):
                     continue
                 taken.append((m.start(), m.end()))
@@ -295,6 +313,8 @@ class World:
         taken, found = [], set()
         for a, i in sorted(self.items.items(), key=lambda x: -len(x[0])):
             for m in re.finditer(r"(?<= )%s(?= )" % re.escape(a), t):
+                if describes(a, t, m):
+                    continue  # "iron hammer": "iron" says what the hammer is made of; it isn't the ore
                 if any(s < m.end() and m.start() < e for s, e in taken):
                     continue
                 taken.append((m.start(), m.end()))
@@ -399,7 +419,14 @@ def check(u, line, ctx, vid, world, player_name, offer):
             u["kind"] = "statement"
     if rt in ("buy", "sell", "price", "give"):
         item, qty = world.item_in(line)
-        if not item:  # "I'll take two": the thing was named just before
+        own = re.search(r"\b(?:a|an|one|the|some|two|three|\d+)\s+(?:(?:good|small|big|little|sturdy|fine|new|old|iron|wooden|steel|nice)\s+)*([a-z]{3,})\b", low)
+        unknown = own and own.group(1) not in world.items and own.group(1) not in AFTER_THING and not re.match(r"(?:coin|coins|price|deal|job|bit|lot|while|way|day|time|same|other|others|rest|usual|more|few|cheapest|best|first|last|next|thing|things|kind|sort|stuff|ones?|lot|pair|bunch|bundle|piece|pieces|chunk|chunks|lump|lumps|loaf|loaves|again|now|offer|trade|sale|work|thanks|please)$", own.group(1))
+        if not item and unknown:
+            # "one good iron hammer for three coins": the line names its own thing, one the game doesn't carry; not a
+            # thing from earlier talk (it had quoted a horseshoe nobody asked for)
+            notes.append("%s of %r: not something the game carries" % (rt, own.group(1)))
+            r["content"] = own.group(1)
+        elif not item:  # "I'll take two": the thing was named just before
             for who, t in sorted(reversed(ctx[-4:]), key=lambda x: x[0] != "player"):
                 item, _ = world.item_in(t)
                 if item:
@@ -421,12 +448,20 @@ def check(u, line, ctx, vid, world, player_name, offer):
             u["carried_from"] = world.name(sender)
             r = {"type": "none", "target": "", "content": ""}
             u["kind"] = "statement"
-    if r["type"] in ("none", "buy", "sell", "price", "give", "work") and not QUESTION.search(line):
-        # "tell garrick hold 5 nails for me": asked outright to tell the other villager something is a message,
-        # whatever else the model made of it (a sure sign, like a name said outright)
-        m = re.match(r"^\W*(?:(?:can|could|would|will|pls|please|plz)\s+(?:you\s+)?)?(?:tell|let)\s+(.+?)\W*$", line, re.I)
+    if r["type"] in ("none", "buy", "sell", "price", "give", "work", "accompany") and not ASKED_ABOUT_TOLD.search(line):
+        # "tell garrick hold 5 nails for me", "if you see Garrick tonight, could you tell him I'd like ...?": asked
+        # outright to tell the other villager something is a message, whatever else the model made of it (a sure
+        # sign, like a name said outright; it had read the second as buying a horseshoe)
+        m = re.search(r"(?:^\W*|\b(?:can|could|would|will|pls|please|plz)\s+(?:you\s+)?(?:please\s+)?)(?:tell|let)\s+(.+?)\W*$", line, re.I)
         ws = m.group(1).split() if m else []
-        who = world.person_in(ws[0], exclude=vid) if len(ws) > 1 else None
+        who, n = None, 1
+        if len(ws) > 1:
+            who = world.person_in(ws[0], exclude=vid)
+            if who is None and ws[0].lower() in ("him", "her", "them"):
+                # "tell him": the one named before in the line, or the only other villager
+                who = world.person_in(line[:m.start()], exclude=vid)
+                if who is None and len(world.villagers) == 2:
+                    who = next(k for k in world.villagers if k != vid)
         if who is not None:  # "garrick hold 5 nails", "elder maren that...": the name, one word or two
             n = 2 if len(ws) > 2 and world.person_in(ws[1], exclude=vid) == who else 1
             content = re.sub(r"^(?:know\s+)?(?:that\s+)?", "", " ".join(ws[n:]), flags=re.I)
@@ -434,6 +469,11 @@ def check(u, line, ctx, vid, world, player_name, offer):
             notes.append("asked outright to tell %s: a message" % world.name(who))
             r = {"type": "pass_message", "target": world.name(who), "content": content}
             u["kind"] = "request"
+    if r["type"] == "pass_message" and re.search(r"\b(?:anything|something|any word|a message)\b[^.?!]{0,25}\b(?:you want|you'?d like|for me to|i should)\b[^.?!]{0,20}\b(?:tell|pass|say|bring|take)\b", low):
+        # "anything you want me to tell Elder Maren?": an offer to carry word, not word to carry
+        notes.append("an offer to carry word: a question, not a message")
+        r = {"type": "none", "target": "", "content": ""}
+        u["kind"] = "question"
     if r["type"] == "keep_secret" and not r["content"]:
         m = re.search(r"(?:that|:)\s+(.+?)\.?$", u.get("meaning") or "")
         r["content"] = m.group(1) if m else (u.get("meaning") or line)

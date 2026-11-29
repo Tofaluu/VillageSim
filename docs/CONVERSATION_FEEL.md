@@ -1,29 +1,20 @@
 # Conversation feel: the overhaul (Claude, 2026-11-26)
 
-> **Status (2026-11-28 night).** Goal: blind Gemini rounds at 8/10 twice in a row (about 5% wrong, small).
-> - **Blind rounds:** 4/10 for rounds 3-10; 6/10 in round 11; 4/10 in rounds 12-14 and the control (the round-10 code).
->   Round 15 runs next on today's code, with the finer scale (`tools/blind_playtest/prompt14.txt`).
-> - **Replays (all 15 rounds, 813 replies, Gemini judge, Qwen3 4B 2507):** 14.4% wrong (2026-11-27 code) -> about
->   10% now (11.7% after one voice + deal clauses + invitations; 9.8-10.6% after clean facts, diet, the late fixes).
-> - **What moved it:** the game owning a fact's wording (deal terms as one blank) and clean, one-voice input. What
->   didn't: bigger models (14B, Qwen3.5 9B, Qwen3 8B, Qwen3.5 4B), a small dose of training, the record told in the
->   game's sentence, self-rereading, a topic gate.
-> - **Left, by cause:** the past retold with who did what turned round; inventions; misread lines. About a third of
->   judged-wrong replies were the system's own bugs (fixed as found); about an eighth were the judge's.
-> - **Next:** does training help (hard-moments test, tonight); then full training (pairs of good and bad replies) or
->   more bug-hunting from judged samples; a light cite-or-drop only for deals, messages and the past if those fall
->   short; the code simplified where a feature never earned its place. The sections below are the history, newest last.
-
-**Why.** The owner's playtest on 2026-11-26 (logs in Saved/Logs, lines in `tools/feel_scripts/`) felt "worse than fixed
-dialogue trees: forced, random, confusing", while the suite reported truth going up. Garrick answered "hi my name's thomas
-btw" with "My name's Thomas, then", forgot the name two lines later, and fixated for five turns on a stored "yes". The
-cause was mostly structure: the model was handed jobs small models do badly (long rule-heavy briefs, tracking speakers in
-a pasted transcript, deciding which memory matters), the hook system forced memories into replies, guards replaced lines
-with canned ones, and the suite measured lies, not whether a reply makes sense.
-
-**Owner's goal (2026-11-26):** "All I want is actually feeling like I'm talking with someone rather than forcing memory
-callbacks or answering in confusing manners." Local models only; up to 16 GB VRAM is fine for now, as long as an 8 GB
-setup still works (a model tier, not a different game).
+> **Status (2026-11-29, about 02:00).** Goal: blind Gemini rounds at 8/10 twice in a row (about 5% wrong, small).
+> - **Blind rounds:** 4/10 for rounds 3-10; 6 in round 11 (looser scale; about 4.8 by its own count); 4 in rounds 12-14
+>   and the control (the round-10 code); **round 15 5.5** (the pinned 4B, finer scale, 11.8% wrong, trades flawless);
+>   round 16 4.5 (capped by job faults, fixed on `r15`).
+> - **Replays (15 rounds, Gemini judge, Qwen3 4B 2507):** 14.4% wrong (2026-11-27 code) -> about 10% now; with fault
+>   kinds: state 5.4%, false 5.0%, **dodge 33.6%**, stiff 13.7%, ok 42%. The judge, audited both ways, is about right
+>   overall (about an eighth of its "wrong" are its own; it passes small inventions and some dodges).
+> - **What moved it:** the game owning a fact's wording (deal terms as one blank), clean one-voice input, clean facts.
+>   **What didn't:** bigger or newer models (with thinking off), game-written record sentences (twice), rule-decided side
+>   asks, a topic gate, self-rereading. Training helps naturalness more than truth.
+> - **Now:** `r15` (the faults of rounds 15-16 by cause) and `plan` (the reply plan: a line's asks each answered, a part
+>   left unanswered given its own sentence) measured on a 6-round subset (the Gemini quota is limited); then a model
+>   screen (Gemma 4 E4B, Ministral 3 8B, Nemotron 3.5 Bolt E4B), the merge, two fresh blind rounds.
+> - **Next:** each part of a line read on its own; a larger training run aimed at naturalness; a villager's words about
+>   themselves remembered, so they don't contradict themselves. The sections below are the history, newest last.
 
 ## The bar: what a real person does (in order)
 

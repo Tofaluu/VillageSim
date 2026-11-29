@@ -2170,6 +2170,23 @@ class Villager:
             # the reply read back against all the villager knows, and written again when false; not the game's own
             # sentences (code built them from the records), not small talk that can't contradict anything
             reply = self.draft_until_clean(reply, msgs, said)
+        # a part of their line still unanswered gets its own short sentence, asked for alone (a small model asked to
+        # cover three things in one reply still dropped one; one thing at a time it answers): checked like any reply
+        for _ in range(2):
+            gap = self.uncovered(reply)
+            if not gap:
+                break
+            ask_one = (line + "\n(You have already said: \"%s\". Now answer ONLY this part of what they said, in one short "
+                       "sentence of your own, as yourself: \"%s\". You know %s well: say what you think, as yourself. No "
+                       "numbers, prices or deals, and no news or events that aren't in what you know; if they ask for a fact "
+                       "you don't have, say so plainly.)" % (reply, gap, " and ".join(o.name for o in self.v.villagers.values() if o is not self)))
+            one = re.split(r"(?<=[.!?])\s+", self.generate(msgs[:-1] + [{"role": "user", "content": ask_one}]).strip())[0]
+            self._cover_free = False
+            bad = (not one or self.check(one) or re.search(r"\d", one) or one.strip().lower() in reply.lower())
+            self._cover_free = True
+            if bad:
+                break
+            reply = reply.rstrip() + " " + one
         if getattr(self, "asking", None) and "?" in reply:
             self.st["asked"].append(self.asking)  # asked once; not again
         self.history += [("player", line), ("npc", reply)]
@@ -2293,11 +2310,22 @@ class Villager:
         if not plan:
             return None
         rw = {re.sub(r"(?:es|s)$", "", w) for w in words(reply)}
-        stop = {"what", "with", "that", "this", "have", "your", "about", "would", "could", "there", "just", "also", "like", "want"}
+        stop = {"what", "with", "that", "this", "have", "your", "about", "would", "could", "there", "just", "also", "like", "want",
+                "think", "know", "seem", "seems"}
+        # a name said back is not an answer about them ("what do u think of garrick?" -> "Garrick?")
+        names = {w for n_ in self.v.world.people for w in words(n_)} | set(words((self.mem.person()["name"] or {}).get("value", "")))
         for a, n_ in plan:
-            if n_:
+            # every part, the ones the game answered too ("how was Maren?" had its note and went unsaid); a part whose
+            # answer is a fact of the game's is held to it by the blanks
+            if n_ and re.search(r"\b(?:that's|coins?|price|for \d+|\d+ coins)\b", n_) and not re.search(r"\bthey ask (?:how|what you think)\b", n_):
                 continue
-            aw = {re.sub(r"(?:es|s)$", "", w) for w in words(a) if len(w) > 3} - stop
+            who = set(words(a)) & names
+            if who:  # about someone ("what do u think of garrick? seems gruff"): a sentence of the reply about them
+                about = [x for x in re.split(r"(?<=[.!?])\s+", reply) if set(words(x)) & who and len(words(x)) >= 4]
+                if not about:
+                    return a
+                continue
+            aw = {re.sub(r"(?:es|s)$", "", w) for w in words(a) if len(w) > 3} - stop - names
             if aw and not aw & rw:
                 return a
         return None

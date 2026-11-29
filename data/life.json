@@ -1,5 +1,6 @@
 {
   "_comment": "Living world, stage L1 (ROADMAP 8b, spec L1-L8). General rules only: needs decay and are restored by activities; events are appraised into emotions by their features (desirability, threat, who caused them), never by their name; activities are chosen by utility; relationships between every pair grow or sour through encounters. Read by tools/village_life.py (headless mirror, tests: tools/test_life.py) and later by the game. Positions are world cm in the layout of tools/build_village.py, as in schedules.json.",
+  "village": {"name": "Thornwick"},
   "places": {
     "well": {
       "x": -150,

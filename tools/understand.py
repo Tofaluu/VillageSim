@@ -190,6 +190,9 @@ THIRD_S = {"owe": "owes", "have": "has", "want": "wants", "need": "needs", "like
 NOT_A_THING = r"(?:a|an|the|to|that|and|about|for|if|when|i|we|you|they|he|she|it|some|this|again|soon|now|today|tomorrow|later|so|too|know|is|was)"
 
 
+ROLE_ALT = ""  # every way to name a villager by their role ("the smith|the elder|..."), set from the data by World
+
+
 def resolve_message(content, target, line="", pron=None):
     """A message as it should arrive, with no one's pronouns left in it: the sender's "I/my" becomes the traveller
     (the game puts in their name on delivery), and the player's own "him/her/his" in a message for someone is that
@@ -199,7 +202,7 @@ def resolve_message(content, target, line="", pron=None):
     # an instruction to the one it is for becomes what it says ("warn Maren about a bold fox" -> "watch out for a bold
     # fox"; "tell her the gate's fixed" -> "the gate's fixed"): delivered, it had read "Garrick told me warn me about"
     if target:
-        who = r"(?:%s|%s|her|him|them|the elder|the smith|the blacksmith)" % (re.escape(target), re.escape(target.split()[-1]))
+        who = r"(?:%s|%s|her|him|them%s)" % (re.escape(target), re.escape(target.split()[-1]), ("|" + ROLE_ALT) if ROLE_ALT else "")
         c = re.sub(r"^\s*(?:to\s+)?warn\s+%s\s+(?:about|of)\s+" % who, "watch out for ", c, flags=re.I)
         c = re.sub(r"^\s*(?:to\s+)?remind\s+%s\s+(?:about|of)\s+" % who, "don't forget ", c, flags=re.I)
         c = re.sub(r"^\s*(?:to\s+)?remind\s+%s\s+(?:that\s+|to\s+)" % who, "", c, flags=re.I)
@@ -242,12 +245,29 @@ class World:
         items = json.load(open(os.path.join(ROOT, "data", "items.json"), encoding="utf-8"))
         tasks = json.load(open(os.path.join(ROOT, "data", "tasks.json"), encoding="utf-8"))
         self.villagers = {k: v for k, v in life["villagers"].items() if v.get("in_game", True)}
+        # every word for this game's own people and places comes from its data, so another game's data is all it
+        # takes (the code had named Thornwick, Maren, Garrick, "the smith" and "elder" itself)
+        self.village_name = life.get("village", {}).get("name", "")
         self.people = {}  # "garrick", "the blacksmith", "blacksmith", "smith" -> villager id
+        self.titles = set()  # words before a name ("elder" of "Elder Maren")
+        self.role_phrases = set()  # "the blacksmith", "the smith", "the elder", ...
         for k, v in self.villagers.items():
             role = v["role"].lower()
-            for n in [v["name"].lower(), role, role.replace("the ", "")] + v["name"].lower().split():
-                if n not in ("elder",) or k == "elder":
-                    self.people[n] = k
+            parts = v["name"].lower().split()
+            self.titles |= set(parts[:-1])
+            words_ = [role.replace("the ", "")] + [w.lower() for w in v.get("role_words", [])]
+            self.role_phrases |= {"the " + w for w in words_} | set(words_)
+            for n in [v["name"].lower(), role] + words_ + parts:
+                self.people[n] = k
+        global ROLE_ALT
+        ROLE_ALT = "|".join(re.escape(r) for r in sorted(self.role_phrases, key=len, reverse=True))
+        not_place = {"above", "below", "back", "front", "east", "west", "north", "south", "side", "outside", "inside",
+                     "near", "behind", "upper", "lower", "village", "middle"} | set(self.people) | self.titles
+        self.place_words = {w for pl in life.get("places", {}).values() for n in pl.get("names", [])
+                            for w in re.findall(r"[a-z]+", n.lower()) if len(w) > 3} - not_place
+        self.work_words = {w for v in self.villagers.values()
+                           for n in life.get("places", {}).get(v.get("work", ""), {}).get("names", [])
+                           for w in re.findall(r"[a-z]+", n.lower()) if len(w) > 3}
         self.items = {}  # alias -> item id (longest aliases first when matching)
         for i, it in items["items"].items():
             for a in [it["name"]] + it.get("aliases", []):
@@ -255,7 +275,7 @@ class World:
         self.item_names = {i: it["name"] for i, it in items["items"].items()}
         self.intents = tasks["intents"]
         # this village: where the player is now, never where they come from ("I came to Thornwick" is not "from")
-        self.here = {"thornwick", "here"}
+        self.here = {self.village_name.lower(), "here"} - {""}
 
     def name(self, vid):
         return self.villagers[vid]["name"]
@@ -393,11 +413,12 @@ def check(u, line, ctx, vid, world, player_name, offer):
         # A spot of this village stays one with a direction on it ("the east side of the square"); a road is the way
         # they came ("the south forest road", round 14, of a player from Redwater). A named place (a capital) is kept.
         named_place = re.search(r"[A-Z][a-z]+", val.replace(val[:1], val[:1].lower(), 1))
-        spot = re.search(r"\b(?:cottage|house|hut|shed|cabin|room|loft|barn|well|square|forge|tavern|gate|bench|terrace|"
-                         r"counter|millpond|door|garden|yard|porch)\b", val, re.I) or \
-            (set(words(val)) & getattr(world, "place_words", set()))
+        spot = re.search(r"\b(?:cottage|house|hut|shed|cabin|room|loft|barn|door|garden|yard|porch|millpond)\b", val, re.I) or \
+            (set(words(val)) & world.place_words)  # a dwelling, or a spot this game's data names
         road = re.search(r"\b(?:road|path|track|lane|trail|way here|bridge)\b", val, re.I)
-        if f["slot"] == "from" and not named_place and (spot or road):
+        beyond = re.search(r"\b(?:hills?|coast|sea|river|mountains?|valley|lands?|isles?|islands?|forest|woods|marsh|"
+                           r"plains?|kingdom|city|town)\b", val, re.I)  # "a farm in the hills"; "the east side of the square" is still here
+        if f["slot"] == "from" and not named_place and (road or (spot and not beyond)):
             notes.append("fact from=%r dropped (%s, not where they come from)" % (val, "the way they came" if road and not spot else "a place in the village"))
             continue
         if not re.search(r"\b(?:brother|sister|mother|father|son|daughter|wife|husband|friend|uncle|aunt|cousin|man|woman|boy|girl)\b", low):

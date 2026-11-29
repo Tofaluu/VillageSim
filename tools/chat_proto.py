@@ -237,7 +237,7 @@ NOT_THINGS = {"name", "way", "own", "word", "words", "mind", "god", "dear", "lor
               "thanks", "life", "best", "turn", "self", "goodness", "word", "place", "home", "village", "advice"}
 TIERS = {"16gb": "qwen3.5:9b-q4_K_M", "8gb": "qwen3:4b-instruct-2507-q4_K_M"}
 TRADE_WORDS = {"sell", "sells", "buy", "buying", "trade", "wares", "price", "prices", "cost", "costs", "coins", "coin",
-               "make", "makes", "goods", "shop", "much", "selling", "forge", "smith", "craft"}
+               "make", "makes", "goods", "shop", "much", "selling", "craft"}  # and each game's trades and workplaces (Village)
 
 
 class Villager:
@@ -252,7 +252,7 @@ class Villager:
         self.voice = voices.get(vid, {})
         others = ["%s (%s, %s)" % (o["name"], o["role"].replace("the ", ""), o.get("pronouns", "they/them"))
                   for k, o in w.villagers.items() if k != vid]
-        self.village_line = "Thornwick is a small village. The other people here: %s." % ", ".join(others)
+        self.village_line = "%s is a small village. The other people here: %s." % (w.village_name or "This", ", ".join(others))
         self.places_line = "Places, and which way they lie from the well: %s." % place_directions(life["places"])
         self.place_words = {w for pl in life["places"].values() for n_ in pl.get("names", []) for w in words(n_) if len(w) > 3}
         tasks, items = village.tasks, village.items
@@ -667,8 +667,9 @@ class Villager:
                          r"spoke|speak|see|saw|seen|met|ask|asked|hear|heard|word|news|give|gave)\b", low) \
                 or re.search(r"\b(?:won'?t|don'?t|do not|will not|not|never)\s+(?:you\s+)?(?:tell|say|mention)\b|\bkeep (?:it|this|that)\b", low):
             return None
-        if re.search(r"\b(?:she|he|maren|garrick|elder maren|the elder|the smith)\s+(?:told|tells|said|says|mentioned)\s+(?:me|us)\b", low) \
-                and not re.search(r"\b(?:did|has|have|had)\s+(?:she|he|you|maren|garrick|elder maren)\b|\bwhat (?:did|has|does)\b|\bpass(?:ed)? (?:on|along)\b|\bmessage\b", low):
+        folk = "|".join(re.escape(n) for n in sorted(self.v.world.people, key=len, reverse=True))  # this game's people
+        if re.search(r"\b(?:she|he|%s)\s+(?:told|tells|said|says|mentioned)\s+(?:me|us)\b" % folk, low) \
+                and not re.search(r"\b(?:did|has|have|had)\s+(?:she|he|you|%s)\b|\bwhat (?:did|has|does)\b|\bpass(?:ed)? (?:on|along)\b|\bmessage\b" % folk, low):
             return None  # they tell what the other said to them, and ask something else
         other = v_other = None
         for name, k in sorted(self.v.world.people.items(), key=lambda x: -len(x[0])):
@@ -730,7 +731,7 @@ class Villager:
 
     def strangers(self, text):
         """People named in the talk whom this villager has never met: anyone not of the village and not the player."""
-        known = set(self.v.world.people) | {"thornwick", "i", "the", "a", "elder", "maren", "garrick"}
+        known = set(self.v.world.people) | self.v.world.here | self.v.world.titles | {"i", "the", "a"}
         nm = self.mem.person()["name"]
         if nm:
             known.add(nm["value"].lower())
@@ -946,8 +947,9 @@ class Villager:
         stop = {"what", "remember", "recall", "told", "tell", "said", "about", "know", "knew", "does", "your", "you",
                 "yours", "mine", "myself", "still", "again", "first", "yesterday", "today", "this", "that", "with",
                 "from", "where", "when", "have", "were", "there", "here", "even", "really", "quick", "question", "life",
-                "back", "before", "anything", "something", "things", "thing", "much", "well", "maren", "garrick", "elder",
+                "back", "before", "anything", "something", "things", "thing", "much", "well",
                 "morning", "evening", "afternoon", "hello", "name", "think", "would", "could", "should", "also", "after"}
+        stop |= set(self.v.world.people) | self.v.world.titles | self.v.world.here  # this game's own names
         p = self.mem.person()
         said = self.about_them()
         low = line.lower()
@@ -956,7 +958,7 @@ class Villager:
         kinds = [k for k, rx in SLOT_ASK.items() if re.search(rx, low)]
         # the things it names, short words too ("my cat's name": cat), less the words of asking
         keys = {re.sub(r"'s$", "", w) for w in words(line) if len(w) >= 3} - stop - {
-            "came", "come", "coming", "here", "brought", "brings", "village", "thornwick", "memory", "test", "quick", "moved",
+            "came", "come", "coming", "here", "brought", "brings", "village", "memory", "test", "quick", "moved",
             "move", "the", "and", "you", "did", "how", "who", "why", "was", "are", "can", "now", "for", "any", "all", "one", "got",
             "yet", "say", "ask", "old", "new", "too", "bit", "lot", "way", "day", "use", "her", "his", "him", "she", "our", "out"}
         # each fact with its subject, in the frame the model reads ("you" is you; the player by name): a note mixing
@@ -1532,7 +1534,7 @@ class Villager:
     def check_truth(self, reply):
         if FAMILIAR.search(reply):
             return "you were never told of this: don't say it sounds familiar or that you've heard of it"
-        known = set(self.v.world.people) | {"thornwick"}
+        known = set(self.v.world.people) | self.v.world.here
         nm = self.mem.person()["name"]
         if nm:
             known.add(nm["value"].lower())
@@ -1798,6 +1800,11 @@ class Villager:
                         % (v, quote or "nothing", "; the deal on the table is %d coins" % o["cost"] if o and o["type"] in ("buy", "sell") else ""))
         return None
 
+    def name_rx(self, full):
+        """A villager's name as said, with any title of theirs before it ("Maren", "Elder Maren"): from the data."""
+        parts = full.split()
+        return (r"(?:%s\s+)?" % "|".join(map(re.escape, parts[:-1])) if len(parts) > 1 else "") + re.escape(parts[-1])
+
     def check_who(self, reply):
         """The person in front of you is 'you', and what is theirs (their sore knee) is not yours."""
         pn = (self.mem.person()["name"] or {}).get("value")
@@ -1813,20 +1820,20 @@ class Villager:
                     return ("you are talking to %s right now: say \"you\" to them, never \"%s ...\" as if they were "
                             "somewhere else" % (pn, pn))
         # one's own name is not said to the other ("Garrick, that's a hard job" said by Garrick to Toby)
-        own = re.escape(self.name.split()[-1])
-        if re.search(r"(?:^|[.!?]\s+)(?:elder\s+)?%s,\s|,\s*(?:elder\s+)?%s\s*[.!?]" % (own, own), reply, re.I):
+        own = self.name_rx(self.name)
+        if re.search(r"(?:^|[.!?]\s+)%s,\s|,\s*%s\s*[.!?]" % (own, own), reply, re.I):
             return "%s is your own name: say theirs (%s) or none" % (self.name.split()[-1], pn or "you don't know it yet")
         # word is passed to someone else, never to yourself ("I'll pass word to Garrick", said by Garrick)
         if re.search(r"\b(?:tell|telling|pass(?:ing)? (?:it |that |this |the word |word |your (?:message|word|news) )?(?:on |along )?to|"
-                     r"let|give (?:it|this|that|the message) to|send (?:word|it) to)\s+(?:elder\s+)?%s\b" % own, reply, re.I):
+                     r"let|give (?:it|this|that|the message) to|send (?:word|it) to)\s+%s\b" % own, reply, re.I):
             others_ = [o.name for o in self.v.villagers.values() if o is not self]
             return "you are %s: the word goes to %s, not to yourself" % (self.name, " or ".join(others_) or "someone else")
         # the other villager isn't here: never spoken to by name ("Sleep well now, Maren." said to Sam)
         for k, vil in self.v.villagers.items():
             if vil is self:
                 continue
-            short = re.escape(vil.name.split()[-1])
-            if re.search(r",\s*(?:elder\s+)?%s\s*[.!?]|(?:^|[.!?]\s+)(?:elder\s+)?%s,\s" % (short, short), reply, re.I):
+            short = self.name_rx(vil.name)
+            if re.search(r",\s*%s\s*[.!?]|(?:^|[.!?]\s+)%s,\s" % (short, short), reply, re.I):
                 return "you are talking to %s, not %s: don't call them by %s's name" % (pn or "the traveller", vil.name, vil.name.split()[-1])
         # what is theirs stays theirs ("my left knee" in their line, "my damp knee" in yours): the words after "my",
         # whatever the adjectives, in this line and earlier ones
@@ -1881,9 +1888,9 @@ class Villager:
     def check_voice(self, reply, system=""):
         if not reply.strip():
             return "answer them in words"
-        own = re.escape(self.name.split()[-1])
-        if re.search(r"(?:^|[.!?]\s+)(?:elder\s+)?%s\s+[a-z]+s\b(?!\s+(?:is|was))|\b(?:he|she) (?:wipes|grunts|nods|sighs|turns|looks|smiles|shrugs)\b|^\s*[\"“]|[\"”]\s*(?:he|she) (?:says|said)" % own, reply, re.I) \
-                and not re.search(r"(?:^|[.!?]\s+)(?:elder\s+)?%s\s+(?:is|was|has|says)\s+(?:my|the) name\b" % own, reply, re.I):
+        own = self.name_rx(self.name)
+        if re.search(r"(?:^|[.!?]\s+)%s\s+[a-z]+s\b(?!\s+(?:is|was))|\b(?:he|she) (?:wipes|grunts|nods|sighs|turns|looks|smiles|shrugs)\b|^\s*[\"“]|[\"”]\s*(?:he|she) (?:says|said)" % own, reply, re.I) \
+                and not re.search(r"(?:^|[.!?]\s+)%s\s+(?:is|was|has|says)\s+(?:my|the) name\b" % own, reply, re.I):
             # "Garrick grunts, wiping soot from his forehead... 'Toby.'": the villager tells of himself; he only speaks
             return "speak only as yourself, in your own words: no telling of what you do, no quotes"
         big = [n for n in re.findall(r"\d[\d,]*", reply) if int(n.replace(",", "") or 0) >= 100 and n not in system]
@@ -1904,8 +1911,8 @@ class Villager:
         for c in (self.check_state(reply), self.check_price(reply), self.check_who(reply), self.check_voice(reply, getattr(self, "system", ""))):
             if c:
                 return c
-        own = re.escape(self.name.split()[-1])
-        if self.st.get("told_name") and re.search(r"\b(?:name'?s|i'?m|i am|call me)\s+(?:elder\s+)?%s\b" % own, reply, re.I):
+        own = self.name_rx(self.name)
+        if self.st.get("told_name") and re.search(r"\b(?:name'?s|i'?m|i am|call me)\s+%s\b" % own, reply, re.I):
             return "they already know your name: don't introduce yourself again"
         p = self.mem.person()
         if p["name"] and p["met_day"] is not None and re.search(r"\b(?:stranger|traveller|traveler|newcomer)\b", reply, re.I):
@@ -1957,7 +1964,7 @@ class Villager:
         r = u["request"]["type"]
         about = (line + " " + u["meaning"]).lower()
         self.trade_talk = (r in ("buy", "sell", "price") or bool(self.st["offer"] and self.st["offer"]["type"] != "job")
-                           or bool(v.world.item_in(about)[0]) or bool(set(words(about)) & TRADE_WORDS))
+                           or bool(v.world.item_in(about)[0]) or bool(set(words(about)) & v.trade_words))
         system, eps = self.system_prompt(u["meaning"] or line, past)
         self.system = system
         msgs = [{"role": "system", "content": system}]
@@ -2409,7 +2416,9 @@ class Village:
             near = min(named, key=lambda n: (n[1] - g["x"]) ** 2 + (n[2] - g["y"]) ** 2)[0]
             spots.setdefault(self.items["items"][g["item"]]["name"], []).append("near " + near)
         self.gathering = "; ".join("%s: %s" % (k, " and ".join(v)) for k, v in spots.items())
-        Memory.village_people = set(self.world.people) | {"thornwick", "elder", "maren", "garrick"}
+        Memory.village_people = set(self.world.people) | self.world.here | self.world.titles
+        # what talk of trade sounds like here: the general words, and this game's trades and workplaces ("forge", "smith")
+        self.trade_words = TRADE_WORDS | self.world.work_words | {r for r in self.world.role_phrases if " " not in r}
         self.villagers = {vid: Villager(vid, self) for vid in self.world.villagers}
 
     day = property(lambda s: s.state["day"])
@@ -2477,7 +2486,9 @@ HELP = """/talk <blacksmith|elder>  go and talk to someone else (ends this conve
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("villager", choices=["blacksmith", "elder"])
+    in_game = [k for k, v in json.load(open(os.path.join(ROOT, "data", "life.json"), encoding="utf-8"))["villagers"].items()
+               if v.get("in_game", True)]  # whoever this game's data puts in it
+    ap.add_argument("villager", choices=in_game)
     ap.add_argument("--tier", choices=["16gb", "8gb"], default="16gb", help="16gb: qwen3.5 9B for both steps; 8gb: qwen3 4B")
     ap.add_argument("--model", default=None, help="override the tier's model")
     ap.add_argument("--understand-model", default=None, help="the model for step 1 (default: --model)")

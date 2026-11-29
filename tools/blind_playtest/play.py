@@ -65,8 +65,8 @@ if __name__ == "__main__":
         serve(sys.argv[2])
     elif cmd == "start":
         who = sys.argv[2] if len(sys.argv) > 2 else "blacksmith"
-        if who not in ("blacksmith", "elder"):
-            sys.exit("start blacksmith or start elder")
+        if not who.isidentifier():  # which villagers exist is the game's data; the game says so if it isn't one
+            sys.exit("start <villager>, e.g. start blacksmith")
         ready = os.path.join(HERE, "prestarted_" + who)
         if os.path.exists(ready):  # a fresh game the host started already (a sandboxed player can't spawn one): once
             try:

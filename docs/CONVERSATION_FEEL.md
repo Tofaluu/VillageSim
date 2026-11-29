@@ -521,3 +521,36 @@ plainly does it best. All 2-3 s a turn. A judged sample of 30 "wrong" (4B) read 
 judge's own, about 10 the system's (four causes, fixed and merged: a message's asking left in, a counter-offer
 without the deal's clause, a tail on the terms' sentence, a like read off "allergic to"), about 16 the model's.
 De-hardcoding (this game's names, titles, roles, places and trades from its data) measured 10.2% against 10.6%.
+
+## The night of 2026-11-28/29: live baseline, the judge audited, and a change of shape
+
+**Blind rounds on the pinned 4B (the finer scale):** round 15 (round 11's brief) **5.5/10**, 6 of 51 wrong (11.8%):
+the best strictly scored round (round 11's 6 was on the looser scale; by its own count about 4.8); "item and coin
+transfers always executed accurately"; what remained: stiff, evasive, reciting logs. Round 16 (round 12's brief)
+**4.5/10**, 6 of 43 wrong, capped by jobs: the job's herbs handed in were paid as a sale, a plan kept read "it didn't
+happen", a question about a past plan made a new one. Both rounds' causes are fixed on the r15 branch.
+
+**The judge, audited both ways** (30 of its "wrong", 30 of its "ok", read against the records): about an eighth of its
+"wrong" are its own mistakes, and it passes small inventions (a "village gatekeeper", "your map") and dodges; the
+true wrong rate is about the measured one, 10-12%. With the kinds now tagged, the 4B baseline on the 15 rounds is
+wrong 10.5% (state 5.4%, false 5.0%), **dodge 33.6%**, stiff 13.7%, ok 42%: a third of replies leave part of the line
+unanswered, the largest thing between this and "real people".
+
+**Tried and dropped:** the narrow recall answer (the one event asked about, in a clause the game words): on the 16
+turns it touched, 0 ok / 5 wrong against 3 ok / 3 wrong; the game's record sentences read badly, and the model still
+invents around them. Deciding each side ask with a rule (work, wares, a second price): wrong 12.6% against 9.3% after
+6 rounds, dodges unchanged; cut. Both say the same: more facts handed in is not the lever for retellings or dodges.
+
+**Training check** (226 judged-ok examples in today's format, 4B, the moments of held-out rounds the plain 4B got
+wrong and as many it got right): ok 47% -> 57%, wrong 26% -> 23%; the hard moments still wrong 12 -> 12. Training
+makes replies better rather than truer; a larger run waits for the decision point.
+
+**Models, quick screens on today's code:** the Qwen3 4B Instruct 2507 beat Qwen3 8B, Qwen3.5 9B and Qwen3.5 4B with
+thinking off (the 9B with thinking took about 45 s a reply); both tiers default to it. Gemma 4 E4B, Ministral 3 8B and
+Nemotron 3.5 Bolt E4B are queued for the same screen.
+
+**A change of shape: the reply plan.** The pipeline was built for one request a line; players ask two or three. A
+line is now split into its asks, each matched to the game's answer to it or left the villager's own to answer, given
+the model as a short numbered list; a part still unanswered gets its own short sentence, asked for alone and checked
+like any reply. On round 13's lines: "got any work? also what do u think of maren?" -> "Got a job: bring me 3 iron ore
+for 15 coins. Will you do it? Maren's a solid woman, keeps the village running smooth." Measured next on all 15 rounds.

@@ -87,7 +87,7 @@ if __name__ == "__main__":
         subprocess.Popen([sys.executable, os.path.abspath(__file__), "_serve", who],
                          creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "DETACHED_PROCESS", 0),
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
-        for _ in range(120):
+        for _ in range(360):  # up to 3 minutes: right after another round the models are still being swapped
             if os.path.exists(intro):
                 print(open(intro, encoding="utf-8").read()); break
             time.sleep(0.5)

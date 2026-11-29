@@ -12,7 +12,8 @@ cd "$D"
 export VILLAGE_TOOLS="$R/tools"
 export VILLAGE_MODEL="${VILLAGE_MODEL:-qwen3:4b-instruct-2507-q4_K_M}"  # pinned, and filed with the report
 echo "$VILLAGE_MODEL" > model.txt
-python play.py start "$WHO" > /dev/null && touch "prestarted_$WHO"
+python play.py start "$WHO" > /dev/null || { sleep 15; python play.py start "$WHO" > /dev/null; } || { echo "round $NAME: the game did not start"; exit 1; }
+touch "prestarted_$WHO"
 MSYS_NO_PATHCONV=1 timeout 5400 agy -p "$(cat prompt.txt)" --model "Gemini 4 Hydrogen (High)" > agy_log.txt 2>&1
 python play.py stop > /dev/null 2>&1
 for m in $(ollama ps | awk 'NR>1{print $1}'); do ollama stop $m >/dev/null 2>&1; done

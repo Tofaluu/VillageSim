@@ -1,5 +1,19 @@
 # Conversation feel: the overhaul (Claude, 2026-11-26)
 
+> **Status (2026-11-28 night).** Goal: blind Gemini rounds at 8/10 twice in a row (about 5% wrong, small).
+> - **Blind rounds:** 4/10 for rounds 3-10; 6/10 in round 11; 4/10 in rounds 12-14 and the control (the round-10 code).
+>   Round 15 runs next on today's code, with the finer scale (`tools/blind_playtest/prompt14.txt`).
+> - **Replays (all 15 rounds, 813 replies, Gemini judge, Qwen3 4B 2507):** 14.4% wrong (2026-11-27 code) -> about
+>   10% now (11.7% after one voice + deal clauses + invitations; 9.8-10.6% after clean facts, diet, the late fixes).
+> - **What moved it:** the game owning a fact's wording (deal terms as one blank) and clean, one-voice input. What
+>   didn't: bigger models (14B, Qwen3.5 9B, Qwen3 8B, Qwen3.5 4B), a small dose of training, the record told in the
+>   game's sentence, self-rereading, a topic gate.
+> - **Left, by cause:** the past retold with who did what turned round; inventions; misread lines. About a third of
+>   judged-wrong replies were the system's own bugs (fixed as found); about an eighth were the judge's.
+> - **Next:** does training help (hard-moments test, tonight); then full training (pairs of good and bad replies) or
+>   more bug-hunting from judged samples; a light cite-or-drop only for deals, messages and the past if those fall
+>   short; the code simplified where a feature never earned its place. The sections below are the history, newest last.
+
 **Why.** The owner's playtest on 2026-11-26 (logs in Saved/Logs, lines in `tools/feel_scripts/`) felt "worse than fixed
 dialogue trees: forced, random, confusing", while the suite reported truth going up. Garrick answered "hi my name's thomas
 btw" with "My name's Thomas, then", forgot the name two lines later, and fixated for five turns on a stored "yes". The
@@ -489,3 +503,21 @@ finishes, `Saved/eval/full/judge_as_we_go.py`):
 What this says: a bigger model (14B) and a small dose of training changed nothing; the game owning a fact's wording
 (deal terms) or the model's input being clean and consistent (one voice, real facts) did. The wrong replies left are
 mostly the past retold with who did what turned round, then inventions.
+
+## Which model, on today's code (2026-11-28 night)
+
+The same 15 rounds and player lines, the same code, one model doing both steps (Gemini judge; a run cut short once
+it was clearly behind, compared on the same rounds):
+
+| Model | Wrong | Note |
+|---|---|---|
+| **Qwen3 4B Instruct 2507** (q4_K_M) | **10.6%** over 15 rounds (5.5% on rounds 10-13) | tuned only to answer without thinking |
+| Qwen3 8B | 10.6% over rounds 10-13, where the 4B had 5.5% | the original Qwen3 release |
+| Qwen3.5 9B (the 16 GB default until now) | 15.7% over rounds 10-12 (4B: 6.6%) | a think-first, image-reading model run with thinking off |
+| Qwen3.5 4B | 15.7% over rounds 10-12 (4B on the same code: 8.4%) | haggles over the game's terms ("I'll pay you seventeen") |
+
+Newer and bigger is not better here: the task is to keep to a script and sound natural, and the model tuned to answer
+plainly does it best. All 2-3 s a turn. A judged sample of 30 "wrong" (4B) read against the records: about 4 the
+judge's own, about 10 the system's (four causes, fixed and merged: a message's asking left in, a counter-offer
+without the deal's clause, a tail on the terms' sentence, a like read off "allergic to"), about 16 the model's.
+De-hardcoding (this game's names, titles, roles, places and trades from its data) measured 10.2% against 10.6%.

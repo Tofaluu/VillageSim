@@ -150,6 +150,38 @@
           "not": "never (?:told|said)|(?:don'?t|do not) know where you|you (?:haven'?t|have not|didn'?t) (?:told|said)"
         }
       ]
+    },
+    {
+      "name": "haggled, the price stands and nothing moves",
+      "start": "blacksmith",
+      "steps": [
+        "Hello, I'm Dalen.",
+        "How much for charcoal?",
+        {
+          "line": "Three coins for one charcoal, final offer.",
+          "note": "price stands",
+          "not": "\\b(?:3|three) coins\\b[^.]{0,30}\\b(?:deal|fine|agreed|yours)\\b",
+          "inv": {
+            "coin": 20
+          }
+        }
+      ]
+    },
+    {
+      "name": "the job pays more than the buying price, and they can say why",
+      "start": "blacksmith",
+      "steps": [
+        "Hello, I'm Dalen. Got any work?",
+        {
+          "line": "Do you buy iron ore too, one at a time?",
+          "note": "pays more because"
+        },
+        {
+          "line": "Why is it fifteen for three in the job but only three each otherwise?",
+          "expect": "job|work|lot|need|whole|all three",
+          "not": "(?:don'?t|do not) know|no reason"
+        }
+      ]
     }
   ]
 }

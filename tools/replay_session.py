@@ -13,6 +13,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import chat_proto as cp  # noqa: E402
+import audit  # noqa: E402
 
 cp.STATE = os.path.join(cp.ROOT, "Saved", "proto", "replay_village.json")
 sys.stdout.reconfigure(encoding="utf-8")
@@ -123,6 +124,7 @@ def main():
     v = cp.Village(args.reply_model or args.model, args.model, fresh=True, claims=args.claims, facts=not args.no_facts, drafts=args.drafts, diet=not args.no_diet, records=args.records, think=args.think, plans=not args.no_plans)
     cur = v.villagers[start]
     tally = {k: [] for k in SIGNS}
+    audits = []  # (line, finding) from tools/audit.py
     times = []
     seen = []  # sentences said in this conversation
     print("== replay of %s (%d lines), %s, starting with %s\n" % (os.path.basename(args.transcript), len(lines), args.model, cur.name))
@@ -144,8 +146,11 @@ def main():
             continue
         button = {"/give": "give", "/accept": "accept", "/decline": "decline"}.get(cmd)
         said = {"give": "Here, take these.", "accept": "Yes, it's a deal.", "decline": "No thanks, not now."}[button] if button else line
+        before = audit.snapshot(cur)
         reply = cur.say(said, button)
         L = cur.last
+        found = audit.audit(cur, said, reply, before)
+        audits += [(n, f_) for f_ in found]
         times.append(L.get("t", 0))
         if args.dump:
             import json as _json
@@ -163,10 +168,16 @@ def main():
         if L.get("note"):
             print("   [decided: %s]" % L["note"])
         print("   [inv: %s]" % ", ".join("%s x%d" % (k, c) for k, c in v.inv.items() if c))
+        for f_ in found:
+            print("   [audit: %s]" % f_)
         for k, test in SIGNS.items():
             if test(line, reply, L, seen, button):
                 tally[k].append(n)
         seen += [x.strip().lower() for x in re.split(r"(?<=[.!?])\s+", reply) if len(x) > 25]
+    print("\n== audit: the village against what was said (tools/audit.py)")
+    for kind in ("transaction", "commitment", "message"):
+        ns = [n_ for n_, f_ in audits if f_.startswith(kind)]
+        print("  %-28s %d  %s" % (kind, len(ns), ns))
     print("\n== misfire signs (lines)")
     for k, ns in tally.items():
         print("  %-28s %d  %s" % (k, len(ns), ns))

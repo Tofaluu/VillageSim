@@ -1,20 +1,18 @@
 # Conversation feel: the overhaul (Claude, 2026-11-26)
 
-> **Status (2026-11-29, about 02:00).** Goal: blind Gemini rounds at 8/10 twice in a row (about 5% wrong, small).
-> - **Blind rounds:** 4/10 for rounds 3-10; 6 in round 11 (looser scale; about 4.8 by its own count); 4 in rounds 12-14
->   and the control (the round-10 code); **round 15 5.5** (the pinned 4B, finer scale, 11.8% wrong, trades flawless);
->   round 16 4.5 (capped by job faults, fixed on `r15`).
-> - **Replays (15 rounds, Gemini judge, Qwen3 4B 2507):** 14.4% wrong (2026-11-27 code) -> about 10% now; with fault
->   kinds: state 5.4%, false 5.0%, **dodge 33.6%**, stiff 13.7%, ok 42%. The judge, audited both ways, is about right
->   overall (about an eighth of its "wrong" are its own; it passes small inventions and some dodges).
-> - **What moved it:** the game owning a fact's wording (deal terms as one blank), clean one-voice input, clean facts.
->   **What didn't:** bigger or newer models (with thinking off), game-written record sentences (twice), rule-decided side
->   asks, a topic gate, self-rereading. Training helps naturalness more than truth.
-> - **Now:** `r15` (the faults of rounds 15-16 by cause) and `plan` (the reply plan: a line's asks each answered, a part
->   left unanswered given its own sentence) measured on a 6-round subset (the Gemini quota is limited); then a model
->   screen (Gemma 4 E4B, Ministral 3 8B, Nemotron 3.5 Bolt E4B), the merge, two fresh blind rounds.
-> - **Next:** each part of a line read on its own; a larger training run aimed at naturalness; a villager's words about
->   themselves remembered, so they don't contradict themselves. The sections below are the history, newest last.
+> **Status (2026-11-29, day).** Goal: blind rounds at 8/10 twice in a row (about 5% wrong, small).
+> - **Series changed:** blind rounds are now played by Claude Sonnet (no Gemini for now), a new series. On the
+>   gossip brief (prompt15): Qwen3 4B 5.5, **Nemotron 3.5 Bolt E4B 6.0** (now the default), Gemma 4 E4B 5.5; their
+>   faults fixed by cause in bac3047. Six new briefs (prompt16-21) for variety; round s2_p16 (trader) 5.0, mostly the
+>   game's own trade faults.
+> - **Replays (15 rounds, Sonnet judge, Nemotron):** 5.3% wrong; slips (dodges, stiffness) are the larger gap.
+> - **Training:** the first Nemotron add-on (211 judged-ok replies, 2 epochs) cut stiff slips (33 -> 21 on held-out
+>   rounds 11-14) but doubled wrong replies (11 -> 21): it learnt the training stories as facts. A second run with
+>   varied data and gentler training is under way; then preference training, which also sees the bad replies.
+> - **Earlier Gemini series (history):** rounds 3-10 at 4, round 15 5.5, round 16 4.5. What moved it: the game owning a
+>   fact's wording, clean one-voice input, clean facts. What didn't: bigger models with thinking off, game-written
+>   record sentences, rule-decided side asks, a topic gate, self-rereading. The sections below are the history,
+>   newest last.
 
 ## The bar: what a real person does (in order)
 

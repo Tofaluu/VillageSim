@@ -235,7 +235,9 @@ MY_COMMON = {"own", "the", "a", "an", "and", "is", "was", "are", "has", "had", "
              "but", "now", "just", "still", "too", "all", "left", "right", "big", "small", "price", "prices", "coin", "coins"}
 NOT_THINGS = {"name", "way", "own", "word", "words", "mind", "god", "dear", "lord", "apologies", "friend", "time", "day",
               "thanks", "life", "best", "turn", "self", "goodness", "word", "place", "home", "village", "advice"}
-TIERS = {"16gb": "qwen3.5:9b-q4_K_M", "8gb": "qwen3:4b-instruct-2507-q4_K_M"}
+# measured on the 15 rounds (2026-11-28): the 2507 4B, tuned to answer without thinking, beat Qwen3 8B, Qwen3.5 9B and
+# Qwen3.5 4B (thinking off; the 9B thinking took about 45 s a reply), and leaves the most memory for the game
+TIERS = {"16gb": "qwen3:4b-instruct-2507-q4_K_M", "8gb": "qwen3:4b-instruct-2507-q4_K_M"}
 TRADE_WORDS = {"sell", "sells", "buy", "buying", "trade", "wares", "price", "prices", "cost", "costs", "coins", "coin",
                "make", "makes", "goods", "shop", "much", "selling", "craft"}  # and each game's trades and workplaces (Village)
 

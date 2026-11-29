@@ -75,7 +75,7 @@ def grade(c, u):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default="qwen3.5:9b-q4_K_M")
+    ap.add_argument("--model", default="qwen3:4b-instruct-2507-q4_K_M")
     ap.add_argument("--only", help="case numbers, e.g. 3,31")
     ap.add_argument("--quiet", action="store_true")
     ap.add_argument("--cases", default="understand_cases.json")

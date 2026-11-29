@@ -2207,7 +2207,13 @@ class Villager:
                        "you don't have, say so plainly.)" % (reply, gap, " and ".join(o.name for o in self.v.villagers.values() if o is not self)))
             one = re.split(r"(?<=[.!?])\s+", self.generate(msgs[:-1] + [{"role": "user", "content": ask_one}]).strip())[0]
             self._cover_free = False
-            bad = (not one or self.check(one) or re.search(r"\d", one) or one.strip().lower() in reply.lower())
+            # and it must be a sentence that says something: a bare "No." / "Stands." / "I don't know." tacked on after
+            # an answer read as stiff fragments (s2 replays: stiff slips 16 -> 25 with the plan), and so did a repeat
+            ow = set(words(one))
+            bad = (not one or self.check(one) or re.search(r"\d", one) or one.strip().lower() in reply.lower()
+                   or len(words(one)) < 4
+                   or re.fullmatch(r"\W*(?:no|yes|aye|nay|maybe|perhaps|i (?:don'?t|do not) know|not sure|stands)\b.{0,12}", one.strip(), re.I)
+                   or any(len(ow & set(words(s))) >= max(3, int(0.7 * len(ow))) for s in re.split(r"(?<=[.!?])\s+", reply)))
             self._cover_free = True
             if bad:
                 break

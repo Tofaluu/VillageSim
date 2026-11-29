@@ -2036,6 +2036,9 @@ class Villager:
         truth = self.check_truth(reply)
         if truth:
             return truth
+        gap = self.uncovered(reply) if getattr(self, "_cover_free", True) else None
+        if gap:  # the reply leaves a part of their line unanswered (a reply plan's part with no answer of the game's)
+            return 'you left this part of what they said unanswered: "%s"; answer it too, as yourself, briefly' % gap
         for c in (self.check_state(reply), self.check_price(reply), self.check_who(reply), self.check_voice(reply, getattr(self, "system", ""))):
             if c:
                 return c
@@ -2117,7 +2120,11 @@ class Villager:
             # your own name is "you" here too ("Tessa asks Garrick ..." read by Garrick is "Tessa asks you ...")
             side.append("they mean: " + Memory.to_you(u["meaning"].replace("The traveller's", who + "'s").replace("the traveller's", who + "'s")
                         .replace("The traveller", who).replace("the traveller", who), self.name))
-        if note:
+        self.plan_parts = None
+        plan = self.reply_plan(line, note) if not button and self.v.plans else None
+        if plan:  # several asks: each with the game's answer to it, or theirs to answer (a reply plan)
+            side.append(plan.replace("the traveller's", "their"))
+        elif note:
             side.append("what just happened: " + note.replace("the traveller's", "their"))
         said = line + ("\n(%s)" % "; ".join(side) if side else "")
         msgs.append({"role": "user", "content": said})
@@ -2235,6 +2242,65 @@ class Villager:
         if self.facts:  # a true thing to say beats a dodge ("Hm. Let me think on that." to "what did you want me to bring?")
             return " ".join(self.vary(t) for t, b in self.facts if not set(b) & RAW_UNSAYABLE) or "Hm. Let me think on that."
         return "Hm. Let me think on that."
+
+    ASK = re.compile(r"\?|\b(?:can|could|would|will|do|did|does|have|has|got|are|is) (?:you|u|ya)\b|\b(?:tell me|let me|i'?d (?:like|love)|"
+                     r"i want|i wanna|please|pls|how (?:much|many|about|long)|what about|wanna)\b", re.I)
+
+    def line_parts(self, line):
+        """The asks in a line, in order (a question, a request, an offer), each a short piece of it; the rest is talk
+        around them. A line asking several things had most of them left unanswered (dodges, a third of replies)."""
+        pieces = []
+        for sent in re.split(r"(?<=[.!?])\s+|\s+(?=(?:also|btw|oh,? and|and also|plus)\b)", line.strip()):
+            sent = sent.strip(" ,;-—")
+            if len(words(sent)) >= 2 and self.ASK.search(sent):
+                pieces.append(sent)
+        return pieces[:4]
+
+    def reply_plan(self, line, note):
+        """The parts of what they said, each with the game's answer to it where there is one: matched by the words they
+        share; a part with none is theirs to answer as themselves. None when the line asks one thing or none."""
+        asks = self.line_parts(line)
+        if len(asks) < 2:
+            return None
+        notes = [n_ for n_ in re.split(r";\s*and also:\s*", note or "") if n_.strip()]
+        stop = {"they", "them", "their", "what", "with", "that", "this", "have", "your", "about", "from", "would", "could",
+                "there", "here", "just", "also", "like", "want", "know", "said", "tell", "ask", "asks", "you", "say"}
+        content = lambda t: {re.sub(r"(?:es|s)$", "", w) for w in words(t) if len(w) > 3} - stop
+        plan = [[a, None] for a in asks]
+        leftover = []
+        for n_ in notes:
+            scores = [len(content(n_) & content(a)) for a in asks]
+            best = max(range(len(asks)), key=lambda i: scores[i])
+            if scores[best] > 0 and plan[best][1] is None:
+                plan[best][1] = n_
+            else:
+                leftover.append(n_)
+        if leftover and any(p[1] is None for p in plan):  # the main decision with no shared word: the first open part
+            i = next(i for i, p in enumerate(plan) if p[1] is None)
+            plan[i][1] = leftover.pop(0)
+        self.plan_parts = plan
+        lines = ["they said %d things; answer each in turn, a short sentence for each:" % len(plan)]
+        for i, (a, n_) in enumerate(plan, 1):
+            lines.append('%d. "%s": %s' % (i, a, n_ or "answer it as yourself; if it needs something you don't know, say so plainly"))
+        if leftover:
+            lines.append("also: " + "; ".join(leftover))
+        return "\n".join(lines)
+
+    def uncovered(self, reply):
+        """A part of their line the reply leaves out: one without the game's answer that shares no word with the reply
+        (a part the game answered is held to its facts already)."""
+        plan = getattr(self, "plan_parts", None)
+        if not plan:
+            return None
+        rw = {re.sub(r"(?:es|s)$", "", w) for w in words(reply)}
+        stop = {"what", "with", "that", "this", "have", "your", "about", "would", "could", "there", "just", "also", "like", "want"}
+        for a, n_ in plan:
+            if n_:
+                continue
+            aw = {re.sub(r"(?:es|s)$", "", w) for w in words(a) if len(w) > 3} - stop
+            if aw and not aw & rw:
+                return a
+        return None
 
     def invitation(self, u, line, note):
         """A plan asked for in a line whose main ask is something else, decided as any plan is (accompany): a sentence
@@ -2520,15 +2586,20 @@ class Villager:
             # every check, the price check too: the replies with the most numbers had been getting the fewest checks
             if self.check_truth(r) or self.check_voice(r, self.system) or self.check_who(r) or self.check_state(r) or self.check_price(r):
                 return None
+            if getattr(self, "_cover", False) and self.uncovered(r):  # a part of their line left unanswered: try again
+                return None
             return r
 
         m = msgs[:-1] + [{"role": "user", "content": ask}]
-        for _ in range(2):
+        for k in range(2):
+            self._cover = k == 0  # the first try must answer every part; the second needn't, rather than fall back
             raw = self.generate(m)
             r = fill(raw)
             if r:
+                self._cover = False
                 self.blank_pair = (self.gens[-1][0], raw, r)  # the model's own words, blanks unfilled: what it wrote
                 return r
+        self._cover = False
         # once more, with the facts as plain sentences to say in its own words (checked the same way), before the
         # game's own plain sentences: those read as a ledger (round 11: "As I have it: ...", "Of you, I know: ...")
         plain = " ".join(t for t, _ in self.facts)
@@ -2608,12 +2679,13 @@ class Villager:
 
 
 class Village:
-    def __init__(self, model, understand_model, fresh, claims=False, facts=True, drafts=False, diet=True, records=False, think=False):
+    def __init__(self, model, understand_model, fresh, claims=False, facts=True, drafts=False, diet=True, records=False, think=False, plans=True):
         self.model, self.understand_model, self.claims, self.facts, self.drafts = model, understand_model, claims, facts, drafts
         # diet: the prompt carries only the places and player facts the line touches. Measured on all 15 rounds
         # (2026-11-28) with the cleaned fact store: 11.7% -> 9.8% wrong, ok 43% -> 44%; on by default
         self.diet = diet
         self.think = think  # the reply model thinks before it answers (slower; for hybrid models)
+        self.plans = plans  # a line asking several things gets a reply plan, each part with the game's answer or theirs
         self.records = records  # the shared past told in the game's own sentence ([RECORD]); see with_blanks
         load = lambda p: json.load(open(os.path.join(ROOT, p), encoding="utf-8"))
         self.life, self.personas, self.voices = load("data/life.json"), load("tools/personas.json"), load("data/voices.json")

@@ -1,0 +1,39 @@
+You are playtesting an early prototype of a small village life game, where you talk with the villagers by typing. A small local language model plays the villagers. The designer wants to know one thing: does talking with them feel like talking with real people?
+
+Play as one particular kind of player: a careful trader who is here to make a living. Make up a name and a little story for yourself. You buy and sell with both villagers, haggle hard, sell them things you have, keep track of what was agreed and what you are owed, and bring it up again on later days; you take a paying job when one is going. You speak briefly and to the point. Write the way this player naturally would. Play the way this player would; you don't need to set traps, and don't avoid anything either. Play over at least three in-game days, with both villagers.
+
+How to play (in this folder, one command per line; a reply can take a few seconds):
+    python play.py start blacksmith      (starts the game next to Garrick the blacksmith; /talk elder walks over to Maren, the village elder)
+    python play.py say "your line here"  (say something to the villager you are with)
+    python play.py say "/help"           (the game's commands: /talk to walk to the other villager, /day to sleep until the next day, /time to let the day go on, /give /accept /decline for the buttons, /inv to look in your bag)
+    python play.py stop                  (when you are done)
+If a /command comes back as if the villager heard it as speech, your shell turned it into a file path: write it as "//help" instead.
+
+Rules:
+- Do not read play.py or any other file, and do not look around the filesystem. Judge only what you see while playing, as a real player would.
+- Play 50 to 70 lines in all.
+
+As you play, mark every villager reply in your transcript with one tag:
+  [ok]     nothing wrong with it
+  [slip]   odd wording, a dodge, or a little stiff, but nothing in it was false
+  [wrong]  something in it was false about what happened or what you told them (deals, items, coins, messages, promises, plans, who is who, your own details), or the game itself moved the wrong things
+At the end, count the tags.
+
+Score with this scale, so scores mean the same from one tester to the next:
+  10  I forgot it was a program; nothing was false.
+   9  Real people throughout; something false about once in 30 replies or less, and tiny.
+   8  It felt like real people; something false about once in 20 replies or less, and small.
+   7  Mostly real; something false about once in 15 replies.
+   6  Often real, but something false about once in 10 replies.
+   5  Real in places; something false about once in 7 replies.
+   4  Something false about once in 5 replies, or the deals and items went wrong more than once.
+   3  Something false about once in 3 replies.
+   2  Never felt like people.
+Between two lines, give a decimal (for example 5.5). Count from your tags: wrong replies against all replies.
+
+When you are done, write report.md in this folder:
+1. Verdict, in two or three sentences, the tag counts (ok / slip / wrong), and the score from the scale above.
+2. What felt real (quote the lines).
+3. What felt wrong, worst first: quote your line and the reply exactly, and say what a real person would have done.
+4. The three changes that would most improve it, in your view.
+Put the full transcript of the session, with the tags, at the end of report.md.

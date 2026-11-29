@@ -11,11 +11,13 @@ TOOLS = os.environ.get("VILLAGE_TOOLS", os.path.dirname(HERE))  # set it when th
 STATE = os.path.join(HERE, "state.json")
 PORT = 47613
 PROMPT = "you> "
+# the model the round runs on, pinned by the host (run_round.sh sets it), never left to a default
+MODEL_ARGS = ["--model", os.environ["VILLAGE_MODEL"]] if os.environ.get("VILLAGE_MODEL") else []
 
 
 def serve(villager):
     boot = ("import sys; sys.path.insert(0, %r); import chat_proto as c; c.STATE = %r; "
-            "sys.argv = ['chat_proto', %r, '--fresh']; c.main()" % (TOOLS, STATE, villager))
+            "sys.argv = ['chat_proto', %r, '--fresh'] + %r; c.main()" % (TOOLS, STATE, villager, MODEL_ARGS))
     p = subprocess.Popen([sys.executable, "-u", "-c", boot], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, cwd=os.path.dirname(TOOLS), text=True, encoding="utf-8", bufsize=0)
 

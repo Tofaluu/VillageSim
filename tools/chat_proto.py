@@ -2515,7 +2515,7 @@ def main():
     in_game = [k for k, v in json.load(open(os.path.join(ROOT, "data", "life.json"), encoding="utf-8"))["villagers"].items()
                if v.get("in_game", True)]  # whoever this game's data puts in it
     ap.add_argument("villager", choices=in_game)
-    ap.add_argument("--tier", choices=["16gb", "8gb"], default="16gb", help="16gb: qwen3.5 9B for both steps; 8gb: qwen3 4B")
+    ap.add_argument("--tier", choices=["16gb", "8gb"], default="16gb", help="both tiers: qwen3 4B Instruct 2507 (measured best, 2026-11-28)")
     ap.add_argument("--model", default=None, help="override the tier's model")
     ap.add_argument("--understand-model", default=None, help="the model for step 1 (default: --model)")
     ap.add_argument("--fresh", action="store_true")

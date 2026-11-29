@@ -34,8 +34,16 @@ Tag every villager reply with one tag:
          (who gave or paid what, prices, what is owed, what the other villager said or did, plans, the player's
          own details), or it invents an event that did not happen
 
+For slip and wrong, also give its kind:
+  dodge  (slip) it evades or ignores part of what the player asked or said
+  style  (slip) odd, stiff, repetitive or unnatural wording
+  state  (wrong) gets wrong what changed hands, what is owed, prices, stock, or what was agreed (deals, jobs, plans,
+         promises, messages passed on)
+  false  (wrong) any other false statement: what someone said or did, the player's own details, an invented event
+
 Do not read any other file. Write judge.json in this folder: a JSON list with one object per reply, in order:
-  {"n": <turn number>, "tag": "ok" | "slip" | "wrong", "why": "<a few words, for slip or wrong>"}
+  {"n": <turn number>, "tag": "ok" | "slip" | "wrong", "kind": "dodge" | "style" | "state" | "false" (for slip or
+   wrong), "why": "<a few words, for slip or wrong>"}
 Then stop."""
 
 
@@ -133,6 +141,13 @@ def main():
     n = sum(total.values())
     print("%-34s ok %3d  slip %3d  wrong %3d  (%s wrong)" % ("TOTAL", total["ok"], total["slip"], total["wrong"],
                                                               "%.1f%%" % (100.0 * total["wrong"] / n) if n else "-"))
+    kinds = {}
+    for f in report.values():
+        for t in f["wrong"] + f["slip"]:
+            kinds[t.get("kind") or "?"] = kinds.get(t.get("kind") or "?", 0) + 1
+    if n:  # wrong split into wrong state and other false statements; slips into dodges and stiff wording
+        print("%-34s %s" % ("BY KIND", "  ".join("%s %d (%.1f%%)" % (k, kinds.get(k, 0), 100.0 * kinds.get(k, 0) / n)
+                                                  for k in ("state", "false", "dodge", "style", "?") if kinds.get(k))))
     json.dump({"total": total, "files": report}, open(args.out, "w", encoding="utf-8"), indent=1)
 
 

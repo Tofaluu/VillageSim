@@ -99,6 +99,16 @@ def check(claims, vil, kinds=KINDS):
         way = c.get("way") if both else ("speaker_sells" if i in vil.sells else "speaker_buys")
         if any(i in t["requires"] and coins == t["reward"].get("coin") for t in vil.jobs):
             continue
+        # a figure the player named in this line, said back, is theirs, not the villager's price ("17's too much")
+        named = {int(x) for x in re.findall(r"\d+", getattr(vil, "cur_line", "") or "")}
+        if coins in named:
+            continue
+        # a job on the table for this thing: its pay is the figure, not the shop price (it had "corrected" a job's
+        # 15 coins to the ore's 3 each)
+        job = next((t for t in vil.jobs if i in t["requires"]), None) if (o and o.get("type") == "job") or vil.st.get("job") else None
+        if job:
+            bad.append((c["quote"], "the job pays %d coins for %s, no more" % (job["reward"].get("coin", 0), vil.items_text(job["requires"]))))
+            continue
         if way == "speaker_sells":
             if i not in vil.sells:
                 bad.append((c["quote"], "you don't sell %s" % name(i)))

@@ -31,7 +31,9 @@ class Examples(torch.utils.data.Dataset):
         self.items = []
         for r in rows:
             msgs = r["messages"]
-            prompt = tok.apply_chat_template(msgs[:-1], tokenize=False, add_generation_prompt=True)
+            # the game asks with thinking off ("think": false): hybrid models (Qwen3 8B/14B) then start the reply after
+            # an empty thinking block, so the examples are laid out that way; templates without the switch ignore it
+            prompt = tok.apply_chat_template(msgs[:-1], tokenize=False, add_generation_prompt=True, enable_thinking=False)
             full = prompt + msgs[-1]["content"] + tok.eos_token
             p_ids = tok(prompt, add_special_tokens=False)["input_ids"]
             ids = tok(full, add_special_tokens=False)["input_ids"]

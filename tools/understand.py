@@ -358,6 +358,24 @@ def check(u, line, ctx, vid, world, player_name, offer):
         if u["name"] and (u["name"].lower() in val.lower() or NAME_CUES.search(val)):
             notes.append("fact %s=%r dropped (it is the name)" % (f["slot"], val))
             continue
+        # a fact about them is a lasting thing about them, said as a fact: not a question or a half-sentence of
+        # theirs ("do you even remember my cat's name"), not what another villager said, saw or asked (that is news
+        # or a message, kept as such), not what is in their bag (the game counts that); stored, these were read
+        # back as their facts and pinned on the wrong person ("Tessa: Maren saw you earlier", 2026-11-28)
+        others_here = [n_ for n_ in world.people if n_ and n_.lower() not in ("i", "me")]
+        why = ("a question" if "?" in val or re.match(r"(?:do|did|does|can|could|would|will|what|where|when|why|how)\b", val, re.I) or
+               re.search(r"\b(?:do|did) you\b|\bremember\b", val, re.I)
+               else "their own words, not a fact" if re.search(r"\b(?:i|me|i'm|i've|you|your|u|ur)\b", val, re.I) and f["slot"] != "family"
+               else "another's news or doing" if any(re.search(r"\b%s\b" % re.escape(n_), val, re.I) for n_ in others_here)
+               and re.search(r"\b(?:said|says|told|tells|asked|asks|saw|sees|mentioned|feeling|feels|wants|thinks|knows)\b", val, re.I)
+               else "what is in their bag" if re.search(r"\b(?:in (?:their|the|my) (?:bag|pack|pocket|purse)|left in|still has|has (?:\w+ ){0,2}(?:coins?|chunks?|pieces?|loaves|lumps?))\b", val, re.I)
+               else "not a place" if f["slot"] == "from" and (re.match(r"\w+ing\b", val) or re.search(r"\b\w+ing\b", val) and not re.search(r"[A-Z]", val[1:]))
+               else "too long to be one fact" if len(val.split()) > 12
+               else None)
+        if why:
+            notes.append("fact %s=%r dropped (%s)" % (f["slot"], val, why))
+            continue
+        val = re.sub(r"\bmy\b", "their", val, flags=re.I)  # "my grandfather's farm" is theirs
         if not (set(words(val)) - stop) & (lw - stop):
             notes.append("fact %s=%r dropped (not in the line)" % (f["slot"], val))
             continue
@@ -369,6 +387,18 @@ def check(u, line, ctx, vid, world, player_name, offer):
             continue
         if f["slot"] == "from" and (set(words(val)) & world.here):
             notes.append("fact from=%r dropped (that is here: they are a traveller)" % val)
+            continue
+        # where they come from is a land beyond the village, not a house or a spot in it ("my cottage by the
+        # millpond", "by the well": stored as their home town, then said back as one, rounds 12-13)
+        # A spot of this village stays one with a direction on it ("the east side of the square"); a road is the way
+        # they came ("the south forest road", round 14, of a player from Redwater). A named place (a capital) is kept.
+        named_place = re.search(r"[A-Z][a-z]+", val.replace(val[:1], val[:1].lower(), 1))
+        spot = re.search(r"\b(?:cottage|house|hut|shed|cabin|room|loft|barn|well|square|forge|tavern|gate|bench|terrace|"
+                         r"counter|millpond|door|garden|yard|porch)\b", val, re.I) or \
+            (set(words(val)) & getattr(world, "place_words", set()))
+        road = re.search(r"\b(?:road|path|track|lane|trail|way here|bridge)\b", val, re.I)
+        if f["slot"] == "from" and not named_place and (spot or road):
+            notes.append("fact from=%r dropped (%s, not where they come from)" % (val, "the way they came" if road and not spot else "a place in the village"))
             continue
         if not re.search(r"\b(?:brother|sister|mother|father|son|daughter|wife|husband|friend|uncle|aunt|cousin|man|woman|boy|girl)\b", low):
             # a fact is about the traveller: the model's "his/her" is theirs ("his goat Barnaby" -> "their goat Barnaby")

@@ -80,8 +80,17 @@ def packet(ts, title):
 def judge(path, work):
     ts = turns(path)
     os.makedirs(work, exist_ok=True)
-    open(os.path.join(work, "packet.md"), "w", encoding="utf-8").write(packet(ts, os.path.basename(path)))
     out = os.path.join(work, "judge.json")
+    # judged already, after this replay was written: reuse it (rounds judged while the rest still replay)
+    if os.path.exists(out) and os.path.getmtime(out) > os.path.getmtime(path):
+        txt = open(out, encoding="utf-8").read()
+        try:
+            tags = json.loads(txt[txt.find("["):txt.rfind("]") + 1])
+            if tags:
+                return ts, tags
+        except ValueError:
+            pass
+    open(os.path.join(work, "packet.md"), "w", encoding="utf-8").write(packet(ts, os.path.basename(path)))
     if os.path.exists(out):
         os.remove(out)
     env = dict(os.environ, MSYS_NO_PATHCONV="1")

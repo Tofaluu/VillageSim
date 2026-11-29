@@ -59,7 +59,13 @@ def agree(text, who):
     def fix(m):
         v = m.group(2)
         return m.group(1) + " " + irregular.get(v, v[:-1] if v.endswith("s") and not v.endswith("ss") else v)
-    return re.sub(r"\b(%s) (has|is|was|does|owes|needs|wants|likes|knows|says|brought|found)\b" % who, fix, text, flags=re.I)
+    t = re.sub(r"\b(%s) (has|is|was|does|owes|needs|wants|likes|knows|says|brought|found)\b" % who, fix, text, flags=re.I)
+    # any other present-tense verb ("they loves baking"), not words that only end in s ("they always", "you this")
+    keep = {"always", "perhaps", "sometimes", "towards", "afterwards", "besides", "unless", "nevertheless"}
+    return re.sub(r"\b(%s) ([a-z]{2,}(?:[^suio]s|ies|oes|shes|ches|xes|sses))\b" % who,
+                  lambda m: m.group(0) if m.group(2) in keep else m.group(1) + " " + (
+                      m.group(2)[:-3] + "y" if m.group(2).endswith("ies") else m.group(2)[:-2] if re.search(r"(?:sh|ch|x|ss|o)es$", m.group(2)) else m.group(2)[:-1]),
+                  t, flags=re.I)
 
 
 def cosine(a, b):
@@ -236,8 +242,10 @@ class Memory:
             out += [e for e in eps if e["day"] == last and e not in out][:2]
         return out[:k + 1]
 
-    def render(self, meaning, day, villager, who="player", past=False):
-        """The memory part of the reply prompt: short, plain, true."""
+    def render(self, meaning, day, villager, who="player", past=False, focus=None):
+        """The memory part of the reply prompt: short, plain, true. With focus (the words of the line being answered),
+        only the facts about them that line touches: a fact in the prompt becomes a topic, and with every fact there
+        the model wove unasked ones in and pinned them on the wrong person (2026-11-28)."""
         p = self.person(who)
         nm = self.display(who)
         Nm = nm[0].upper() + nm[1:]
@@ -251,12 +259,22 @@ class Memory:
                 lines.append("Their name is %s. You know it because %s came to you %s and told you their name, as they "
                              "had asked %s to do%s." % (p["name"]["value"], src, self.when(p["name"]["day"], day),
                                                        src.split()[-1], "" if others else "; that is all %s said about them" % src.split()[-1]))
+        # one frame for all the model reads: "you" is always the villager, the player and everyone else by name. A
+        # bare fact ("has a cottage") or the villager named as a stranger ("hung Garrick's horseshoe") leaves it to
+        # guess whose it is, and every model size guessed wrong (rounds 11-13: "Garrick is from Thornfield")
+        own = lambda t: self.to_you(t, villager)
         facts = []
+        stem = lambda w: re.sub(r"(?:ing|ed|es|s)$", "", w)
+        topic = None if focus is None else {stem(w) for w in re.findall(r"[a-z]+", focus.lower()) if len(w) > 3} - {
+            "what", "that", "this", "with", "have", "your", "they", "them", "their", "from", "about", "know", "remember",
+            "tell", "told", "just", "like", "well", "here", "there", "today", "yesterday", "tomorrow", "would", "could"}
         for slot, vals in p["slots"].items():
             for v in vals:
-                facts.append(v["value"] + ("" if v["source"] == "them" else " (heard from %s)" % v["source"]))
+                if topic is not None and not ({stem(w) for w in re.findall(r"[a-z]+", v["value"].lower()) if len(w) > 3} & topic):
+                    continue
+                facts.append(own(self.fact_of(nm, slot, v["value"])) + ("" if v["source"] == "them" else " (heard from %s)" % v["source"]))
         if facts:
-            lines.append("What you know about %s: %s." % (nm, "; ".join(facts)))
+            lines.append("What you know about %s (all of it about %s, not you): %s." % (nm, nm, "; ".join(facts)))
         if p["met_day"] is not None and p["met_day"] < day:
             lines.append("You met %s %s; you have talked %d time%s." % (nm, self.when(p["met_day"], day), p["talks"], "" if p["talks"] == 1 else "s"))
         eps = self.recall(meaning, day, who, past)
@@ -270,10 +288,12 @@ class Memory:
             feel = status.get(e["type"], "")
             if e["feeling"]:
                 feel += " (you felt %s%s)" % (e["feeling"], "; they haven't made it right" if e["open"] else "")
-            lines.append("%s: %s%s" % (self.when(e["day"], day).capitalize(), e["text"].replace("The traveller", Nm).replace("the traveller", nm), feel))
+            lines.append("%s: %s%s" % (self.when(e["day"], day).capitalize(), own(e["text"].replace("The traveller", Nm).replace("the traveller", nm)), feel))
         if p["talks"] or p["episodes"]:
             lines.append("How you feel about %s: %s." % (nm, self.feeling_label(who)))
         outsiders = self.outsiders(who)
+        if topic is not None:  # the people they told you of, only when this line speaks of one
+            outsiders = [o for o in outsiders if {stem(w) for w in re.findall(r"[a-z]+", o.lower()) if len(w) > 3} & topic]
         if outsiders:
             lines.append("People you have never met or seen, and know only from what %s told you: %s." % (nm, "; ".join(outsiders)))
         named = lambda t: self.plain(t, who)
@@ -317,6 +337,23 @@ class Memory:
         if not p["name"]:
             lines = [pronouns(x) for x in lines]
         return lines, eps
+
+    @staticmethod
+    def fact_of(nm, slot, value):
+        """A fact about someone said with them as its subject ("Tessa is from Thornfield", "Tessa loves baking"), not
+        a fragment ("Thornfield"; "loves baking") that reads as anyone's."""
+        v = value.strip().rstrip(".")
+        v = re.sub(r"^(?:they|she|he)\s+(?:are|is)\b", "is", v, flags=re.I)
+        v = re.sub(r"^(?:they|she|he)\s+", "", v, flags=re.I)
+        lead = {"from": "%s is from %s", "family": "%s's family: %s", "looking_for": "%s is looking for %s",
+                "occupation": "%s's work: %s", "plans": "%s's plans: %s", "likes": "%s likes %s"}
+        if slot == "from" and re.match(r"(?:is |are |was |comes? |came |moved |grew )", v, re.I):
+            return "%s %s" % (nm, v)
+        if slot in lead and not re.match(r"(?:is|are|was|has|had|have|loves?|likes?|needs?|wants?|works?|lives?|gave|hung|moved|came)\b", v, re.I):
+            return lead[slot] % (nm, re.sub(r"^from\s+", "", v, flags=re.I) if slot == "from" else v)
+        if re.match(r"[a-z]+s\b|(?:is|are|was|has|had|have|gave|hung|moved|came|lost|left|made|grew|sold|bought|fixed)\b", v):
+            return "%s %s" % (nm, re.sub(r"^are\b", "is", re.sub(r"^have\b", "has", v)))
+        return "%s: %s" % (nm, v)
 
     def plain(self, text, who="player"):
         """A record in the words a reply needs: the traveller by the name you know them by, or 'they'."""

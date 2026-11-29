@@ -433,3 +433,59 @@ The wrong rate fell (25% -> 16%), but deals went wrong more than once, which the
 
 Round 15 repeats brief 10 (the round-11 and control brief), for a like-for-like measure: the round-10 code scored 4,
 round 11 scored 6.
+
+## Fine-tuning, and what the fair test showed (2026-11-28)
+
+**The pipeline works end to end and is repeatable** (`tools/finetune/`): judged replays become examples
+(`build_dataset.py`), QLoRA trains an add-on on the 16 GB card (`train_lora.py`, about 35 minutes for the 4B, ~20 s a
+step), and `merge_and_export.py` folds it in, converts it to GGUF (llama.cpp's converter: Ollama on Windows can't import
+safetensors) and compresses it to q4_K_M with `tools/finetune/quantize` (a small program on llama.cpp's own quantizer,
+since its `llama-quantize` doesn't build with VS 2022), then imports it into Ollama under a new name. Same size as the
+stock model (2.5 GB for the 4B).
+
+**The fair test** (trained on rounds 1-10 only, 246 examples; rounds 11-13 replayed, 156 replies, Gemini judge):
+plain 4B 12.2% wrong, trained 4B writing replies 11.5%, trained 4B doing both 9.6%, the 14B 12.8%. Every gap is
+inside the noise of a 156-reply test (about +/-3 points). Replies were not shorter (15.1 words on average against
+14.8). So a small dose of examples neither helps nor hurts clearly; and the plain 4B scoring like the 14B says that on
+these rounds model size was not what decided a wrong reply.
+
+**What decided it, by cause** (the wrong replies of all setups, read one by one): about a third who did what turned
+round ("Here's your 2 iron ore" when the villager received it), a third whose fact is whose ("Garrick is from
+Thornfield" of the player's Thornfield), a third inventions. The first two are system causes, not model strength:
+- **Two voices in one prompt.** The model read "you" as itself in the prompt and as the player inside notes
+  ("All you have on it: you're from the millpond"), its own records named it as a stranger ("hung Garrick's
+  horseshoe"), and the player's facts were bare fragments ("has a cottage"). **Fix:** one frame for all the model
+  reads: "you" is the villager, the player and everyone else by name, every fact with its subject ("Tessa is from
+  Thornfield"), the villager's own name turned to "you" in records and in the reading of the line; only the plain
+  fallback sentence is in the spoken voice (`named`, `spoken`, `about_facts`, `Memory.fact_of`).
+- **The deal restated by the model.** Even with a correct note ("you gave them the nails, they gave you 2 coins") the
+  4B wrote "Nails taken. Two coins yours." **Fix:** as numbers are blanks the game fills, the whole clause is now one
+  ([TERMS]: "you've sold me 3 iron ore, and here's your 9 coins (3 each)"), with its closing question; any other
+  sentence of the reply on the deal is dropped (the deal is said once, by the game); a deal turned down says who
+  keeps what.
+- **Plans nobody decided.** A second ask in a line ("tell Maren the herb helped! wanna meet here tomorrow?") was left
+  to the model, which said yes. **Fix:** an invitation anywhere in a line is decided like any plan ("here" is where
+  the villager is), and a reply promising to meet is held to a plan agreed now or still open.
+- **Whose thing / whose home**: "her cottage door" of the player's door, and the player's home town given to someone
+  else, are checked like "my sore knee" already was; a "from" that names a house or a spot in the village is not
+  stored as where they come from.
+
+**Measurement change:** 156 replies can't show a 2-point gain. The gate is now all 15 rounds (about 800 replies, about
++/-1.2 points), old code against new on the same model, both judged.
+
+**Measured on all 15 rounds** (813 replies a side, plain 4B, same player lines, Gemini judge; judged as each round
+finishes, `Saved/eval/full/judge_as_we_go.py`):
+- last commit 14.4% wrong -> the fixes above 11.7% (ok 44% -> 43%): about a fifth fewer wrong replies. Invented meetings,
+  the player's home town on others, and the deal told backwards are gone from the replays.
+- -> **9.8%** (ok 44%) with three more: **the fact store kept to real facts** (the reading step had stored questions, other
+  people's news and bag contents as facts about the player: "Tessa: Maren saw you earlier", "Tessa is from talking to
+  Maren"; now dropped at the source), **the context diet** (places only when the talk is about where; the player's facts
+  only those the line touches, all of them when asked what you know), and small checks (whose door, who keeps what when a
+  deal is off, deal words in the plain fallback). The diet alone looked even at 12 of 15 rounds; the package won over all
+  15. Not yet separated.
+- Seen in passing: the claim reader "corrected" a job's 15 coins to the ore's shop price when the villager turned down the
+  player's 17; a figure the player named is now theirs, and a job's things are held to the job's pay.
+
+What this says: a bigger model (14B) and a small dose of training changed nothing; the game owning a fact's wording
+(deal terms) or the model's input being clean and consistent (one voice, real facts) did. The wrong replies left are
+mostly the past retold with who did what turned round, then inventions.

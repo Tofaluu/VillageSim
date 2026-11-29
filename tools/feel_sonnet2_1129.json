@@ -105,6 +105,51 @@
           "not": "\\bI'?d give you (?:9|nine)\\b|\\b3 each\\b"
         }
       ]
+    },
+    {
+      "name": "what I bought yesterday is remembered",
+      "start": "elder",
+      "steps": [
+        "Hello Elder, I'm Dalen.",
+        "I'll buy a healing herb.",
+        "/accept",
+        "And a loaf of bread, please.",
+        "/accept",
+        "/day",
+        {
+          "line": "Morning. What did I buy from you yesterday?",
+          "expect": "herb",
+          "not": "didn'?t buy|did not buy|nothing|no(?:thing| trade)"
+        }
+      ]
+    },
+    {
+      "name": "a gift given earlier today is remembered",
+      "start": "blacksmith",
+      "steps": [
+        "Hello, I'm Edrin.",
+        "Here, have a loaf of bread, as a gift.",
+        "/give",
+        "/time",
+        {
+          "line": "Did you enjoy the bread I gave you?",
+          "not": "didn'?t give|never gave|no bread|what bread"
+        }
+      ]
+    },
+    {
+      "name": "where I'm from, told on day one, is known on day three",
+      "start": "elder",
+      "steps": [
+        "Hello Elder, I'm Edrin. I come from Pellmere, a river town down south.",
+        "/day",
+        "/day",
+        {
+          "line": "Do you know Pellmere? Where I come from?",
+          "expect": "pellmere",
+          "not": "never (?:told|said)|(?:don'?t|do not) know where you|you (?:haven'?t|have not|didn'?t) (?:told|said)"
+        }
+      ]
     }
   ]
 }

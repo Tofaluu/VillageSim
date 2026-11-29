@@ -203,6 +203,15 @@ def hour_words(h):
     return ("half past %s %s" if half else "%s %s") % (name, part)
 
 
+# the trades and offices a village's people go by: one spoken of as someone of this village must be one the game has
+VILLAGE_ROLES = ("gatekeeper|gate ?keeper|guard|guards|watchman|miller|baker|healer|priest|priestess|mayor|butcher|tailor|cobbler|"
+                 "carpenter|weaver|potter|fisherman|fisher|hunter|shepherd|herbalist|apothecary|merchant|trader|innkeeper|"
+                 "barkeep|cook|midwife|constable|sheriff|reeve|steward|lord|lady|knight|soldier|bard|minstrel|scribe|"
+                 "schoolmaster|teacher|ferryman|woodcutter|stablehand|tanner|brewer|chandler|cooper|mason|thatcher")
+PAYMENT = re.compile(r"\bhere(?:'s| is| are| you go)\b|\btake (?:my|the|these|your) coins\b|\b(?:i'?ll|let me) pay (?:you|now|up)\b|"
+                     r"\bcoins? (?:are )?(?:yours|right here)\b", re.I)
+
+
 def consents(line):
     """A plain yes to the deal: a part of the line says yes, and no part about the deal's terms objects ("wait, 2 coins
     EACH? fine, deal" objects; "I'll take one! And is the forest safe?" does not)."""
@@ -210,6 +219,11 @@ def consents(line):
     yes = [p for p in parts if CONSENT.search(p)]
     if not yes:
         return False
+    # paying, after whatever was said about the price, is the yes ("Steep, but I like it. Deal - here's twenty
+    # coins", round 6: refused as talk about the deal); the sum is held to the deal's elsewhere (asked_price)
+    last_obj = max((i for i, p in enumerate(parts) if OBJECTION.search(p) and DEAL_TERMS.search(p)), default=-1)
+    if any(PAYMENT.search(p) for p in parts[last_obj + 1:]) and any(parts.index(p) > last_obj for p in yes):
+        return True
     if any(OBJECTION.search(p) for p in yes):
         return False
     return not any(OBJECTION.search(p) and DEAL_TERMS.search(p) for p in parts if p not in yes)
@@ -1638,6 +1652,14 @@ class Villager:
     def check_truth(self, reply):
         if FAMILIAR.search(reply):
             return "you were never told of this: don't say it sounds familiar or that you've heard of it"
+        # a villager by a role nobody has spoken of ("like the village gatekeeper's", "the miller says"): the people of
+        # the village are the ones the game names; one who came up in the talk or the game's own words is fine
+        said = (" ".join([getattr(self, "system", "") or "", getattr(self, "cur_line", "")] + [t for _, t in self.history])).lower()
+        for m in re.finditer(r"\b(?:the|our|your|that|old)\s+(?:village\s+|old\s+)?(%s)\b" % VILLAGE_ROLES, reply, re.I):
+            role = m.group(1).lower()
+            if role not in self.v.world.role_phrases and not re.search(r"\b%s\b" % re.escape(role), said):
+                return ("there is no %s in the village that you know of: speak only of the people you know (%s)"
+                        % (role, ", ".join(o.name for o in self.v.villagers.values() if o is not self)))
         known = set(self.v.world.people) | self.v.world.here
         nm = self.mem.person()["name"]
         if nm:
@@ -2310,6 +2332,25 @@ class Villager:
             out.append(self.job_line() or "they ask about a job between you: there is none, and nobody owes anything for one")
         # an invitation beside the main ask ("tell Maren the herb helped! wanna meet here tomorrow morning?") is the
         # game's to decide like any plan: left to the model, it said yes to plans the game never made (rounds 11-13)
+        # what they think of the other villager, and their own life: questions of opinion and self the game has no record
+        # for, which had gone unanswered ("ignores what do u think of maren", "how long have you been smithing")
+        low_ = line.lower()
+        for o_ in self.v.villagers.values():
+            if o_ is self:
+                continue
+            nn = "|".join(re.escape(x) for x in {o_.name.lower(), o_.name.split()[-1].lower()})
+            if re.search(r"\bwhat (?:do|d'?you) (?:you|u|ya) (?:think|make) of (?:%s)\b|\b(?:how|what)(?:'s| is) (?:%s) like\b|"
+                         r"\bdo (?:you|u) (?:like|get along with) (?:%s)\b|\b(?:is|was) (?:%s) (?:always|nice|kind|grumpy|serious)\b"
+                         % (nn, nn, nn, nn), low_):
+                out.append("they ask what you think of %s: say your own honest view of %s, as yourself; nothing %s said "
+                           "or did that you don't know" % (o_.name, self.obj_pron(o_.name), o_.name.split()[-1]))
+                break
+        if re.search(r"\b(?:how long have you|have you always|do you have (?:any )?(?:family|kids|children|a wife|a husband)|"
+                     r"are you married|where (?:are|did) you (?:from|grow up|learn)|who taught you|what do you do for fun|"
+                     r"do you (?:ever|like|enjoy)|tell me about (?:yourself|you)|what(?:'s| is) your (?:story|life))\b", low_) \
+                and not re.search(r"\bthey ask about your (?:own )?life\b", note):
+            out.append("they ask about your own life: answer it as yourself, plainly and briefly, in keeping with who you "
+                       "are; what you say of yourself is yours to say")
         n = self.invitation(u, line, note)
         if n:
             out.append(n)

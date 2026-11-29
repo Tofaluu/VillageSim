@@ -733,12 +733,18 @@ class Villager:
             if not asks:
                 return None
             mine = []  # what you did with their messages for that person: "did you tell him?"
-            for pr in mem.s["promises"]:
-                if pr["kind"] != "pass_message" or pr["to_whom"] != oname:
-                    continue
+            # newest first: "did you tell him my message?" means the last one (s2_p20: the first day's message was told
+            # instead of the one given yesterday)
+            mine_prs = sorted((pr for pr in mem.s["promises"] if pr["kind"] == "pass_message" and pr["to_whom"] == oname),
+                              key=lambda pr: (pr.get("done_day", pr["day"]), pr["day"]), reverse=True)
+            n_kept = 0
+            for pr in mine_prs:
                 what = mem.plain(pr["what"])
                 if pr["state"] == "kept":
-                    mine.append('you DID pass on their message to %s, %s: "%s"' % (short, mem.when(pr.get("done_day", pr["day"]), day), what))
+                    n_kept += 1
+                    mine.append('you DID pass on their %smessage to %s, %s: "%s"' % (
+                        ("latest " if n_kept == 1 else "earlier ") if sum(p["state"] == "kept" for p in mine_prs) > 1 else "",
+                        short, mem.when(pr.get("done_day", pr["day"]), day), what))
                 elif pr["state"] == "moot":
                     mine.append("you went to tell %s their name, but %s already knew it" % (short, short))
                 elif pr["state"] == "open":
@@ -761,6 +767,10 @@ class Villager:
             said = "; ".join(mine) + "; " if mine else ""
             delivered = [x for x in mine if x.startswith("you DID")]
             head = ("I passed your message to %s. " % short) if delivered else ""
+            latest = next((pr for pr in mine_prs if pr["state"] == "kept"), None)
+            if latest and re.search(r"\bwhat (?:did|exactly|do) you (?:say|tell|said|told)|\bwhat did you (?:say|tell)|\bwhat exactly\b|\bwhich message\b", low):
+                # asked what was said: the message itself, the newest, as the game has it (it had been left unsaid)
+                head = "I told %s: %s. " % (short, self.message_words(latest["what"]).rstrip(". "))
             if told:
                 as_told = lambda t: re.sub(r"^(?:don'?t|do not)\s+", "not to ", t, flags=re.I) if re.match(r"(?:don'?t|do not)\s", t, re.I) else \
                     ("to " + t if re.match(r"(?:watch|look|bring|come|remember|keep|meet|stop|check|tell|ask|send|wait|go)\b", t, re.I) else t)
@@ -1371,9 +1381,13 @@ class Villager:
         before = self.mem.decided("pass_message", target, content, self.v.day)
         if before and before["outcome"] == "no":
             return "they ask again for you to tell %s something; you already said no today (%s): stay with it, kindly" % (target, before["reason"])
+        # a correction of the message ("no, tell him my name") replaces it; a second thing to tell them is a second message
+        # (s2_p21: "will you also ask..." had overwritten "I'm looking for my sister" with a sighting nobody made)
+        correcting = re.search(r"^\W*(?:no|nope|nah|wait|sorry|actually)\b|\b(?:instead|rather than|i meant|i mean|not that|scratch that|"
+                               r"change (?:it|that|the message)|tell (?:him|her|them) (?:this|that) instead)\b", getattr(self, "cur_line", "").lower())
         for pr in self.mem.s["promises"]:
-            if pr["state"] == "open" and pr["kind"] == "pass_message" and pr["to_whom"] == target:
-                pr["what"] = content  # a correction of the message ("no, tell him my name")
+            if correcting and pr["state"] == "open" and pr["kind"] == "pass_message" and pr["to_whom"] == target:
+                pr["what"] = content
                 return 'you\'ll tell %s: "%s" (they corrected what to pass on): say you will' % (target, content)
         score, reason = self.will("pass_message", content, 0.4)
         if score < 0:

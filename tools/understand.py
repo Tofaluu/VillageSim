@@ -203,6 +203,16 @@ def resolve_message(content, target, line="", pron=None):
     # fox"; "tell her the gate's fixed" -> "the gate's fixed"): delivered, it had read "Garrick told me warn me about"
     if target:
         who = r"(?:%s|%s|her|him|them%s)" % (re.escape(target), re.escape(target.split()[-1]), ("|" + ROLE_ALT) if ROLE_ALT else "")
+        # an "I/my" the player never said is the model's own voice, not the player's ("tell Garrick his jokes are
+        # terrible" had come back "my jokes are terrible" and been delivered as the player's jokes, s2_p20): the
+        # player's own words after "tell <them> (that)" are the message
+        first = {"i", "i'm", "im", "my", "me", "mine", "myself", "i'll", "i've", "i'd"}
+        # (the model may write the player as "the traveller" itself: the same, when the player said no I/my at all)
+        if line and ((set(words(c)) & first) - set(words(line))
+                     or (re.search(r"\bthe traveller\b", c, re.I) and not set(words(line)) & (first | {"traveller"}))):
+            m = re.search(r"\b(?:tell|let)\s+%s\s+(?:know\s+)?(?:that\s+)?(.+)$" % who, line.strip(), re.I)
+            if m and m.group(1).strip(" .!?"):
+                c = m.group(1).strip(" .!?")
         # the asking around it goes first ("please tell her that ...", "could you let him know ..."): left in, it
         # arrived as "please tell me that you fixed my gate" (round 8, all 15 rounds)
         c = re.sub(r"^\s*(?:(?:please|pls|plz|just|kindly|could you|can you|would you|will you|maybe)\s+)+(?=(?:to\s+)?(?:tell|let|warn|remind|ask)\b)",

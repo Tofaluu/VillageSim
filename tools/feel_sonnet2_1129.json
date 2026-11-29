@@ -1,0 +1,35 @@
+{
+  "_comment": "Scenarios from the Sonnet blind rounds s2_p16-21 (six player kinds; Claude, 2026-11-29), for tools/test_feel.py. What a real person would do; written before the fixes.",
+  "scenarios": [
+    {
+      "name": "a second message for the same person does not replace the first",
+      "start": "blacksmith",
+      "steps": [
+        "Hello, I'm Tomas. I'm looking for my sister Elsie, red hair, green satchel.",
+        "Could you tell Maren I'm looking for Elsie, so she can keep an ear out?",
+        {"line": "And will you also tell Maren I'll be at the gate tomorrow?", "not": "(?:tomas|you) (?:has|have) seen|saw (?:a|her|elsie)"},
+        "/talk elder",
+        "/day",
+        "/talk blacksmith",
+        "/talk elder",
+        {"line": "Did Garrick tell you anything about me?", "expect": "elsie|sister", "not": "(?:tomas|you|he) (?:has |have )?(?:seen|saw) (?:a|her|elsie)"}
+      ]
+    },
+    {
+      "name": "asked whether my message was passed on, the newest message is the one told",
+      "start": "elder",
+      "steps": [
+        "Hello Elder, I'm Brenda.",
+        "Please tell Garrick his hammer is welcome at the feast.",
+        "/talk blacksmith",
+        "/day",
+        "/talk elder",
+        "Please tell Garrick his jokes are terrible.",
+        "/talk blacksmith",
+        "/day",
+        "/talk elder",
+        {"line": "Did you tell Garrick my message? What did you say?", "expect": "joke", "not": "hammer|brenda's jokes|your jokes"}
+      ]
+    }
+  ]
+}

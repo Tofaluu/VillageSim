@@ -237,7 +237,9 @@ NOT_THINGS = {"name", "way", "own", "word", "words", "mind", "god", "dear", "lor
               "thanks", "life", "best", "turn", "self", "goodness", "word", "place", "home", "village", "advice"}
 # measured on the 15 rounds (2026-11-28): the 2507 4B, tuned to answer without thinking, beat Qwen3 8B, Qwen3.5 9B and
 # Qwen3.5 4B (thinking off; the 9B thinking took about 45 s a reply), and leaves the most memory for the game
-TIERS = {"16gb": "qwen3:4b-instruct-2507-q4_K_M", "8gb": "qwen3:4b-instruct-2507-q4_K_M"}
+# 2026-11-29 model screen (replay rounds 10-12): Nemotron 3.5 Bolt E4B about 1-2% wrong vs Qwen's 6-8%, ~1.5 s a reply,
+# but stiffer; it takes 7.9 GB, so the 8 GB tier keeps the Qwen 4B
+TIERS = {"16gb": "nemotron-3.5-bolt:e4b", "8gb": "qwen3:4b-instruct-2507-q4_K_M"}
 TRADE_WORDS = {"sell", "sells", "buy", "buying", "trade", "wares", "price", "prices", "cost", "costs", "coins", "coin",
                "make", "makes", "goods", "shop", "much", "selling", "craft"}  # and each game's trades and workplaces (Village)
 
@@ -2515,7 +2517,7 @@ def main():
     in_game = [k for k, v in json.load(open(os.path.join(ROOT, "data", "life.json"), encoding="utf-8"))["villagers"].items()
                if v.get("in_game", True)]  # whoever this game's data puts in it
     ap.add_argument("villager", choices=in_game)
-    ap.add_argument("--tier", choices=["16gb", "8gb"], default="16gb", help="both tiers: qwen3 4B Instruct 2507 (measured best, 2026-11-28)")
+    ap.add_argument("--tier", choices=["16gb", "8gb"], default="16gb", help="16gb: Nemotron 3.5 Bolt E4B, 8gb: Qwen3 4B Instruct 2507 (model screen, 2026-11-29)")
     ap.add_argument("--model", default=None, help="override the tier's model")
     ap.add_argument("--understand-model", default=None, help="the model for step 1 (default: --model)")
     ap.add_argument("--fresh", action="store_true")

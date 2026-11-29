@@ -13,7 +13,7 @@ rm -rf "$D"; mkdir -p "$D"
 cp "$R/tools/blind_playtest/play.py" "$D/"; cp "$BRIEF" "$D/prompt.txt"
 cd "$D"
 export VILLAGE_TOOLS="$R/tools"
-export VILLAGE_MODEL="${VILLAGE_MODEL:-qwen3:4b-instruct-2507-q4_K_M}"  # pinned, and filed with the report
+export VILLAGE_MODEL="${VILLAGE_MODEL:-nemotron-3.5-bolt:e4b}"  # pinned, and filed with the report
 echo "$VILLAGE_MODEL" > model.txt
 python play.py start "$WHO" > /dev/null || { sleep 15; python play.py start "$WHO" > /dev/null; } || { echo "round $NAME: the game did not start"; exit 1; }
 touch "prestarted_$WHO"

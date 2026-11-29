@@ -1563,7 +1563,9 @@ class Villager:
         out = post("/api/chat", {"model": self.v.model, "stream": False, "think": think, "keep_alive": "30m",
                                  "options": {"temperature": 0.7, "num_ctx": 6144 if think else 4096, "num_predict": 1200 if think else 90},
                                  "messages": msgs})
-        return tidy(out["message"]["content"], out.get("done_reason") == "length")
+        text = tidy(out["message"]["content"], out.get("done_reason") == "length")
+        self.gens = getattr(self, "gens", []) + [([dict(x) for x in msgs], text)]  # each call this turn (training records)
+        return text
 
     def check_truth(self, reply):
         if FAMILIAR.search(reply):
@@ -1655,7 +1657,9 @@ class Villager:
                 return "nothing changed hands just now: don't say they have it"
         m = OFFSTAGE.search(reply)
         if m and not re.match(r"\s*(?:you|me)\b", reply[m.end():]):  # "as I told you" is about this talk
-            done = [pr["to_whom"].split()[-1].lower() for pr in self.mem.s["promises"] if pr["state"] in ("kept", "moot")]
+            # the ones told a message: a plan kept has no one it went to ("to_whom" empty), and says nothing done offstage
+            done = [pr["to_whom"].split()[-1].lower() for pr in self.mem.s["promises"]
+                    if pr["kind"] == "pass_message" and pr["to_whom"].strip() and pr["state"] in ("kept", "moot")]
             after = reply[m.end():m.end() + 40].lower()
             if not any(d in after for d in done) and not (done and re.match(r"\s*(?:him|her|them)\b", after)):
                 return "you have not done that: don't say you did or arranged anything you didn't do"
@@ -2025,6 +2029,7 @@ class Villager:
             side.append("what just happened: " + note.replace("the traveller's", "their"))
         said = line + ("\n(%s)" % "; ".join(side) if side else "")
         msgs.append({"role": "user", "content": said})
+        self.gens, self.blank_pair, self.rewrote = [], None, None
         reply = self.with_blanks(msgs, said) if self.v.facts and self.facts else None
         blanked = bool(reply)
         if reply:
@@ -2057,6 +2062,7 @@ class Villager:
             said_facts = [(b_["TERMS"][0].upper() + b_["TERMS"][1:] + ("" if b_["TERMS"][-1] in ".!?" else "."))
                           if "TERMS" in b_ else self.vary(t) for t, b_ in self.facts]
             reply = " ".join(said_facts + own[:1])
+            self.rewrote = "game sentences"
             blanked = True  # the game's own words: true by being the records
         # a reply carrying the game's facts was checked against them already (values, numbers, the way round); the
         # claim reader on top misread a past deal told right as goods moving now and dropped it
@@ -2075,7 +2081,10 @@ class Villager:
             added += self.remember_after(u)
         self.last = {"claim_faults": getattr(self, "claim_faults", []), "moved_text": self.moved_text(), "u": u, "note": note, "added": added, "eps": [e["text"] for e in eps], "problem": problem,
                      "t_understand": t_u, "t": time.time() - t0, "system": system, "said": said,
-                     "msgs": msgs}  # the exact input the reply was written from (training examples are made of these)
+                     "msgs": msgs,  # the turn's base input (see "train" for the call the reply came from)
+                     # for training: the exact input of the model call whose own words became the reply, and those words
+                     # (blanks unfilled); none when the game rewrote the reply (rescued, cut, or its own sentences)
+                     "train": self.train_record(reply), "rewrote": self.rewrote}
         v.save()
         return reply
 
@@ -2232,6 +2241,14 @@ class Villager:
                 out.append("they ask if you still have %s to sell: you have %s" % (nm, n_ or "none"))
         return out
 
+    def train_record(self, reply):
+        if self.blank_pair and self.blank_pair[2] == reply:
+            return {"msgs": self.blank_pair[0], "reply": self.blank_pair[1]}
+        for m, text in reversed(getattr(self, "gens", [])):
+            if text.strip() == reply.strip():
+                return {"msgs": m, "reply": text}
+        return None
+
     def with_blanks(self, msgs, said):
         """The reply in the villager's own words, with the game's facts as blanks the model places and code fills:
         the wording is free, the values can't be wrong. Missing blanks or a number of its own: one retry, then the
@@ -2382,14 +2399,19 @@ class Villager:
 
         m = msgs[:-1] + [{"role": "user", "content": ask}]
         for _ in range(2):
-            r = fill(self.generate(m))
+            raw = self.generate(m)
+            r = fill(raw)
             if r:
+                self.blank_pair = (self.gens[-1][0], raw, r)  # the model's own words, blanks unfilled: what it wrote
                 return r
         # once more, with the facts as plain sentences to say in its own words (checked the same way), before the
         # game's own plain sentences: those read as a ledger (round 11: "As I have it: ...", "Of you, I know: ...")
         plain = " ".join(t for t, _ in self.facts)
-        r = fill(self.generate(msgs[:-1] + [{"role": "user", "content": said + "\n(Say this to them in your own words and "
-                                             "manner, one or two sentences, keeping every fact exactly and adding nothing: \"%s\")" % plain}]))
+        raw = self.generate(msgs[:-1] + [{"role": "user", "content": said + "\n(Say this to them in your own words and "
+                                          "manner, one or two sentences, keeping every fact exactly and adding nothing: \"%s\")" % plain}])
+        r = fill(raw)
+        if r:
+            self.blank_pair = (self.gens[-1][0], raw, r)  # its own words for the facts, before the game's small fixes
         return r or None  # the ordinary reply instead: facts in the note, every check
 
     def vary(self, t):

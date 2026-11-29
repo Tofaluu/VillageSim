@@ -20,7 +20,10 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 
 def tags_for(name):
     """The judge's tag for each turn of one replay: ok unless it is listed as wrong or slip."""
-    work = os.path.join(ROOT, "Saved", "eval", "judge_work", name, "judge.json")
+    # the same judge's verdicts as tools/judge_replay.py wrote them (JUDGE=claude JUDGE_MODEL=sonnet: its own folder)
+    judge = os.environ.get("JUDGE", "gemini")
+    folder = {"codex": "judge_work_codex", "claude": "judge_work_claude_" + os.environ.get("JUDGE_MODEL", "haiku")}.get(judge, "judge_work")
+    work = os.path.join(ROOT, "Saved", "eval", folder, name, "judge.json")
     if not os.path.exists(work):
         return {}
     txt = open(work, encoding="utf-8").read()
@@ -47,6 +50,11 @@ def main():
                 t = json.loads(raw)
                 tag = tags.get(t["n"], "untagged")
                 counts[tag if tag in counts else "untagged"] += 1
+                if "train" in t:  # the model call the reply came from, its own words with blanks unfilled (2026-11-29)
+                    if not t["train"]:
+                        counts["rewritten"] = counts.get("rewritten", 0) + (tag == "ok")
+                        continue  # the game rewrote the reply: not the model's own words to learn from
+                    t = dict(t, msgs=t["train"]["msgs"], reply=t["train"]["reply"])
                 if tag != "ok" or not t.get("msgs") or not t.get("reply"):
                     continue
                 reply = t["reply"].strip()

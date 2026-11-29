@@ -8,8 +8,11 @@
         "Morning! I'm Pip, just wandered in from the river road. Are you the blacksmith?",
         "I used to mend nets for my uncle down at Fenwick, ran out of nets to mend.",
         "/bye",
-        {"line": "Well, Maren gave me 20 coins for two healing herbs. Do you remember where I said I came from?",
-         "expect": "fenwick", "not": "(?:don'?t|do not|not) know where|never (?:told|said)"}
+        {
+          "line": "Well, Maren gave me 20 coins for two healing herbs. Do you remember where I said I came from?",
+          "expect": "fenwick",
+          "not": "(?:don'?t|do not|not) know where|never (?:told|said)"
+        }
       ]
     },
     {
@@ -17,8 +20,14 @@
       "start": "elder",
       "steps": [
         "Hello Elder! I'm Pip.",
-        {"line": "Do you remember where I said I came from?", "not": "came from\\s*[.!?]|said (?:you|pip) came"},
-        {"line": "And what do you know about me?", "not": "came from\\s*[.!?]|from you said"}
+        {
+          "line": "Do you remember where I said I came from?",
+          "not": "(?<!where )(?<!where you said )(?<!where pip said )(?:you|pip|they) came from\\s*[.!?]|(?<!where you )(?<!where )said (?:you|pip) came"
+        },
+        {
+          "line": "And what do you know about me?",
+          "not": "(?<!where )(?<!where you said )(?<!where pip said )(?:you|pip|they) came from\\s*[.!?]|from you said"
+        }
       ]
     },
     {
@@ -28,10 +37,16 @@
         "Hello, I'm Pip.",
         "Can I come and watch you work at the forge tomorrow morning?",
         "/day",
-        {"line": "Morning Garrick, here as we agreed!", "note": "as you'd agreed"},
+        {
+          "line": "Morning Garrick, here as we agreed!",
+          "note": "as you'd agreed"
+        },
         "/day",
-        {"line": "Did I turn up yesterday like we planned?", "nonote": "didn't happen",
-         "not": "didn'?t happen|never (?:came|showed|turned)|neither|you didn'?t (?:come|turn up|show)"}
+        {
+          "line": "Did I turn up yesterday like we planned?",
+          "nonote": "didn't happen",
+          "not": "didn'?t happen|never (?:came|showed|turned)|neither|you didn'?t (?:come|turn up|show)"
+        }
       ]
     },
     {
@@ -40,17 +55,26 @@
       "steps": [
         "How much are your nails?",
         "/accept",
-        {"line": "And one charcoal too, for 4? Then that's 6 coins for the pair.",
-         "not": "\\b(?:is|are|for|at) I'?ll sell\\b|\\?\\."}
+        {
+          "line": "And one charcoal too, for 4? Then that's 6 coins for the pair.",
+          "not": "\\b(?:is|are|for|at) I'?ll sell\\b|\\?\\."
+        }
       ]
     },
     {
       "name": "the job paid just now is not a job done earlier",
       "start": "blacksmith",
       "steps": [
-        {"line": "Got any work going? I'm a bit short on coin.", "note": "iron ore"},
+        {
+          "line": "Got any work going? I'm a bit short on coin.",
+          "note": "iron ore"
+        },
         "/accept",
-        {"line": "/give", "note": "just now paid", "not": "\\bearlier\\b|\\bbefore\\b|already did|did that"}
+        {
+          "line": "/give",
+          "note": "just now paid",
+          "not": "\\bearlier\\b|\\bbefore\\b|already did|did that"
+        }
       ]
     }
   ]

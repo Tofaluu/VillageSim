@@ -111,7 +111,7 @@ def main():
             import json as _json
             with open(args.dump, "a", encoding="utf-8") as fh:
                 fh.write(_json.dumps({"n": n, "villager": cur.name, "line": line, "msgs": L.get("msgs"), "reply": reply,
-                                      "note": L.get("note", ""), "moved": L.get("moved_text", "")}, ensure_ascii=False) + "\n")
+                                      "note": L.get("note", ""), "moved": L.get("moved_text", ""), "train": L.get("train"), "rewrote": L.get("rewrote")}, ensure_ascii=False) + "\n")
         print("%d. you> %s\n   %s> %s" % (n, line, cur.name, reply))
         if L.get("moved_text"):
             print("   (%s)" % L["moved_text"])

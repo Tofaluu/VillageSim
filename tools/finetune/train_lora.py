@@ -24,6 +24,19 @@ def load(path):
     return [json.loads(x) for x in open(path, encoding="utf-8") if x.strip()]
 
 
+def reply_end(tok, _cache={}):
+    """What the chat template puts after a reply (Qwen: "<|im_end|>\\n", Gemma 4: "<turn|>\\n"), read off the template
+    itself: the model's general end token is not always the turn's end (Gemma 4's is "<eos>"), and a reply learnt
+    ending in the wrong one doesn't stop where the runner expects."""
+    if id(tok) not in _cache:
+        mark = "XQZREPLYQZX"
+        text = tok.apply_chat_template([{"role": "user", "content": "hi"}, {"role": "assistant", "content": mark}],
+                                       tokenize=False, enable_thinking=False)
+        end = text[text.rfind(mark) + len(mark):]
+        _cache[id(tok)] = end.rstrip("\n") or tok.eos_token  # the turn's end token; a trailing newline is the next turn's
+    return _cache[id(tok)]
+
+
 class Examples(torch.utils.data.Dataset):
     """Each example as tokens, with only the reply's tokens counted in the loss."""
 
@@ -34,7 +47,7 @@ class Examples(torch.utils.data.Dataset):
             # the game asks with thinking off ("think": false): hybrid models (Qwen3 8B/14B) then start the reply after
             # an empty thinking block, so the examples are laid out that way; templates without the switch ignore it
             prompt = tok.apply_chat_template(msgs[:-1], tokenize=False, add_generation_prompt=True, enable_thinking=False)
-            full = prompt + msgs[-1]["content"] + tok.eos_token
+            full = prompt + msgs[-1]["content"] + reply_end(tok)
             p_ids = tok(prompt, add_special_tokens=False)["input_ids"]
             ids = tok(full, add_special_tokens=False)["input_ids"]
             if len(ids) > max_len:  # keep the end (the latest talk, the line and the reply), drop the oldest
@@ -63,6 +76,30 @@ def collate(batch, pad_id):
     return {"input_ids": torch.tensor(ids), "labels": torch.tensor(labels), "attention_mask": torch.tensor(mask)}
 
 
+class ReplyOnlyTrainer(Trainer):
+    """Scores (one per word of the vocabulary at each position) are worked out for the reply only: the loss is the
+    reply's alone, and over a whole 2k-token input a 262k-word vocabulary (Gemma 4, Nemotron Bolt) makes those scores
+    several GB with their gradients, more than a 16 GB card has left. The labelled tokens run from the end of the
+    input to the end of each row, so keeping the last positions from the earliest labelled one keeps them all."""
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.model_accepts_loss_kwargs = True  # the loss below is already divided by the batch's labelled tokens
+
+    def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
+        labels = inputs.pop("labels")
+        n = labels.shape[1]
+        first = int((labels != -100).float().argmax(dim=1).min())
+        keep = min(n, n - first + 1)  # the position before the first labelled token predicts it
+        out = model(**inputs, logits_to_keep=keep)
+        logits = out.logits[:, :-1].float()
+        target = labels[:, n - keep + 1:].to(logits.device)
+        loss = torch.nn.functional.cross_entropy(logits.reshape(-1, logits.shape[-1]), target.reshape(-1),
+                                                 ignore_index=-100, reduction="sum")
+        loss = loss / (num_items_in_batch if num_items_in_batch is not None else (target != -100).sum())
+        return (loss, out) if return_outputs else loss
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", required=True)
@@ -83,8 +120,13 @@ def main():
         quantization_config=BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
                                                bnb_4bit_compute_dtype=torch.bfloat16, bnb_4bit_use_double_quant=True))
     model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
+    projs = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
+    # a model with image/audio parts (Gemma 4, Nemotron Bolt) uses the same layer names there: train the language
+    # part only, the game sends text
+    lm = any(".language_model." in n or n.startswith("language_model.") for n, _ in model.named_modules())
+    targets = (r".*language_model.*\.(%s)$" % "|".join(projs)) if lm else projs
     model = get_peft_model(model, LoraConfig(r=args.rank, lora_alpha=2 * args.rank, lora_dropout=0.05, task_type="CAUSAL_LM",
-                                             target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]))
+                                             target_modules=targets))
     model.print_trainable_parameters()
 
     train = Examples(load(args.data), tok, args.max_len)
@@ -92,7 +134,7 @@ def main():
     val = Examples(load(val_path), tok, args.max_len) if os.path.exists(val_path) else None
     print("examples: %d train, %d held back" % (len(train), len(val) if val else 0))
     steps = math.ceil(len(train) / args.accum * args.epochs)
-    trainer = Trainer(
+    trainer = ReplyOnlyTrainer(
         model=model, train_dataset=train, eval_dataset=val,
         data_collator=lambda b: collate(b, tok.pad_token_id),
         args=TrainingArguments(output_dir=args.out, per_device_train_batch_size=1, gradient_accumulation_steps=args.accum,

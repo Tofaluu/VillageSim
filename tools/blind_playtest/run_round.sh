@@ -4,7 +4,9 @@
 # here (a sandboxed player can't), runs Gemini (agy) on the brief, and files the report as tools/feel_scripts/gemini_<name>.md.
 set -u
 R="$(cd "$(dirname "$0")/../.." && pwd)"
-NAME="$1"; BRIEF="$2"; WHO="${3:-blacksmith}"
+NAME="$1"; BRIEF="$2"
+# the villager the brief tells the player to start next to (round 16 was started next to another, and failed)
+WHO="$(grep -o 'play.py start [a-z]*' "$BRIEF" | head -1 | awk '{print $3}')"; WHO="${WHO:-${3:-blacksmith}}"
 D="${BLIND_DIR:-$TEMP/village_blind}/$NAME"
 rm -rf "$D"; mkdir -p "$D"
 cp "$R/tools/blind_playtest/play.py" "$D/"; cp "$BRIEF" "$D/prompt.txt"

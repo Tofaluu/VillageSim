@@ -51,7 +51,7 @@ def player_lines(path):
             out.append(line)
         return start, out
     for raw in text.splitlines():
-        m = re.match(r"^\s*(?:\d+\.\s*|\[Line \d+\]\s*)?(?:>|Player>|\$)\s*(.+)$", raw)
+        m = re.match(r"^\s*(?:\d+\.\s*|\[Line \d+\]\s*|\[\d+\]\s*)?(?:>|Player>|Player:|\$)\s*(.+)$", raw)  # "[1] Player: ..." (round 15)
         if not m:
             continue
         line = m.group(1).strip().strip("`")

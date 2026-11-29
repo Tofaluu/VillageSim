@@ -1537,8 +1537,11 @@ class Villager:
         return " ".join(kept) if kept and kept != [reply] else self.safe_line(msgs, said)
 
     def generate(self, msgs):
-        out = post("/api/chat", {"model": self.v.model, "stream": False, "think": False, "keep_alive": "30m",
-                                 "options": {"temperature": 0.7, "num_ctx": 4096, "num_predict": 90}, "messages": msgs})
+        # thinking (Village think=): hybrid models (Qwen3.5 9B) work through it first; its tokens need room of their own
+        think = bool(self.v.think)
+        out = post("/api/chat", {"model": self.v.model, "stream": False, "think": think, "keep_alive": "30m",
+                                 "options": {"temperature": 0.7, "num_ctx": 6144 if think else 4096, "num_predict": 1200 if think else 90},
+                                 "messages": msgs})
         return tidy(out["message"]["content"], out.get("done_reason") == "length")
 
     def check_truth(self, reply):
@@ -2416,11 +2419,12 @@ class Villager:
 
 
 class Village:
-    def __init__(self, model, understand_model, fresh, claims=False, facts=True, drafts=False, diet=True, records=False):
+    def __init__(self, model, understand_model, fresh, claims=False, facts=True, drafts=False, diet=True, records=False, think=False):
         self.model, self.understand_model, self.claims, self.facts, self.drafts = model, understand_model, claims, facts, drafts
         # diet: the prompt carries only the places and player facts the line touches. Measured on all 15 rounds
         # (2026-11-28) with the cleaned fact store: 11.7% -> 9.8% wrong, ok 43% -> 44%; on by default
         self.diet = diet
+        self.think = think  # the reply model thinks before it answers (slower; for hybrid models)
         self.records = records  # the shared past told in the game's own sentence ([RECORD]); see with_blanks
         load = lambda p: json.load(open(os.path.join(ROOT, p), encoding="utf-8"))
         self.life, self.personas, self.voices = load("data/life.json"), load("tools/personas.json"), load("data/voices.json")

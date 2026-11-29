@@ -238,6 +238,11 @@ def find_name(line):
     for i, p in enumerate(NAME_PATTERNS):
         m = re.search(p, line if i == 5 else line.lower().strip(" .!"))
         if m and m.group(1).lower() not in NOT_NAMES:
+            # "it's X" names them only written as a name ("It's Nora!") or said as a correction ("no, it's pip"):
+            # "better it gets eaten while it's fresh!" had made the player "Fresh" (round 15)
+            if i == 4 and not re.search(r"\b[Ii]t'?s\s+%s\b" % re.escape(m.group(1).capitalize()), line) \
+                    and not re.search(r"\b(?:not|no|nah|wrong|actually|name|me)\b", line.lower()):
+                continue
             return m.group(1).capitalize()
     return None
 

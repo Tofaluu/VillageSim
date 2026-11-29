@@ -59,6 +59,8 @@ def run(sc, args):
             cur.end_conversation(); v.meet(); continue
         if cmd == "/day":
             cur.end_conversation(); v.next_day(); continue
+        if cmd == "/time":  # the time of day moves on (plans are kept at their hour)
+            v.state["period"] = (v.period + 1) % len(cp.PERIODS); continue
         if cmd == "/inv":
             continue
         button = {"/give": "give", "/accept": "accept", "/decline": "decline"}.get(cmd)

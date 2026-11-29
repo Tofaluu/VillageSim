@@ -416,7 +416,13 @@ def check(u, line, ctx, vid, world, player_name, offer):
         if not (set(words(val)) - stop) & (lw - stop):
             notes.append("fact %s=%r dropped (not in the line)" % (f["slot"], val))
             continue
-        if re.search(r"\bunknown\b|\(.*\)|^(?:somewhere|nowhere|here|there)$", val, re.I):
+        # a value of only who and how-it-was-said, no thing in it ("the traveller said the traveller came from", read
+        # off "do you remember where I said I came from?", Sonnet round s1): the question's frame, not a fact
+        frame = {"the", "a", "an", "traveller", "traveler", "they", "them", "their", "he", "she", "said", "says", "told",
+                 "tells", "mentioned", "came", "come", "comes", "from", "is", "was", "are", "were", "that", "where", "lives",
+                 "lived", "live", "to", "of", "in", "at"} | {w for w in words(player_name or "")}
+        empty = not set(words(val)) - frame
+        if empty or re.search(r"\bunknown\b|\(.*\)|^(?:somewhere|nowhere|here|there)$", val, re.I):
             notes.append("fact %s=%r dropped (says nothing)" % (f["slot"], val))
             continue
         if f["slot"] == "from" and re.fullmatch(r"(?:back )?home|away|far away|abroad|elsewhere|somewhere|the road|out there|around", val.lower().strip(" .")):

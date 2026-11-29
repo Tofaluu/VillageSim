@@ -164,7 +164,7 @@ COMPLAINT = re.compile(r"\b(?:you )?owe me\b|\bpay up\b|\bgive (?:it|them|that|t
 
 # the kind of fact a question about the player is after, by how it is asked (not by its keywords)
 SLOT_ASK = {"looking_for": r"\bwhy (?:i|did i) (?:came|come|am here|'m here|was here)|\bwhat (?:brought|brings) me\b|\bwhat i(?:'m| am| was) (?:looking|searching) for\b|\bwho i(?:'m| am) looking for\b",
-            "from": r"\bwhere (?:i(?:'m| am)?|am i) (?:from|live)\b|\bwhere i used to live\b|\bwhere i lived (?:before|back)\b|\bwhere do i (?:come from|live)\b|\bwhere i (?:come|came|live|lived|moved|move) from\b|\bwhere i (?:moved|came) here from\b|\bmy (?:home ?town|village|old home)\b",
+            "from": r"\bwhere (?:i(?:'m| am)?|am i) (?:from|live)\b|\bwhere i used to live\b|\bwhere i lived (?:before|back)\b|\bwhere do i (?:come from|live)\b|\bwhere i (?:(?:said|told you|mentioned) (?:that )?i )?(?:come|came|live|lived|moved|move|was) from\b|\bwhere i (?:moved|came) here from\b|\bmy (?:home ?town|village|old home)\b",
             "occupation": r"\bwhat i (?:do|did|used to do|do for (?:a )?(?:living|work))\b|\bmy (?:work|job|trade|old job)\b",
             "family": r"\bmy (?:family|brother|sister|mother|mum|mom|father|dad|son|daughter|wife|husband|cousin|grandfather|grandmother|grandpa|grandma|uncle|aunt)\b",
             "plans": r"\bwhat i (?:plan|planned|was going) to do\b|\bmy plans?\b",
@@ -177,7 +177,7 @@ TOLD_KINDS = {"ABOUT", "DEALS", "PLANS", "NEWS", "DONE"}
 RECORD_KINDS = {"DEALS", "NEWS", "DONE", "PLANS"}  # told back in the game's own sentence (with_blanks: [RECORD])
 RAW_UNSAYABLE = {"ABOUT"}  # news passed on is resolved now, so its plain sentence reads as speech
 # a question about what the villager knows of the player themselves
-ABOUT_ME = re.compile(r"\babout me\b|\bmy (?:life|past|story|family|brother|sister|work|old job|trade|home)\b|\bwhere i(?:'m| am)? (?:from|live|come from|came from)\b|"
+ABOUT_ME = re.compile(r"\babout me\b|\bmy (?:life|past|story|family|brother|sister|work|old job|trade|home)\b|\bwhere i(?:'m| am)? (?:(?:said|told you|mentioned) (?:that )?i(?:'m| am| was)? )?(?:from|live|come from|came from|was from)\b|"
                       r"\bwhat i (?:do|did|used to|told you about me)\b|\bwho i am\b|\bmy name\b", re.I)
 NUM_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
              "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17,
@@ -856,8 +856,10 @@ class Villager:
         self.mem.add_episode("job_done", "The traveller did a job for you: the traveller brought you %s, and you, %s, paid the traveller %d coins for it."
                              % (self.items_text(t["requires"]), self.name.split()[-1], pay), self.v.day)
         self.say_fact("That's all of it. Here's your %d coins." % pay, PAY="%d coins" % pay)
-        return ("they just handed you %s for your job, and you have already paid them %d coins: it's done and paid; "
-                "thank them, and don't ask for money" % (self.items_text(t["requires"]), pay))
+        # "just", this moment: "already paid" read as long past ("Here's your 15 coins. You did that earlier.", Sonnet
+        # round s1)
+        return ("they just handed you %s for your job, and you have just now paid them %d coins for it: it's done and "
+                "paid, this moment; thank them, and don't ask for money" % (self.items_text(t["requires"]), pay))
 
     def find_item(self, content, line):
         """The thing and how many, from what step 1 settled (content), else the line; a number for something else
@@ -975,7 +977,12 @@ class Villager:
             "yet", "say", "ask", "old", "new", "too", "bit", "lot", "way", "day", "use", "her", "his", "him", "she", "our", "out"}
         # each fact with its subject, in the frame the model reads ("you" is you; the player by name): a note mixing
         # in the player's "you" ("you're from the millpond") had the model pin their facts on itself or others
-        hits = self.about_facts(lambda k, v: k in kinds or keys & set(words(v)))
+        # asked where they are from and never told outright: the places they did name in other facts ("my uncle down
+        # at Fenwick") are what a person would answer from, not "you never told me" (Sonnet blind round s1, 2026-11-29)
+        own = {w.lower() for w in set(self.v.world.here) | set(self.v.world.people) | self.v.world.titles}
+        placed = "from" in kinds and not p["slots"].get("from")
+        names_place = lambda v: any(w.lower() not in own for w in re.findall(r"(?<!^)\b[A-Z][a-z]{2,}\b", v))
+        hits = self.about_facts(lambda k, v: k in kinds or keys & set(words(v)) or (placed and names_place(v)))
         hits += [self.named(e["text"]) for e in p["episodes"] if e["type"] == "told" and keys & set(words(e["text"]))]
         who = self.mem.display() if p["name"] else "them"
         if hits:
@@ -1003,10 +1010,20 @@ class Villager:
                 continue
             due = "this" if pr["due_day"] == day else "tomorrow" if pr["due_day"] == day + 1 else mem.when(pr["due_day"], day)
             what = self.to_player(pr["what"]) if pr.get("what") and len(pr["what"].split()) <= 8 else ""
-            if pr["state"] == "missed":
-                out.append("we agreed %s to go to %s %s %s%s, and it didn't happen" % (mem.when(pr["day"], day), pr["where"], due, pr["due_period"], " (%s)" % what if what else ""))
+            # a meeting where you are is a meeting here ("we go to the forge", said at the forge, round 16)
+            here = pr["where"] in ("here", "") or pr["where"] == self.place_now()
+            where = ("meet here" + ("" if pr["where"] in ("here", "") else " at " + pr["where"])) if here else "go to " + pr["where"]
+            if pr["state"] == "kept":
+                # the place named even when it is here: asked what was planned, a person says where ("here at the well")
+                at = ("here" + ("" if pr["where"] in ("here", "") else " at " + pr["where"])) if here else "at " + pr["where"]
+                if pr.get("done_day") == day and pr.get("done_period") == self.v.period:  # kept this moment, not "earlier today"
+                    out.append("you've come to meet me %s now, as we'd agreed" % at)
+                else:
+                    out.append("%s, you came to meet me %s as we'd agreed" % (mem.when(pr.get("done_day", pr["due_day"]), day), at))
+            elif pr["state"] == "missed":
+                out.append("we agreed %s to %s %s %s%s, and it didn't happen" % (mem.when(pr["day"], day), where, due, pr["due_period"], " (%s)" % what if what else ""))
             else:
-                out.append("we agreed %s to %s %s %s%s" % (mem.when(pr["day"], day), "meet here" if pr["where"] in ("here", "") else "go to " + pr["where"], due, pr["due_period"], " (%s)" % what if what else ""))
+                out.append("we agreed %s to %s %s %s%s" % (mem.when(pr["day"], day), where, due, pr["due_period"], " (%s)" % what if what else ""))
         agreed = [(pr["day"], pr.get("where")) for pr in mem.s["promises"] if pr["kind"] == "plan"]
         for d in mem.s["decisions"]:
             if any(w == d["target"] and dd >= d["day"] for dd, w in agreed):
@@ -1971,8 +1988,19 @@ class Villager:
             u = understand(line, self.history[-4:], self.vid, v.world, pname, self.offer_text(), model=v.understand_model)
         t_u = time.time() - t0
         mem.talked(v.day)
+        # they came as planned: talking with you on the day, at the hour or one either side, keeps the plan (nothing
+        # ever kept one, so every plan read "it didn't happen" the next day: rounds 16 and Sonnet s1; from branch r15)
+        kept_now = []
+        for pr in mem.s["promises"]:
+            if pr["kind"] == "plan" and pr["state"] == "open" and pr.get("due_day") == v.day and pr.get("due_period") in PERIODS                     and abs(PERIODS.index(pr["due_period"]) - v.period) <= 1:
+                pr["state"], pr["done_day"], pr["done_period"] = "kept", v.day, v.period
+                kept_now.append(pr)
         added = self.remember(u, line) if not button else []
         note = self.decide(u, line, button)
+        if kept_now and not button:
+            met = kept_now[-1]
+            note = (note + "; and also: " if note else "") + ("they came to meet you as you'd agreed (%s): you're glad they came"
+                                                             % (met["where"] if met["where"] not in ("", "here") else "here"))
         extra = self.other_parts(u, line, note, button)
         if extra:
             note = (note + "; and also: " if note else "") + "; and also: ".join(extra)
@@ -2146,6 +2174,10 @@ class Villager:
                                r"supposed to|yesterday|earlier|before|already|last time|the other day|ago|first day|day one|"
                                r"owe|still|again|did (?:you|we|i|he|she)|didn'?t (?:you|we|i))\b", low)
         asks_me = ABOUT_ME.search(line) or any(re.search(rx, low) for rx in SLOT_ASK.values())
+        # a remember-question about themselves is a sure sign, beside other asks in the line (Sonnet round s1: "she
+        # gave me 20 coins for herbs. Do you remember where I said I came from?" got "I don't know where you came from")
+        if asks_me and looks_back and "traveller" not in recall:
+            recall.append("traveller")
         recall = [r_ for r_ in recall if (r_ == "traveller" and (asks_me or looks_back)) or (r_ != "traveller" and looks_back)]
         if QUESTION.search(line) and not note.startswith(("they ask about ", "they ask you to tell", "you'll tell", "they told you something private")):
             n = self.about_other(line)
@@ -2298,6 +2330,11 @@ class Villager:
                 # sentence that named the other villager left their other questions unanswered)
                 restates = lambda x: (lambda ws: bool(ws) and len(ws & rec_words) >= 0.5 * len(ws))({w for w in words(x) if len(w) > 3})
                 r = " ".join(x for x in parts if any(rp[:30] in x.lower() for rp in rec_parts if rp) or not restates(x))
+            if "TERMS" in blanks:
+                # the terms are a whole sentence, so they start one: a lead-in running into them without a pause goes
+                # ("The charcoal is for [TERMS]" -> "The charcoal is for I'll sell you...", all three models, Sonnet
+                # round s1); one set off by a comma or dash stays ("Aye, [TERMS]")
+                r = re.sub(r"(^|[.!?]\s+)[^.!?\[]*[^\s,;:—–\-\[.!?]\s+\[TERMS\]", r"\1[TERMS]", r)
             if "TERMS" in blanks:  # the terms are a sentence: ended, if the model ran on ("[TERMS] deal done")
                 r = re.sub(r"\[TERMS\](?=\s+(?!(?:and|but|so|if|then|for|to|with|or|now|today|here|there|then|yet)\b)[A-Za-z]|\s*$)",
                            lambda m: blanks["TERMS"] + ("" if blanks["TERMS"][-1] in ".!?" else "."), r)
@@ -2323,6 +2360,7 @@ class Villager:
                     tail = r[j:j + end.start()] if end else r[j:]
                     if tail.strip(" ,;:-—–") and re.search(deal_words, tail, re.I):
                         r = (r[:j].rstrip(" ,;:-—–") + ("" if full[-1] in ".!?" else ".") + r[j + len(tail):].lstrip(".")).strip()
+            r = re.sub(r"([?!])\.", r"\1", r)  # "Will you take it?." (a blank's own end, then the model's)
             r = re.sub(r"(coins?) coins?", r"\1", r)  # "[PAY] coins" with PAY = "20 coins"
             r = re.sub(r"(each) each", r"\1", r)
             r = re.sub(r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(\d+\s)", r"\1", r)

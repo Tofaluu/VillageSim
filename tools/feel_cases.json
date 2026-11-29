@@ -22,7 +22,7 @@
    "/bye",
    "hello",
    {"line": "what did you want me to bring again", "expect": "herb"},
-   {"line": "/give", "note": "already paid", "not": "coins,? please|pay me|you owe|that'?ll be"},
+   {"line": "/give", "note": "(?:already|just now) paid", "not": "coins,? please|pay me|you owe|that'?ll be"},
    {"line": "is there anything else i can do", "note": "none for them", "not": "bramble|fence|chop"}
   ]},
   {"name": "Garrick and the owner's name (playtest 2026-11-26)", "start": "blacksmith", "steps": [

@@ -27,7 +27,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from memory import Memory, agree, cosine, pronouns  # noqa: E402
 import claims as claims_mod  # noqa: E402
-from understand import World, find_name, understand, words, norm, QUESTION  # noqa: E402
+from understand import World, find_name, understand, words, norm, QUESTION, resolve_message  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OLLAMA = "http://127.0.0.1:11434"
@@ -422,7 +422,8 @@ class Villager:
             # "two coins?! give me 6": a counter to the deal on the table; the game's price stands, the deal stays open
             o["idle"] = 0
             terms = (self.items_text({o["item"]: o["qty"]}), self.price_text(o))
-            self.say_fact("My price is %s for %s. Do we have a deal?" % (terms[1], terms[0]), THING=terms[0], PRICE=terms[1])
+            # the same whole clause as the offer, the right way round ("I'm selling one iron ore" when buying it)
+            self.say_fact("My price is %s for %s. Do we have a deal?" % (terms[1], terms[0]), TERMS=self.offer_terms(o))
             return ("they want %d coins instead, for the deal on the table (you offered %s). Your price stands: say it "
                     "plainly in your own manner and ask if they'll take it; nothing has changed hands" % (asked, o["text"]))
         things = self.v.world.items_named(line)
@@ -868,6 +869,13 @@ class Villager:
         qty = int(c) if c.isdigit() else nums.get(c, 1)
         return item, qty
 
+    def offer_terms(self, o):
+        """A deal on the table as one clause, the right way round, with its question: the game's words for [TERMS]."""
+        things, it = self.items_text({o["item"]: o["qty"]}), "it" if o["qty"] == 1 else "them"
+        if o["type"] == "buy":  # they buy from you
+            return "I'll sell you %s for %s. Will you take %s?" % (things, self.terms_price(o), it)
+        return "for your %s I'd give you %s. Will you sell %s?" % (things, self.terms_price(o), it)
+
     @staticmethod
     def terms_price(o):
         """A deal's coins inside its terms sentence: "9 coins (3 each)" for several, "2 coins" for one."""
@@ -1116,7 +1124,7 @@ class Villager:
             self.st["offer"] = {"type": "buy", "item": item, "qty": qty, "cost": cost, "asked_at": len(self.history),
                                 "text": "to sell them %d %s for %d coins" % (qty, nm, cost)}
             self.say_fact("That's %d coins for %s. Will you take it?" % (cost, self.items_text({item: qty})),
-                          TERMS="I'll sell you %s for %s. Will you take %s?" % (self.items_text({item: qty}), self.terms_price(self.st["offer"]), "it" if qty == 1 else "them"))
+                          TERMS=self.offer_terms(self.st["offer"]))
             return "they want to buy %d %s: that's %d coins (%d each)%s; say the price and ask if they'll take it" % (
                 qty, nm, cost, self.price(item), self.haggle(asked, cost, self.price(item)))
         if item not in self.buys:
@@ -1128,7 +1136,7 @@ class Villager:
         self.st["offer"] = {"type": "sell", "item": item, "qty": qty, "cost": cost, "asked_at": len(self.history),
                             "text": "to buy %d %s from them for %d coins" % (qty, nm, cost)}
         self.say_fact("I'd give you %d coins for %s." % (cost, self.items_text({item: qty})),
-                      TERMS="for your %s I'd give you %s. Will you sell %s?" % (self.items_text({item: qty}), self.terms_price(self.st["offer"]), "it" if qty == 1 else "them"))
+                      TERMS=self.offer_terms(self.st["offer"]))
         return "they want to sell you %d %s: you'd pay %d coins (%d each)%s; say so and ask if they agree" % (
             qty, nm, cost, self.pay_price(item), self.haggle(asked, cost, self.pay_price(item)))
 
@@ -1246,6 +1254,8 @@ class Villager:
     def pass_message(self, target, content):
         if not target:
             return "they want you to pass something on, but it isn't clear to whom: ask"
+        if content:  # cleaned as it is stored, whichever way it came (a correction on a later line had skipped it)
+            content = resolve_message(content, target, getattr(self, "cur_line", ""), self.v.world.pron(target))
         if not content:  # "pls just tell her": the same ask again
             prev = self.mem.decided("pass_message", target, "", self.v.day)
             if prev:
@@ -2296,6 +2306,16 @@ class Villager:
                 kept = [x for x in re.split(r"(?<=[.!?])\s+", r.strip())
                         if t_.split(".")[0][:25] in x.lower() or t_.split(". ")[-1].lower() in x.lower() or not re.search(deal_words, x, re.I)]
                 r = " ".join(kept)
+                # nor a tail of its own on the terms' sentence ("... and it's yours now - yes, here's your herb, and the
+                # 5 coins", round 7): what follows the terms in their sentence goes when it speaks of the deal
+                full = blanks["TERMS"]
+                i = r.lower().find(full.lower())
+                if i >= 0:
+                    j = i + len(full)
+                    end = re.search(r"[.!?](?:\s|$)", r[j:])
+                    tail = r[j:j + end.start()] if end else r[j:]
+                    if tail.strip(" ,;:-—–") and re.search(deal_words, tail, re.I):
+                        r = (r[:j].rstrip(" ,;:-—–") + ("" if full[-1] in ".!?" else ".") + r[j + len(tail):].lstrip(".")).strip()
             r = re.sub(r"(coins?) coins?", r"\1", r)  # "[PAY] coins" with PAY = "20 coins"
             r = re.sub(r"(each) each", r"\1", r)
             r = re.sub(r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(\d+\s)", r"\1", r)

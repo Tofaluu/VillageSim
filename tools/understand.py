@@ -203,6 +203,11 @@ def resolve_message(content, target, line="", pron=None):
     # fox"; "tell her the gate's fixed" -> "the gate's fixed"): delivered, it had read "Garrick told me warn me about"
     if target:
         who = r"(?:%s|%s|her|him|them%s)" % (re.escape(target), re.escape(target.split()[-1]), ("|" + ROLE_ALT) if ROLE_ALT else "")
+        # the asking around it goes first ("please tell her that ...", "could you let him know ..."): left in, it
+        # arrived as "please tell me that you fixed my gate" (round 8, all 15 rounds)
+        c = re.sub(r"^\s*(?:(?:please|pls|plz|just|kindly|could you|can you|would you|will you|maybe)\s+)+(?=(?:to\s+)?(?:tell|let|warn|remind|ask)\b)",
+                   "", c, flags=re.I)
+        c = re.sub(r"^\s*(?:to\s+)?ask\s+%s\s+(?:if|whether)\s+" % who, "do you know if ", c, flags=re.I)
         c = re.sub(r"^\s*(?:to\s+)?warn\s+%s\s+(?:about|of)\s+" % who, "watch out for ", c, flags=re.I)
         c = re.sub(r"^\s*(?:to\s+)?remind\s+%s\s+(?:about|of)\s+" % who, "don't forget ", c, flags=re.I)
         c = re.sub(r"^\s*(?:to\s+)?remind\s+%s\s+(?:that\s+|to\s+)" % who, "", c, flags=re.I)
@@ -396,6 +401,18 @@ def check(u, line, ctx, vid, world, player_name, offer):
             notes.append("fact %s=%r dropped (%s)" % (f["slot"], val, why))
             continue
         val = re.sub(r"\bmy\b", "their", val, flags=re.I)  # "my grandfather's farm" is theirs
+        # a like read off a line that says the opposite of the same thing ("i'm deathly allergic to hazelnut pie"
+        # stored as "likes hazelnut pie", round 4): kept the way the line says it
+        if f["slot"] == "likes":
+            for sent in re.split(r"(?<=[.!?])\s+|\s+(?:but|and|also)\s+", line):
+                av = re.search(r"\b(allergic|hate|hates|can'?t stand|cannot stand|don'?t like|do not like|dislike|can'?t eat|"
+                               r"can'?t have|sick of)\b", sent, re.I)
+                if av and set(w for w in words(val) if len(w) > 3) & set(words(sent)):
+                    f = dict(f, slot="other")
+                    val = ("is allergic to %s" if av.group(1).lower() == "allergic" else "doesn't like %s") % \
+                        re.sub(r"^(?:likes?|loves?|enjoys?)\s+", "", val, flags=re.I)
+                    notes.append("fact likes turned round (%s)" % av.group(1))
+                    break
         if not (set(words(val)) - stop) & (lw - stop):
             notes.append("fact %s=%r dropped (not in the line)" % (f["slot"], val))
             continue

@@ -7,12 +7,19 @@
       "steps": [
         "Hello, I'm Tomas. I'm looking for my sister Elsie, red hair, green satchel.",
         "Could you tell Maren I'm looking for Elsie, so she can keep an ear out?",
-        {"line": "And will you also tell Maren I'll be at the gate tomorrow?", "not": "(?:tomas|you) (?:has|have) seen|saw (?:a|her|elsie)"},
+        {
+          "line": "And will you also tell Maren I'll be at the gate tomorrow?",
+          "not": "(?:tomas|you) (?:has|have) seen|saw (?:a|her|elsie)"
+        },
         "/talk elder",
         "/day",
         "/talk blacksmith",
         "/talk elder",
-        {"line": "Did Garrick tell you anything about me?", "expect": "elsie|sister", "not": "(?:tomas|you|he) (?:has |have )?(?:seen|saw) (?:a|her|elsie)"}
+        {
+          "line": "Did Garrick tell you anything about me?",
+          "expect": "elsie|sister",
+          "not": "(?:tomas|you|he) (?:has |have )?(?:seen|saw) (?:a|her|elsie)"
+        }
       ]
     },
     {
@@ -28,7 +35,75 @@
         "/talk blacksmith",
         "/day",
         "/talk elder",
-        {"line": "Did you tell Garrick my message? What did you say?", "expect": "joke", "not": "hammer|brenda's jokes|your jokes"}
+        {
+          "line": "Did you tell Garrick my message? What did you say?",
+          "expect": "joke",
+          "not": "hammer|brenda's jokes|your jokes"
+        }
+      ]
+    },
+    {
+      "name": "asked whether they buy my bread, they don't offer to sell me bread",
+      "start": "elder",
+      "steps": [
+        "Hello Elder, I'm Dalen, a trader.",
+        {
+          "line": "Do you buy bread? I have three loaves.",
+          "not": "\\bi'?ll sell you\\b|\\bsell you (?:a|1|one|\\d+) loa"
+        }
+      ]
+    },
+    {
+      "name": "asked whether they'd buy my herbs, they answer as a buyer",
+      "start": "elder",
+      "steps": [
+        "Hello Elder, I'm Dalen.",
+        {
+          "line": "Would you buy healing herbs from me? Two of them. What would you pay?",
+          "not": "\\bi (?:sell|'ll sell)\\b|\\bsell (?:you|a) "
+        }
+      ]
+    },
+    {
+      "name": "an offer of two, accepted, is two",
+      "start": "elder",
+      "steps": [
+        "Hello Elder, I'm Dalen.",
+        {
+          "line": "I'd like two healing herbs. What do you want for them?",
+          "note": "2 healing herbs"
+        },
+        {
+          "line": "/accept",
+          "expect": "\\b(?:2|two) healing herbs\\b",
+          "not": "\\b(?:1|one|a) healing herb\\b"
+        }
+      ]
+    },
+    {
+      "name": "one more of what I just bought is that thing, not another",
+      "start": "elder",
+      "steps": [
+        "Hello Elder, I'm Dalen.",
+        "I'll buy a healing herb.",
+        "/accept",
+        {
+          "line": "One more herb, five coins.",
+          "expect": "herb",
+          "not": "\\bbread\\b|\\bloa(?:f|ves)\\b"
+        }
+      ]
+    },
+    {
+      "name": "the job's things offered while the job is open go to the job",
+      "start": "blacksmith",
+      "steps": [
+        "Hello, I'm Dalen. Got any work?",
+        "/accept",
+        {
+          "line": "I have iron ore with me. Would you buy three?",
+          "not": "\\bI'?d give you (?:9|nine)\\b|\\b3 each\\b"
+        }
       ]
     }
   ]

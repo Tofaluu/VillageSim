@@ -1208,11 +1208,22 @@ class Villager:
         if rt == "price":
             if item in self.sells:
                 have = self.st["stock"].get(item, 0)
-                if have and item not in self.job_items():  # the quote stands as an offer of one (Accept or "deal" buys it)
-                    self.st["offer"] = {"type": "buy", "item": item, "qty": 1, "cost": self.price(item), "asked_at": len(self.history),
-                                        "text": "to sell them 1 %s for %d coins" % (nm, self.price(item))}
-                self.say_fact("%s is %d coins each." % (nm.capitalize(), self.price(item)), THING=nm, PRICE="%d coins each" % self.price(item)) if have \
-                    else self.say_fact("I've no %s left to sell." % nm, THING=nm, STOCK="none left")
+                # the quote stands as an offer (Accept or "deal" buys it), of as many as they asked about and you have
+                # ("I'd like two healing herbs, what do you want for them?" had stood as one, and Accept sold one: s2_p16)
+                n_ = max(1, min(qty, have)) if have else 1
+                o_ = {"type": "buy", "item": item, "qty": n_, "cost": self.price(item) * n_, "asked_at": len(self.history)}
+                o_["text"] = "to sell them %s for %d coins" % (self.items_text({item: n_}), o_["cost"])
+                if have and item not in self.job_items():
+                    self.st["offer"] = o_
+                if have and n_ > 1:
+                    self.say_fact("%s are %s." % (self.items_text({item: n_}).capitalize(), self.terms_price(o_)),
+                                  THING=self.items_text({item: n_}), PRICE=self.terms_price(o_))
+                elif have:
+                    self.say_fact("%s is %d coins each." % (nm.capitalize(), self.price(item)), THING=nm, PRICE="%d coins each" % self.price(item))
+                else:
+                    self.say_fact("I've no %s left to sell." % nm, THING=nm, STOCK="none left")
+                if have and n_ > 1:
+                    return "they ask the price of %s: %s, and you have %s; say it plainly" % (self.items_text({item: n_}), self.terms_price(o_), have)
                 return "they ask the price of %s: %d coins each, and you have %s; say it plainly" % (nm, self.price(item), have or "none left")
             if item in self.buys:
                 if self.v.inv.get(item, 0) > 0 and item not in self.job_items():  # the quote stands as an offer to buy what they have

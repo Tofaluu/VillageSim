@@ -487,8 +487,11 @@ class Villager:
             st["job"] = j_ = {"id": o["id"], "status": "accepted", "day": day}
             mem.add_episode("agreed_job", "The traveller agreed to bring you %s." % o["want"], day)
             st["offer"] = o = None
+        job_said = j_ and j_["status"] == "accepted" and (
+            re.search(r"\b(?:you (?:asked|wanted|needed|need)(?: me)?(?: to bring)?(?: for)?|for (?:the|your) job|your job)\b", line.lower())
+            or str(self.task(j_["id"])["reward"].get("coin", -1)) in re.findall(r"\d+", digits(line.lower())))
         if not button and QUESTION.search(line) and item_said in self.job_items() and j_ and j_["status"] == "accepted" \
-                and self.v.inv.get(item_said, 0) > 0 and rt0 in ("give", "none", "sell", "price", "work"):
+                and self.v.inv.get(item_said, 0) > 0 and (rt0 in ("give", "none", "sell", "price", "work") or job_said):
             # "I've got the 2 herbs, want them now?": the job's things offered; yes, hand them over
             t = self.task(j_["id"])
             return ("they offer the things for your job (%s) now: say yes and ask them to hand them over; you pay %d "
@@ -592,6 +595,11 @@ class Villager:
                           and any(n in line.lower() for n in p["names"])), "here")
             r = {"type": "accompany", "target": place, "content": ""}
         if rt == "accompany":
+            # a question about a plan already made, read as asking for one ("did you remember we planned to meet here
+            # today?" had become a new plan for tonight, round 16): it asks what was agreed
+            if re.search(r"\b(?:remember|recall|forgot|forget|planned|agreed|we said|supposed to|did we|didn'?t we|like we|as we)\b", line.lower()) \
+                    and not re.search(r"\b(?:let'?s|shall we|wanna|want to|how about|what about|would you|will you)\b", line.lower()):
+                return self.plans_said()
             return self.accompany(r["target"], r["content"], line, u["meaning"])
         if u["kind"] == "question" and re.search(r"\b(?:my|their|the traveller's) name\b", u["meaning"] + " " + line.lower()) \
                 and not re.search(r"\byour name\b", line.lower()):
@@ -1055,6 +1063,7 @@ class Villager:
                 continue  # turned down, then agreed: the plan stands
             if d["type"] == "plan" and d["outcome"] == "no" and day - d["day"] <= 3 and d["target"] not in ("", "somewhere", "here", "there"):
                 out.append("%s you asked me to go to %s, and I said no" % (mem.when(d["day"], day), d["target"]))
+        out = list(dict.fromkeys(out))  # the same plan once (it had been told twice in a row, round 16)
         said = "; ".join(out[-3:])
         for n in sorted({self.name, self.name.split()[-1]}, key=len, reverse=True):
             said = re.sub(r"\b%s'?s\b" % re.escape(n), "my", said)
@@ -2065,6 +2074,7 @@ class Villager:
             note = (note + "; and also: " if note else "") + ("they came to meet you as you'd agreed (%s): you're glad they came"
                                                              % (met["where"] if met["where"] not in ("", "here") else "here"))
         extra = self.other_parts(u, line, note, button)
+        extra = [x for x in dict.fromkeys(extra) if x not in (note or "")]  # each part's answer once (a plan had come twice)
         if extra:
             note = (note + "; and also: " if note else "") + "; and also: ".join(extra)
         self.last_note = note
@@ -2454,6 +2464,8 @@ class Villager:
             r = re.sub(r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(\d+\s)", r"\1", r)
             r = re.sub(r"(coins each) coins?", r"\1", r)
             if "[" in r:
+                return None
+            if re.search(r"(?:%s)" % "|".join(map(re.escape, blanks)), r):  # a blank's name written as a word ("GOT one herb")
                 return None
             rest = digits(r.lower())
             for v in blanks.values():

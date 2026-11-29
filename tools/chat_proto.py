@@ -2465,7 +2465,7 @@ class Villager:
             r = re.sub(r"(coins each) coins?", r"\1", r)
             if "[" in r:
                 return None
-            if re.search(r"(?:%s)" % "|".join(map(re.escape, blanks)), r):  # a blank's name written as a word ("GOT one herb")
+            if re.search(r"\b(?:%s)\b" % "|".join(map(re.escape, blanks)), r):  # a blank's name written as a word ("GOT one herb")
                 return None
             rest = digits(r.lower())
             for v in blanks.values():

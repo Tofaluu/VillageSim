@@ -112,6 +112,7 @@ def main():
     ap.add_argument("--model", default=cp.TIERS["16gb"])
     ap.add_argument("--reply-model", help="a different model for the reply only (the understanding step keeps --model)")
     ap.add_argument("--drafts", action="store_true", help="read each reply back and write it again when false")
+    ap.add_argument("--full-memory", action="store_true", help="everything between them in every prompt (see chat_proto)")
     ap.add_argument("--no-plans", action="store_true", help="no reply plan for lines asking several things")
     ap.add_argument("--think", action="store_true", help="the reply model thinks before answering (hybrid models)")
     ap.add_argument("--records", action="store_true", help="the shared past told back in the game's own sentence")
@@ -121,7 +122,7 @@ def main():
     ap.add_argument("--no-facts", action="store_true", help="the model states facts itself (the old way)")
     args = ap.parse_args()
     start, lines = player_lines(args.transcript)
-    v = cp.Village(args.reply_model or args.model, args.model, fresh=True, claims=args.claims, facts=not args.no_facts, drafts=args.drafts, diet=not args.no_diet, records=args.records, think=args.think, plans=not args.no_plans)
+    v = cp.Village(args.reply_model or args.model, args.model, fresh=True, claims=args.claims, facts=not args.no_facts, drafts=args.drafts, diet=not args.no_diet, records=args.records, think=args.think, plans=not args.no_plans, full_memory=args.full_memory)
     cur = v.villagers[start]
     tally = {k: [] for k in SIGNS}
     audits = []  # (line, finding) from tools/audit.py
@@ -175,7 +176,7 @@ def main():
                 tally[k].append(n)
         seen += [x.strip().lower() for x in re.split(r"(?<=[.!?])\s+", reply) if len(x) > 25]
     print("\n== audit: the village against what was said (tools/audit.py)")
-    for kind in ("transaction", "commitment", "message"):
+    for kind in ("transaction", "commitment", "message", "recital"):
         ns = [n_ for n_, f_ in audits if f_.startswith(kind)]
         print("  %-28s %d  %s" % (kind, len(ns), ns))
     print("\n== misfire signs (lines)")

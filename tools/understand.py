@@ -211,7 +211,9 @@ def resolve_message(content, target, line="", pron=None):
         if line and ((set(words(c)) & first) - set(words(line))
                      or (re.search(r"\bthe traveller\b", c, re.I) and not set(words(line)) & (first | {"traveller"}))):
             m = re.search(r"\b(?:tell|let)\s+%s\s+(?:know\s+)?(?:that\s+)?(.+)$" % who, line.strip(), re.I)
-            if m and m.group(1).strip(" .!?"):
+            # the player's own words must say something ("let the blacksmith know?" leaves "know": the message stays)
+            if m and set(words(m.group(1))) - {"know", "that", "it", "this", "too", "also", "as", "well", "so", "about",
+                                               "him", "her", "them", "please", "now", "then", "for", "me"}:
                 c = m.group(1).strip(" .!?")
         # the asking around it goes first ("please tell her that ...", "could you let him know ..."): left in, it
         # arrived as "please tell me that you fixed my gate" (round 8, all 15 rounds)
@@ -588,6 +590,10 @@ def check(u, line, ctx, vid, world, player_name, offer):
             if m:
                 r["content"] = m.group(1)
         just_told = next((t for who, t in reversed(ctx[-3:]) if who == "player"), "")
+        # a message of only filler ("know", from "let the blacksmith know?", Nemotron) says nothing: it is the one above
+        if r["content"] and not set(words(r["content"])) - {"know", "that", "it", "this", "too", "also", "as", "well", "so",
+                                                            "about", "him", "her", "them", "the", "a", "let", "tell", "it's"}:
+            r["content"] = ""
         if not r["content"] and re.search(r"\b(?:know|too|also|as well)\b", low) and just_told:
             if find_name(just_told):  # "call me thomas" ... "let the blacksmith know?"
                 r["content"] = "the traveller's name is %s" % find_name(just_told)

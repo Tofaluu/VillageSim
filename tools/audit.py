@@ -23,6 +23,11 @@ COMMIT = re.compile(r"\b(?:i'?ll|i will|i shall|we'?ll|we will|we shall|let'?s|l
 # a commitment that is only a way of talking, or the game's own sentence about a message it agreed to take
 LOOSE = re.compile(r"\b(?:i'?ll (?:tell you|give you that|take that as|keep (?:that|it) in mind|see you|let you know if)|"
                    r"let'?s see|we'?ll see)\b", re.I)
+PAST_SAID = re.compile(r"\b(?:yesterday|earlier today|days? ago|the other day|you (?:bought|sold|gave|brought|paid|told|asked)|"
+                       r"i (?:sold|paid|gave|bought|told|passed)|we (?:agreed|planned|traded)|as we agreed|like we said)\b", re.I)
+LOOKS_BACK = re.compile(r"\b(?:remember|recall|forget|forgot|yesterday|earlier|before|last time|ago|again|already|still|"
+                        r"did (?:you|we|i|he|she)|have (?:you|we|i)|what (?:did|have)|agreed|planned|told|said|asked|message|"
+                        r"news|word|owe|paid|bought|sold|gave|brought|deal|trade|price)\b", re.I)
 STOP = {"the", "a", "an", "and", "or", "to", "of", "for", "is", "are", "was", "be", "that", "this", "it", "in", "on",
         "at", "with", "his", "her", "him", "he", "she", "they", "them", "their", "you", "your", "traveller", "traveller's",
         "s", "will", "would", "has", "have", "had", "not", "do", "does", "did", "so", "if", "about", "please", "tell",
@@ -55,6 +60,9 @@ def audit(vil, line, reply, before):
         said |= set(words(n_))
     pn = (vil.mem.person().get("name") or {}).get("value")
     said |= set(words(pn))
+    # recital: the shared past brought up unasked (what's in the prompt becomes a topic: the measure against full memory)
+    if PAST_SAID.search(reply or "") and not LOOKS_BACK.search(line or "") and not moved:
+        out.append("recital: the past brought up unasked (%s)" % PAST_SAID.search(reply).group(0))
     for p in new:
         if p.get("kind") != "pass_message":
             continue

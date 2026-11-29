@@ -242,7 +242,7 @@ class Memory:
             out += [e for e in eps if e["day"] == last and e not in out][:2]
         return out[:k + 1]
 
-    def render(self, meaning, day, villager, who="player", past=False, focus=None):
+    def render(self, meaning, day, villager, who="player", past=False, focus=None, full=False):
         """The memory part of the reply prompt: short, plain, true. With focus (the words of the line being answered),
         only the facts about them that line touches: a fact in the prompt becomes a topic, and with every fact there
         the model wove unasked ones in and pinned them on the wrong person (2026-11-28)."""
@@ -277,7 +277,8 @@ class Memory:
             lines.append("What you know about %s (all of it about %s, not you): %s." % (nm, nm, "; ".join(facts)))
         if p["met_day"] is not None and p["met_day"] < day:
             lines.append("You met %s %s; you have talked %d time%s." % (nm, self.when(p["met_day"], day), p["talks"], "" if p["talks"] == 1 else "s"))
-        eps = self.recall(meaning, day, who, past)
+        # full: every episode, oldest first (the last 25), not the few the line comes near (owner, 2026-11-29, to measure)
+        eps = p["episodes"][-25:] if full else self.recall(meaning, day, who, past)
         # each record says whether it is over: a past sale or a turned-down job read bare reads as still open
         # ("make sure you bring those nails" after selling them)
         later_done = any(e["type"] == "job_done" for e in p["episodes"])

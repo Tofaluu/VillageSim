@@ -44,7 +44,7 @@ def covers(sc):
 
 
 def run(sc, args):
-    v = cp.Village(args.model, args.understand_model or args.model, fresh=True)
+    v = cp.Village(args.model, args.understand_model or args.model, fresh=True, full_memory=args.full_memory)
     cur = v.villagers[sc["start"]]
     fails, log = [], []
     for i, st in enumerate(sc["steps"]):
@@ -91,6 +91,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default=cp.TIERS["16gb"])
     ap.add_argument("--understand-model")
+    ap.add_argument("--full-memory", action="store_true", help="everything between them in every prompt (see chat_proto)")
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--only")
     ap.add_argument("--show", action="store_true", help="print every conversation")

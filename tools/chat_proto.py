@@ -713,6 +713,12 @@ class Villager:
             return "they greet you: greet them back the way you would, and maybe ask them something; don't describe the weather or the place"
         if u["kind"] == "confused" and self.history:
             return "they didn't follow your last line: say plainly what you meant, in different words"
+        if u["name"]:
+            # their name, just given ("by the way you can call me thomas"): said back, the way a person takes it; with no
+            # note the model had answered "I am Maren" (feel_cases, Nemotron)
+            nm_ = u["name"][0].upper() + u["name"][1:]
+            return ("they tell you their name: %s. Take it the way you would and use it (\"%s\"); don't give your own name "
+                    "unless they ask" % (nm_, nm_))
         return ""
 
     def about_other(self, line):
@@ -1457,7 +1463,15 @@ class Villager:
                     % (target, self.message_words(content), reason))
         self.mem.decide("pass_message", target, content, "yes", "", self.v.day)
         self.mem.promise("pass_message", target, content, self.v.day)
-        self.say_fact("I'll tell %s when I see %s." % (target.split()[-1], self.obj_pron(target)), WHO=target.split()[-1])
+        # a short message said with it ("I'll tell Garrick your name is Thomas when I see him"): asked "tell him what?",
+        # the bare promise had left it unsaid
+        nm_m = re.match(r"(?:their|the traveller's) name is (\w+)\W*$", self.message_words(content), re.I)
+        # their name told is said as theirs ("your name is Thomas"), not turned to "you" like other mentions of them
+        msg_ = ("your name is %s" % nm_m.group(1).capitalize()) if nm_m else self.to_player(self.message_words(content)).rstrip(". ")
+        if len(msg_.split()) <= 9 and not re.search(r"[\"?]", msg_):
+            self.say_fact("I'll tell %s %s when I see %s." % (target.split()[-1], msg_, self.obj_pron(target)), WHO=target.split()[-1])
+        else:
+            self.say_fact("I'll tell %s when I see %s." % (target.split()[-1], self.obj_pron(target)), WHO=target.split()[-1])
         return ('they ask you to tell %s: "%s". You agree, and will tell %s when you next see them: say so'
                 % (target, self.message_words(content), target.split()[-1]))
 
@@ -1631,17 +1645,20 @@ class Villager:
         asks_all = ABOUT_ME.search(line_) or any(re.search(rx, line_.lower()) for rx in SLOT_ASK.values()) or \
             re.search(r"\b(?:remember|recall|forget|forgot|know about me|told you)\b", line_, re.I)
         mlines, eps = mem.render(meaning, v.day, self.name, past=past,
-                                 focus=None if asks_all or not v.diet else (meaning or "") + " " + line_)
+                                 focus=None if asks_all or not v.diet or v.full_memory else (meaning or "") + " " + line_, full=v.full_memory)
         # the memories this turn may not speak of stay out of the prompt (what's in the prompt becomes a topic; the
         # scope check would only reject it): past deals, news from the other villager, plans
         allowed = self.scope_allows()
         others = [o.name.split()[-1] for o in v.villagers.values() if o is not self]
-        mlines = [x for x in mlines if not (
+        mlines = [x for x in mlines if v.full_memory or not (
             ("deal" not in allowed and "past" not in allowed and re.search(r"\b(?:sold|bought|paid|gave|brought|traded|job|agreed to bring|turned down)\b", x, re.I)) or
             ("other" not in allowed and any(re.search(r"\b%s\b" % re.escape(o), x) for o in others) and re.search(r"\b(?:told you|gave you a message|message)\b", x)) or
             ("plan" not in allowed and re.search(r"\bplan\b|\byou were to go\b|\basked you to go\b", x, re.I)))]
         if mlines:
-            lines += ["", "What you remember (bring it up only when it fits the talk):"] + ["- " + x for x in mlines]
+            head_ = ("Everything that has passed between you and them (answer from it when they ask or it plainly fits; "
+                     "never recite it unasked, and never say it differently from how it is written here):") if v.full_memory \
+                else "What you remember (bring it up only when it fits the talk):"
+            lines += ["", head_] + ["- " + x for x in mlines]
         elif p["met_day"] is not None:
             lines.append("You remember nothing in particular about them; never make up a shared past.")
         lines += ["", "What you don't know: anything about them beyond the above; any person, place or event not named "
@@ -1718,7 +1735,7 @@ class Villager:
         # thinking (Village think=): hybrid models (Qwen3.5 9B) work through it first; its tokens need room of their own
         think = bool(self.v.think)
         out = post("/api/chat", {"model": self.v.model, "stream": False, "think": think, "keep_alive": "30m",
-                                 "options": {"temperature": 0.7, "num_ctx": 6144 if think else 4096, "num_predict": 1200 if think else 90},
+                                 "options": {"temperature": 0.7, "num_ctx": 6144 if think or self.v.full_memory else 4096, "num_predict": 1200 if think else 90},
                                  "messages": msgs})
         text = tidy(out["message"]["content"], out.get("done_reason") == "length")
         self.gens = getattr(self, "gens", []) + [([dict(x) for x in msgs], text)]  # each call this turn (training records)
@@ -2575,6 +2592,9 @@ class Villager:
             xw = set(words(x_))
             if kept_ and self.AGREE_Q.search(x_) and any(self.AGREE_Q.search(k_) for k_ in kept_) and len(xw) <= 6:
                 continue
+            # a bare "I don't know." / "No." after an answer (judged "stray 'I don't know' after full answer")
+            if kept_ and re.fullmatch(r"\W*(?:no|nope|i (?:don'?t|do not) know|not sure|maybe)\W*", x_, re.I):
+                continue
             if any(len(set(words(k_))) >= 4 and len(set(words(k_)) & xw) >= 0.8 * len(set(words(k_))) for k_ in kept_):
                 continue
             kept_.append(x_)
@@ -2834,8 +2854,12 @@ class Villager:
 
 
 class Village:
-    def __init__(self, model, understand_model, fresh, claims=False, facts=True, drafts=False, diet=True, records=False, think=False, plans=True):
+    def __init__(self, model, understand_model, fresh, claims=False, facts=True, drafts=False, diet=True, records=False, think=False, plans=True,
+                 full_memory=False):
         self.model, self.understand_model, self.claims, self.facts, self.drafts = model, understand_model, claims, facts, drafts
+        # full_memory (owner, 2026-11-29, to measure): everything between you and this player is in the prompt every turn
+        # (no diet, no scope filter), so remembering doesn't hang on the game seeing that a line asks about the past
+        self.full_memory = full_memory
         # diet: the prompt carries only the places and player facts the line touches. Measured on all 15 rounds
         # (2026-11-28) with the cleaned fact store: 11.7% -> 9.8% wrong, ok 43% -> 44%; on by default
         self.diet = diet

@@ -480,8 +480,15 @@ class Villager:
             if item_said in self.job_items():
                 return self.give(item_said)  # "I brought those two herbs": the job's things, handed over
         j_ = st["job"]
+        # the job's things offered while the job is only on offer: that is taking the job ("I've got the two herbs you
+        # asked for, ready for those twenty coins?" had gone to trade, then paid at 2 a herb, round 16)
+        if not button and o and o["type"] == "job" and item_said and item_said in self.task(o["id"])["requires"] \
+                and self.v.inv.get(item_said, 0) > 0 and rt0 in ("give", "none", "sell", "price", "work"):
+            st["job"] = j_ = {"id": o["id"], "status": "accepted", "day": day}
+            mem.add_episode("agreed_job", "The traveller agreed to bring you %s." % o["want"], day)
+            st["offer"] = o = None
         if not button and QUESTION.search(line) and item_said in self.job_items() and j_ and j_["status"] == "accepted" \
-                and self.v.inv.get(item_said, 0) > 0 and rt0 in ("give", "none", "sell"):
+                and self.v.inv.get(item_said, 0) > 0 and rt0 in ("give", "none", "sell", "price", "work"):
             # "I've got the 2 herbs, want them now?": the job's things offered; yes, hand them over
             t = self.task(j_["id"])
             return ("they offer the things for your job (%s) now: say yes and ask them to hand them over; you pay %d "
@@ -1268,7 +1275,11 @@ class Villager:
         m = re.search(r"\b(?:like|want|have|take|give you|giving you|spare you|for you,?)\s+(one|two|three|a couple|\d+)\b(?!\s*coins?)", line.lower())
         if m:  # the count offered, not the count carried ("three loaves ... would you like one": one)
             qty = {"one": 1, "two": 2, "three": 3, "a couple": 2}.get(m.group(1)) or int(m.group(1))
-        offered = QUESTION.search(line) or (re.search(r"\b(?:you can have|for free|if you (?:want|like)|want one|want some)\b", line, re.I)
+        # an offer, said as one or as what they mean to do ("I'd love to give you a loaf as a gift!"), waits for the
+        # handover; it had moved the bread at once (round 16)
+        offered = QUESTION.search(line) or (re.search(r"\b(?:you can have|for free|if you (?:want|like)|want one|want some|"
+                                                      r"i'?d (?:love|like) to (?:give|leave)|i (?:want|wanna|mean) to give|let me give|"
+                                                      r"i'?m (?:going|gonna) to give)\b", line, re.I)
                                             and not HANDOVER.search(line))
         if item and self.v.inv.get(item, 0) >= qty and offered:
             # "would you like one?": an offer, not yet a gift; yes or no is theirs to decide (no need if they have
@@ -2043,7 +2054,8 @@ class Villager:
         # ever kept one, so every plan read "it didn't happen" the next day: rounds 16 and Sonnet s1; from branch r15)
         kept_now = []
         for pr in mem.s["promises"]:
-            if pr["kind"] == "plan" and pr["state"] == "open" and pr.get("due_day") == v.day and pr.get("due_period") in PERIODS                     and abs(PERIODS.index(pr["due_period"]) - v.period) <= 1:
+            if pr["kind"] == "plan" and pr["state"] == "open" and pr.get("due_day") == v.day and pr.get("due_period") in PERIODS \
+                    and abs(PERIODS.index(pr["due_period"]) - v.period) <= 1:
                 pr["state"], pr["done_day"], pr["done_period"] = "kept", v.day, v.period
                 kept_now.append(pr)
         added = self.remember(u, line) if not button else []
@@ -2204,6 +2216,10 @@ class Villager:
         turned_down = re.search(r"\bthey ask you to go with them to (.+?) .*\byou (?:won't|will be working)", last)
         for sent in re.split(r"(?<=[.!?])\s+|\s+(?:also|and|oh|btw)\s+(?=(?:wanna|want|how|what|would|will|could|can|let'?s|shall))", line, flags=re.I):
             low = sent.lower()
+            # a question about a plan already made is not a new one ("did you remember we planned to meet here today?"
+            # had become a plan for tonight, round 16)
+            if re.search(r"\b(?:remember|recall|forgot|forget|planned|agreed|we said|supposed to|did we|didn'?t we|like we|as we)\b", low):
+                continue
             if re.search(go, low) and (re.search(ask, low) or "?" in sent) and re.search(times, low):
                 return self.accompany(self.place_named(sent) or "", "", sent)
             if turned_down and re.search(r"\b(?:how about|what about|or)\b", low) and re.search(times, low):

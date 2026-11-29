@@ -111,6 +111,7 @@ def main():
     ap.add_argument("--model", default=cp.TIERS["16gb"])
     ap.add_argument("--reply-model", help="a different model for the reply only (the understanding step keeps --model)")
     ap.add_argument("--drafts", action="store_true", help="read each reply back and write it again when false")
+    ap.add_argument("--no-plans", action="store_true", help="no reply plan for lines asking several things")
     ap.add_argument("--think", action="store_true", help="the reply model thinks before answering (hybrid models)")
     ap.add_argument("--records", action="store_true", help="the shared past told back in the game's own sentence")
     ap.add_argument("--no-diet", action="store_true", help="the whole memory and every place in the prompt (the diet is the default)")
@@ -119,7 +120,7 @@ def main():
     ap.add_argument("--no-facts", action="store_true", help="the model states facts itself (the old way)")
     args = ap.parse_args()
     start, lines = player_lines(args.transcript)
-    v = cp.Village(args.reply_model or args.model, args.model, fresh=True, claims=args.claims, facts=not args.no_facts, drafts=args.drafts, diet=not args.no_diet, records=args.records, think=args.think)
+    v = cp.Village(args.reply_model or args.model, args.model, fresh=True, claims=args.claims, facts=not args.no_facts, drafts=args.drafts, diet=not args.no_diet, records=args.records, think=args.think, plans=not args.no_plans)
     cur = v.villagers[start]
     tally = {k: [] for k in SIGNS}
     times = []

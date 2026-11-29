@@ -483,7 +483,7 @@ class Villager:
         # the job's things offered while the job is only on offer: that is taking the job ("I've got the two herbs you
         # asked for, ready for those twenty coins?" had gone to trade, then paid at 2 a herb, round 16)
         if not button and o and o["type"] == "job" and item_said and item_said in self.task(o["id"])["requires"] \
-                and self.v.inv.get(item_said, 0) > 0 and rt0 in ("give", "none", "sell", "price", "work"):
+                and self.v.inv.get(item_said, 0) > 0 and rt0 in ("give", "none", "sell"):
             st["job"] = j_ = {"id": o["id"], "status": "accepted", "day": day}
             mem.add_episode("agreed_job", "The traveller agreed to bring you %s." % o["want"], day)
             st["offer"] = o = None
@@ -491,7 +491,7 @@ class Villager:
             re.search(r"\b(?:you (?:asked|wanted|needed|need)(?: me)?(?: to bring)?(?: for)?|for (?:the|your) job|your job)\b", line.lower())
             or str(self.task(j_["id"])["reward"].get("coin", -1)) in re.findall(r"\d+", digits(line.lower())))
         if not button and QUESTION.search(line) and item_said in self.job_items() and j_ and j_["status"] == "accepted" \
-                and self.v.inv.get(item_said, 0) > 0 and (rt0 in ("give", "none", "sell", "price", "work") or job_said):
+                and self.v.inv.get(item_said, 0) > 0 and (rt0 in ("give", "none", "sell") or job_said):
             # "I've got the 2 herbs, want them now?": the job's things offered; yes, hand them over
             t = self.task(j_["id"])
             return ("they offer the things for your job (%s) now: say yes and ask them to hand them over; you pay %d "
@@ -1102,7 +1102,8 @@ class Villager:
             for e in recs[-4:]:
                 if not days or days[-1][0] != e["day"]:
                     days.append((e["day"], []))
-                days[-1][1].append(fmt(e["text"]).rstrip("."))
+                x_ = fmt(e["text"]).rstrip(".")
+                days[-1][1].append(x_[0].lower() + x_[1:] if x_[:4] in ("They", "Thei") else x_)  # no "They" mid-sentence
             for d_, xs in days:
                 joined = xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
                 out.append("%s, %s" % (mem.when(d_, day), joined))

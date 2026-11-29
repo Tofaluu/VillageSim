@@ -85,6 +85,11 @@ def packet(ts, title):
     return "\n".join(lines) + "\n"
 
 
+# which judge: Gemini through agy (the default, the one every past number used) or Codex (JUDGE=codex, JUDGE_MODEL=...)
+JUDGE = os.environ.get("JUDGE", "gemini")
+WORK_DIR = {"codex": "judge_work_codex", "claude": "judge_work_claude_" + os.environ.get("JUDGE_MODEL", "haiku")}.get(JUDGE, "judge_work")
+
+
 def judge(path, work):
     ts = turns(path)
     os.makedirs(work, exist_ok=True)
@@ -103,10 +108,23 @@ def judge(path, work):
         os.remove(out)
     env = dict(os.environ, MSYS_NO_PATHCONV="1")
     import shutil
-    agy = shutil.which("agy") or shutil.which("agy.exe")  # no shell: a many-line brief survives cmd.exe intact
-    with open(os.path.join(work, "agy_log.txt"), "w", encoding="utf-8") as log:
-        subprocess.run([agy, "-p", BRIEF, "--model", "Gemini 4 Hydrogen (High)"], cwd=work, env=env,
-                       stdout=log, stderr=subprocess.STDOUT, timeout=3600)
+    if JUDGE == "claude":  # a Claude model headless (JUDGE_MODEL=haiku|sonnet), in the work folder, seeing only the packet
+        cl = shutil.which("claude") or shutil.which("claude.exe")
+        with open(os.path.join(work, "claude_log.txt"), "w", encoding="utf-8") as log:
+            subprocess.run([cl, "-p", BRIEF, "--model", os.environ.get("JUDGE_MODEL", "haiku"),
+                            "--allowedTools", "Read,Write", "--permission-mode", "acceptEdits"], cwd=work, env=env,
+                           stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, timeout=3600)
+    elif JUDGE == "codex":  # a cheaper judge, its verdicts kept apart (judge_work_codex): compare only within one judge
+        codex = shutil.which("codex") or shutil.which("codex.cmd")
+        with open(os.path.join(work, "codex_log.txt"), "w", encoding="utf-8") as log:
+            subprocess.run([codex, "exec", "-m", os.environ.get("JUDGE_MODEL", "gpt-6-luna"), "--skip-git-repo-check",
+                            "-s", "workspace-write", "-C", work, BRIEF], cwd=work, env=env, stdin=subprocess.DEVNULL,
+                           stdout=log, stderr=subprocess.STDOUT, timeout=3600)
+    else:
+        agy = shutil.which("agy") or shutil.which("agy.exe")  # no shell: a many-line brief survives cmd.exe intact
+        with open(os.path.join(work, "agy_log.txt"), "w", encoding="utf-8") as log:
+            subprocess.run([agy, "-p", BRIEF, "--model", "Gemini 4 Hydrogen (High)"], cwd=work, env=env,
+                           stdout=log, stderr=subprocess.STDOUT, timeout=3600)
     if not os.path.exists(out):
         return ts, []
     txt = open(out, encoding="utf-8").read()
@@ -125,7 +143,7 @@ def main():
     report, total = {}, {"ok": 0, "slip": 0, "wrong": 0}
     for p in args.replays:
         name = os.path.splitext(os.path.basename(p))[0]
-        work = os.path.join(ROOT, "Saved", "eval", "judge_work", name)
+        work = os.path.join(ROOT, "Saved", "eval", WORK_DIR, name)
         ts, tags = judge(p, work)
         count = {"ok": 0, "slip": 0, "wrong": 0}
         for t in tags:

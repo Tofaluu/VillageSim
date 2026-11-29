@@ -2624,6 +2624,9 @@ class Villager:
             r = re.sub(r"(each) each", r"\1", r)
             r = re.sub(r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(\d+\s)", r"\1", r)
             r = re.sub(r"(coins each) coins?", r"\1", r)
+            # a quantity word of its own before the game's number ("some [THINGS]" -> "some 2 healing herbs", "a few 3
+            # iron ore", "a certain 2 herbs", "for a 5 coins each": judged stiff in s2): the number alone
+            r = re.sub(r"\b(?:some|a few|a certain|a couple of|several|a|an)\s+(?=\d)", "", r, flags=re.I)
             if "[" in r:
                 return None
             if re.search(r"\b(?:%s)\b" % "|".join(map(re.escape, blanks)), r):  # a blank's name written as a word ("GOT one herb")

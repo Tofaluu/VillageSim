@@ -50,6 +50,7 @@ def player_lines(path):
                 continue
             out.append(line)
         return start, out
+    labelled = labelled_lines(text)
     for raw in text.splitlines():
         m = re.match(r"^\s*(?:\d+\.\s*|\[Line \d+\]\s*|\[\d+\]\s*)?(?:>|Player>|Player:|\$)\s*(.+)$", raw)  # "[1] Player: ..." (round 15)
         if not m:
@@ -63,7 +64,45 @@ def player_lines(path):
         if re.match(r"python play\.py|stop$|/help|/quit|/mem|/prompt", line):
             continue
         out.append(line)
+    # the old reader took a tagged villager reply as the player's ("> Garrick: ... [ok]"): the labelled one then
+    out = [re.split(r"\s+(?:\(|->|→)", re.sub(r"^/+", "/", l))[0].strip() if l.startswith("/") else l for l in out]
+    if len(labelled) > len(out) or (labelled and any(TAG.search(l) for l in out)):
+        s = re.search(r"play\.py start (\w+)|^\s*>\s*start (\w+)", text, re.M)
+        return ((s.group(1) or s.group(2)) if s else start), labelled
     return start, out
+
+
+TAG = re.compile(r"\[(?:ok|slip|wrong)\]", re.I)
+LABEL = re.compile(r"^\s*(?:[-*]\s+|>\s*)*(?:\*\*)?([A-Za-z][A-Za-z .']{0,24}?)(?:\*\*)?\s*(?::|>)(?:\*\*)?\s+(.+)$")
+
+
+def labelled_lines(text):
+    """Transcripts in a speaker's-name layout, whatever the player named themselves ("- Me: ...", "Me> ...", "> Me: ...",
+    "YOU: ...", "Jo: ...", Sonnet's reports): the villagers' replies are the tagged lines, so the player's label is the
+    untagged one most often just before a tagged reply. Their game commands are kept, without the notes after them."""
+    rows = [(m.group(1).strip(), m.group(2).strip(), bool(TAG.search(raw)))
+            for m, raw in ((LABEL.match(r), r) for r in text.splitlines()) if m]
+    count = {}
+    for (lab, _, tagged), nxt in zip(rows, rows[1:]):
+        if not tagged and nxt[2] and lab != nxt[0]:
+            count[lab] = count.get(lab, 0) + 1
+    if not count:
+        return []
+    me = max(count, key=count.get)
+    out = []
+    for lab, line, tagged in rows:
+        if lab != me or tagged:
+            continue
+        line = line.strip().strip("`").strip()
+        line = re.sub(r'^python play\.py say\s+', "", line).strip().strip('"')
+        if line.startswith("/"):  # "//inv (iron_ore x3...)", "//day → (...)": the command alone, a doubled slash single
+            line = re.sub(r"^/+", "/", line)
+            line = re.split(r"\s+(?:\(|->|→|—|-\s)", line)[0].strip()
+            if re.match(r"/(?:help|quit|mem|prompt|inv)\b", line):
+                continue
+        if line:
+            out.append(line)
+    return out
 
 
 def main():

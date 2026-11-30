@@ -837,6 +837,15 @@ class Villager:
             if keys:
                 return ("they ask what you remember about %s: you have nothing on it. Say plainly you don't remember; "
                         "never make something up" % " ".join(sorted(keys)))
+        # what you sell or buy, asked outright, when the reading made nothing of it ("What do you sell?" after another
+        # line had gone without a note, and the elder answered "Hm. Let me think on that.", 11-30); before the check
+        # below, which read "what do you sell then?" as asking after a thing called "then" (rf_p22)
+        if QUESTION.search(line) and re.search(r"\bwhat (?:do|d'?you|would|else do) (?:you|u|ya) (?:sell|have for sale|have to sell|got for sale|buy|pay for|trade)\b|"
+                                                r"\bwhat(?:'s| is) for sale\b|\bwhat (?:wares|goods)\b", line.lower()):
+            if re.search(r"\b(?:buy|pay for)\b", line.lower()) and self.buys:
+                return self.trade("sell", "", line)
+            if self.sells:
+                return self.trade("buy", "", line)
         # a thing asked after that the game doesn't have ("do you have oak staves?", "could you make barrel hoops?"),
         # read as no request at all: with no note the model made up stock and orders (bake-off attribution 11-30)
         m_ = re.search(r"\b(?:do|does|can|could|would|will|d'?you)\s+(?:you|u|ya)\s+(?:also\s+)?(?:have|sell|make|carry|stock|forge|"
@@ -844,7 +853,8 @@ class Villager:
                        r"([a-z][a-z' -]{2,30}?)\s*(?:\?|,|\.|\bfor\b|\bor\b|\byes\b|$)", line.lower())
         personal = r"\b(?:family|wife|husband|son|daughter|kids?|children|brother|sister|mother|father|friends?|pets?|dog|cat|" \
                    r"home|house|room|bed|place|time|minute|moment|idea|advice|news|plans?|questions?|name|work|job|jobs|" \
-                   r"help|apprentice|hobby|hobbies|dreams?|regrets?|wish|worries|worry|anything|something|it|that|this|them)\b"
+                   r"help|apprentice|hobby|hobbies|dreams?|regrets?|wish|worries|worry|anything|something|it|that|this|them|" \
+                   r"then|now|here|there|today|anymore|still|too|also|else|instead|either|though|really|again|ever|lately)\b"
         goodsy = m_ and (not re.search(r"\b(?:have|got)\b", m_.group(0)) or re.search(r"\b(?:any|some)\s+" + re.escape(m_.group(1)), line.lower())
                          or m_.group(1).strip().endswith("s"))
         if m_ and goodsy and QUESTION.search(line) and not item_said and not self.v.world.person_in(m_.group(1)) \
@@ -852,14 +862,6 @@ class Villager:
             thing = m_.group(1).strip()
             return ("they ask about %s: that isn't something you have, make or do for anyone, and you won't get it for "
                     "them: say so plainly, in your own way; promise nothing, and name no price for it" % thing)
-        # what you sell or buy, asked outright, when the reading made nothing of it ("What do you sell?" after another
-        # line had gone without a note, and the elder answered "Hm. Let me think on that.", 11-30)
-        if QUESTION.search(line) and re.search(r"\bwhat (?:do|d'?you|would) (?:you|u|ya) (?:sell|have for sale|have to sell|got for sale|buy|pay for|trade)\b|"
-                                                r"\bwhat(?:'s| is) for sale\b|\bwhat (?:wares|goods)\b", line.lower()):
-            if re.search(r"\b(?:buy|pay for)\b", line.lower()) and self.buys:
-                return self.trade("sell", "", line)
-            if self.sells:
-                return self.trade("buy", "", line)
         strangers = self.strangers(line + " " + u["meaning"])
         if strangers and u["kind"] in ("statement", "answer", "question"):
             return ("they talk about %s: you have never met or seen %s; you know only what they tell you"
@@ -1454,7 +1456,9 @@ class Villager:
             # orders ("half now, half later", hoops "coming along": bake-off fault attribution 11-30)
             thing = re.sub(r"^\W*(?:some|any|a|an|the|a few|two|three|\d+)\s+", "", (content or "").strip(" .?!"), flags=re.I)
             generic = {"something", "anything", "stuff", "goods", "wares", "things", "what", "it", "them", "that", "this", ""}
-            if thing.lower() not in generic and len(thing) >= 3 and not re.search(r"\b(?:coin|coins|price|deal)\b", thing, re.I):
+            asks_wares = re.search(r"\bwhat (?:do|d'?you|would|else do) (?:you|u|ya) (?:sell|have|buy|trade)\b|\bfor sale\b", line.lower())
+            if thing.lower() not in generic and len(thing) >= 3 and not asks_wares \
+                    and not re.search(r"\b(?:coin|coins|price|deal)\b", thing, re.I):
                 return ("they ask about %s: that isn't something you have, make or do for anyone, and you won't get it "
                         "for them: say so plainly, in your own way; promise nothing, and name no price for it" % thing)
             if rt in ("buy", "price") and self.sells:
@@ -1590,7 +1594,9 @@ class Villager:
             asked_why = re.search(r"\b(?:why|how come|differ\w*|job|lot|but you said|you said|earlier|instead|before|"
                                   r"one at a time|singly|each|apiece)\b", line) \
                 or str(pay) in re.findall(r"\d+", digits(line))
-            if n and pay and pay > n * self.pay_price(item) and asked_why:
+            # or a job for it is open between you: then the job's pay is part of any talk of that thing's price (left out,
+            # "what do you pay for those 3 ore?" with the job agreed got "3 coins each": paired rounds rf_*, 11-30)
+            if n and pay and pay > n * self.pay_price(item) and (asked_why or item in self.job_items()):
                 return ("; your job asks for %s and pays %d coins for the lot: that pays more because it is work you need done, "
                         "the whole lot; one bought outright is your usual price. If they ask why the two differ, say so"
                         % (self.items_text({item: n}), pay))
@@ -2832,8 +2838,13 @@ class Villager:
         own_names = {w.lower() for w in set(self.v.world.here) | set(self.v.world.people) | self.v.world.titles}
         pn_ = ((self.mem.person()["name"] or {}).get("value") or "").lower()
         told = {w.lower() for w in re.findall(r"\b[A-Z][a-z]{2,}\b", line)} - own_names - {pn_} - set(COMMON_CAPS)
-        slots_text = " ".join(v["value"] for vals in self.mem.person()["slots"].values() for v in vals).lower()
-        named_known = bool(told & set(words(slots_text)))
+        # the people they told you of (not their home town or trade's place), asked after ("any news of Elsie?", "seen
+        # her?"): "have you ever been to Thornwick?" asks your own past, and "Master says he has enough" tells; both had
+        # recited their background ("You are apprentice to Master Odric the cooper", bake-off round bk_nemotron_p22)
+        slots_text = " ".join(v["value"] for s_, vals in self.mem.person()["slots"].items() if s_ != "from" for v in vals).lower()
+        asks_after = re.search(r"\b(?:news|word|heard?|seen|see|sign|found|find|how(?:'s| is| are)|where(?:'s| is)|any luck|"
+                               r"look(?:ing)? for|search)\b", low) and QUESTION.search(line)
+        named_known = bool(told & set(words(slots_text))) and bool(asks_after)
         if named_known and "traveller" not in recall:
             recall.append("traveller")
         recall = [r_ for r_ in recall if (r_ == "traveller" and (asks_me or looks_back or named_known)) or (r_ != "traveller" and looks_back)]

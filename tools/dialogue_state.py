@@ -13,6 +13,7 @@ The reading: one act per thing the line does, each naming the open item it touch
     ask_past   asks what happened, was said or agreed before       talk     anything else (news, chat, a question about you)
 """
 import json
+import os
 import re
 
 from understand import post, words, QUESTION
@@ -105,7 +106,51 @@ def read_acts(vil, line, model):
         acts = json.loads(out["message"]["content"])["acts"]
     except (ValueError, KeyError):
         acts = [{"item": None, "does": "talk", "kind": "none", "thing": "", "qty": None, "coins": None, "about": ""}]
-    return items, check(acts, items, vil, line)
+    acts = check(acts, items, vil, line)
+    if os.environ.get("VILLAGE_ACT_VERIFY", "1") == "1":
+        acts = verify(acts, items, vil, line, model)
+    return items, acts
+
+
+def act_question(a, items, villager):
+    """One act as a yes/no question a small model answers well: does the line really do this?"""
+    it = items[a["item"] - 1][0] if a.get("item") else ""
+    k = a.get("kind")
+    thing = a.get("thing") or "something"
+    return {
+        "yes": "agree to this: %s" % it,
+        "no": "turn this down or say never mind to it: %s" % it,
+        "counter": "propose a different price or count for this: %s" % it,
+        "hand_over": "hand over, right now, the things for this: %s" % it,
+        "cancel": "want a deal already done undone (goods or coins given back)",
+        "new": {"buy": "want to buy %s from %s now" % (thing, villager),
+                "sell": "offer to sell %s to %s" % (thing, villager),
+                "work": "ask %s for work or a job" % villager,
+                "message": "ask %s to pass a message on to someone else" % villager,
+                "plan": "ask %s to meet up or go somewhere together at a set time" % villager,
+                "gift": "give %s something as a gift" % villager}.get(k, ""),
+    }.get(a["does"], "")
+
+
+def verify(acts, items, vil, line, model):
+    """Each act that would change the game, checked by itself with one yes/no question (2026-11-30: the reading's
+    main fault on hard lines was adding acts a line does not do, a plan in "perhaps another day"); an act answered no
+    is dropped, and a line left with nothing is talk."""
+    out = []
+    for a in acts:
+        q = act_question(a, items, vil.name) if a["does"] not in ("talk", "ask_past", "ask") else ""
+        if q:
+            r = post({"model": model, "stream": False, "think": False, "keep_alive": "30m",
+                      "options": {"temperature": 0, "num_predict": 3},
+                      "messages": [{"role": "user", "content":
+                                    'A traveller says to %s, a villager: "%s"\nIn this line, does the traveller %s? '
+                                    'Answer only yes or no.' % (vil.name, line, q)}]})
+            if not r["message"]["content"].strip().lower().startswith("yes"):
+                a = dict(a, checks=list(a.get("checks", [])) + ["verify said no: dropped"])
+                continue
+        out.append(a)
+    return out or [{"item": None, "does": "talk", "kind": "none", "thing": "", "qty": None, "coins": None, "about": "",
+                    "checks": ["every act dropped by verify: talk"]}]
 
 
 def check(acts, items, vil, line):

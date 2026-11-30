@@ -111,6 +111,11 @@ do (a plan in "perhaps another day", two plans in "I'll ask Maren and come back"
 So no local model reads hard lines well enough for the restructure as built; the ~82% / "80% confident" said on
 11-29/30 rested on the lenient scoring. Next measured step: a yes/no check of each game-changing act.
 
+**A yes/no check of each game-changing act** (`verify` in dialogue_state.py, 11-30; designed after seeing held-out
+2's misses, so that set is not fully independent for it): held-out Gemma 39 -> 43 of 72 (60%), Qwen3 8B 40 -> 35
+(worse). Prompting tops out around 60% on hard lines: the reading stays off. If it is wanted again, the remaining
+evidence-backed route is training the reader on labelled lines.
+
 ## The same decisions, another writer (2026-11-30)
 
 Two judged s2 sessions (p16, p17) replayed with Nemotron reading and Gemma 4 12B writing every reply, Sonnet judge,

@@ -1076,6 +1076,15 @@ class Villager:
             o = self.pending_job() or o
         if o and o["type"] == "job" and not (self.st["job"] and self.st["job"]["status"] == "accepted"):
             if not self.may_move():
+                line_ = getattr(self, "cur_line", "")
+                if self.v.button_deals and line_ and (consents(line_) or HANDOVER.search(line_)):
+                    # a yes to the job moves nothing, so words take it; the hand-over waits for Give
+                    self.st["offer"] = None
+                    self.st["job_offer"] = None
+                    self.st["job"] = {"id": o["id"], "status": "accepted", "day": self.v.day}
+                    self.mem.add_episode("agreed_job", "The traveller agreed to bring you %s." % o["want"], self.v.day)
+                    return ("they take your job and have %s for you: you're glad; ask them to hand them over to you (you "
+                            "don't have them yet; nothing has changed hands)" % o["want"])
                 return self.held("your job's things")
             t = self.task(o["id"])
             if any(inv.get(i, 0) < n for i, n in t["requires"].items()):
@@ -1094,11 +1103,29 @@ class Villager:
         line = getattr(self, "cur_line", "")
         if not line:
             return True  # driven by the game itself (tests, the Give button's own path)
+        if self.v.button_deals:
+            return False  # only the handshake moves things (see Village.button_deals)
         return bool(consents(line) or HANDOVER.search(line) or PAYMENT.search(line) or GIFT_SIGN.search(line))
 
     def held(self, what):
+        line = getattr(self, "cur_line", "")
+        if self.v.button_deals and line and (consents(line) or HANDOVER.search(line) or PAYMENT.search(line) or GIFT_SIGN.search(line)):
+            # agreed in words: glad, and it's done when you shake on it (the Accept / Give button shows)
+            return ("they agree to %s: you're glad; it is settled when you shake on it, so say so in your own way "
+                    "(\"shake on it, then?\"); nothing has changed hands yet" % what)
         return ("they talk about %s, but haven't said yes or handed anything over: nothing changes hands. Answer what "
                 "they said, and if it fits, say the terms and ask whether they want to" % what)
+
+    def ui_hint(self):
+        """The buttons the dialogue box shows after this line (the game's screen, not speech): Accept / Decline while
+        terms are on the table, Give while what a job or gift needs can be handed over."""
+        o, j, inv = self.st.get("offer"), self.st.get("job"), self.v.inv
+        out = []
+        if (o and o["type"] in ("buy", "sell", "job") and not o.get("eclipsed")) or (not o and self.pending_job()):
+            out += ["Accept", "Decline"]
+        if (o and o["type"] == "gift") or (j and j["status"] == "accepted" and any(inv.get(i, 0) for i in self.job_items())):
+            out.append("Give")
+        return " ".join("[%s]" % b for b in out)
 
     def give_job(self):
         j, inv = self.st["job"], self.v.inv
@@ -1607,6 +1634,11 @@ class Villager:
                                 "text": "their gift of %s" % self.items_text({item: qty})}
             return ("they offer you %s as a gift; you'd gladly take it: say yes and thank them (they haven't handed it "
                     "over yet)" % self.items_text({item: qty}))
+        if item and self.v.inv.get(item, 0) >= qty and self.v.button_deals and not getattr(self, "cur_button", None):
+            self.st["offer"] = {"type": "gift", "item": item, "qty": qty, "cost": 0, "asked_at": len(self.history),
+                                "text": "their gift of %s" % self.items_text({item: qty})}
+            return ("they want to give you %s as a gift: thank them and take it gladly when they hand it over (nothing "
+                    "has changed hands yet)" % self.items_text({item: qty}))
         if item and self.v.inv.get(item, 0) >= qty:
             self.v.inv[item] -= qty
             self.st["stock"][item] = self.st["stock"].get(item, 0) + qty
@@ -3128,6 +3160,11 @@ class Village:
         # (dialogue_state.read_acts) and each act decided by the game's own handlers, in place of the pattern routing
         # in decide; off by default until paired blind rounds say otherwise. VILLAGE_OPEN_READING=1 turns it on.
         self.open_reading = open_reading if open_reading is not None else os.environ.get("VILLAGE_OPEN_READING") == "1"
+        # button_deals (2026-11-30, owner: "whatever you think is best ... if it doesn't break the immersion too much"):
+        # goods and coins move only on a button (Accept / Give, a handshake); typed words propose, haggle, agree and
+        # ask, and the villager answers them, but a misread can never move the wrong thing. Deals going wrong capped
+        # every 11-29 blind round at 4. VILLAGE_BUTTON_DEALS=1 turns it on.
+        self.button_deals = os.environ.get("VILLAGE_BUTTON_DEALS") == "1"
         # full_memory (owner, 2026-11-29, to measure): everything between you and this player is in the prompt every turn
         # (no diet, no scope filter), so remembering doesn't hang on the game seeing that a line asks about the past
         self.full_memory = full_memory
@@ -3290,6 +3327,8 @@ def main():
         print("%s> %s" % (cur.name, reply))
         if cur.last.get("moved_text"):
             print("   (%s)" % cur.last["moved_text"])
+        if v.button_deals and cur.ui_hint():
+            print("   %s" % cur.ui_hint())
         if args.debug:
             L, u = cur.last, cur.last["u"]
             bits = ["%.1fs (understand %.1fs)" % (L["t"], L["t_understand"]), "%s: %s" % (u["kind"], u["meaning"])]

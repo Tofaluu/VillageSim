@@ -124,6 +124,18 @@ Gemma writes truer and dodges less on identical decisions. (p19, p21 not run: bo
 machine out of RAM.) With the reading result: **Gemma 4 12B as the one model, reading against the open record and
 writing the replies**, is the evidence-backed choice for the restructure (owner decision 11-30: build it).
 
+## Teacher data (distillation): what is known (2026-11-30 morning)
+
+No published test matches ours (a frontier teacher, a 4-12B student, grounded game dialogue). Related evidence: RA2FD
+(EMNLP 2024) distilled a retrieval-grounded teacher into a student and raised faithfulness on three knowledge-grounded
+dialogue sets by 33% on average; HaLo (GPT-4 guiding BLOOM 7B) reduced hallucination in QA; smoothed (soft-label)
+distillation beat plain fine-tuning on faithfulness in summarisation and QA. Our own: fine-tuning Nemotron on its own
+judge-passed replies made replies more natural (stiff 33 -> 21 on held-out rounds) and, with varied data and one epoch
+(`village-nem2`), better on held-out replays (ok 128 -> 145, wrong 11 -> 12); a small, narrow set learnt its stories as
+facts (`village-nem`). So: teacher replies are likely to help style and dodging; whether they cut wrong replies has
+to be measured, held out, by paired replay. `village-nem2` was dropped on one blind round (3.2 vs 4.0), inside the
+noise: being re-checked by paired replay (11-30).
+
 ## Memory on this machine (measured 2026-11-30, RTX 5060 Ti 16 GB, 31 GB RAM, Ollama 0.40.16, desktop alone 0.8 GB GPU)
 
 Each model loaded alone (num_ctx 4096):

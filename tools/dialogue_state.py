@@ -1,0 +1,148 @@
+"""
+The record of what is open between a villager and the player, and the model's reading of a line against it
+(Claude, 2026-11-29; design: docs/DIALOGUE_STATE.md). Step 1 of the build: a view over the state chat_proto keeps
+today (offer, job, job offer, promises, heard, plans), numbered for the model, and the reading itself, checked by
+code. Nothing here changes the game yet: tools/acts_probe.py measures the reading on real player lines first.
+
+The reading: one act per thing the line does, each naming the open item it touches (by number) or none:
+
+    yes        agrees to the item (a deal, a job, a gift)          no       turns the item down
+    ask        asks about the item's terms                         counter  names other terms for it
+    hand_over  hands over what the item needs                      cancel   takes back something they had agreed
+    new        asks for something new: a deal, work, a message to pass, a plan, gives a gift
+    ask_past   asks what happened, was said or agreed before       talk     anything else (news, chat, a question about you)
+"""
+import json
+import re
+
+from understand import post, words, QUESTION
+
+DOES = ["yes", "no", "ask", "counter", "hand_over", "cancel", "new", "ask_past", "talk"]
+NEW_KINDS = ["buy", "sell", "work", "message", "plan", "gift", "none"]
+
+SCHEMA = {"type": "object", "properties": {"acts": {"type": "array", "items": {"type": "object", "properties": {
+    # the order is the order the model writes them in: its own short reading first, then whether it looks back, then
+    # what it does, and only then which open item (item first had it attach every line to item 1: 18/32, 11-29)
+    "says": {"type": "string"}, "past": {"type": "boolean"},
+    "does": {"type": "string", "enum": DOES}, "item": {"type": ["integer", "null"]},
+    "kind": {"type": "string", "enum": NEW_KINDS}, "thing": {"type": "string"}, "qty": {"type": ["integer", "null"]},
+    "coins": {"type": ["integer", "null"]}, "about": {"type": "string"}},
+    "required": ["says", "past", "does", "item", "kind", "thing", "qty", "coins", "about"]}}}, "required": ["acts"]}
+
+GUIDE = """You read one line a traveller says to {villager}, a villager, and say what the line does, as a list of acts.
+Most lines do one thing; some do two ("yes, and tell Maren I'm here"). Don't split one thing into several acts.
+
+What is open between {villager} and the traveller right now, numbered:
+{items}
+
+For each act, in this order:
+- says: a few plain words of what this part of the line does, in your own words.
+- past: true if it is about something that already happened or was said before (a deal done, a message, what
+  someone said, what was agreed): a question about it, or a complaint about it. Otherwise false.
+- does: if past is true: ask_past (asking or checking what happened) or cancel (wanting a done deal undone, money or
+  goods back). If past is false: yes (agrees to an open item), no (turns an open item down, or says never mind),
+  ask (a question about an open item's own terms), counter (other terms for an open item: another price or count),
+  hand_over (gives over what an open item needs, in words like "here you go"), new (wants something that is not
+  open: to buy, to sell, work, a message passed on, a plan to meet; or gives a gift), talk (anything else: news,
+  greetings, thanks, their story, a question about {villager}'s life or views).
+- item: the number of the open item the act is about. Only for yes, no, ask, counter, hand_over; a question about a
+  different thing than an open item is new, not ask. Otherwise null.
+- kind: for new: buy (they want to buy from {villager}), sell (they offer to sell to {villager}), work, message,
+  plan, gift. Otherwise none.
+- thing: the thing named, in the traveller's words, or "". qty: how many they said, or null. coins: a sum of coins
+  they named, or null. about: for ask_past and message, a few words of what it is about, else "".
+
+Saying what they have on them is not a hand over. Answer with the JSON only."""
+
+
+def items_view(vil):
+    """What is open between this villager and the player, as numbered entries: (text for the model, the record)."""
+    st, mem, out = vil.st, vil.mem, []
+    o = st.get("offer")
+    if o and not o.get("eclipsed"):
+        if o["type"] == "buy":
+            out.append(("%s offered to sell them %s for %d coins; waiting on their answer" % (vil.name, vil.items_text({o["item"]: o["qty"]}), o["cost"]), ("quote", o)))
+        elif o["type"] == "sell":
+            out.append(("%s offered to buy %s from them for %d coins; waiting on their answer" % (vil.name, vil.items_text({o["item"]: o["qty"]}), o["cost"]), ("quote", o)))
+        elif o["type"] == "gift":
+            out.append(("they offered %s %s as a gift; %s said yes, waiting for them to hand it over" % (vil.name, vil.items_text({o["item"]: o["qty"]}), vil.name), ("gift", o)))
+    pj = vil.pending_job()
+    if pj:
+        t = vil.task(pj["id"])
+        out.append(("%s offered them a job: bring %s, for %d coins; waiting on their answer" % (vil.name, vil.items_text(t["requires"]), t["reward"].get("coin", 0)), ("job_offer", pj)))
+    j = st.get("job")
+    if j and j["status"] == "accepted":
+        t = vil.task(j["id"])
+        got = j.get("delivered", {})
+        left = {i: n - got.get(i, 0) for i, n in t["requires"].items() if n - got.get(i, 0) > 0}
+        out.append(("they agreed to %s's job: bring %s, for %d coins; still to bring: %s" % (vil.name, vil.items_text(t["requires"]), t["reward"].get("coin", 0), vil.items_text(left)), ("job", j)))
+    for pr in mem.s.get("promises", []):
+        if pr["state"] != "open":
+            continue
+        if pr["kind"] == "pass_message":
+            out.append(("%s promised to tell %s, from them: \"%s\"" % (vil.name, pr["to_whom"], mem.plain(pr["what"])), ("message_out", pr)))
+        elif pr["kind"] == "plan":
+            out.append(("a plan agreed: %s%s" % (pr["what"], (" at %s" % pr["where"]) if pr.get("where") else ""), ("plan", pr)))
+    return out
+
+
+def render(items):
+    return "\n".join("%d. %s" % (n + 1, t) for n, (t, _) in enumerate(items)) or "(nothing)"
+
+
+def read_acts(vil, line, model):
+    items = items_view(vil)
+    talk = "\n".join('%s: "%s"' % (vil.name if who == "npc" else "Traveller", t) for who, t in vil.history[-4:])
+    user = ("%s\n" % talk if talk else "") + 'Traveller: "%s"\n->' % line
+    out = post({"model": model, "stream": False, "think": False, "keep_alive": "30m", "format": SCHEMA,
+                "options": {"temperature": 0, "num_predict": 400, "num_ctx": 4096},
+                "messages": [{"role": "system", "content": GUIDE.format(villager=vil.name, items=render(items))},
+                             {"role": "user", "content": user}]})
+    try:
+        acts = json.loads(out["message"]["content"])["acts"]
+    except (ValueError, KeyError):
+        acts = [{"item": None, "does": "talk", "kind": "none", "thing": "", "qty": None, "coins": None, "about": ""}]
+    return items, check(acts, items, vil, line)
+
+
+def check(acts, items, vil, line):
+    """The code's word over the model's: each act is held to the record and the hard signals in the line."""
+    out = []
+    from chat_proto import consents, HANDOVER, PAYMENT
+    for a in acts:
+        a = dict(a)
+        notes = []
+        n = a.get("item")
+        if n is not None and not (1 <= n <= len(items)):
+            notes.append("item %s is not on the list: none" % n)
+            a["item"] = n = None
+        rec = items[n - 1][1] if n else None
+        sentences = [p_ for p_ in re.split(r"(?<=[.!?])\s+", line) if p_.strip()]
+        plain_yes = any(consents(p_) and "?" not in p_ for p_ in sentences)  # "Deal. And could you tell Maren...?"
+        if a["does"] == "yes" and not plain_yes and not HANDOVER.search(line):
+            notes.append("a yes needs a plain yes in the line: ask")
+            a["does"] = "ask"
+        if a["does"] == "hand_over" and not (HANDOVER.search(line) or PAYMENT.search(line)):
+            notes.append("a hand-over needs one in the words: talk")
+            a["does"] = "talk" if not rec else "ask"
+        if a["does"] in ("yes", "no", "ask", "counter", "hand_over", "cancel") and rec is None:
+            if a["does"] in ("ask", "counter"):
+                a["does"] = "new"
+            notes.append("touches nothing open")
+        if rec and rec[0] in ("message_out", "plan") and a["does"] in ("yes", "hand_over"):
+            notes.append("a message or plan takes no yes from them: talk")
+            a["does"] = "talk"
+        item_named = vil.v.world.item_in(line)[0]
+        if a["does"] == "new" and a["kind"] in ("buy", "sell") and not item_named and not a.get("thing"):
+            notes.append("a deal with nothing named: talk")
+            a["does"] = "talk"
+        if a["does"] == "new" and a["kind"] == "none":
+            if item_named:  # which way, from who has it (the game's data, not the wording)
+                a["kind"] = "buy" if item_named in vil.sells and vil.st["stock"].get(item_named, 0) > 0 else "sell"
+                notes.append("a new ask naming %s with no kind: %s, by who has it" % (item_named, a["kind"]))
+            else:
+                a["does"] = "talk"
+                notes.append("a new ask of no kind naming nothing: talk")
+        a["checks"] = notes
+        out.append(a)
+    return out

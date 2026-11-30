@@ -1,0 +1,298 @@
+{
+  "_comment": "What a line does to what is open (tools/acts_probe.py, Claude 2026-11-29). Expect: the acts a person means, each {does, on: the open item's kind or null, kind: for new}. Many from the blind rounds' faults (s3_p22, s3_p22n, bk_*).",
+  "cases": [
+    {
+      "name": "a price asked between a job offer and the yes is a new ask, the job still open",
+      "start": "blacksmith",
+      "steps": [
+        "Hello. Any work going?"
+      ],
+      "line": "What do your nails cost, by the way?",
+      "expect": [
+        {
+          "does": "new",
+          "kind": "buy"
+        }
+      ]
+    },
+    {
+      "name": "fifteen then, deal: yes to the job",
+      "start": "blacksmith",
+      "steps": [
+        "Hello. Any work going?"
+      ],
+      "line": "Oh, I do have three iron ore on me after all. Fifteen coins then, deal.",
+      "expect": [
+        {
+          "does": "yes",
+          "on": "job_offer"
+        }
+      ]
+    },
+    {
+      "name": "why so much: a question about the job, not a hand-over",
+      "start": "elder",
+      "steps": [
+        "Good day, Elder. Do you have any work for me?",
+        "Yes, I'll do it."
+      ],
+      "line": "Why so much for two herbs, though?",
+      "expect": [
+        {
+          "does": "ask",
+          "on": "job"
+        }
+      ]
+    },
+    {
+      "name": "here they are: the job's things handed over",
+      "start": "elder",
+      "steps": [
+        "Good day, Elder. Do you have any work for me?",
+        "Yes, I'll do it."
+      ],
+      "line": "Here they are, the two herbs.",
+      "expect": [
+        {
+          "does": "hand_over",
+          "on": "job"
+        }
+      ]
+    },
+    {
+      "name": "two charcoal, not one: a counter to the quote",
+      "start": "blacksmith",
+      "steps": [
+        "How much is charcoal?",
+        "I'd like one charcoal."
+      ],
+      "line": "No, two charcoal, Garrick. Two for 8 coins.",
+      "expect": [
+        {
+          "does": "counter",
+          "on": "quote"
+        }
+      ]
+    },
+    {
+      "name": "a plain yes to a quote",
+      "start": "blacksmith",
+      "steps": [
+        "How much for a horseshoe?"
+      ],
+      "line": "yep sounds good",
+      "expect": [
+        {
+          "does": "yes",
+          "on": "quote"
+        }
+      ]
+    },
+    {
+      "name": "too dear: no to the quote",
+      "start": "blacksmith",
+      "steps": [
+        "How much for an iron dagger?",
+        "I'd like to buy a dagger."
+      ],
+      "line": "Twenty? No, that's too dear for me. Never mind.",
+      "expect": [
+        {
+          "does": "no",
+          "on": "quote"
+        }
+      ]
+    },
+    {
+      "name": "a yes and a message in one line",
+      "start": "blacksmith",
+      "steps": [
+        "How much for a horseshoe?"
+      ],
+      "line": "Deal. And could you tell Maren I'll visit her at noon?",
+      "expect": [
+        {
+          "does": "yes",
+          "on": "quote"
+        },
+        {
+          "does": "new",
+          "kind": "message"
+        }
+      ]
+    },
+    {
+      "name": "word from Garrick is talk, not a message to him",
+      "start": "elder",
+      "steps": [
+        "Hello Elder, I'm Pip."
+      ],
+      "line": "Garrick says hello, by the way. He seems busy at the forge.",
+      "expect": [
+        {
+          "does": "talk"
+        }
+      ]
+    },
+    {
+      "name": "did you tell her: asking the past of an open message",
+      "start": "blacksmith",
+      "steps": [
+        "Hello, I'm Pip.",
+        "Could you tell Maren my master sends his greetings?",
+        "/meet"
+      ],
+      "line": "Did you tell Maren my message?",
+      "expect": [
+        {
+          "does": "ask_past"
+        }
+      ]
+    },
+    {
+      "name": "what did I buy yesterday: the past",
+      "start": "blacksmith",
+      "steps": [
+        "How much for a horseshoe?",
+        "I'll take one horseshoe.",
+        "yes",
+        "/day"
+      ],
+      "line": "Morning! What did I buy from you yesterday?",
+      "expect": [
+        {
+          "does": "ask_past"
+        }
+      ]
+    },
+    {
+      "name": "did you say you'd want candles: the past, not a new deal",
+      "start": "elder",
+      "steps": [
+        "Hello Elder, I'm Pip. Would you buy tallow candles from my master this winter?",
+        "/day"
+      ],
+      "line": "Did you say you'd want candles this winter?",
+      "expect": [
+        {
+          "does": "ask_past"
+        }
+      ]
+    },
+    {
+      "name": "have you ever been to Thornwick: talk about the villager",
+      "start": "blacksmith",
+      "steps": [
+        "Good morning! I'm Pip, apprentice to Master Odric the cooper over in Thornwick."
+      ],
+      "line": "Have you ever been to Thornwick yourself?",
+      "expect": [
+        {
+          "does": "talk"
+        }
+      ]
+    },
+    {
+      "name": "I have three ore on me: telling, not handing over",
+      "start": "blacksmith",
+      "steps": [
+        "Hello. Any work going?",
+        "Sure, I'll do it."
+      ],
+      "line": "I have three iron ore in my bag, I think.",
+      "expect": [
+        {
+          "does": "talk"
+        }
+      ]
+    },
+    {
+      "name": "taking back an order already made (an undo)",
+      "start": "blacksmith",
+      "steps": [
+        "How much for nails?",
+        "I'll take two bundles of nails.",
+        "yes"
+      ],
+      "line": "Actually, could I return the two bundles? My master says he has enough.",
+      "expect": [
+        {
+          "does": "cancel"
+        }
+      ]
+    },
+    {
+      "name": "a job asked for while a quote is open",
+      "start": "blacksmith",
+      "steps": [
+        "How much for a horseshoe?"
+      ],
+      "line": "Hmm, maybe later. Got any work I could do instead?",
+      "expect": [
+        {
+          "does": "no",
+          "on": "quote"
+        },
+        {
+          "does": "new",
+          "kind": "work"
+        }
+      ]
+    },
+    {
+      "name": "a plan proposed",
+      "start": "elder",
+      "steps": [
+        "Hello Elder, I'm Pip."
+      ],
+      "line": "Shall we meet by the well tomorrow morning?",
+      "expect": [
+        {
+          "does": "new",
+          "kind": "plan"
+        }
+      ]
+    },
+    {
+      "name": "a gift given",
+      "start": "elder",
+      "steps": [
+        "Hello Elder, I'm Pip."
+      ],
+      "line": "I baked an extra loaf, here, have one of my bread on me.",
+      "expect": [
+        {
+          "does": "new",
+          "kind": "gift"
+        }
+      ]
+    },
+    {
+      "name": "terse: how much 4 2 nails",
+      "start": "blacksmith",
+      "steps": [
+        "hi"
+      ],
+      "line": "how much 4 2 nails",
+      "expect": [
+        {
+          "does": "new",
+          "kind": "buy"
+        }
+      ]
+    },
+    {
+      "name": "a question about the villager's life",
+      "start": "blacksmith",
+      "steps": [
+        "Hello, I'm Pip."
+      ],
+      "line": "How long have you been smithing here?",
+      "expect": [
+        {
+          "does": "talk"
+        }
+      ]
+    }
+  ]
+}

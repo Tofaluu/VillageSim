@@ -32,7 +32,10 @@ SIGNS = {
 def player_lines(path):
     """The player's own lines and commands from a report's transcript, in order, and the villager it started with."""
     text = open(path, encoding="utf-8").read()
-    text = text[text.find("Transcript"):] if "Transcript" in text else text
+    # the transcript section: the last heading that names it (a "transcript" said in the prose before, as in "the
+    # full tagged transcript is at the end", had started the reading in the middle of the report)
+    heads = [m.start() for m in re.finditer(r"(?im)^#+[^\n]*transcript[^\n]*$", text)]
+    text = text[heads[-1]:] if heads else (text[text.find("Transcript"):] if "Transcript" in text else text)
     start, out = "blacksmith", []
     # newer reports: "**Player [3]:** line" / "1. **Player:** `line`" / "`> /inv`" (their "> `...`" lines are output)
     tagged = [re.sub(r"^`|`$", "", (m.group(1) or m.group(2)).strip()) for m in (
@@ -74,7 +77,7 @@ def player_lines(path):
 
 
 TAG = re.compile(r"\[(?:ok|slip|wrong)\]", re.I)
-LABEL = re.compile(r"^\s*(?:[-*]\s+|>\s*)*(?:\*\*)?([A-Za-z][A-Za-z .']{0,24}?)(?:\*\*)?\s*(?::|>)(?:\*\*)?\s+(.+)$")
+LABEL = re.compile(r"^\s*(?:[-*]\s+|>\s*)*(?:\[(?:ok|slip|wrong)\]\s*)?(?:\*\*)?([A-Za-z][A-Za-z .']{0,24}?)(?:\*\*)?\s*(?::|>)(?:\*\*)?\s+(.+)$")
 
 
 def labelled_lines(text):
@@ -132,7 +135,7 @@ def main():
     for n, line in enumerate(lines, 1):
         cmd = line.split()[0] if line.split() else ""
         if cmd == "/talk":
-            cur.end_conversation(); cur = v.villagers[line.split()[1]]; print("%d. %s" % (n, line)); seen = []; continue
+            cur.end_conversation(); cur = v.villagers[re.sub(r"\W+$", "", line.split()[1].lower())]; print("%d. %s" % (n, line)); seen = []; continue
         if cmd in ("/bye",):
             cur.end_conversation(); print("%d. %s" % (n, line)); continue
         if cmd == "/day":

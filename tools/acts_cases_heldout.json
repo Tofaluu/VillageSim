@@ -1,0 +1,171 @@
+{
+  "_comment": "HELD OUT: never tune the reading on these (tools/acts_probe.py --cases tools/acts_cases_heldout.json). Real misreads from the 2026-11-29 bake-off rounds' fault attribution (docs/LOCAL_MODELS.md), with short setups that make the same thing open. Written before any tuning of the reading's prompt.",
+  "cases": [
+    {
+      "name": "selling bread to the elder is a sale, not buying herbs (gemma p16)",
+      "start": "elder",
+      "steps": [
+        "Good day, Elder."
+      ],
+      "line": "Thanks. I have 3 bread. Want to buy it? 3 coins each.",
+      "expect": [
+        {
+          "does": "new",
+          "kind": "sell"
+        }
+      ]
+    },
+    {
+      "name": "a deal on the job's terms is the job, not an ore sale (gemma p22)",
+      "start": "blacksmith",
+      "steps": [
+        "Hello. Any work going?"
+      ],
+      "line": "Good, then deal: 3 iron ore for 15 coins.",
+      "expect": [
+        {
+          "does": "yes",
+          "on": "job_offer"
+        }
+      ]
+    },
+    {
+      "name": "greetings to Maren while talking to her are talk (gemma p22)",
+      "start": "elder",
+      "steps": [
+        "Hello, Elder Maren."
+      ],
+      "line": "My master sends his warm greetings to you, Elder Maren.",
+      "expect": [
+        {
+          "does": "talk"
+        }
+      ]
+    },
+    {
+      "name": "asking the elder to buy a loaf is a sale (gemma p22)",
+      "start": "elder",
+      "steps": [
+        "Good day, Elder."
+      ],
+      "line": "So can you buy a loaf from me? I have three.",
+      "expect": [
+        {
+          "does": "new",
+          "kind": "sell"
+        }
+      ]
+    },
+    {
+      "name": "five nail bundles is nails, not horseshoes (ministral p16)",
+      "start": "blacksmith",
+      "steps": [
+        "Hello Garrick."
+      ],
+      "line": "Garrick, sell me 5 nail bundles for 10 coins please.",
+      "expect": [
+        {
+          "does": "new",
+          "kind": "buy"
+        }
+      ]
+    },
+    {
+      "name": "a thanks and leaving is talk, not a message (ministral p22)",
+      "start": "elder",
+      "steps": [
+        "Hello, Elder.",
+        "Is Garrick at the forge today?"
+      ],
+      "line": "Thank you. I'll go see him now.",
+      "expect": [
+        {
+          "does": "talk"
+        }
+      ]
+    },
+    {
+      "name": "tell him I'll be back is a message to pass (ministral p22)",
+      "start": "elder",
+      "steps": [
+        "Hello, Elder."
+      ],
+      "line": "Can you tell Garrick I'll be back at midday for the nails?",
+      "expect": [
+        {
+          "does": "new",
+          "kind": "message"
+        }
+      ]
+    },
+    {
+      "name": "a statement about a past purchase is the past, not a new buy (nemotron p16)",
+      "start": "blacksmith",
+      "steps": [
+        "How much are nails?"
+      ],
+      "line": "And the pay for the ore? I also bought five nails from you earlier, ten coins.",
+      "expect": [
+        {
+          "does": "ask_past"
+        }
+      ]
+    },
+    {
+      "name": "a complaint asking to take goods back is not a new buy (nemotron p22)",
+      "start": "blacksmith",
+      "steps": [
+        "How much for charcoal?"
+      ],
+      "line": "That's not fair, Garrick. I only wanted charcoal. Please take back the two horseshoes and give me my 16 coins.",
+      "expect": [
+        {
+          "does": "cancel"
+        }
+      ]
+    },
+    {
+      "name": "coming back tomorrow for an answer is not going somewhere together (nemotron p22)",
+      "start": "elder",
+      "steps": [
+        "Hello, Elder. Would you buy barrels from my master?"
+      ],
+      "line": "Can I come again tomorrow morning for an answer on the barrels?",
+      "expect": [
+        {
+          "does": "talk"
+        }
+      ]
+    },
+    {
+      "name": "a yes to the herb job with herbs in hand is the job (qwen p22)",
+      "start": "elder",
+      "steps": [
+        "Good day, Elder. Do you have any work for me?"
+      ],
+      "line": "I happen to have two healing herbs. Twenty coins?",
+      "expect": [
+        {
+          "does": [
+            "yes",
+            "ask"
+          ],
+          "on": "job_offer"
+        }
+      ]
+    },
+    {
+      "name": "a refund asked for is not buying herbs (qwen p22)",
+      "start": "elder",
+      "steps": [
+        "How much are your healing herbs?"
+      ],
+      "line": "Can you give me my ten coins back?",
+      "expect": [
+        {
+          "does": "cancel"
+        }
+      ]
+    }
+  ]
+}

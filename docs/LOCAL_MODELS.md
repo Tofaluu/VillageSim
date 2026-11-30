@@ -75,6 +75,25 @@ lever (about half the wrongs, and the deals that cap a score at 4), but alone it
 the reply side (said wrong, no note), which needs a check of each reply against the decision and recording what the
 player tells a villager.
 
+## The reading against the open record, probed (2026-11-29 night)
+
+`tools/acts_probe.py` with `tools/dialogue_state.py`: the model reads a line against the numbered open items and
+answers in a fixed format; dev set `acts_cases.json` (20, tuned on), held-out `acts_cases_heldout.json` (12 real
+misreads from the fault attribution, never tuned on).
+- **Field order decides it.** With "item" first the model attached every line to item 1 and never read a question
+  about the past (dev 11/20). Writing its own short reading first, then "is it about the past?", then what it does,
+  then the item: dev 16/20 (the past questions all right). Same lesson as Kim et al. (state written first).
+- **Prompt tuning on the dev set did not carry to held-out:** Nemotron dev 11 -> 16, held-out 7 -> 7 (6 on reruns).
+  Nemotron's reading also changed between runs on 3 of 12 lines at temperature 0.
+- **The current routing on the same 12 setups: 6/12** (it fails the deals: wrong item, a complaint or refund read as
+  a new buy, a yes to a job read as buying). So Nemotron's new reading is no better than the routing it would replace.
+- **The reader matters more than the prompt.** Held-out, two runs each: Gemma 4 12B 12/12 and 12/12; Qwen3 8B 11 and
+  10; Qwen3 4B Instruct 9 and 8; Llama 3.1 8B 8 and 8; Ministral 3 8B 6 and 8; Nemotron 6 and 6. Dev: Gemma 18/20
+  (both misses look like setup artifacts), Qwen3 8B 17/20. Reading time a line: Gemma ~1.5 s, Qwen3 8B ~1.3 s,
+  Nemotron ~0.5 s. The model that writes the best replies is not the one that reads best.
+- Open: a larger held-out set (the 12 are few); whether Gemma's replies hold up given the right decision (the oracle);
+  whether one model for both (Gemma ~8 GB, Qwen3 8B ~5.2 GB) fits beside the running game and replies fast enough.
+
 ## Still to measure before the restructure (planned 11-29)
 
 1. **Fault attribution:** every blind-player wrong of the 11-29 rounds, by cause (line misread / open state lost /

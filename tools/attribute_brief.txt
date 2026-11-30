@@ -1,0 +1,20 @@
+You are sorting the faults of a village game's conversations by cause, so the developers fix the right part of the system.
+
+In this folder:
+- report.md: a blind playtest. A player talked to two villagers and tagged every villager reply [ok], [slip] or [wrong], often with a reason. The transcript is at the end.
+- replay.txt: the same player lines played again through the same game, with the game's own record under each villager reply:
+  "[decided: ...]" is what the game decided for that line and told the villager to say ("you" there is the villager, "they" the player); "[game: ...]" / "[inv: ...]" what changed hands and what the player carries. A line with no [decided] means the game decided nothing and the villager's reply was its own words.
+  The replay's replies differ from the original's (the reply model is random), but the game's decisions come from the player's lines, so the decision at a player line is very nearly the one the original had. When the replay's earlier outcome clearly differs from the original's (a deal done in one and not the other), the decision may differ: then say so.
+
+For EVERY reply the player tagged [wrong] in report.md, find the same player line in replay.txt and decide the cause, one of:
+  misread    the game misread what the line meant or did: decided a deal, hand-over, message, plan or recall the line did not ask for, or missed what it asked (e.g. a question taken as a yes, a yes to a job taken as buying, news taken as a message to pass on)
+  state      the game read the line right, but its record of what is open or happened was wrong, lost or stale (an offer replaced, a job not closed, a message stored with the wrong words, a fact stored that isn't one)
+  said_wrong the game's decision was right and enough, but the reply contradicted it, garbled it or invented beyond it
+  no_note    the game gave no decision on the point the line raised (or only on another part of it), and the villager's own words were false (an invented plan, a denied past, a made-up fact)
+  relay      what one villager passed to the other came out wrong: the message's words, or who told whom (say whether the stored message or the telling was wrong)
+  tester     on reading the records, not actually wrong (the player misremembered or misread)
+  unclear    the replay diverged too far to tell
+
+Write faults.json in this folder (use the Write tool), nothing else:
+{"round": "<name from report.md>", "faults": [{"player_line": "...", "reply": "<the original reply, from report.md>", "player_reason": "...", "decided": "<the replay's [decided] at that line, or none>", "cause": "...", "why": "<one sentence: what in the record shows this cause>"}]}
+Be strict and specific: the cause is where the system first went wrong, not where it showed.

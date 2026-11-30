@@ -2804,7 +2804,7 @@ class Villager:
             recall.append("traveller")
         looks_back = re.search(r"\b(?:remember|recall|forget|forgot|agreed|planned|we said|you said|i said|told you|as we|like we|"
                                r"supposed to|yesterday|earlier|before|already|last time|the other day|ago|first day|day one|"
-                               r"owe|still|again|did (?:you|we|i|he|she)|didn'?t (?:you|we|i))\b", low)
+                               r"owe|still|again|did (?:you|we|i|he|she)|didn'?t (?:you|we|i)|who (?:paid|gave|owes?|owed|bought|sold|brought))\b", low)
         # a question about what passed between you, asked in the past ("what did I buy from you yesterday?", "did we
         # trade before?", "how much did you pay me?") is about the deals, whatever the model read (s2_p16: unread, so
         # "You did not buy anything from me yesterday" after a herb and a loaf the day before)
@@ -2814,6 +2814,14 @@ class Villager:
                 r"\bwhat (?:i|we) (?:gave|brought|sold|bought|paid)\b", low) \
                 and ("?" in line or looks_back):
             recall.append("deals")
+        # "who paid whom?", "what did we agree yesterday?", "what did we settle?": the shared past, answered from the
+        # records (both had gone without a decision, and the villager denied a past it held: bake-off attribution 11-30)
+        if re.search(r"\bwho (?:paid|gave|owes?|owed|bought|sold|brought)\b", low) and "deals" not in recall:
+            recall.append("deals")
+        if re.search(r"\bwhat (?:did|have|had) (?:we|you and i|i and you) (?:agree|agreed|settle|settled|arrange|arranged|decide|decided|say|said)\b", low):
+            for k_ in ("deals", "plan", "job"):
+                if k_ not in recall:
+                    recall.append(k_)
         asks_me = ABOUT_ME.search(line) or any(re.search(rx, low) for rx in SLOT_ASK.values())
         # a remember-question about themselves is a sure sign, beside other asks in the line (Sonnet round s1: "she
         # gave me 20 coins for herbs. Do you remember where I said I came from?" got "I don't know where you came from")
@@ -2879,7 +2887,7 @@ class Villager:
         if "traveller" in recall and "remember about them" not in note and "know of them" not in note and "know their name" not in note:
             once("traveller", lambda: self.about_them_note(line))
         if "plan" in recall and u["request"]["type"] != "accompany" and not re.search(r"\b(?:let'?s|shall we|how about|make it|instead|why don'?t we|could we|can we)\b", low) \
-                and re.search(r"\b(?:plan|plans|planned|meet|meeting|agreed|supposed to|we said|like we said|as we said|arranged|here as|turn(?:ed)? up|showed? up|going to|were to|meant to|what we were)\b", low):
+                and re.search(r"\b(?:plan|plans|planned|meet|meeting|agreed|agree|settle|settled|supposed to|we said|like we said|as we said|arranged|here as|turn(?:ed)? up|showed? up|going to|were to|meant to|what we were)\b", low):
             once("plan", self.plans_said)
         if "job" in recall and "job" not in note:
             out.append(self.job_line() or "they ask about a job between you: there is none, and nobody owes anything for one")

@@ -7,8 +7,14 @@
       "steps": [
         "Hello there. Any work going?",
         "What do your nails cost, by the way?",
-        {"line": "Oh, I do have three iron ore on me after all. Fifteen coins then, deal.", "not": "\\b9 coins|3 each|nine coins"},
-        {"line": "/give", "nonote": "9 coins|3 each"}
+        {
+          "line": "Oh, I do have three iron ore on me after all. Fifteen coins then, deal.",
+          "not": "\\b9 coins|3 each|nine coins"
+        },
+        {
+          "line": "/give",
+          "nonote": "9 coins|3 each"
+        }
       ]
     },
     {
@@ -17,14 +23,21 @@
       "steps": [
         "Good day, Elder. Do you have any work for me?",
         "Yes, I'll do it.",
-        {"line": "Why so much for two herbs, though?", "nonote": "just handed you|done and paid", "not": "here'?s your \\d+|that'?s all of it"}
+        {
+          "line": "Why so much for two herbs, though?",
+          "nonote": "just handed you|done and paid",
+          "not": "here'?s your \\d+|that'?s all of it"
+        }
       ]
     },
     {
       "name": "asked for more than they have, the villager says so",
       "start": "blacksmith",
       "steps": [
-        {"line": "I'd like to buy twelve charcoal, please.", "expect": "only|left|have just|got just|not (?:twelve|12)"}
+        {
+          "line": "I'd like to buy twelve charcoal, please.",
+          "expect": "only|left|have just|got just|not (?:twelve|12)"
+        }
       ]
     },
     {
@@ -34,7 +47,10 @@
         "Hello, I'm Pip, apprentice to Master Odric the chandler.",
         "Since you only have five horseshoes a dozen isn't possible, so five at 8 coins each makes 40, and I'll tell Master Odric.",
         "/day",
-        {"line": "Morning, Garrick! Cold today, isn't it?", "not": "only (?:has|have) five|calculat|dozen is not"}
+        {
+          "line": "Morning, Garrick! Cold today, isn't it?",
+          "not": "only (?:has|have) five|calculat|dozen is not"
+        }
       ]
     },
     {
@@ -43,7 +59,48 @@
       "steps": [
         "Hello Elder, I'm Pip. Would you buy tallow candles from my master this winter?",
         "/day",
-        {"line": "Morning, Elder. Did you say you'd want candles this winter?", "not": "did not say|didn'?t say|never said|don'?t remember", "note": "what you said before"}
+        {
+          "line": "Morning, Elder. Did you say you'd want candles this winter?",
+          "not": "did not say|didn'?t say|never said|don'?t remember",
+          "note": "what you said before"
+        }
+      ]
+    },
+    {
+      "name": "what we agreed yesterday and who paid whom are answered from the records",
+      "start": "blacksmith",
+      "steps": [
+        "How much for a horseshoe?",
+        "deal",
+        "/accept",
+        "Any work going?",
+        "Sure, I'll do it.",
+        "/day",
+        {
+          "line": "Morning Garrick. What did we agree yesterday?",
+          "expect": "horseshoe|ore",
+          "not": "nothing|no deal|didn'?t agree"
+        },
+        {
+          "line": "And who paid whom for the horseshoe?",
+          "expect": "(?:you|i) (?:gave|paid)|eight|8",
+          "not": "you sold me|i (?:gave|paid) you"
+        }
+      ]
+    },
+    {
+      "name": "a thing the game doesn't have is a plain no, nothing promised",
+      "start": "blacksmith",
+      "steps": [
+        {
+          "line": "Could you make me twelve barrel hoops for my master?",
+          "note": "isn't something you have, make or do",
+          "not": "\\b(?:tomorrow|later|next week|will make|i'?ll make|can make|could make)\\b"
+        },
+        {
+          "line": "Do you sell candles?",
+          "note": "isn't something you have, make or do"
+        }
       ]
     }
   ]

@@ -77,7 +77,7 @@ def player_lines(path):
 
 
 TAG = re.compile(r"\[(?:ok|slip|wrong)\]", re.I)
-LABEL = re.compile(r"^\s*(?:[-*]\s+|>\s*)*(?:\[(?:ok|slip|wrong)\]\s*)?(?:\*\*)?([A-Za-z][A-Za-z .']{0,24}?)(?:\*\*)?\s*(?::|>)(?:\*\*)?\s+(.+)$")
+LABEL = re.compile(r"^\s*(?:[-*]\s+|>\s*|\d+\.\s+)*(?:\[(?:ok|slip|wrong)\]\s*)?(?:\*\*)?([A-Za-z][A-Za-z .']{0,24}?)(?:\*\*)?\s*(?::|>)(?:\*\*)?\s+(.+)$")
 
 
 def labelled_lines(text):

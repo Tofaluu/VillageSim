@@ -253,7 +253,20 @@ def resolve_message(content, target, line="", pron=None):
     return c
 
 
+# introductions the patterns above missed (blind round nsb_p20, 11-30: "Pip Wobblesworth, professional cheese taster",
+# "Greetings from Pip Wobblesworth", "name is Pip": the villager said "I don't know your name" three times); written
+# with capitals, so read case-sensitively
+NAME_INTROS = [r"\b[Nn]ame(?:'s| is)\s+([A-Z][a-z'-]+)", r"\b(?:[Gg]reetings|[Hh]ello|[Rr]egards|[Ww]ord) from\s+([A-Z][a-z'-]+)\b(?!'s)",
+               r"(?:^|[.!?]\s+)([A-Z][a-z'-]+)\s+[A-Z][a-z'-]+,\s+(?:a|an|the|your|professional|apprentice|trader|merchant|traveller|traveler|"
+               r"cooper|carpenter|weaver|farmer|baker|hunter|scholar|pedlar|peddler|student|newcomer|new)\b"]
+VILLAGE_NAMES = {"garrick", "maren", "elder", "blacksmith", "smith"}
+
+
 def find_name(line):
+    for p in NAME_INTROS:
+        m = re.search(p, line)
+        if m and m.group(1).lower() not in NOT_NAMES | VILLAGE_NAMES:
+            return m.group(1).capitalize()
     for i, p in enumerate(NAME_PATTERNS):
         m = re.search(p, line if i == 5 else line.lower().strip(" .!"))
         if m and m.group(1).lower() not in NOT_NAMES:

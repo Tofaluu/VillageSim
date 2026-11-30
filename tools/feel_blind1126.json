@@ -143,10 +143,6 @@
         "hey garrick, im Pip",
         {
           "line": "here, have a loaf of bread",
-          "nonote": "deal is done|done and paid|just gave you|just handed you"
-        },
-        {
-          "line": "/give",
           "inv": {
             "bread": 2
           }

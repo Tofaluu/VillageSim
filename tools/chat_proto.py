@@ -1121,7 +1121,9 @@ class Villager:
             self.st["offer"] = None
             return self.trade_done(o)
         if o and o["type"] == "gift" and (item is None or item == o["item"]):
-            if not self.may_move():
+            gives_now = re.search(r"\bhere(?:'s| is| are| you go|,)|\btake (?:it|this|these|them|one)\b|\bmy gift\b|"
+                                  r"^\W*(?:here\W+)?have (?:a|one|this|it|some)\b", (getattr(self, "cur_line", "") or "").lower())
+            if not self.may_move() and not gives_now:  # a gift handed over in words goes: only the giver loses by it
                 return self.held("the gift")
             self.st["offer"] = None
             if inv.get(o["item"], 0) < o["qty"]:
@@ -1696,9 +1698,14 @@ class Villager:
         m = re.search(r"\b(?:like|want|have|take|give you|giving you|spare you|for you,?)\s+(one|two|three|a couple|\d+)\b(?!\s*coins?)", line.lower())
         if m:  # the count offered, not the count carried ("three loaves ... would you like one": one)
             qty = {"one": 1, "two": 2, "three": 3, "a couple": 2}.get(m.group(1)) or int(m.group(1))
+        # handed in the words themselves ("here", "take this", "my gift to you", "have a loaf"); "I brought three
+        # loaves" only tells, and "would you like one?" asks
+        handed_now = bool(re.search(r"\bhere(?:'s| is| are| you go|,)|\btake (?:it|this|these|them|one)\b|\bmy gift\b|"
+                                    r"^\W*(?:here\W+)?have (?:a|one|this|it|some)\b", line.lower()))
         # an offer, said as one or as what they mean to do ("I'd love to give you a loaf as a gift!"), waits for the
         # handover; it had moved the bread at once (round 16)
-        offered = QUESTION.search(line) or (re.search(r"\b(?:you can have|for free|if you (?:want|like)|want one|want some|"
+        # (a question beside a hand-over is about it, not an offer: "Here, one loaf, my gift to you. Did you get it?")
+        offered = (QUESTION.search(line) and not handed_now) or (re.search(r"\b(?:you can have|for free|if you (?:want|like)|want one|want some|"
                                                       r"i'?d (?:love|like) to (?:give|leave)|i (?:want|wanna|mean) to give|let me give|"
                                                       r"i'?m (?:going|gonna) to give)\b", line, re.I)
                                             and not HANDOVER.search(line))
@@ -1715,7 +1722,10 @@ class Villager:
                                 "text": "their gift of %s" % self.items_text({item: qty})}
             return ("they offer you %s as a gift; you'd gladly take it: say yes and thank them (they haven't handed it "
                     "over yet)" % self.items_text({item: qty}))
-        if item and self.v.inv.get(item, 0) >= qty and self.v.button_deals and not getattr(self, "cur_button", None):
+        # a gift handed over in their own words goes now, buttons or not: only the giver loses by it, and waiting for
+        # Give while the villager thanked them read as false ("Here, one loaf, my gift to you. Did you get it?" "Yes",
+        # nothing moved: blind round nsb_p20, 11-30)
+        if item and self.v.inv.get(item, 0) >= qty and self.v.button_deals and not getattr(self, "cur_button", None) and not handed_now:
             self.st["offer"] = {"type": "gift", "item": item, "qty": qty, "cost": 0, "asked_at": len(self.history),
                                 "text": "their gift of %s" % self.items_text({item: qty})}
             return ("they want to give you %s as a gift: thank them and take it gladly when they hand it over (nothing "

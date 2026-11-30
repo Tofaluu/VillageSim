@@ -100,6 +100,18 @@ misreads from the fault attribution, never tuned on).
 - Open: a larger held-out set (the 12 are few); whether Gemma's replies hold up given the right decision (the oracle);
   whether one model for both (Gemma ~8 GB, Qwen3 8B ~5.2 GB) fits beside the running game and replies fast enough.
 
+## Memory on this machine (measured 2026-11-30, RTX 5060 Ti 16 GB, 31 GB RAM, Ollama 0.40.16, desktop alone 0.8 GB GPU)
+
+Each model loaded alone (num_ctx 4096):
+- **Nemotron 3.5 Bolt E4B (the default) and Gemma 4 12B both fill the card: 15.8 of 16 GB**, as three server
+  processes (about 11 GB of RAM private for two of them). Both are Gemma 4 builds with vision and audio projectors,
+  and Nemotron carries a draft model for speculative decoding (`draft_num_predict 7` in `ollama show`): each part is
+  its own runner, and this Ollama reserves spare GPU memory. Whether it yields that memory when the game needs it is
+  untested: **the default may not fit beside the running game either**; test with the game running before any
+  model choice is final.
+- **Qwen3 8B: 6.9 GB of GPU, one process** (about 6-7 GB RAM).
+- Two Gemma-4-based models loaded together took about 34 GB of RAM and the run was stopped for low memory (11-30).
+
 ## Still to measure before the restructure (planned 11-29)
 
 1. **Fault attribution:** every blind-player wrong of the 11-29 rounds, by cause (line misread / open state lost /

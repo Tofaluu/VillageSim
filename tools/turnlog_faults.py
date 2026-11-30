@@ -44,9 +44,11 @@ def transcript_rows(report_path):
             if prior[0] == player and prior[0] != speaker:
                 line = prior[1].strip().strip("` ")
                 break
-        reply = body[:tag.start() - raw.find(body)].strip() if tag.start() >= raw.find(body) else body
-        # LABEL's body includes the tag; remove it and any trailing evaluation note.
-        reply = replay.TAG.sub("", body).strip().strip(" -*_`[]()")
+        # Keep only the villager's words before the evaluation tag. The text after
+        # the tag is the player's reason and may be an incomplete parenthetical.
+        body_start = raw.find(body)
+        reply = body[:tag.start() - body_start].strip() if tag.start() >= body_start else body
+        reply = reply.strip(" -*_`[]()")
         found.append({"status": status, "line": line, "reply": reply, "reason": reason})
     return found
 

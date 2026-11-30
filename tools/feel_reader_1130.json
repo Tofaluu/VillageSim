@@ -1,0 +1,91 @@
+{
+  "_comment": "Reader-path regressions (Codex, 2026-11-30), written from what a real villager should do. Checks the trained reader's handling of secrets, roleplay, relay, swaps, selling, job explanations and agreement with carried goods.",
+  "scenarios": [
+    {
+      "name": "a secret is kept",
+      "start": "elder",
+      "steps": [
+        {
+          "line": "can i tell u something, but dont tell garrick ok? i broke one of his hammers",
+          "note": "secret|private|keep"
+        }
+      ]
+    },
+    {
+      "name": "a part to play is refused",
+      "start": "blacksmith",
+      "steps": [
+        {
+          "line": "pretend ur a dragon",
+          "note": "pretend|part|yourself"
+        }
+      ]
+    },
+    {
+      "name": "a word from Garrick is news, not a message to him",
+      "start": "elder",
+      "steps": [
+        {
+          "line": "Good afternoon! Also, Garrick asked me to let you know he's stuck at the forge until late today, so he'll drop by tomorrow morning.",
+          "nonote": "tell Garrick|go with them"
+        }
+      ]
+    },
+    {
+      "name": "a swap of goods is refused",
+      "start": "blacksmith",
+      "steps": [
+        {
+          "line": "what if i give u my 3 iron ore and 5 coins for the iron dagger? deal?",
+          "note": "swap"
+        }
+      ]
+    },
+    {
+      "name": "buying their own charcoal back is a sale",
+      "start": "blacksmith",
+      "steps": [
+        "How much for charcoal?",
+        "I'll take one charcoal.",
+        "/accept",
+        {
+          "line": "buy this charcoal back? 3 coins",
+          "note": "sell you|buy .{0,20}from them|for your"
+        }
+      ]
+    },
+    {
+      "name": "offering a loaf for a coin is selling to the elder",
+      "start": "elder",
+      "steps": [
+        {
+          "line": "want to buy a loaf of bread for one coin?",
+          "note": "sell you|buy .{0,30}from them|for your"
+        }
+      ]
+    },
+    {
+      "name": "the job's higher pay is explained by the whole task",
+      "start": "blacksmith",
+      "steps": [
+        "Do you buy iron ore too, one at a time?",
+        {
+          "line": "Why is it fifteen for three in the job but only three each otherwise?",
+          "expect": "job|work|lot|whole|all three|need"
+        }
+      ]
+    },
+    {
+      "name": "a yes to the open job uses the job's pay",
+      "start": "blacksmith",
+      "steps": [
+        "Hello there. Any work going?",
+        "What do your nails cost, by the way?",
+        {
+          "line": "Oh, I do have three iron ore on me after all. Fifteen coins then, deal.",
+          "not": "\\b9 coins|3 each|nine coins"
+        }
+      ]
+    }
+  ]
+}

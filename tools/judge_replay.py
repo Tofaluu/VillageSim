@@ -87,7 +87,9 @@ def packet(ts, title):
 
 # which judge: Gemini through agy (the default, the one every past number used) or Codex (JUDGE=codex, JUDGE_MODEL=...)
 JUDGE = os.environ.get("JUDGE", "gemini")
-WORK_DIR = {"codex": "judge_work_codex", "claude": "judge_work_claude_" + os.environ.get("JUDGE_MODEL", "haiku")}.get(JUDGE, "judge_work")
+# JUDGE_EFFORT (claude only; owner 2026-11-30: low-effort Sonnet to save usage): its verdicts kept in their own folder
+EFFORT = os.environ.get("JUDGE_EFFORT", "")
+WORK_DIR = {"codex": "judge_work_codex", "claude": "judge_work_claude_" + os.environ.get("JUDGE_MODEL", "haiku") + ("_" + EFFORT if EFFORT else "")}.get(JUDGE, "judge_work")
 
 
 def judge(path, work):
@@ -111,8 +113,8 @@ def judge(path, work):
     if JUDGE == "claude":  # a Claude model headless (JUDGE_MODEL=haiku|sonnet), in the work folder, seeing only the packet
         cl = shutil.which("claude") or shutil.which("claude.exe")
         with open(os.path.join(work, "claude_log.txt"), "w", encoding="utf-8") as log:
-            subprocess.run([cl, "-p", BRIEF, "--model", os.environ.get("JUDGE_MODEL", "haiku"),
-                            "--allowedTools", "Read,Write", "--permission-mode", "acceptEdits"], cwd=work, env=env,
+            subprocess.run([cl, "-p", BRIEF, "--model", os.environ.get("JUDGE_MODEL", "haiku")] + (["--effort", EFFORT] if EFFORT else []) +
+                           ["--allowedTools", "Read,Write", "--permission-mode", "acceptEdits"], cwd=work, env=env,
                            stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, timeout=3600)
     elif JUDGE == "codex":  # a cheaper judge, its verdicts kept apart (judge_work_codex): compare only within one judge
         codex = shutil.which("codex") or shutil.which("codex.cmd")

@@ -686,6 +686,8 @@ class Villager:
                 t = self.task(obj["id"])
                 pay = t["reward"].get("coin", 0)
                 why = "".join(self.job_rate(i) for i in t["requires"])
+                if why and re.search(r"\b(?:why|how come|differ\w*|but only|otherwise)\b", line.lower()):
+                    return "they ask why the prices differ" + why  # the true why, as the old routing answered it
                 self.say_fact("It's %d coins when you've brought %s." % (pay, self.items_text(t["requires"])),
                               PAY="%d coins" % pay, THING=self.items_text(t["requires"]))
                 return ("they ask about the job: bring you %s, and you pay %d coins when they do; say it plainly%s%s" % (
@@ -710,9 +712,11 @@ class Villager:
         if does == "new":
             k = a.get("kind")
             if k in ("buy", "sell"):
-                if not item:
+                if not item and not (a.get("thing") or "").strip():
                     return "they want to %s something, but it isn't clear what: ask what" % k
-                return self.trade(k, content, line, coins)
+                # a thing not in the game goes through trade too, which says plainly you don't have it; a question
+                # about it is a price ask ("two herbs, what do you want for them?"), as the old routing read it
+                return self.trade("price" if QUESTION.search(line) and k == "buy" else k, content, line, coins)
             if k == "work":
                 return self.offer_job()
             if k == "gift":
@@ -2502,7 +2506,7 @@ class Villager:
         if v.open_reading and not button:
             try:
                 import dialogue_state
-                items, acts = dialogue_state.read_acts(self, line, v.understand_model)
+                items, acts = dialogue_state.read_acts(self, line, os.environ.get("VILLAGE_READER") or v.understand_model)  # a reading-only model (village-reader2), if set
                 self.acts = (items, acts)
                 note = self.decide_acts(items, acts, u, line)
             except Exception as e:  # the reading failed: the old routing, and say so in the record

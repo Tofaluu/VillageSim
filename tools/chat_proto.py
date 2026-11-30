@@ -837,6 +837,29 @@ class Villager:
             if keys:
                 return ("they ask what you remember about %s: you have nothing on it. Say plainly you don't remember; "
                         "never make something up" % " ".join(sorted(keys)))
+        # a thing asked after that the game doesn't have ("do you have oak staves?", "could you make barrel hoops?"),
+        # read as no request at all: with no note the model made up stock and orders (bake-off attribution 11-30)
+        m_ = re.search(r"\b(?:do|does|can|could|would|will|d'?you)\s+(?:you|u|ya)\s+(?:also\s+)?(?:have|sell|make|carry|stock|forge|"
+                       r"craft|got|do|mend|fix)\s+(?:me\s+)?(?:any\s+|some\s+|a\s+|an\s+|the\s+|\d+\s+|\w+\s+(?=\w+\s*(?:\?|,|\.|$)))?"
+                       r"([a-z][a-z' -]{2,30}?)\s*(?:\?|,|\.|\bfor\b|\bor\b|\byes\b|$)", line.lower())
+        personal = r"\b(?:family|wife|husband|son|daughter|kids?|children|brother|sister|mother|father|friends?|pets?|dog|cat|" \
+                   r"home|house|room|bed|place|time|minute|moment|idea|advice|news|plans?|questions?|name|work|job|jobs|" \
+                   r"help|apprentice|hobby|hobbies|dreams?|regrets?|wish|worries|worry|anything|something|it|that|this|them)\b"
+        goodsy = m_ and (not re.search(r"\b(?:have|got)\b", m_.group(0)) or re.search(r"\b(?:any|some)\s+" + re.escape(m_.group(1)), line.lower())
+                         or m_.group(1).strip().endswith("s"))
+        if m_ and goodsy and QUESTION.search(line) and not item_said and not self.v.world.person_in(m_.group(1)) \
+                and not re.search(personal, m_.group(1)):
+            thing = m_.group(1).strip()
+            return ("they ask about %s: that isn't something you have, make or do for anyone, and you won't get it for "
+                    "them: say so plainly, in your own way; promise nothing, and name no price for it" % thing)
+        # what you sell or buy, asked outright, when the reading made nothing of it ("What do you sell?" after another
+        # line had gone without a note, and the elder answered "Hm. Let me think on that.", 11-30)
+        if QUESTION.search(line) and re.search(r"\bwhat (?:do|d'?you|would) (?:you|u|ya) (?:sell|have for sale|have to sell|got for sale|buy|pay for|trade)\b|"
+                                                r"\bwhat(?:'s| is) for sale\b|\bwhat (?:wares|goods)\b", line.lower()):
+            if re.search(r"\b(?:buy|pay for)\b", line.lower()) and self.buys:
+                return self.trade("sell", "", line)
+            if self.sells:
+                return self.trade("buy", "", line)
         strangers = self.strangers(line + " " + u["meaning"])
         if strangers and u["kind"] in ("statement", "answer", "question"):
             return ("they talk about %s: you have never met or seen %s; you know only what they tell you"
@@ -1426,6 +1449,14 @@ class Villager:
     def trade(self, rt, content, line, asked=None):
         item, qty = self.find_item(content, line)
         if not item:
+            # a thing named that the game doesn't have ("do you have oak staves?", "could you make barrel hoops?"):
+            # said plainly, and nothing promised; with only the wares list as the note, the model made up stock and
+            # orders ("half now, half later", hoops "coming along": bake-off fault attribution 11-30)
+            thing = re.sub(r"^\W*(?:some|any|a|an|the|a few|two|three|\d+)\s+", "", (content or "").strip(" .?!"), flags=re.I)
+            generic = {"something", "anything", "stuff", "goods", "wares", "things", "what", "it", "them", "that", "this", ""}
+            if thing.lower() not in generic and len(thing) >= 3 and not re.search(r"\b(?:coin|coins|price|deal)\b", thing, re.I):
+                return ("they ask about %s: that isn't something you have, make or do for anyone, and you won't get it "
+                        "for them: say so plainly, in your own way; promise nothing, and name no price for it" % thing)
             if rt in ("buy", "price") and self.sells:
                 wares = "; ".join("%s for %d coins each" % (self.cat[i]["name"], self.price(i)) for i in self.sells
                                   if i in self.cat and self.st["stock"].get(i, 0) > 0)

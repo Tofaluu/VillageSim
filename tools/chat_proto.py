@@ -15,6 +15,7 @@ runs. The system (docs/CONVERSATION_FEEL.md, "The system: memory and requests"),
     python tools/chat_proto.py blacksmith --script tools/feel_scripts/garrick_1126.txt --fresh --debug
 """
 import argparse
+import datetime
 import hashlib
 import json
 import os
@@ -2669,6 +2670,23 @@ class Villager:
                      # (blanks unfilled); none when the game rewrote the reply (rescued, cut, or its own sentences)
                      "train": self.train_record(reply), "rewrote": self.rewrote}
         v.save()
+        # Blind rounds can be sorted by cause from the log, without a replay.
+        if os.environ.get("VILLAGE_TURN_LOG", "1") != "0" and os.path.abspath(STATE) != os.path.abspath(os.path.join(ROOT, "Saved", "proto", "village.json")):
+            try:
+                reading = getattr(self, "acts", None)
+                is_reading = isinstance(reading, tuple) and len(reading) == 2
+                open_items = [entry[0] for entry in reading[0] if isinstance(entry, (list, tuple)) and entry] if is_reading and isinstance(reading[0], list) else None
+                acts = ([{key: act.get(key) for key in ("does", "item", "kind", "thing", "qty", "coins")} for act in reading[1]]
+                        if is_reading and isinstance(reading[1], list) else None)
+                turn = {"t": datetime.datetime.now().astimezone().isoformat(), "day": v.day,
+                        "period": PERIODS[v.period], "villager": self.name, "button": button, "line": line,
+                        "acts": acts, "open": open_items, "note": self.last_note, "moved": self.moved,
+                        "received": self.received, "gave": self.gave, "reply": reply,
+                        "inv": dict(v.state.get("inv", {}))}
+                with open(os.path.join(os.path.dirname(os.path.abspath(STATE)), "turns.jsonl"), "a", encoding="utf-8") as log:
+                    log.write(json.dumps(turn, ensure_ascii=False) + "\n")
+            except Exception:
+                pass
         return reply
 
     def to_player(self, text):

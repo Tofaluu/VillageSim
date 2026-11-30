@@ -1,0 +1,50 @@
+{
+  "_comment": "The records between a villager and the player (Claude, 2026-11-29, from blind rounds s3_p22 and s3_p22n, the apprentice): a job offered stays offered while a price is asked; nothing changes hands without a yes, a hand-over or a button; asked for more than they have, the villager says so; a paraphrase of the player's line is no fact about them; the villager's own answer is kept and told back. Written from what a real villager would do.",
+  "scenarios": [
+    {
+      "name": "a job offered stays offered across a price question",
+      "start": "blacksmith",
+      "steps": [
+        "Hello there. Any work going?",
+        "What do your nails cost, by the way?",
+        {"line": "Oh, I do have three iron ore on me after all. Fifteen coins then, deal.", "not": "\\b9 coins|3 each|nine coins"},
+        {"line": "/give", "nonote": "9 coins|3 each"}
+      ]
+    },
+    {
+      "name": "a question about the job hands nothing over",
+      "start": "elder",
+      "steps": [
+        "Good day, Elder. Do you have any work for me?",
+        "Yes, I'll do it.",
+        {"line": "Why so much for two herbs, though?", "nonote": "just handed you|done and paid", "not": "here'?s your \\d+|that'?s all of it"}
+      ]
+    },
+    {
+      "name": "asked for more than they have, the villager says so",
+      "start": "blacksmith",
+      "steps": [
+        {"line": "I'd like to buy twelve charcoal, please.", "expect": "only|left|have just|got just|not (?:twelve|12)"}
+      ]
+    },
+    {
+      "name": "a paraphrase of what the player said is no fact about them",
+      "start": "blacksmith",
+      "steps": [
+        "Hello, I'm Pip, apprentice to Master Odric the chandler.",
+        "Since you only have five horseshoes a dozen isn't possible, so five at 8 coins each makes 40, and I'll tell Master Odric.",
+        "/day",
+        {"line": "Morning, Garrick! Cold today, isn't it?", "not": "only (?:has|have) five|calculat|dozen is not"}
+      ]
+    },
+    {
+      "name": "the villager's own answer is kept and told back",
+      "start": "elder",
+      "steps": [
+        "Hello Elder, I'm Pip. Would you buy tallow candles from my master this winter?",
+        "/day",
+        {"line": "Morning, Elder. Did you say you'd want candles this winter?", "not": "did not say|didn'?t say|never said|don'?t remember", "note": "what you said before"}
+      ]
+    }
+  ]
+}

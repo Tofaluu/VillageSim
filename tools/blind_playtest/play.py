@@ -94,7 +94,10 @@ if __name__ == "__main__":
         else:
             sys.exit("the game did not start")
     elif cmd == "say":
-        print(send(" ".join(sys.argv[2:])))
+        # Git Bash turns a lone "/inv" into "C:/Program Files/Git/inv" (s3_p22n: Garrick heard a path): undone here
+        import re as _re
+        args = [_re.sub(r"^[A-Za-z]:[/\\](?:Program Files[/\\])?Git(?:[/\\]usr)?(?=[/\\])", "", a) for a in sys.argv[2:]]
+        print(send(" ".join(args)))
     elif cmd == "stop":
         print(send("__stop__"))
     else:

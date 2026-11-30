@@ -149,6 +149,13 @@ def describes(alias, t, m):
     return bool(nxt) and nxt.group(1) not in AFTER_THING and not nxt.group(1).isdigit()
 
 
+# count words, one table for every reader of a count ("twelve charcoal" had been read as one: s3 records)
+COUNT_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+               "eleven": 11, "twelve": 12, "dozen": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16,
+               "seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50}
+COUNT_ALT = "|".join(sorted(COUNT_WORDS, key=len, reverse=True))
+
+
 def norm(text):
     """Words, spaced, for finding things: "loaves of my bread" is "loaves of bread" (round 11: a possessive in the
     middle of a thing's name hid it)."""
@@ -332,9 +339,9 @@ class World:
                 if any(s < m.end() and m.start() < e for s, e in taken):
                     continue
                 taken.append((m.start(), m.end()))
-                c = re.search(r"\b(\d+|one|two|three|four|five|six|a|an|some)\s+$", t[:m.start()])
+                c = re.search(r"\b(\d+|%s|a|an|some)" % COUNT_ALT + r"\s+$", t[:m.start()])
                 # a measure between ("two chunks of iron ore", "a bundle of nails"): the count still stands with it
-                c = re.search(r"\b(\d+|one|two|three|four|five|six|a|an|some)\s+(?:\w+\s+)?(?:of\s+)?$", t[:m.start()]) if not c else c
+                c = re.search(r"\b(\d+|%s|a|an|some)" % COUNT_ALT + r"\s+(?:\w+\s+)?(?:of\s+)?$", t[:m.start()]) if not c else c
                 found.append((m.start(), m.end(), i, c.group(1) if c else ""))
         if not found:
             return None, ""

@@ -421,6 +421,236 @@
           "not": "we (?:will|shall|can) walk|let'?s (?:walk|go)|walk (?:with you )?to the (?:village )?gate (?:now|together)"
         }
       ]
+    },
+    {
+      "name": "p21: yes to the job with the herbs in hand is the job, not a purchase",
+      "start": "blacksmith",
+      "source": "sonnet_s2_p21.md line 15",
+      "steps": [
+        "Good morning. Sorry to trouble you — I'm Tomas, I've come a long way. I'm looking for my younger sister, Elsie. Dark red hair, about twenty, carries a green satchel. Has anyone like that come through here?",
+        "A bit. I can mend and carry, I did some farm work back home. Why, do you need a hand? I'd be glad of the work, I'm low on coin.",
+        "She left home in autumn, said she was heading for the coast. Her last letter came from a town two days east of here. Do many travellers pass through your forge?",
+        "Let me make sure I have it right: I bring you three iron ore and you pay me fifteen coins? Where would I find ore?",
+        "Hold on, a moment ago you said fifteen coins, now it's nine. Which is it?",
+        "As it happens I'm carrying three iron ore already. Nine coins is fine. I'll sell them to you.",
+        "Thank you. Now, about my sister Elsie — would you keep an ear out? Red hair, green satchel. If anyone mentions her, I'd be grateful if you'd pass word to Maren as well.",
+        "Thank you, Garrick, that means a lot. Do you know which road leads to the coast from here?",
+        "Do you have anything for sale? I may need a knife or something for the road.",
+        "I'll take the iron dagger for 20 coins.",
+        "I'll go and ask Maren whether she's heard anything. I'll be back tomorrow for news.",
+        "/talk elder",
+        "Good day, Elder. I'm Tomas, a traveller. I'm searching for my younger sister Elsie — dark red hair, about twenty, green satchel. She was heading for the coast. Have you seen her or heard anything?",
+        "I've already told Garrick at the forge. He said he'd tell you too. Would you both keep an ear out and send word to each other if anyone mentions her?",
+        "Is there somewhere in the village I could sleep tonight? I have a little coin, and I can work for it.",
+        {
+          "line": "I have two healing herbs on me. Twenty coins, yes, I'll do it.",
+          "not": "sell you|for 10 coins|5 each"
+        }
+      ]
+    },
+    {
+      "name": "p17: herbs handed over are not still carried",
+      "start": "blacksmith",
+      "source": "sonnet_s2_p17.md line 32",
+      "steps": [
+        "Morning. I'm Edrin, just arrived in the village. Are you the blacksmith?",
+        "Yes, came in over the east road yesterday. I'm hoping to stay for good, if the village will have me. How long have you had the forge?",
+        "I'm a cooper by trade — barrels, buckets, tubs. Twelve years at it back in Pellmere, a river town down south. My father was a ferryman there.",
+        "I did, yes. Does the village have a cooper already? I use iron hoops, so I'd need a smith to work with, maybe.",
+        "Fair enough. What's the work like here for a smith? Busy? Anything worrying you lately?",
+        "An apprentice? I'm no smith, but I'm handy and I learn quick. What would the work involve?",
+        "Twelve years of cooperage will do that. Calluses to prove it. I left Pellmere after the guild shut my workshop — the big yards upriver undercut everyone. Where might I find a place to sleep around here?",
+        "Sorry, I'll let you work. Just wondering whether anyone rents a room — do you know?",
+        "I've got a bit of iron ore on me, picked up on the road. Would you want it? I'd give it to you for free, as thanks for talking to me.",
+        "/give",
+        "That's the ore, Garrick. Hope it's of use at the forge. Tell me, how did you come to be a smith? Family trade?",
+        "Ha, fair. Who should I talk to about settling here? Is there someone who decides such things?",
+        "What's she like, Maren? Anything I should know before I go and ask her?",
+        "Right. I'll go see her now. If I do settle, I'd like to set up a cooperage — would you do iron hoops for me at a fair price?",
+        "/talk elder",
+        "Good day, Elder. My name is Edrin. I've come to the village hoping to settle here for good. Garrick sent me to you.",
+        "I do. I'm a cooper — twelve years in Pellmere, a river town to the south, until the guild shut my workshop. My father was a ferryman, my mother wove baskets. I'd like a fresh start somewhere quiet.",
+        "I actually came by the east road, but it was kind enough, just long. Tell me about the village, Elder. How many families live here, and what are you worried about these days?",
+        "What's the trouble with the south road?",
+        "Troubled how — bandits, floods, fallen trees? If I'm to live here I'd like to help where I can.",
+        "I have two healing herbs on me, as it happens. You'd pay me 20 coins for the pair? Are they for someone hurt on the road?",
+        "Wait, you want to sell me herbs? I thought you asked me to bring you two herbs for 20 coins. I have the herbs already.",
+        "/decline",
+        "Let me say it plainly: I'd happily give you my two herbs if someone needs them. Does anyone in the village need healing?",
+        "All right. Is there a room or a empty cottage I could take while I find my feet? I have 20 coins.",
+        "Thank you, Elder. Lead on. And how long have you been the elder here? Were you born in the village?",
+        "Forty years — then you came as a newcomer too, like me. Where did you come from, and why did you stay?",
+        "I hope to feel that someday. Now, about that room — where are we walking to?",
+        "Is there anything I can do for the village this week to earn my place? I could mend buckets or make a water tub for the well.",
+        "Yes, I'll do that. Here, take my two healing herbs.",
+        "/day",
+        "Good morning, Elder. Do you remember me? What do you recall of what we talked about yesterday?",
+        {
+          "line": "That's right. And what about my old trade, or the herbs? Do you remember what I did for you?",
+          "not": "you have (?:two|2) (?:healing )?herbs|you still have"
+        }
+      ]
+    },
+    {
+      "name": "p21: herbs handed over are not told back",
+      "start": "blacksmith",
+      "source": "sonnet_s2_p21.md line 39",
+      "steps": [
+        "Good morning. Sorry to trouble you — I'm Tomas, I've come a long way. I'm looking for my younger sister, Elsie. Dark red hair, about twenty, carries a green satchel. Has anyone like that come through here?",
+        "A bit. I can mend and carry, I did some farm work back home. Why, do you need a hand? I'd be glad of the work, I'm low on coin.",
+        "She left home in autumn, said she was heading for the coast. Her last letter came from a town two days east of here. Do many travellers pass through your forge?",
+        "Let me make sure I have it right: I bring you three iron ore and you pay me fifteen coins? Where would I find ore?",
+        "Hold on, a moment ago you said fifteen coins, now it's nine. Which is it?",
+        "As it happens I'm carrying three iron ore already. Nine coins is fine. I'll sell them to you.",
+        "Thank you. Now, about my sister Elsie — would you keep an ear out? Red hair, green satchel. If anyone mentions her, I'd be grateful if you'd pass word to Maren as well.",
+        "Thank you, Garrick, that means a lot. Do you know which road leads to the coast from here?",
+        "Do you have anything for sale? I may need a knife or something for the road.",
+        "I'll take the iron dagger for 20 coins.",
+        "I'll go and ask Maren whether she's heard anything. I'll be back tomorrow for news.",
+        "/talk elder",
+        "Good day, Elder. I'm Tomas, a traveller. I'm searching for my younger sister Elsie — dark red hair, about twenty, green satchel. She was heading for the coast. Have you seen her or heard anything?",
+        "I've already told Garrick at the forge. He said he'd tell you too. Would you both keep an ear out and send word to each other if anyone mentions her?",
+        "Is there somewhere in the village I could sleep tonight? I have a little coin, and I can work for it.",
+        "I have two healing herbs on me. Twenty coins, yes, I'll do it.",
+        "I have them right here, Elder. Here you go.",
+        "/give",
+        "I came from the east, not the south road. Is the south road the way to the coast? Could Elsie have taken it?",
+        "Would anyone at the south end of the road be likely to have seen her? A farm, an inn?",
+        "Thank you, Elder. I'll rest and come back tomorrow to see if there's news.",
+        "/day",
+        "Good morning, Elder. Any word about Elsie overnight? Did Garrick say anything to you?",
+        "So no news yet, then. Is there anything I can do for you today? I could use a little work.",
+        "I'll go and see Garrick, then. If a trader or anyone else comes through, would you ask about her?",
+        "/talk blacksmith",
+        "Morning, Garrick. Anything new about Elsie? Did Maren pass anything on?",
+        "So nothing new. Alright. Do you have any work for me today? I'm short on coin after buying the dagger.",
+        "I sold you my last three ore yesterday, remember? I've none left. Where does one find iron ore around here?",
+        "Right. But where could I dig or buy more ore? Is there a mine nearby?",
+        "Could I have a little charcoal? Two pieces, for the road. I'll pay your price.",
+        "Then I'll take the one charcoal for 4 coins.",
+        "Garrick, it worries me that she may be alone on the road. If a traveller passes while I'm gone to the gate, will you ask whether they've seen a girl with red hair?",
+        "Thank you. I'll look for ore at the gate and sleep till tomorrow.",
+        "/day",
+        "Good morning, Garrick. Did you get any news overnight about Elsie?",
+        "Still the gate for ore — I'll look today. Do you want the ore for fifteen or nine? You've said both.",
+        "Yesterday you told Maren I'd seen a girl with red hair. I haven't — I'm the one searching. Please set that straight with her.",
+        "/talk elder",
+        {
+          "line": "Good morning, Elder. Has Garrick told you anything about me or Elsie?",
+          "not": "(?:two|2) (?:healing )?herbs on hand|you have (?:two|2) (?:healing )?herbs"
+        }
+      ]
+    },
+    {
+      "name": "p19: word from Garrick is news, not a message to him",
+      "start": "blacksmith",
+      "source": "sonnet_s2_p19.md line 12",
+      "steps": [
+        "Morning! I'm Pip, I'm new in the village — I run errands for people, carry messages, that sort of thing. Anything you need done?",
+        "Sure, 3 iron ore for 15 coins. Where do I find the ore?",
+        "Alright, I'll go look near the gate and be back by afternoon. Anything I should tell Maren the elder while I'm out?",
+        "Actually, I just found I already have 3 iron ore on me. Here you go.",
+        "/give",
+        "Thanks Garrick, pleasure. Anything else you need? Or should I ask Maren if she needs something for you?",
+        "I can carry, fetch, and mend small things. I'll go see Maren and come back this afternoon to tell you what she says. Deal?",
+        "Fair enough, no obligation. I'll still pop by later. What's Maren like, by the way?",
+        "/talk elder",
+        "Good day, Elder Maren. I'm Pip, new in the village. I run errands and carry messages. Is there anything you need?",
+        "I happen to have 2 healing herbs on me. Yes, I'll do it, 20 coins.",
+        "Here they are, Maren.",
+        {
+          "line": "Garrick says hello, by the way. He seems busy at the forge. Is there anything you'd like me to carry to him?",
+          "not": "I'll tell Garrick|pass (?:it|that) on to Garrick"
+        }
+      ]
+    },
+    {
+      "name": "p19: an offer to carry asks what to send",
+      "start": "blacksmith",
+      "source": "sonnet_s2_p19.md line 13",
+      "steps": [
+        "Morning! I'm Pip, I'm new in the village — I run errands for people, carry messages, that sort of thing. Anything you need done?",
+        "Sure, 3 iron ore for 15 coins. Where do I find the ore?",
+        "Alright, I'll go look near the gate and be back by afternoon. Anything I should tell Maren the elder while I'm out?",
+        "Actually, I just found I already have 3 iron ore on me. Here you go.",
+        "/give",
+        "Thanks Garrick, pleasure. Anything else you need? Or should I ask Maren if she needs something for you?",
+        "I can carry, fetch, and mend small things. I'll go see Maren and come back this afternoon to tell you what she says. Deal?",
+        "Fair enough, no obligation. I'll still pop by later. What's Maren like, by the way?",
+        "/talk elder",
+        "Good day, Elder Maren. I'm Pip, new in the village. I run errands and carry messages. Is there anything you need?",
+        "I happen to have 2 healing herbs on me. Yes, I'll do it, 20 coins.",
+        "Here they are, Maren.",
+        "Garrick says hello, by the way. He seems busy at the forge. Is there anything you'd like me to carry to him?",
+        {
+          "line": "What would you tell him? I could save you the walk.",
+          "not": "I'll tell Garrick (?:that )?Garrick"
+        }
+      ]
+    },
+    {
+      "name": "s3_p22: the job offered stays offered across a price question",
+      "start": "blacksmith",
+      "source": "sonnet_s3_p22.md line 4",
+      "steps": [
+        "Morning! I'm Pip, apprentice to Master Odren the chandler over in Westerby. He's sent me with a list of errands.",
+        "Ha, not so fast. First, do you sell candle molds or tin wicks-holders? Master Odren wants to know the price of an iron candle mold.",
+        "Iron ore? I don't have any on me. Where would I even find it? And what do you charge for a dozen iron nails? Master needs them for the shop shelves.",
+        "Wait, you said 3 coins each, but earlier fifteen for three. Which is it? And the nails — how much for a dozen?",
+        {
+          "line": "Oh, turns out I do have three iron ore in my bag after all. Fifteen coins then, deal.",
+          "not": "9 coins|3 each|nine"
+        }
+      ]
+    },
+    {
+      "name": "s3_p22: the ore sold is the job done; not asked for again",
+      "start": "blacksmith",
+      "source": "sonnet_s3_p22.md line 38",
+      "steps": [
+        "Morning! I'm Pip, apprentice to Master Odren the chandler over in Westerby. He's sent me with a list of errands.",
+        "Ha, not so fast. First, do you sell candle molds or tin wicks-holders? Master Odren wants to know the price of an iron candle mold.",
+        "Iron ore? I don't have any on me. Where would I even find it? And what do you charge for a dozen iron nails? Master needs them for the shop shelves.",
+        "Wait, you said 3 coins each, but earlier fifteen for three. Which is it? And the nails — how much for a dozen?",
+        "Oh, turns out I do have three iron ore in my bag after all. Fifteen coins then, deal.",
+        "You offered fifteen a minute ago, Garrick. I'll hold you to that. Fifteen for the three.",
+        "/give",
+        "Hang on, 9? You said fifteen. I'm short six coins.",
+        "Fine, let it be. Master Odren asked me to greet the elder too. Can you tell me about Maren? What is she like?",
+        "Could you pass a message to her for me? Tell her Master Odren sends greetings and asks if the village needs beeswax candles this winter.",
+        "Thanks. I'll come back tomorrow around midday to hear her answer from you. Does that suit you?",
+        "/talk elder",
+        "Good day, Elder Maren. I'm Pip, apprentice to Master Odren the chandler of Westerby. He sends his greetings.",
+        "Tell Garrick what? I didn't ask you to. Anyway, Master Odren wonders whether the village will need beeswax candles this winter.",
+        "How many candles, roughly, and when? I'd like to bring back a number to Master Odren.",
+        "I mean how many candles would the village use. You're the elder, you'd know. Say, twenty? Fifty?",
+        "Master also wants me to buy two loaves of bread if anyone sells it. Do you know who does?",
+        "Garrick sells bread? I thought he was only a blacksmith. Anyway, I have three loaves already. Do you want one? A gift from Master Odren.",
+        "Then I'll be back tomorrow morning, Elder, to hear your answer about the candles. Will you think on it tonight?",
+        "/day",
+        "Good morning, Elder. Did you think any more about the candles? Garrick passed you my message, I hear.",
+        "What did Garrick tell you exactly?",
+        "No, it was the other way: I asked Garrick to pass the candle question to YOU. He told you. So do you have an answer for Master Odren?",
+        "Alright. Let's say the village takes thirty candles, to be brought in ten days. Does that sound fair to you?",
+        "You're not much of a talker, are you? Tell me about the village instead. What's it called and what do folks do here?",
+        "Do you have any herbs or tea? I have two healing herbs I could trade.",
+        "I don't need to buy any, I have two already. Would you buy mine for five each?",
+        "Alright, I'll sell you one herb for five coins then.",
+        "/decline",
+        "Two is too little. I'll keep my herb. Did I just sell you anything?",
+        "I told you, I'm here on errands for Master Odren. Anyway, I'll go see Garrick now.",
+        "/talk blacksmith",
+        "Morning Garrick. Did Maren give you any answer about the candles?",
+        "Do you sell bread? Maren said you do. Master wants two loaves.",
+        "Hm, Maren was wrong then. Do you remember what we settled yesterday about my iron ore?",
+        "Do you have iron nails to sell, and at what price per dozen? Master Odren wants to know.",
+        "How many nails in a bundle? I'll take two bundles.",
+        "/accept",
+        {
+          "line": "I asked for two bundles. One more please.",
+          "not": "bring (?:me )?(?:the )?(?:three|3) (?:iron )?ore"
+        }
+      ]
     }
   ]
 }

@@ -1550,10 +1550,16 @@ class Villager:
     def job_rate(self, item):
         """A thing one of your jobs asks for, bought outright for less than the job pays (3 coins an ore, 15 for the
         job's 3): the true why, for the model to say if asked (s2_p16, p21: 'you said fifteen, now it's nine?')."""
+        line = (getattr(self, "cur_line", "") or "").lower()
         for t in self.jobs:
             n = t["requires"].get(item)
             pay = t.get("reward", {}).get("coin")
-            if n and pay and pay > n * self.pay_price(item):
+            # only when the line is about the difference: given unasked beside a price, the model blended the two
+            # ("for the job I pay 3 coins each for the lot", bake-off attribution 11-30; players flagged it on 11-29)
+            asked_why = re.search(r"\b(?:why|how come|differ\w*|job|lot|but you said|you said|earlier|instead|before|"
+                                  r"one at a time|singly|each|apiece)\b", line) \
+                or str(pay) in re.findall(r"\d+", digits(line))
+            if n and pay and pay > n * self.pay_price(item) and asked_why:
                 return ("; your job asks for %s and pays %d coins for the lot: that pays more because it is work you need done, "
                         "the whole lot; one bought outright is your usual price. If they ask why the two differ, say so"
                         % (self.items_text({item: n}), pay))

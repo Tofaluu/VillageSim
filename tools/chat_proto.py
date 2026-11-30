@@ -613,6 +613,130 @@ class Villager:
             return self.trade(rt, r["content"], line, self.asked_price(line))
         if rt == "give" and (HANDOVER.search(line) or GIFT_SIGN.search(line)):
             return self.typed_give(r["content"], line)
+        return self.decide_talk(u, line, r, rt, item_said)
+
+    def decide_acts(self, items, acts, u, line):
+        """Each act the reading found (dialogue_state), decided by the game's own handlers, in the line's order; the
+        notes joined as the old routing joined a line's parts. A deal moves only through these handlers, which hold
+        it to may_move (a plain yes, a hand-over or a button)."""
+        st = self.st
+        notes, touched = [], False
+        for a in acts[:3]:
+            rec = items[a["item"] - 1][1] if a.get("item") else None
+            touched |= bool(rec and rec[0] == "quote")
+            n = self.act_note(a, rec, u, line)
+            if n and n not in notes:
+                notes.append(n)
+        o = st.get("offer")
+        if o and not touched and o["type"] in ("buy", "sell"):  # a quote nobody answers lapses after three lines
+            o["idle"] = o.get("idle", 0) + 1
+            if o["idle"] >= 3:
+                st["offer"] = None
+        return "; and also: ".join(notes)
+
+    def act_note(self, a, rec, u, line):
+        st, mem, day, w = self.st, self.mem, self.v.day, self.v.world
+        kind, obj = rec if rec else (None, None)
+        does = a["does"]
+        item = w.item_in(a.get("thing") or "")[0] or w.item_in(line)[0]
+        nm = self.cat[item]["name"] if item else ""
+        qty = a.get("qty")
+        content = ("%d %s" % (qty, nm) if qty else nm) if item else (a.get("thing") or "")
+        coins = a.get("coins")
+        none_r = {"type": "none", "target": "", "content": ""}
+        if does == "yes":
+            if kind == "quote":
+                st["offer"] = obj
+                return self.trade_done(obj)
+            if kind == "job_offer":
+                t = self.task(obj["id"])
+                st["job"] = {"id": obj["id"], "status": "accepted", "day": day}
+                mem.add_episode("agreed_job", "The traveller agreed to bring you %s." % obj["want"], day)
+                st["job_offer"] = None
+                if (st.get("offer") or {}).get("type") == "job":
+                    st["offer"] = None
+                if all(self.v.inv.get(i, 0) >= n for i, n in t["requires"].items()):
+                    return ("they said yes to your job and have %s on them: thank them and ask them to hand them over; "
+                            "you pay %d coins when they do (nothing has changed hands yet)" % (self.items_text(t["requires"]), t["reward"].get("coin", 0)))
+                return "they said yes to your job: thank them and say plainly what to bring you (%s)" % obj["want"]
+            if kind == "gift":
+                return self.give()
+        if does == "no":
+            if kind == "quote":
+                st["offer"] = None
+                self.declined = obj
+                nm_ = self.cat[obj["item"]]["name"]
+                keep = ("they keep their coins, and you keep your %s" % nm_) if obj["type"] == "buy" else \
+                    ("they keep their %s, and you keep your coins" % nm_)
+                return "they don't want the deal after all: fine; nothing changes hands (%s)" % keep
+            if kind == "job_offer":
+                st["job_offer"] = None
+                if (st.get("offer") or {}).get("type") == "job":
+                    st["offer"] = None
+                mem.add_episode("declined_job", "The traveller turned down your job (%s)." % obj["want"], day)
+                return ("they said no to your job: that is fine with you; let it go (don't ask again, and don't tell them "
+                        "to do it anyway)")
+        if does == "ask":
+            if kind == "quote":
+                terms = (self.items_text({obj["item"]: obj["qty"]}), self.price_text(obj))
+                self.say_fact("It's %s for %s. Do we have a deal?" % terms, THING=terms[0], PRICE=terms[1])
+                return ("they ask about the deal on the table: you offered %s. Say the terms plainly and ask if they "
+                        "agree; nothing has changed hands" % obj["text"])
+            if kind in ("job_offer", "job"):
+                t = self.task(obj["id"])
+                pay = t["reward"].get("coin", 0)
+                why = "".join(self.job_rate(i) for i in t["requires"])
+                self.say_fact("It's %d coins when you've brought %s." % (pay, self.items_text(t["requires"])),
+                              PAY="%d coins" % pay, THING=self.items_text(t["requires"]))
+                return ("they ask about the job: bring you %s, and you pay %d coins when they do; say it plainly%s%s" % (
+                    self.items_text(t["requires"]), pay, why, "" if kind == "job" else ", and ask if they'll do it"))
+        if does == "counter":
+            if kind == "quote":
+                direction = "buy" if obj["type"] == "buy" else "sell"
+                thing = nm or self.cat[obj["item"]]["name"]
+                return self.trade(direction, "%d %s" % (qty or obj["qty"], thing), line, coins)
+            if kind in ("job_offer", "job"):
+                t = self.task(obj["id"])
+                pay = t["reward"].get("coin", 0)
+                return ("they want %s coins for your job's %s instead of the %d you pay. The pay is %d: say so plainly%s; "
+                        "they can still do it. Nothing has changed hands" % (
+                            coins if coins is not None else "other", self.items_text(t["requires"]), pay, pay,
+                            "".join(self.job_rate(i) for i in t["requires"])))
+        if does == "hand_over":
+            return self.give(item if item in self.job_items() else None)
+        if does == "cancel":
+            return self.past_dealings(line) + ("; a deal done stays done (you don't take things back or give coins back): "
+                                               "say so kindly, and say plainly what really happened")
+        if does == "new":
+            k = a.get("kind")
+            if k in ("buy", "sell"):
+                if not item:
+                    return "they want to %s something, but it isn't clear what: ask what" % k
+                return self.trade(k, content, line, coins)
+            if k == "work":
+                return self.offer_job()
+            if k == "gift":
+                return self.typed_give(content or u["request"].get("content", ""), line)
+            if k == "message":
+                r = u["request"] if u["request"]["type"] == "pass_message" else None
+                if not r:
+                    who = w.person_in(line, exclude=self.vid)
+                    r = {"type": "pass_message", "target": w.name(who) if who else "", "content": ""}
+                return self.decide_talk(u, line, r, "pass_message", item)
+            if k == "plan":
+                place = next((p_["names"][0] for p_ in self.v.life["places"].values() if p_.get("names")
+                              and any(n_ in line.lower() for n_ in p_["names"])), "here")
+                r = u["request"] if u["request"]["type"] == "accompany" else {"type": "accompany", "target": place, "content": ""}
+                return self.decide_talk(u, line, r, "accompany", item)
+        if does == "ask_past" and item and "deals" not in (u.get("recall") or []):
+            u.setdefault("recall", []).append("deals")  # answered from the records in other_parts
+        return self.decide_talk(u, line, none_r, "none", item)
+
+    def decide_talk(self, u, line, r, rt, item_said):
+        """The rest of a line's decision once no deal is in it: a message, a secret, a plan, a question about the past
+        or the other villager, a greeting or goodbye. Split from decide (2026-11-30) so the open-record reading
+        (dialogue_state) can hand a line's non-deal acts here, unchanged."""
+        day, mem = self.v.day, self.mem
         if rt in ("pass_message", "keep_secret") and SECRET_SIGN.search(line) and re.search(r"\b(?:tell|let|pass|message)\b", line[:SECRET_SIGN.search(line).start()].lower()):
             # one line, two asks: "tell Maren X. Also, just between us, Y": the message is only what comes before the
             # secret, and the secret is kept (never passed on as the message)
@@ -2299,7 +2423,18 @@ class Villager:
                 pr["state"], pr["done_day"], pr["done_period"] = "kept", v.day, v.period
                 kept_now.append(pr)
         added = self.remember(u, line) if not button else []
-        note = self.decide(u, line, button)
+        self.acts = None
+        if v.open_reading and not button:
+            try:
+                import dialogue_state
+                items, acts = dialogue_state.read_acts(self, line, v.understand_model)
+                self.acts = (items, acts)
+                note = self.decide_acts(items, acts, u, line)
+            except Exception as e:  # the reading failed: the old routing, and say so in the record
+                self.acts = ("failed", repr(e)[:200])
+                note = self.decide(u, line, button)
+        else:
+            note = self.decide(u, line, button)
         if kept_now and not button:
             met = kept_now[-1]
             note = (note + "; and also: " if note else "") + ("they came to meet you as you'd agreed (%s): you're glad they came"
@@ -2987,8 +3122,12 @@ class Villager:
 
 class Village:
     def __init__(self, model, understand_model, fresh, claims=False, facts=True, drafts=False, diet=True, records=False, think=False, plans=True,
-                 full_memory=False):
+                 full_memory=False, open_reading=None):
         self.model, self.understand_model, self.claims, self.facts, self.drafts = model, understand_model, claims, facts, drafts
+        # open_reading (2026-11-30, docs/DIALOGUE_STATE.md): the line is read against the numbered open items
+        # (dialogue_state.read_acts) and each act decided by the game's own handlers, in place of the pattern routing
+        # in decide; off by default until paired blind rounds say otherwise. VILLAGE_OPEN_READING=1 turns it on.
+        self.open_reading = open_reading if open_reading is not None else os.environ.get("VILLAGE_OPEN_READING") == "1"
         # full_memory (owner, 2026-11-29, to measure): everything between you and this player is in the prompt every turn
         # (no diet, no scope filter), so remembering doesn't hang on the game seeing that a line asks about the past
         self.full_memory = full_memory

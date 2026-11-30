@@ -93,7 +93,10 @@ def render(items):
 def read_acts(vil, line, model):
     items = items_view(vil)
     talk = "\n".join('%s: "%s"' % (vil.name if who == "npc" else "Traveller", t) for who, t in vil.history[-4:])
-    user = ("%s\n" % talk if talk else "") + 'Traveller: "%s"\n->' % line
+    # the earlier talk is context only: given as one stream with the line, the reading read every line in it again
+    # ("greets Garrick", "asks about work" from two lines back), and the line's own yes was the fourth act, dropped
+    user = (("Earlier talk, for context only (already handled; do not read it again):\n%s\n\n" % talk) if talk else "") + \
+        'The one line to read now:\nTraveller: "%s"\n->' % line
     out = post({"model": model, "stream": False, "think": False, "keep_alive": "30m", "format": SCHEMA,
                 "options": {"temperature": 0, "num_predict": 400, "num_ctx": 4096},
                 "messages": [{"role": "system", "content": GUIDE.format(villager=vil.name, items=render(items))},

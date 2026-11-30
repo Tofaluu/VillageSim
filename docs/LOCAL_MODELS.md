@@ -100,6 +100,17 @@ misreads from the fault attribution, never tuned on).
 - Open: a larger held-out set (the 12 are few); whether Gemma's replies hold up given the right decision (the oracle);
   whether one model for both (Gemma ~8 GB, Qwen3 8B ~5.2 GB) fits beside the running game and replies fast enough.
 
+## CORRECTION (2026-11-30): the reading scores above were inflated
+
+The probe counted a case right when the expected acts were among those read, and ignored extra ones; and the reading
+re-read the earlier talk given as context (acts from two lines back, "asks about work", offering the job again). Both
+fixed (context marked as context only; any extra act that would change the game now fails the case). **Strict
+scores:** dev / held-out 1 / held-out 2 (held-out total of 72): Gemma 4 12B 16/20, 8/12, 31/60 (**54%**); Qwen3 8B
+15/20, 7/12, 33/60 (**56%**); Nemotron 14/20, 5/12, 24/60 (**40%**). The main failure is adding acts a line does not
+do (a plan in "perhaps another day", two plans in "I'll ask Maren and come back"), mostly on lines doing two things.
+So no local model reads hard lines well enough for the restructure as built; the ~82% / "80% confident" said on
+11-29/30 rested on the lenient scoring. Next measured step: a yes/no check of each game-changing act.
+
 ## The same decisions, another writer (2026-11-30)
 
 Two judged s2 sessions (p16, p17) replayed with Nemotron reading and Gemma 4 12B writing every reply, Sonnet judge,

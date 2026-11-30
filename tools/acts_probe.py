@@ -38,7 +38,10 @@ def matches(acts, items, want):
         if not hit:
             return False
         left.remove(hit)
-    return True
+    # strict (2026-11-30): an extra act that would change the game is a misreading too (the reading had re-read the
+    # earlier talk and added "asks about work", which offered the job again; lenient scoring hid it). Extra talk and
+    # past questions do no harm.
+    return not any(a["does"] not in ("talk", "ask_past") for a in left)
 
 
 def main():

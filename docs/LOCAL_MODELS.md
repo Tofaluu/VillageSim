@@ -53,6 +53,28 @@ reported). No controlled benchmark of these for 4-9B models was found.
 | Pointed vs open questions about the past | open 8/8 right; pointed about half flipped to priors | 11-27 |
 | Fine-tuning on own judged replies | more natural, not truer; small sets learn stories as facts | 11-28, 11-29 |
 
+## Fault attribution, 2026-11-29 (bake-off rounds, 81 blind-player wrongs, sorted by a Sonnet reader, Nemotron rounds checked by hand)
+
+Each wrong a blind player tagged, replayed with the game's decision at that line, sorted by where the system first
+went wrong (brief: `tools/attribute_brief.txt`; logs `$TEMP/attrib/*/claude_log.txt`, replays `Saved/eval/attrib/`):
+
+| Cause | Wrongs | Share |
+|---|---|---|
+| the line misread (deal direction, item, count, a job's yes as a sale, a haggle/refund/return as a new buy, news vs message, a plan read into "come back tomorrow") | 35 | 43% |
+| the record wrong or stale (a quote replacing the job, a reversed deal stored then accepted, a plan not corrected, false facts about the player: "Right" as a name, "my master" as family) | 15 | 19% |
+| the decision right, the reply said it wrong ("Pip's master will visit" -> "you will visit") | 14 | 17% |
+| no game decision on the point, the model's own words false (news the player told never recorded, then denied; invented plans) | 12 | 15% |
+| the relay between villagers | 3 | 4% |
+| not wrong | 2 | 2% |
+
+By domain, about 45 of 81 (55%) are about what is open between player and villager (deals and jobs ~33, messages
+~6, plans and recall ~6); about 5 are false facts stored about the player. Nemotron's own rounds (18 wrongs): misread
+4, state 5, said wrong 5, no note 3, relay 1 (fewer misreads than Qwen's 10 of 21). One of the 11-29 patches misfired
+(a request to pass a message read as news). **What this says:** the open-items restructure is the largest single
+lever (about half the wrongs, and the deals that cap a score at 4), but alone it cannot reach 8: about a third are on
+the reply side (said wrong, no note), which needs a check of each reply against the decision and recording what the
+player tells a villager.
+
 ## Still to measure before the restructure (planned 11-29)
 
 1. **Fault attribution:** every blind-player wrong of the 11-29 rounds, by cause (line misread / open state lost /

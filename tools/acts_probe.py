@@ -47,6 +47,7 @@ def matches(acts, items, want):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default=cp.TIERS["16gb"])
+    ap.add_argument("--reader", help="a model that only reads (e.g. village-reader); the game's steps play on --model")
     ap.add_argument("--cases", default=os.path.join(ROOT, "tools", "acts_cases.json"))
     ap.add_argument("--only")
     ap.add_argument("--show", action="store_true")
@@ -68,7 +69,7 @@ def main():
             if s == "/meet":
                 cur.end_conversation(); v.meet(); continue
             cur.say(s)
-        items, acts = ds.read_acts(cur, c["line"], args.model)
+        items, acts = ds.read_acts(cur, c["line"], args.reader or args.model)
         good = matches(acts, items, c["expect"])
         if args.old:
             cur.say(c["line"])

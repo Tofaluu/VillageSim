@@ -1,0 +1,7 @@
+FROM C:\Users\Tofalu\.ollama\models\blobs\sha256-c8af2b8aea10a690a1d9491db744a9446660173cb38fc489612b556615a69612
+TEMPLATE {{ .Prompt }}
+RENDERER gemma4-nemotron
+PARSER gemma4
+PARAMETER top_p 0.95
+PARAMETER temperature 1
+PARAMETER top_k 64

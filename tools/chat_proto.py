@@ -265,7 +265,7 @@ NOT_THINGS = {"name", "way", "own", "word", "words", "mind", "god", "dear", "lor
 # Qwen3.5 4B (thinking off; the 9B thinking took about 45 s a reply), and leaves the most memory for the game
 # 2026-11-29 model screen (replay rounds 10-12): Nemotron 3.5 Bolt E4B about 1-2% wrong vs Qwen's 6-8%, ~1.5 s a reply,
 # but stiffer; it takes 7.9 GB, so the 8 GB tier keeps the Qwen 4B
-TIERS = {"16gb": "nemotron-3.5-bolt:e4b", "8gb": "qwen3:4b-instruct-2507-q4_K_M"}
+TIERS = {"16gb": "nemotron-lean", "8gb": "qwen3:4b-instruct-2507-q4_K_M"}
 TRADE_WORDS = {"sell", "sells", "buy", "buying", "trade", "wares", "price", "prices", "cost", "costs", "coins", "coin",
                "make", "makes", "goods", "shop", "much", "selling", "craft"}  # and each game's trades and workplaces (Village)
 

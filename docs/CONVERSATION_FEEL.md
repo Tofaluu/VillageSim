@@ -1,5 +1,14 @@
 # Conversation feel: the overhaul (Claude, 2026-11-26)
 
+> **Status (2026-11-29, evening; read first).** The score is the blind player's own wrong rate (8 = 1 in 20 or less):
+> s2 rounds 13% (4.5-5.5), the apprentice brief 3.2 (`village-nem2`) and 4.0 (Nemotron); the replay judge's ~5% is
+> more forgiving. Full memory in the prompt measured worse (dropped). Tonight: the records between player and
+> villager fixed as a class (one move gate, a job offer kept across a price question, short stock said, paraphrases and
+> carried items not stored as facts, the villager's own answers kept, replies recalled by topic). Next, agreed with the
+> owner: a model bake-off by blind rounds (only models that fit beside the running game), then the restructure in
+> `docs/DIALOGUE_STATE.md` (one record of open items; the model reads each line against it; regexes become guard
+> rails). Details: `AGENTS.md` §6, NOW (evening).
+
 > **Status (2026-11-29, day).** Goal: blind rounds at 8/10 twice in a row (about 5% wrong, small).
 > - **Series changed:** blind rounds are now played by Claude Sonnet (no Gemini for now), a new series. On the
 >   gossip brief (prompt15): Qwen3 4B 5.5, **Nemotron 3.5 Bolt E4B 6.0** (now the default), Gemma 4 E4B 5.5; their

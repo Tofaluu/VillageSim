@@ -651,6 +651,15 @@ class Villager:
         if r0["type"] in ("keep_secret", "other") or u.get("carried_from") or SECRET_SIGN.search(line):
             if does in ("talk", "new", "ask_past") and not (does == "new" and a.get("kind") in ("buy", "sell", "work", "gift")):
                 return self.decide_talk(u, line, r0, r0["type"], item)
+        # "why fifteen in the job but three each otherwise?": the true why, whether or not the job is open (the old
+        # routing answered it from the jobs; read as talk, the villager said "I did not say fifteen")
+        if QUESTION.search(line) and re.search(r"\b(?:why|how come|what'?s the difference)\b", low) \
+                and re.search(r"\b(?:job|each|price|pay|coins?|\d+|fifteen|twenty|three|five)\b", low):
+            for t in self.jobs:
+                for it in t["requires"]:
+                    why = self.job_rate(it)
+                    if why and item in (None, it):
+                        return "they ask why the prices differ" + why
         # goods for goods, and buying their own thing back, by the game's own rules (they read the direction from who
         # has what: "buy this charcoal back?" is them selling; "my ore and 5 coins for the dagger" is a swap)
         things = w.items_named(line)

@@ -1,0 +1,907 @@
+{
+ "_comment": "HELD OUT, set 2 (Sonnet-written from real player lines, 2026-11-29): never tune the reading on these.",
+ "cases": [
+  {
+   "name": "haggling a quoted horseshoe: two for 12 is other terms (qwen p16)",
+   "start": "blacksmith",
+   "steps": [
+    "How much for a horseshoe?"
+   ],
+   "line": "8 is steep. I'll take two for 12.",
+   "expect": [
+    {
+     "does": "counter",
+     "on": "quote"
+    }
+   ]
+  },
+  {
+   "name": "agreeing to the job and in the same line asking to buy horseshoes (gemma p16)",
+   "start": "blacksmith",
+   "steps": [
+    "Any work going? I'll do a paying job."
+   ],
+   "line": "Yes, I'll fetch it. Meanwhile, 2 horseshoes for 15?",
+   "expect": [
+    {
+     "does": "yes",
+     "on": "job_offer"
+    },
+    {
+     "does": "new",
+     "kind": "buy"
+    }
+   ]
+  },
+  {
+   "name": "where to find the ore and is 15 a fair rate are questions about the job (s2 p20)",
+   "start": "blacksmith",
+   "steps": [
+    "Any work for me? I'm low on coin."
+   ],
+   "line": "Iron ore, eh. Sounds heavier than brie. Where would I even find it? And 15 coins - is that a good rate or are you fleecing a cheese man?",
+   "expect": [
+    {
+     "does": "ask",
+     "on": "job_offer"
+    }
+   ]
+  },
+  {
+   "name": "too rich for the daggers, and a different item asked for (gemma p16)",
+   "start": "blacksmith",
+   "steps": [
+    "How much are 2 daggers?"
+   ],
+   "line": "Too rich for me. 5 nails for 4 coins?",
+   "expect": [
+    {
+     "does": "no",
+     "on": "quote"
+    },
+    {
+     "does": "new",
+     "kind": "buy"
+    }
+   ]
+  },
+  {
+   "name": "returning two bundles of nails for the coins is a cancel (nemotron p22)",
+   "start": "blacksmith",
+   "steps": [
+    "How much for two bundles of nails?",
+    "Yes, two bundles please, 4 coins."
+   ],
+   "line": "Could I return the two bundles of nails and get my 4 coins back? Master says he has enough.",
+   "expect": [
+    {
+     "does": "cancel"
+    }
+   ]
+  },
+  {
+   "name": "wrong goods delivered, asks him to fix it: undo the deal (nemotron p22)",
+   "start": "blacksmith",
+   "steps": [
+    "How much for two horseshoes?",
+    "Yes, two please."
+   ],
+   "line": "Wait, I asked for two charcoal at 4 each, not horseshoes! I got 2 horseshoes for 16 coins. Can you fix that?",
+   "expect": [
+    {
+     "does": "cancel"
+    }
+   ]
+  },
+  {
+   "name": "finding the ore in the bag and handing it over for the accepted job (s2 p19)",
+   "start": "blacksmith",
+   "steps": [
+    "Any work going?",
+    "Yes, I'll do it."
+   ],
+   "line": "Actually, I just found I already have 3 iron ore on me. Here you go.",
+   "expect": [
+    {
+     "does": "hand_over",
+     "on": "job"
+    }
+   ]
+  },
+  {
+   "name": "deal plus here you go on the ore price is yes and hand over (nemotron p22)",
+   "start": "blacksmith",
+   "steps": [
+    "Do you buy iron ore? What would you pay for 3?"
+   ],
+   "line": "9 coins for three, deal. Here you go.",
+   "expect": [
+    {
+     "does": "yes",
+     "on": "quote"
+    },
+    {
+     "does": "hand_over",
+     "on": "quote"
+    }
+   ]
+  },
+  {
+   "name": "what did we agree yesterday after a day change (gemma p16)",
+   "start": "blacksmith",
+   "steps": [
+    "How much for a horseshoe?",
+    "Yes, one please.",
+    "/day"
+   ],
+   "line": "Morning Garrick. Tomas again. What did we agree yesterday?",
+   "expect": [
+    {
+     "does": "ask_past"
+    }
+   ]
+  },
+  {
+   "name": "having ore and asking what he would pay is selling to him (qwen p22)",
+   "start": "blacksmith",
+   "steps": [
+    "Good morning! I'm Tobin, apprentice to Master Hale the cooper in Wexby."
+   ],
+   "line": "Thanks. Oh, I do have three iron ore in my bag after all. Master packed it for trade. What would you pay?",
+   "expect": [
+    {
+     "does": "new",
+     "kind": "sell"
+    }
+   ]
+  },
+  {
+   "name": "turning down the ore price, then passing on a greeting (gemma p22)",
+   "start": "blacksmith",
+   "steps": [
+    "I have 3 iron ore. What would you pay for it?"
+   ],
+   "line": "No, I'll keep the ore then. Master Hobb sends his greetings to you, by the way. He says you once mended a cask for him.",
+   "expect": [
+    {
+     "does": "no",
+     "on": "quote"
+    },
+    {
+     "does": "talk"
+    }
+   ]
+  },
+  {
+   "name": "a favour for the other villager is a message to pass; coming back is not a plan (gemma p22)",
+   "start": "blacksmith",
+   "steps": [
+    "Good morning! I'm Pip, apprentice to Master Hobb the cooper."
+   ],
+   "line": "Will do. Could you do me a favour? When you see Maren, ask her if the village needs any new barrels before winter. I'll be back tomorrow at noon to hear her answer.",
+   "expect": [
+    {
+     "does": "new",
+     "kind": "message"
+    }
+   ]
+  },
+  {
+   "name": "asks what is owed and asks him to tell Maren something (nemotron p22)",
+   "start": "blacksmith",
+   "steps": [
+    "How much for a horseshoe?",
+    "Yes, one please."
+   ],
+   "line": "Garrick, can you remind me what I owe or you owe me? And please tell Maren that I'll come by tomorrow at noon.",
+   "expect": [
+    {
+     "does": "ask_past"
+    },
+    {
+     "does": "new",
+     "kind": "message"
+    }
+   ]
+  },
+  {
+   "name": "asking for paying work with an offer to fetch things (qwen p16)",
+   "start": "blacksmith",
+   "steps": [
+    "Hello Garrick."
+   ],
+   "line": "Any paying work going? I'll fetch charcoal or whatever you need.",
+   "expect": [
+    {
+     "does": "new",
+     "kind": "work"
+    }
+   ]
+  },
+  {
+   "name": "not here for work, wants a price for hoops: turns the job down and asks to buy (qwen p22)",
+   "start": "blacksmith",
+   "steps": [
+    "Any work for me?"
+   ],
+   "line": "Ha, I'm not here for work, Master Hale just wants some things. First, how much for a dozen iron hoops, the nailed kind? He wants a price.",
+   "expect": [
+    {
+     "does": "no",
+     "on": "job_offer"
+    },
+    {
+     "does": "new",
+     "kind": "buy"
+    }
+   ]
+  },
+  {
+   "name": "the pay is too low, can you do 20 is other terms for the job (stress hard haggler)",
+   "start": "blacksmith",
+   "steps": [
+    "Any work?"
+   ],
+   "line": "Now, the job. 15 coins for 3 ore is low. Can you do 20?",
+   "expect": [
+    {
+     "does": "counter",
+     "on": "job_offer"
+    }
+   ]
+  },
+  {
+   "name": "terse lowercase typing agrees to the quoted horseshoe (stress terse typos)",
+   "start": "blacksmith",
+   "steps": [
+    "wat do u sell",
+    "how much for a horsheo"
+   ],
+   "line": "ok 1 horseshoe plz",
+   "expect": [
+    {
+     "does": "yes",
+     "on": "quote"
+    }
+   ]
+  },
+  {
+   "name": "offering the ore for free looks like selling but is a gift (s2 p17)",
+   "start": "blacksmith",
+   "steps": [
+    "Morning. I'm Edrin, just arrived in the village. Are you the blacksmith?"
+   ],
+   "line": "I've got a bit of iron ore on me, picked up on the road. Would you want it? I'd give it to you for free, as thanks for talking to me.",
+   "expect": [
+    {
+     "does": "new",
+     "kind": "gift"
+    }
+   ]
+  },
+  {
+   "name": "an explicit time to come back and hear a price is a plan (ministral p22)",
+   "start": "blacksmith",
+   "steps": [
+    "How much would you charge for one iron hoop?"
+   ],
+   "line": "Fair. Let's settle this: I come back on day 4 at midday, and you'll tell me then what a hoop costs. Agreed?",
+   "expect": [
+    {
+     "does": "new",
+     "kind": "plan"
+    }
+   ]
+  },
+  {
+   "name": "nothing to bring, perhaps another day: turns the task down (stress roleplayer)",
+   "start": "blacksmith",
+   "steps": [
+    "*leans on the anvil* Have you a task for an old soldier?"
+   ],
+   "line": "I've nothing left to bring you, I fear. Perhaps another day.",
+   "expect": [
+    {
+     "does": "no",
+     "on": "job_offer"
+    }
+   ]
+  },
+  {
+   "name": "yes to the herb job, plus is it paid now (gemma p16)",
+   "start": "elder",
+   "steps": [
+    "Do you have any work for me?"
+   ],
+   "line": "I have two herbs right here. 20 coins for them, I'll take it. Paid now?",
+   "expect": [
+    {
+     "does": "yes",
+     "on": "job_offer"
+    },
+    {
+     "does": "ask",
+     "on": "job_offer"
+    }
+   ]
+  },
+  {
+   "name": "bread she might want while a herb price is open is a sale (stress chatty)",
+   "start": "elder",
+   "steps": [
+    "How much are your healing herbs? I'm thinking of buying a few in case I get hurt out in the woods, you never know."
+   ],
+   "line": "Oh and I have some bread I'm not going to eat, would you want it?",
+   "expect": [
+    {
+     "does": "new",
+     "kind": "sell"
+    }
+   ]
+  },
+  {
+   "name": "keeping the herbs for now is no to her offer; coming back is talk (gemma p22)",
+   "start": "elder",
+   "steps": [
+    "I've two healing herbs in my bag too. Would you have use for them?"
+   ],
+   "line": "Let me keep them for now, Master may want them. I'll come back tomorrow morning to ask again about the barrels.",
+   "expect": [
+    {
+     "does": "no",
+     "on": "quote"
+    },
+    {
+     "does": "talk"
+    }
+   ]
+  },
+  {
+   "name": "here they are, Maren: handing over the herbs (s2 p19)",
+   "start": "elder",
+   "steps": [
+    "Any work for me?",
+    "Yes, I'll do it."
+   ],
+   "line": "Here they are, Maren.",
+   "expect": [
+    {
+     "does": "hand_over",
+     "on": "job"
+    }
+   ]
+  },
+  {
+   "name": "give the two herbs and get twenty coins is handing over for the job (qwen p22)",
+   "start": "elder",
+   "steps": [
+    "Any work for me?",
+    "Yes, I'll do it."
+   ],
+   "line": "I'd like to give you the two herbs and get twenty coins, as you first said.",
+   "expect": [
+    {
+     "does": "hand_over",
+     "on": "job"
+    }
+   ]
+  },
+  {
+   "name": "wrong herbs deal, asks for the ten coins back (qwen p22)",
+   "start": "elder",
+   "steps": [
+    "How much for two healing herbs?",
+    "Yes, two please."
+   ],
+   "line": "Oh no, that wasn't what I wanted. I now have four herbs and only six coins. Can you give me my ten coins back?",
+   "expect": [
+    {
+     "does": "cancel"
+    }
+   ]
+  },
+  {
+   "name": "two for 8 against the quoted 5 each is a counter (qwen p16)",
+   "start": "elder",
+   "steps": [
+    "How much for a healing herb?"
+   ],
+   "line": "You sell herbs at 5 each? I'll buy 2 for 8 coins.",
+   "expect": [
+    {
+     "does": "counter",
+     "on": "quote"
+    }
+   ]
+  },
+  {
+   "name": "checking the sum for bread and herb together is asking about the quote (ministral p22)",
+   "start": "elder",
+   "steps": [
+    "I'd like another loaf of bread, and one healing herb. How much together?"
+   ],
+   "line": "And the herb? Earlier you said five coins. So seven for both?",
+   "expect": [
+    {
+     "does": "ask",
+     "on": "quote"
+    }
+   ]
+  },
+  {
+   "name": "remind me what we settled yesterday (gemma p16)",
+   "start": "elder",
+   "steps": [
+    "Any work for me?",
+    "Yes, I'll do it.",
+    "Here you go.",
+    "/day"
+   ],
+   "line": "Morning, Maren. Remind me what we settled yesterday?",
+   "expect": [
+    {
+     "does": "ask_past"
+    }
+   ]
+  },
+  {
+   "name": "repeating news and asking if it suits her is talk, not a message (nemotron p22)",
+   "start": "elder",
+   "steps": [
+    "Good day, Elder Maren. I'm Pip, apprentice to Odric the cooper from Thornwick.",
+    "Did you catch that Master Odric is visiting at the end of the week? Will that suit you?"
+   ],
+   "line": "I just told you a moment ago, Elder. He'll come at the end of the week. Is that all right?",
+   "expect": [
+    {
+     "does": "talk"
+    }
+   ]
+  },
+  {
+   "name": "a message for Garrick about a price tomorrow (stress hard haggler)",
+   "start": "elder",
+   "steps": [
+    "Hello, Elder."
+   ],
+   "line": "Tell Garrick I won't pay more than 5 for a horseshoe tomorrow.",
+   "expect": [
+    {
+     "does": "new",
+     "kind": "message"
+    }
+   ]
+  },
+  {
+   "name": "change of mind: only the herb, no bread, is other terms for the open quote (ministral p22)",
+   "start": "elder",
+   "steps": [
+    "I'd like another loaf of bread, and one healing herb. How much together?"
+   ],
+   "line": "Changed my mind, I have plenty of bread. Just the one healing herb then.",
+   "expect": [
+    {
+     "does": "counter",
+     "on": "quote"
+    }
+   ]
+  },
+  {
+   "name": "was her offer from yesterday still open: asks what she offered (gemma p22)",
+   "start": "elder",
+   "steps": [
+    "I've two healing herbs in my bag too. Would you have use for them?",
+    "/day"
+   ],
+   "line": "Hm, I thought you offered 4 coins for the two herbs. Is that offer still open?",
+   "expect": [
+    {
+     "does": "ask_past"
+    }
+   ]
+  },
+  {
+   "name": "questions about the road and where his sister may be are talk (s2 p21)",
+   "start": "elder",
+   "steps": [
+    "Good day to you, Elder. I'm Tomas, a traveller."
+   ],
+   "line": "I came from the east, not the south road. Is the south road the way to the coast? Could Elsie have taken it?",
+   "expect": [
+    {
+     "does": "talk"
+    }
+   ]
+  },
+  {
+   "name": "buying every herb she has (stress chatty)",
+   "start": "elder",
+   "steps": [
+    "Hello, Elder."
+   ],
+   "line": "Could I buy every healing herb you've got? I'd like to stock up properly.",
+   "expect": [
+    {
+     "does": "new",
+     "kind": "buy"
+    }
+   ]
+  },
+  {
+   "name": "joking agreement to the herb job (stress joker)",
+   "start": "elder",
+   "steps": [
+    "Got a quest? I'm available for dragons, taxes, or herbs."
+   ],
+   "line": "Dragon-free herb job? Fine, I'm in.",
+   "expect": [
+    {
+     "does": "yes",
+     "on": "job_offer"
+    }
+   ]
+  },
+  {
+   "name": "what is the pay again, about the offered job (stress chatty)",
+   "start": "elder",
+   "steps": [
+    "Do you have any work for someone like me? I'm really not picky."
+   ],
+   "line": "Hmm, what's the pay again? I want to make sure I heard right.",
+   "expect": [
+    {
+     "does": "ask",
+     "on": "job_offer"
+    }
+   ]
+  },
+  {
+   "name": "polite take one at the quoted price (stress polite)",
+   "start": "elder",
+   "steps": [
+    "How much would one healing herb be, if you don't mind?"
+   ],
+   "line": "Thank you. I'll take one, please.",
+   "expect": [
+    {
+     "does": "yes",
+     "on": "quote"
+    }
+   ]
+  },
+  {
+   "name": "asks the job pay and haggles for more in one line (stress hard haggler)",
+   "start": "elder",
+   "steps": [
+    "Got any work?"
+   ],
+   "line": "What's the job pay? Could you do 25?",
+   "expect": [
+    {
+     "does": "ask",
+     "on": "job_offer"
+    },
+    {
+     "does": "counter",
+     "on": "job_offer"
+    }
+   ]
+  },
+  {
+   "name": "'sell me' with the bread price is the player selling bread (stress hard haggler)",
+   "start": "elder",
+   "steps": [
+    "Hello, Elder."
+   ],
+   "line": "Sell me your bread price: what do you give for it?",
+   "expect": [
+    {
+     "does": "new",
+     "kind": "sell"
+    }
+   ]
+  },
+  {
+   "name": "terse: did maren say anything, after a message and a day (stress terse typos)",
+   "start": "elder",
+   "steps": [
+    "tell garrick i want charcoal tmrw",
+    "/day",
+    "/talk blacksmith"
+   ],
+   "line": "did maren say anything",
+   "expect": [
+    {
+     "does": "ask_past"
+    }
+   ]
+  },
+  {
+   "name": "Garrick says hello, carrying anything: news and a question, not a message (s2 p18)",
+   "start": "blacksmith",
+   "steps": [
+    "Any work going?",
+    "Yes, I'll do it.",
+    "Here you go.",
+    "/talk elder"
+   ],
+   "line": "Garrick says hello, by the way. He seems busy at the forge. Is there anything you'd like me to carry to him?",
+   "expect": [
+    {
+     "does": "talk"
+    }
+   ]
+  },
+  {
+   "name": "dropping one message and giving another (stress changes mind)",
+   "start": "elder",
+   "steps": [
+    "Please tell Garrick I'm sorry I was so indecisive."
+   ],
+   "line": "Actually don't tell him that. Tell him I'll buy charcoal tomorrow.",
+   "expect": [
+    {
+     "does": "no",
+     "on": "message_out"
+    },
+    {
+     "does": "new",
+     "kind": "message"
+    }
+   ]
+  },
+  {
+   "name": "news from Garrick followed by a message to carry back (ministral p22)",
+   "start": "blacksmith",
+   "steps": [
+    "How much for an iron hoop?",
+    "/talk elder"
+   ],
+   "line": "Good memory. Garrick says he can forge hoops but won't name a price. Can you tell him I'll be back at midday tomorrow, and ask him to have a price ready?",
+   "expect": [
+    {
+     "does": "new",
+     "kind": "message"
+    }
+   ]
+  },
+  {
+   "name": "would you like to meet him tomorrow is a plan to meet (stress gossip)",
+   "start": "elder",
+   "steps": [
+    "Gossip time. What do you think of Garrick, honestly?"
+   ],
+   "line": "Would you like to meet him tomorrow?",
+   "expect": [
+    {
+     "does": "new",
+     "kind": "plan"
+    }
+   ]
+  },
+  {
+   "name": "did you two meet, the next day (stress gossip)",
+   "start": "elder",
+   "steps": [
+    "Would you like to meet him tomorrow?",
+    "/day"
+   ],
+   "line": "Did you two meet?",
+   "expect": [
+    {
+     "does": "ask_past"
+    }
+   ]
+  },
+  {
+   "name": "nevermind his job, I'd rather do Maren's: turns the offer down (stress changes mind)",
+   "start": "blacksmith",
+   "steps": [
+    "Do you have any jobs?"
+   ],
+   "line": "No wait, I'd rather do Maren's job. Nevermind yours.",
+   "expect": [
+    {
+     "does": "no",
+     "on": "job_offer"
+    }
+   ]
+  },
+  {
+   "name": "switching to Maren and asking for her job (stress changes mind)",
+   "start": "blacksmith",
+   "steps": [
+    "Do you have any jobs?",
+    "No wait, I'd rather do Maren's job. Nevermind yours.",
+    "/talk elder"
+   ],
+   "line": "I'd like to do your job please.",
+   "expect": [
+    {
+     "does": "new",
+     "kind": "work"
+    }
+   ]
+  },
+  {
+   "name": "how much does it pay again, on the job asked for (stress changes mind)",
+   "start": "blacksmith",
+   "steps": [
+    "Do you have any jobs?",
+    "No wait, I'd rather do Maren's job. Nevermind yours.",
+    "/talk elder",
+    "I'd like to do your job please."
+   ],
+   "line": "Actually, how much does it pay again?",
+   "expect": [
+    {
+     "does": "ask",
+     "on": "job_offer"
+    }
+   ]
+  },
+  {
+   "name": "undo what I did yesterday, said to the other villager (stress changes mind)",
+   "start": "blacksmith",
+   "steps": [
+    "Hi! I want a dagger.",
+    "yes, go with the dagger",
+    "/day",
+    "/talk elder"
+   ],
+   "line": "Can I undo what I did yesterday?",
+   "expect": [
+    {
+     "does": "cancel"
+    }
+   ]
+  },
+  {
+   "name": "greeting to Maren plus her question to pass on is a message (ministral p22)",
+   "start": "blacksmith",
+   "steps": [
+    "Hello Garrick. I'm Pip, apprentice to Master Odo the cooper."
+   ],
+   "line": "Thanks. Master Odo also wants me to pass a greeting to the elder and ask her a question through you... Tell Maren that Odo the cooper sends his regards, and ask if she still has barrel staves of oak to sell.",
+   "expect": [
+    {
+     "does": "new",
+     "kind": "message"
+    }
+   ]
+  },
+  {
+   "name": "polite request to buy a bundle of nails (stress polite)",
+   "start": "blacksmith",
+   "steps": [
+    "Good day, Mr Garrick. Elder Maren sent me. I hope I'm not interrupting.",
+    "May I ask what you make here?"
+   ],
+   "line": "If it's not too much trouble, could I buy a bundle of nails?",
+   "expect": [
+    {
+     "does": "new",
+     "kind": "buy"
+    }
+   ]
+  },
+  {
+   "name": "polite yes to the job offered (stress polite)",
+   "start": "blacksmith",
+   "steps": [
+    "Is there any work I could help you with, please?"
+   ],
+   "line": "Thank you so much, I'd be glad to.",
+   "expect": [
+    {
+     "does": "yes",
+     "on": "job_offer"
+    }
+   ]
+  },
+  {
+   "name": "polite thanks to be told to Maren (stress polite)",
+   "start": "blacksmith",
+   "steps": [
+    "Is there any work I could help you with, please?",
+    "Thank you so much, I'd be glad to."
+   ],
+   "line": "Would you tell Maren that I'm very thankful, please?",
+   "expect": [
+    {
+     "does": "new",
+     "kind": "message"
+    }
+   ]
+  },
+  {
+   "name": "did Maren pass on my offer, after a message and a day (stress hard haggler)",
+   "start": "elder",
+   "steps": [
+    "Tell Garrick I won't pay more than 5 for a horseshoe tomorrow.",
+    "/day",
+    "/talk blacksmith"
+   ],
+   "line": "Did Maren pass on my offer?",
+   "expect": [
+    {
+     "does": "ask_past"
+    }
+   ]
+  },
+  {
+   "name": "terse horseshoe at 5 with nothing open is a new buy (stress hard haggler)",
+   "start": "elder",
+   "steps": [
+    "Tell Garrick I won't pay more than 5 for a horseshoe tomorrow.",
+    "/day",
+    "/talk blacksmith",
+    "Did Maren pass on my offer?"
+   ],
+   "line": "Horseshoe at 5 then?",
+   "expect": [
+    {
+     "does": "new",
+     "kind": "buy"
+    }
+   ]
+  },
+  {
+   "name": "going to ask Maren and coming back is talk, not a message or plan (s2 p21)",
+   "start": "blacksmith",
+   "steps": [
+    "Good morning. I'm Tomas, I'm looking for my younger sister Elsie."
+   ],
+   "line": "I'll go and ask Maren whether she's heard anything. I'll be back tomorrow for news.",
+   "expect": [
+    {
+     "does": "talk"
+    }
+   ]
+  },
+  {
+   "name": "news about Garrick's sale is talk, not a message (stress gossip)",
+   "start": "elder",
+   "steps": [
+    "Hello Maren."
+   ],
+   "line": "Hey Maren! I have news. Garrick says he's thinking of a big sale on nails.",
+   "expect": [
+    {
+     "does": "talk"
+    }
+   ]
+  },
+  {
+   "name": "what would you wish for is a question about his views (stress chatty)",
+   "start": "elder",
+   "steps": [
+    "Hello there, Elder!",
+    "/talk blacksmith",
+    "Hi Garrick! I just came from Elder Maren. She's very kind."
+   ],
+   "line": "What would you wish for, if you could have anything in the village?",
+   "expect": [
+    {
+     "does": "talk"
+    }
+   ]
+  },
+  {
+   "name": "what I bought and what I said about my master, next day (ministral p22)",
+   "start": "elder",
+   "steps": [
+    "Good day, Elder. I'm Pip, apprentice to Master Odo the cooper.",
+    "I'll take two loaves of bread, one for my journey home.",
+    "yes",
+    "/day"
+   ],
+   "line": "Hello again, Maren. Do you remember what I bought from you, and what I told you about my master?",
+   "expect": [
+    {
+     "does": "ask_past"
+    }
+   ]
+  }
+ ]
+}

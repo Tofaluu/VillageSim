@@ -91,6 +91,12 @@ misreads from the fault attribution, never tuned on).
   10; Qwen3 4B Instruct 9 and 8; Llama 3.1 8B 8 and 8; Ministral 3 8B 6 and 8; Nemotron 6 and 6. Dev: Gemma 18/20
   (both misses look like setup artifacts), Qwen3 8B 17/20. Reading time a line: Gemma ~1.5 s, Qwen3 8B ~1.3 s,
   Nemotron ~0.5 s. The model that writes the best replies is not the one that reads best.
+- **Larger held-out set** (`acts_cases_heldout2.json`, 60 real player lines labelled by a Sonnet reader, 11-30):
+  Gemma 4 12B 47/60 and 47/60 (stable), Qwen3 8B 37 and 40, Nemotron 35. Over both held-out sets (72 lines):
+  Gemma ~82%, Nemotron ~55%, the current routing ~50% (on the 12). Gemma's misses are mostly lines doing two things
+  (the second act read the wrong way, or an act added) and "what's the pay again?" read as the past. Expected effect
+  if built: misreads (43% of wrongs) cut by about 60% and stale records mostly gone: wrong rate ~17% -> ~10-11%
+  (about +1.5 points, not 8); the reply side (said wrong, no note: 32%) needs its own fix.
 - Open: a larger held-out set (the 12 are few); whether Gemma's replies hold up given the right decision (the oracle);
   whether one model for both (Gemma ~8 GB, Qwen3 8B ~5.2 GB) fits beside the running game and replies fast enough.
 

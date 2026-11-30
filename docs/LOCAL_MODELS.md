@@ -100,6 +100,14 @@ misreads from the fault attribution, never tuned on).
 - Open: a larger held-out set (the 12 are few); whether Gemma's replies hold up given the right decision (the oracle);
   whether one model for both (Gemma ~8 GB, Qwen3 8B ~5.2 GB) fits beside the running game and replies fast enough.
 
+## The same decisions, another writer (2026-11-30)
+
+Two judged s2 sessions (p16, p17) replayed with Nemotron reading and Gemma 4 12B writing every reply, Sonnet judge,
+against the Nemotron-written side on the same lines: ok 79 -> 89 of 122, wrong 6 -> 2, dodge 27 -> 19, stiff 10 -> 12.
+Gemma writes truer and dodges less on identical decisions. (p19, p21 not run: both models loaded together ran the
+machine out of RAM.) With the reading result: **Gemma 4 12B as the one model, reading against the open record and
+writing the replies**, is the evidence-backed choice for the restructure (owner decision 11-30: build it).
+
 ## Memory on this machine (measured 2026-11-30, RTX 5060 Ti 16 GB, 31 GB RAM, Ollama 0.40.16, desktop alone 0.8 GB GPU)
 
 Each model loaded alone (num_ctx 4096):

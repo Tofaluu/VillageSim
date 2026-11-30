@@ -644,6 +644,27 @@ class Villager:
         content = ("%d %s" % (qty, nm) if qty else nm) if item else (a.get("thing") or "")
         coins = a.get("coins")
         none_r = {"type": "none", "target": "", "content": ""}
+        low = line.lower()
+        r0 = u["request"]
+        # what the reading has no act for, the step-1 reading still decides: a secret, a part to play, word carried from
+        # the other villager (whole suite with the reader on, 11-30: these went noteless)
+        if r0["type"] in ("keep_secret", "other") or u.get("carried_from") or SECRET_SIGN.search(line):
+            if does in ("talk", "new", "ask_past") and not (does == "new" and a.get("kind") in ("buy", "sell", "work", "gift")):
+                return self.decide_talk(u, line, r0, r0["type"], item)
+        # goods for goods, and buying their own thing back, by the game's own rules (they read the direction from who
+        # has what: "buy this charcoal back?" is them selling; "my ore and 5 coins for the dagger" is a swap)
+        things = w.items_named(line)
+        if does in ("new", "counter", "cancel") and len(things) >= 2 and self.goods_for_goods(line, things):
+            return self.decide(u, line)
+        if does in ("new", "cancel") and re.search(r"\bbuy (?:this|these|that|those|it|them|my)\b[^.?!]{0,25}\bback\b|\bbuy back\b", low) and item:
+            return self.trade("sell", content, line, coins)
+        # a sale of exactly what an open job asks for, with the job's pay or a plain yes, is the job taken ("fifteen
+        # coins then, deal" with the ore job open had been read as selling the ore at 3 each)
+        pj = self.pending_job()
+        if does == "new" and a.get("kind") == "sell" and pj and item in self.task(pj["id"])["requires"]:
+            pay = self.task(pj["id"])["reward"].get("coin", 0)
+            if (coins == pay or str(pay) in re.findall(r"\d+", digits(low))) or consents(line):
+                return self.act_note(dict(a, does="yes", item=None), ("job_offer", pj), u, line)
         if does == "yes":
             if kind == "quote":
                 st["offer"] = obj
@@ -1492,6 +1513,9 @@ class Villager:
             rt = "sell"
         elif re.search(r"\bbuy\b[^.?!]{0,20}\b(?:your|yer)\b[^.?!]{0,12}\b(?:%s)|\bsell me\b" % alts, low_):
             rt = "buy"
+        elif re.search(r"^\W*(?:(?:you\s+)?(?:want|wanna|would you like|like)\s+to\s+buy|need)\b", low_) and QUESTION.search(line) \
+                and self.v.inv.get(item, 0) > 0:
+            rt = "sell"  # "want to buy a loaf of bread for one coin?": asking whether you'd buy theirs (the 'do you' dropped)
         elif o_ and o_.get("item") == item and o_["type"] in ("buy", "sell") and rt in ("buy", "sell", "price") and \
                 (asked is not None or self.names_offer(o_, line)):
             rt = o_["type"]
@@ -2506,7 +2530,7 @@ class Villager:
         if v.open_reading and not button:
             try:
                 import dialogue_state
-                items, acts = dialogue_state.read_acts(self, line, os.environ.get("VILLAGE_READER") or v.understand_model)  # a reading-only model (village-reader2), if set
+                items, acts = dialogue_state.read_acts(self, line, os.environ.get("VILLAGE_READER", "village-reader2") or v.understand_model)  # a reading-only model (village-reader2), if set
                 self.acts = (items, acts)
                 note = self.decide_acts(items, acts, u, line)
             except Exception as e:  # the reading failed: the old routing, and say so in the record
@@ -3219,7 +3243,9 @@ class Village:
         # open_reading (2026-11-30, docs/DIALOGUE_STATE.md): the line is read against the numbered open items
         # (dialogue_state.read_acts) and each act decided by the game's own handlers, in place of the pattern routing
         # in decide; off by default until paired blind rounds say otherwise. VILLAGE_OPEN_READING=1 turns it on.
-        self.open_reading = open_reading if open_reading is not None else os.environ.get("VILLAGE_OPEN_READING") == "1"
+        # on by default since 2026-11-30 with the trained reader (village-reader2): blind rounds mean 4.9 -> 6.4, wrong
+        # 12.7% -> 7.3%; VILLAGE_OPEN_READING=0 for the old pattern routing
+        self.open_reading = open_reading if open_reading is not None else os.environ.get("VILLAGE_OPEN_READING", "1") == "1"
         # button_deals (2026-11-30, owner: "whatever you think is best ... if it doesn't break the immersion too much"):
         # goods and coins move only on a button (Accept / Give, a handshake); typed words propose, haggle, agree and
         # ask, and the villager answers them, but a misread can never move the wrong thing. Deals going wrong capped

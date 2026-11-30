@@ -107,7 +107,7 @@ def read_acts(vil, line, model):
     except (ValueError, KeyError):
         acts = [{"item": None, "does": "talk", "kind": "none", "thing": "", "qty": None, "coins": None, "about": ""}]
     acts = check(acts, items, vil, line)
-    if os.environ.get("VILLAGE_ACT_VERIFY", "1") == "1":
+    if os.environ.get("VILLAGE_ACT_VERIFY", "0") == "1":  # off: the trained reader reads alone (its blind rounds were run so)
         acts = verify(acts, items, vil, line, model)
     return items, acts
 

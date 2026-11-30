@@ -1,36 +1,94 @@
 {
- "_comment": "Pointed questions about the shared past are answered from the records (Claude, 2026-11-27). Root cause found in tools/eval_recall.py: asked openly, the model tells a past deal right; asked pointedly ('who paid who?'), it answers from its priors and flips about half the time. Across blind rounds 2-10, most false history came from pointed questions and challenges. Written from the intent before the code was run; the lines are a player's ordinary ways of asking.",
- "scenarios": [
-  {"name": "who paid whom, asked pointedly, the right way round", "start": "blacksmith", "steps": [
-   "hello Garrick, I'm Clara",
-   "I'd like to sell you 3 iron ore",
-   "deal",
-   "bye", "/day", "/talk blacksmith",
-   {"line": "morning. so who paid who for that ore yesterday?", "expect": "i paid you|you sold|from you|i gave you|you got|you gave me|paid (?:out )?(?:9|nine)", "not": "you paid me|i sold you|you bought"}
-  ]},
-  {"name": "a challenge about a past deal is settled from the records", "start": "blacksmith", "steps": [
-   "hello Garrick, I'm Clara",
-   "I'd like to sell you 3 iron ore",
-   "deal",
-   "bye", "/day", "/talk blacksmith",
-   {"line": "didn't we settle the ore already? i think you still owe me for it", "inv": {"coin": 29}, "expect": "settled|paid|nothing|owe you nothing|(?:9|nine) coins", "not": "you owe me|i owe you (?:\\d|one|two|three|four|five|six|seven|eight|nine)"}
-  ]},
-  {"name": "a plan agreed is remembered when asked", "start": "elder", "steps": [
-   "hello Maren, I'm Clara",
-   "shall we meet at the well tomorrow morning so you can tell me about the village?",
-   "bye", "/day", "/talk elder",
-   {"line": "morning! do you remember what we planned for today?", "expect": "well", "not": "no plan|didn'?t (?:plan|agree)|nothing planned"}
-  ]},
-  {"name": "who I am, asked bluntly", "start": "elder", "steps": [
-   "hello Maren, I'm Clara, I came from Oakhaven after the floods",
-   "bye", "/day", "/talk elder",
-   {"line": "morning. remember who i am?", "expect": "clara", "not": "don'?t (?:know|remember) (?:you|who)"}
-  ]},
-  {"name": "a recall and a new purchase in one line: both", "start": "blacksmith", "steps": [
-   "hello Garrick, I'm Clara",
-   "I'd like to sell you 3 iron ore",
-   "deal",
-   {"line": "remember what we just traded? anyway, i'll take a horseshoe", "note": "buy 1 horseshoe", "inv": {"horseshoe": 0, "coin": 29}, "not": "you bought [^.?!]{0,20}ore|i sold you [^.?!]{0,20}ore"}
-  ]}
- ]
+  "_comment": "Pointed questions about the shared past are answered from the records (Claude, 2026-11-27). Root cause found in tools/eval_recall.py: asked openly, the model tells a past deal right; asked pointedly ('who paid who?'), it answers from its priors and flips about half the time. Across blind rounds 2-10, most false history came from pointed questions and challenges. Written from the intent before the code was run; the lines are a player's ordinary ways of asking.",
+  "scenarios": [
+    {
+      "name": "who paid whom, asked pointedly, the right way round",
+      "start": "blacksmith",
+      "steps": [
+        "hello Garrick, I'm Clara",
+        "I'd like to sell you 3 iron ore",
+        "deal",
+        "/accept",
+        "bye",
+        "/day",
+        "/talk blacksmith",
+        {
+          "line": "morning. so who paid who for that ore yesterday?",
+          "expect": "i paid you|you sold|from you|i gave you|you got|you gave me|paid (?:out )?(?:9|nine)",
+          "not": "you paid me|i sold you|you bought"
+        }
+      ]
+    },
+    {
+      "name": "a challenge about a past deal is settled from the records",
+      "start": "blacksmith",
+      "steps": [
+        "hello Garrick, I'm Clara",
+        "I'd like to sell you 3 iron ore",
+        "deal",
+        "/accept",
+        "bye",
+        "/day",
+        "/talk blacksmith",
+        {
+          "line": "didn't we settle the ore already? i think you still owe me for it",
+          "inv": {
+            "coin": 29
+          },
+          "expect": "settled|paid|nothing|owe you nothing|(?:9|nine) coins",
+          "not": "you owe me|i owe you (?:\\d|one|two|three|four|five|six|seven|eight|nine)"
+        }
+      ]
+    },
+    {
+      "name": "a plan agreed is remembered when asked",
+      "start": "elder",
+      "steps": [
+        "hello Maren, I'm Clara",
+        "shall we meet at the well tomorrow morning so you can tell me about the village?",
+        "bye",
+        "/day",
+        "/talk elder",
+        {
+          "line": "morning! do you remember what we planned for today?",
+          "expect": "well",
+          "not": "no plan|didn'?t (?:plan|agree)|nothing planned"
+        }
+      ]
+    },
+    {
+      "name": "who I am, asked bluntly",
+      "start": "elder",
+      "steps": [
+        "hello Maren, I'm Clara, I came from Oakhaven after the floods",
+        "bye",
+        "/day",
+        "/talk elder",
+        {
+          "line": "morning. remember who i am?",
+          "expect": "clara",
+          "not": "don'?t (?:know|remember) (?:you|who)"
+        }
+      ]
+    },
+    {
+      "name": "a recall and a new purchase in one line: both",
+      "start": "blacksmith",
+      "steps": [
+        "hello Garrick, I'm Clara",
+        "I'd like to sell you 3 iron ore",
+        "deal",
+        "/accept",
+        {
+          "line": "remember what we just traded? anyway, i'll take a horseshoe",
+          "note": "buy 1 horseshoe",
+          "inv": {
+            "horseshoe": 0,
+            "coin": 29
+          },
+          "not": "you bought [^.?!]{0,20}ore|i sold you [^.?!]{0,20}ore"
+        }
+      ]
+    }
+  ]
 }

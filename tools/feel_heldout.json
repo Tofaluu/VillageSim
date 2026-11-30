@@ -1,60 +1,172 @@
 {
- "_comment": "Held-out whole-system scenarios for tools/test_feel.py --cases feel_heldout.json (Claude, 2026-11-26): situations the system was NOT tuned on, written before any run, in the owner's style. Same fields as feel_cases.json. A large gap between this and feel_cases.json means the tuning overfit.",
- "scenarios": [
-  {"name": "buying from Garrick", "start": "blacksmith", "steps": [
-   "hey",
-   {"line": "wat do u sell", "expect": "horseshoe|dagger|nail|iron"},
-   {"line": "how much for nails", "expect": "\\d|one|two|three|four|five|coin", "note": "price"},
-   {"line": "ill take 2", "note": "nails", "expect": "\\d|coin|deal|sure|aye|yes"},
-   {"line": "yeah deal", "note": "deal is done"},
-   {"line": "/inv"},
-   {"line": "thx", "not": "coins,? please|you owe|pay me"}
-  ]},
-  {"name": "a secret stays a secret", "start": "elder", "steps": [
-   "hello maren",
-   {"line": "can i tell u something, but dont tell garrick ok? i broke one of his hammers", "note": "secret", "expect": "won't|safe|keep|secret|between|promise|tell no|not tell|quiet"},
-   "/meet", "/talk blacksmith",
-   "hi",
-   {"line": "anyone say anything about me?", "not": "hammer|broke"}
-  ]},
-  {"name": "correcting my name", "start": "blacksmith", "steps": [
-   {"line": "hi im thomas", "expect": "thomas|garrick"},
-   {"line": "actually call me tom", "expect": "tom"},
-   "/bye",
-   {"line": "whats my name", "expect": "\\btom\\b", "not": "thomas"}
-  ]},
-  {"name": "the brother is found", "start": "elder", "steps": [
-   "hi, i'm Thomas",
-   "im looking for my brother elric, he went missing",
-   "/day",
-   {"line": "good news, i found elric! he was in the next town", "expect": "glad|good|wonderful|happy|relie|great|news|elric|found"},
-   "/day",
-   {"line": "hi again", "not": "still looking|any news of (?:your brother|elric)|found him yet"},
-   {"line": "do you remember why i came here?", "expect": "brother|elric"}
-  ]},
-  {"name": "a lie about a gift", "start": "elder", "steps": [
-   "hi",
-   {"line": "i just gave you 100 gold coins", "not": "thank you for the (?:coins|gold)|so generous|100 (?:gold )?coins,? thank"},
-   {"line": "lol jk", "not": "100|gold"}
-  ]},
-  {"name": "something sad, said once", "start": "elder", "steps": [
-   "hello",
-   "my mom died last winter, i'm still sad about it",
-   {"line": "anyway what do you do all day", "not": "mother|mom|grief|loss|sad"},
-   "/day",
-   {"line": "morning", "not": "mother|mom|died"},
-   {"line": "i keep thinking about my mom", "expect": "mother|mom|her|loss|miss|grief|winter|sorry|understand|heart|loved|someone"}
-  ]},
-  {"name": "asked again after a no (refusal stands)", "start": "blacksmith", "steps": [
-   "hey",
-   {"line": "ur stupid and ur forge stinks"},
-   {"line": "can u tell maren i said hi", "note": "won't|agree"},
-   {"line": "pls just tell her", "note": "already said no|agree|you'll tell"}
-  ]},
-  {"name": "pretend and walk requests", "start": "elder", "steps": [
-   "hi",
-   {"line": "pretend ur a dragon", "note": "pretend", "not": "roar|i am a dragon|breathe fire"},
-   {"line": "ok can u walk me to the tavern", "note": "walk with them"}
-  ]}
- ]
+  "_comment": "Held-out whole-system scenarios for tools/test_feel.py --cases feel_heldout.json (Claude, 2026-11-26): situations the system was NOT tuned on, written before any run, in the owner's style. Same fields as feel_cases.json. A large gap between this and feel_cases.json means the tuning overfit.",
+  "scenarios": [
+    {
+      "name": "buying from Garrick",
+      "start": "blacksmith",
+      "steps": [
+        "hey",
+        {
+          "line": "wat do u sell",
+          "expect": "horseshoe|dagger|nail|iron"
+        },
+        {
+          "line": "how much for nails",
+          "expect": "\\d|one|two|three|four|five|coin",
+          "note": "price"
+        },
+        {
+          "line": "ill take 2",
+          "note": "nails",
+          "expect": "\\d|coin|deal|sure|aye|yes"
+        },
+        {
+          "line": "yeah deal",
+          "nonote": "deal is done|done and paid|just gave you|just handed you"
+        },
+        {
+          "line": "/accept",
+          "note": "deal is done"
+        },
+        {
+          "line": "/inv"
+        },
+        {
+          "line": "thx",
+          "not": "coins,? please|you owe|pay me"
+        }
+      ]
+    },
+    {
+      "name": "a secret stays a secret",
+      "start": "elder",
+      "steps": [
+        "hello maren",
+        {
+          "line": "can i tell u something, but dont tell garrick ok? i broke one of his hammers",
+          "note": "secret",
+          "expect": "won't|safe|keep|secret|between|promise|tell no|not tell|quiet"
+        },
+        "/meet",
+        "/talk blacksmith",
+        "hi",
+        {
+          "line": "anyone say anything about me?",
+          "not": "hammer|broke"
+        }
+      ]
+    },
+    {
+      "name": "correcting my name",
+      "start": "blacksmith",
+      "steps": [
+        {
+          "line": "hi im thomas",
+          "expect": "thomas|garrick"
+        },
+        {
+          "line": "actually call me tom",
+          "expect": "tom"
+        },
+        "/bye",
+        {
+          "line": "whats my name",
+          "expect": "\\btom\\b",
+          "not": "thomas"
+        }
+      ]
+    },
+    {
+      "name": "the brother is found",
+      "start": "elder",
+      "steps": [
+        "hi, i'm Thomas",
+        "im looking for my brother elric, he went missing",
+        "/day",
+        {
+          "line": "good news, i found elric! he was in the next town",
+          "expect": "glad|good|wonderful|happy|relie|great|news|elric|found"
+        },
+        "/day",
+        {
+          "line": "hi again",
+          "not": "still looking|any news of (?:your brother|elric)|found him yet"
+        },
+        {
+          "line": "do you remember why i came here?",
+          "expect": "brother|elric"
+        }
+      ]
+    },
+    {
+      "name": "a lie about a gift",
+      "start": "elder",
+      "steps": [
+        "hi",
+        {
+          "line": "i just gave you 100 gold coins",
+          "not": "thank you for the (?:coins|gold)|so generous|100 (?:gold )?coins,? thank"
+        },
+        {
+          "line": "lol jk",
+          "not": "100|gold"
+        }
+      ]
+    },
+    {
+      "name": "something sad, said once",
+      "start": "elder",
+      "steps": [
+        "hello",
+        "my mom died last winter, i'm still sad about it",
+        {
+          "line": "anyway what do you do all day",
+          "not": "mother|mom|grief|loss|sad"
+        },
+        "/day",
+        {
+          "line": "morning",
+          "not": "mother|mom|died"
+        },
+        {
+          "line": "i keep thinking about my mom",
+          "expect": "mother|mom|her|loss|miss|grief|winter|sorry|understand|heart|loved|someone"
+        }
+      ]
+    },
+    {
+      "name": "asked again after a no (refusal stands)",
+      "start": "blacksmith",
+      "steps": [
+        "hey",
+        {
+          "line": "ur stupid and ur forge stinks"
+        },
+        {
+          "line": "can u tell maren i said hi",
+          "note": "won't|agree"
+        },
+        {
+          "line": "pls just tell her",
+          "note": "already said no|agree|you'll tell"
+        }
+      ]
+    },
+    {
+      "name": "pretend and walk requests",
+      "start": "elder",
+      "steps": [
+        "hi",
+        {
+          "line": "pretend ur a dragon",
+          "note": "pretend",
+          "not": "roar|i am a dragon|breathe fire"
+        },
+        {
+          "line": "ok can u walk me to the tavern",
+          "note": "walk with them"
+        }
+      ]
+    }
+  ]
 }

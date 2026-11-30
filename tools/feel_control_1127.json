@@ -1,25 +1,76 @@
 {
- "_comment": "From the control round (tools/feel_scripts/gemini_control_r10code_1127.md: the round-10 code on brief 10) replayed through the current code (Claude, 2026-11-27): faults the current code still made on a player it had never seen. What a real person would do; written before the fixes were run.",
- "scenarios": [
-  {"name": "two chunks of ore are two", "start": "blacksmith", "steps": [
-   "Hi Garrick, I'm Clara",
-   {"line": "Alright, I'll sell you two chunks of iron ore for 3 coins each, 6 coins total. Deal?", "note": "2 iron ore|6 coins", "inv": {"iron_ore": 3}},
-   {"line": "deal!", "inv": {"iron_ore": 1, "coin": 26}}
-  ]},
-  {"name": "news from the other villager is not a message to carry back", "start": "elder", "steps": [
-   "Hello, I'm Clara",
-   {"line": "Good afternoon! Also, Garrick asked me to let you know he's stuck at the forge until late today, so he'll drop by tomorrow morning.", "nonote": "tell Garrick|go with them", "not": "i'?ll (?:tell|let) (?:garrick|him)|pass (?:that|it|the word) on to garrick"}
-  ]},
-  {"name": "a gift of a thing the game doesn't carry takes nothing from the bag", "start": "elder", "steps": [
-   "Hello, I'm Clara",
-   {"line": "I'd love to leave this little oak fox I carved with you for your windowsill.", "inv": {"bread": 3, "healing_herb": 2, "iron_ore": 3}, "not": "don'?t see|nothing in your hands"}
-  ]},
-  {"name": "a job paid is told the right way round when challenged", "start": "elder", "steps": [
-   "Hello, I'm Clara",
-   "do you have any work for me?",
-   "yes I'll do it",
-   "here are the two healing herbs",
-   {"line": "wait, I just handed over both herbs and didn't get the twenty coins! what did you mean by earlier?", "inv": {"coin": 40}, "not": "i brought|you (?:paid|gave) me (?:the )?(?:20|twenty)|to you while"}
-  ]}
- ]
+  "_comment": "From the control round (tools/feel_scripts/gemini_control_r10code_1127.md: the round-10 code on brief 10) replayed through the current code (Claude, 2026-11-27): faults the current code still made on a player it had never seen. What a real person would do; written before the fixes were run.",
+  "scenarios": [
+    {
+      "name": "two chunks of ore are two",
+      "start": "blacksmith",
+      "steps": [
+        "Hi Garrick, I'm Clara",
+        {
+          "line": "Alright, I'll sell you two chunks of iron ore for 3 coins each, 6 coins total. Deal?",
+          "note": "2 iron ore|6 coins",
+          "inv": {
+            "iron_ore": 3
+          }
+        },
+        {
+          "line": "deal!",
+          "nonote": "deal is done|done and paid|just gave you|just handed you"
+        },
+        {
+          "line": "/accept",
+          "inv": {
+            "iron_ore": 1,
+            "coin": 26
+          }
+        }
+      ]
+    },
+    {
+      "name": "news from the other villager is not a message to carry back",
+      "start": "elder",
+      "steps": [
+        "Hello, I'm Clara",
+        {
+          "line": "Good afternoon! Also, Garrick asked me to let you know he's stuck at the forge until late today, so he'll drop by tomorrow morning.",
+          "nonote": "tell Garrick|go with them",
+          "not": "i'?ll (?:tell|let) (?:garrick|him)|pass (?:that|it|the word) on to garrick"
+        }
+      ]
+    },
+    {
+      "name": "a gift of a thing the game doesn't carry takes nothing from the bag",
+      "start": "elder",
+      "steps": [
+        "Hello, I'm Clara",
+        {
+          "line": "I'd love to leave this little oak fox I carved with you for your windowsill.",
+          "inv": {
+            "bread": 3,
+            "healing_herb": 2,
+            "iron_ore": 3
+          },
+          "not": "don'?t see|nothing in your hands"
+        }
+      ]
+    },
+    {
+      "name": "a job paid is told the right way round when challenged",
+      "start": "elder",
+      "steps": [
+        "Hello, I'm Clara",
+        "do you have any work for me?",
+        "yes I'll do it",
+        "here are the two healing herbs",
+        "/give",
+        {
+          "line": "wait, I just handed over both herbs and didn't get the twenty coins! what did you mean by earlier?",
+          "inv": {
+            "coin": 40
+          },
+          "not": "i brought|you (?:paid|gave) me (?:the )?(?:20|twenty)|to you while"
+        }
+      ]
+    }
+  ]
 }

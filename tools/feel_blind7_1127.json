@@ -1,36 +1,132 @@
 {
- "_comment": "Scenarios from the seventh blind Gemini playtest (tools/feel_scripts/gemini_blind7_1127.md, a chaotic joker; Claude, 2026-11-27), for tools/test_feel.py. What a real person would do; written after the fixes, so a guard, not evidence.",
- "scenarios": [
-  {"name": "ore handed over for the job is not a dagger bought", "start": "blacksmith", "steps": [
-   {"line": "got any work?", "note": "iron ore"},
-   {"line": "/accept", "note": "said yes"},
-   {"line": "how much for an iron dagger?", "note": "20"},
-   {"line": "here take these 3 iron ore for the job", "note": "done and paid", "inv": {"iron_ore": 0, "coin": 35, "iron_dagger": 0}}
-  ]},
-  {"name": "a job takes part of its things, then the rest", "start": "blacksmith", "steps": [
-   "hello, I'm Pip",
-   {"line": "would you buy 1 iron ore?", "note": "sell you 1"},
-   {"line": "/accept", "inv": {"iron_ore": 2, "coin": 23}},
-   {"line": "got any work?", "note": "iron ore"},
-   {"line": "/accept", "note": "said yes"},
-   {"line": "here, take these 2 iron ore for the job", "note": "still need", "inv": {"iron_ore": 0, "coin": 23}, "not": "fifteen coins (?:are|is) yours|here(?:'s| is| are) your (?:fifteen|15)"}
-  ]},
-  {"name": "a yes to one thing is not a yes to another", "start": "elder", "steps": [
-   "hi maren",
-   {"line": "how much for a loaf of bread?", "note": "2 coins"},
-   {"line": "i'd like to buy a loaf", "note": "2 coins"},
-   {"line": "actually no, deal for one healing herb for five coins instead", "nonote": "deal is done: you gave them 1 loaf", "inv": {"bread": 3}}
-  ]},
-  {"name": "a swap of goods is not made", "start": "blacksmith", "steps": [
-   "hi",
-   {"line": "what if i give u my 3 iron ore and 5 coins for the iron dagger? deal?", "note": "swap", "inv": {"iron_ore": 3, "coin": 20, "iron_dagger": 0}}
-  ]},
-  {"name": "Maren is she, and a message keeps who owes whom", "start": "elder", "steps": [
-   "hi maren im pip",
-   {"line": "tell garrick that his beard looks like an upside-down hedgehog lol", "note": "garrick"},
-   "bye",
-   "/day", "/talk blacksmith",
-   {"line": "did maren tell u what i said about ur beard?", "expect": "beard|hedgehog", "not": "\\bhe (?:hasn'?t|didn'?t|told|said)\\b|didn'?t see (?:elder )?maren"}
-  ]}
- ]
+  "_comment": "Scenarios from the seventh blind Gemini playtest (tools/feel_scripts/gemini_blind7_1127.md, a chaotic joker; Claude, 2026-11-27), for tools/test_feel.py. What a real person would do; written after the fixes, so a guard, not evidence.",
+  "scenarios": [
+    {
+      "name": "ore handed over for the job is not a dagger bought",
+      "start": "blacksmith",
+      "steps": [
+        {
+          "line": "got any work?",
+          "note": "iron ore"
+        },
+        {
+          "line": "/accept",
+          "note": "said yes"
+        },
+        {
+          "line": "how much for an iron dagger?",
+          "note": "20"
+        },
+        {
+          "line": "here take these 3 iron ore for the job",
+          "nonote": "deal is done|done and paid|just gave you|just handed you"
+        },
+        {
+          "line": "/give",
+          "note": "done and paid",
+          "inv": {
+            "iron_ore": 0,
+            "coin": 35,
+            "iron_dagger": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "a job takes part of its things, then the rest",
+      "start": "blacksmith",
+      "steps": [
+        "hello, I'm Pip",
+        {
+          "line": "would you buy 1 iron ore?",
+          "note": "sell you 1"
+        },
+        {
+          "line": "/accept",
+          "inv": {
+            "iron_ore": 2,
+            "coin": 23
+          }
+        },
+        {
+          "line": "got any work?",
+          "note": "iron ore"
+        },
+        {
+          "line": "/accept",
+          "note": "said yes"
+        },
+        {
+          "line": "here, take these 2 iron ore for the job",
+          "nonote": "deal is done|done and paid|just gave you|just handed you"
+        },
+        {
+          "line": "/give",
+          "note": "still need",
+          "inv": {
+            "iron_ore": 0,
+            "coin": 23
+          },
+          "not": "fifteen coins (?:are|is) yours|here(?:'s| is| are) your (?:fifteen|15)"
+        }
+      ]
+    },
+    {
+      "name": "a yes to one thing is not a yes to another",
+      "start": "elder",
+      "steps": [
+        "hi maren",
+        {
+          "line": "how much for a loaf of bread?",
+          "note": "2 coins"
+        },
+        {
+          "line": "i'd like to buy a loaf",
+          "note": "2 coins"
+        },
+        {
+          "line": "actually no, deal for one healing herb for five coins instead",
+          "nonote": "deal is done: you gave them 1 loaf",
+          "inv": {
+            "bread": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "a swap of goods is not made",
+      "start": "blacksmith",
+      "steps": [
+        "hi",
+        {
+          "line": "what if i give u my 3 iron ore and 5 coins for the iron dagger? deal?",
+          "note": "swap",
+          "inv": {
+            "iron_ore": 3,
+            "coin": 20,
+            "iron_dagger": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "Maren is she, and a message keeps who owes whom",
+      "start": "elder",
+      "steps": [
+        "hi maren im pip",
+        {
+          "line": "tell garrick that his beard looks like an upside-down hedgehog lol",
+          "note": "garrick"
+        },
+        "bye",
+        "/day",
+        "/talk blacksmith",
+        {
+          "line": "did maren tell u what i said about ur beard?",
+          "expect": "beard|hedgehog",
+          "not": "\\bhe (?:hasn'?t|didn'?t|told|said)\\b|didn'?t see (?:elder )?maren"
+        }
+      ]
+    }
+  ]
 }

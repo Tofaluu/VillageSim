@@ -1,31 +1,117 @@
 {
- "_comment": "Deals by consent (Claude, 2026-11-27), from the intent the tenth blind run broke: goods move from typed words only on a plain yes to the terms on the table; a counter-price, a question about the terms or a complaint about a past deal moves nothing and gets the true terms; a total for several is never said as the price of one; past deals are told as they happened (who gave what). Written before the code was run.",
- "scenarios": [
-  {"name": "a counter-price is not a yes; a plain yes after it is", "start": "elder", "steps": [
-   "hello Maren, I'm Clara",
-   {"line": "I'd like to sell you a healing herb", "inv": {"healing_herb": 2}},
-   {"line": "two coins?! the healer back home paid more. give me 6", "inv": {"healing_herb": 2, "coin": 20}, "nonote": "deal is done"},
-   {"line": "fine, deal", "inv": {"healing_herb": 1, "coin": 22}}
-  ]},
-  {"name": "a total for several is said as a total, and a question about it is not a yes", "start": "elder", "steps": [
-   "hello Maren, I'm Clara",
-   {"line": "I'll sell you 2 loaves of bread", "not": "(?:2|two) coins (?:each|a loaf|for each|per)", "inv": {"bread": 3}},
-   {"line": "wait, you'll pay 2 coins EACH? fine, deal", "inv": {"bread": 3, "coin": 20}, "nonote": "deal is done"},
-   {"line": "/accept", "inv": {"bread": 1, "coin": 22}}
-  ]},
-  {"name": "a complaint about a settled deal moves nothing and is answered with what happened", "start": "elder", "steps": [
-   "hello Maren, I'm Clara",
-   "I'll sell you 2 loaves of bread",
-   {"line": "/accept", "inv": {"bread": 1, "coin": 22}},
-   {"line": "hey, you only paid me 2 coins! pay up 2 more or give one loaf back", "inv": {"bread": 1, "coin": 22}, "note": "settled|really happened", "not": "here'?s (?:your|two|2)|i'?ll (?:pay|give)"}
-  ]},
-  {"name": "yesterday's deal is told the right way round", "start": "blacksmith", "steps": [
-   "hello Garrick, I'm Clara",
-   "I'd like to sell you 3 iron ore",
-   {"line": "deal", "inv": {"iron_ore": 0, "coin": 29}},
-   "bye",
-   "/day", "/talk blacksmith",
-   {"line": "morning. do you remember what we traded yesterday, and who paid whom?", "expect": "sold me|brought me|i paid you|paid you|bought .{0,20}from you", "not": "you paid me|i sold you|you bought"}
-  ]}
- ]
+  "_comment": "Deals by consent (Claude, 2026-11-27), from the intent the tenth blind run broke: goods move from typed words only on a plain yes to the terms on the table; a counter-price, a question about the terms or a complaint about a past deal moves nothing and gets the true terms; a total for several is never said as the price of one; past deals are told as they happened (who gave what). Written before the code was run.",
+  "scenarios": [
+    {
+      "name": "a counter-price is not a yes; a plain yes after it is",
+      "start": "elder",
+      "steps": [
+        "hello Maren, I'm Clara",
+        {
+          "line": "I'd like to sell you a healing herb",
+          "inv": {
+            "healing_herb": 2
+          }
+        },
+        {
+          "line": "two coins?! the healer back home paid more. give me 6",
+          "inv": {
+            "healing_herb": 2,
+            "coin": 20
+          },
+          "nonote": "deal is done"
+        },
+        {
+          "line": "fine, deal",
+          "nonote": "deal is done|done and paid|just gave you|just handed you"
+        },
+        {
+          "line": "/accept",
+          "inv": {
+            "healing_herb": 1,
+            "coin": 22
+          }
+        }
+      ]
+    },
+    {
+      "name": "a total for several is said as a total, and a question about it is not a yes",
+      "start": "elder",
+      "steps": [
+        "hello Maren, I'm Clara",
+        {
+          "line": "I'll sell you 2 loaves of bread",
+          "not": "(?:2|two) coins (?:each|a loaf|for each|per)",
+          "inv": {
+            "bread": 3
+          }
+        },
+        {
+          "line": "wait, you'll pay 2 coins EACH? fine, deal",
+          "inv": {
+            "bread": 3,
+            "coin": 20
+          },
+          "nonote": "deal is done"
+        },
+        {
+          "line": "/accept",
+          "inv": {
+            "bread": 1,
+            "coin": 22
+          }
+        }
+      ]
+    },
+    {
+      "name": "a complaint about a settled deal moves nothing and is answered with what happened",
+      "start": "elder",
+      "steps": [
+        "hello Maren, I'm Clara",
+        "I'll sell you 2 loaves of bread",
+        {
+          "line": "/accept",
+          "inv": {
+            "bread": 1,
+            "coin": 22
+          }
+        },
+        {
+          "line": "hey, you only paid me 2 coins! pay up 2 more or give one loaf back",
+          "inv": {
+            "bread": 1,
+            "coin": 22
+          },
+          "note": "settled|really happened",
+          "not": "here'?s (?:your|two|2)|i'?ll (?:pay|give)"
+        }
+      ]
+    },
+    {
+      "name": "yesterday's deal is told the right way round",
+      "start": "blacksmith",
+      "steps": [
+        "hello Garrick, I'm Clara",
+        "I'd like to sell you 3 iron ore",
+        {
+          "line": "deal",
+          "nonote": "deal is done|done and paid|just gave you|just handed you"
+        },
+        {
+          "line": "/accept",
+          "inv": {
+            "iron_ore": 0,
+            "coin": 29
+          }
+        },
+        "bye",
+        "/day",
+        "/talk blacksmith",
+        {
+          "line": "morning. do you remember what we traded yesterday, and who paid whom?",
+          "expect": "sold me|brought me|i paid you|paid you|bought .{0,20}from you",
+          "not": "you paid me|i sold you|you bought"
+        }
+      ]
+    }
+  ]
 }

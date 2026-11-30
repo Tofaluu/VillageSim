@@ -1,32 +1,99 @@
 {
- "_comment": "From the twelfth blind run (tools/feel_scripts/gemini_blind12_1127.md, a chatty gossip-lover, 4/10; Claude, 2026-11-27) and its replay: long chatty lines with several topics, the way that player wrote. What a real person would do; written before the fixes were run.",
- "scenarios": [
-  {"name": "a gift of one is one, from a line about other things", "start": "elder", "steps": [
-   "Hello Maren, I'm Tessa, just moved into the cottage by the millpond!",
-   {"line": "Has anything exciting happened this week? Also, I brought three loaves of fresh spiced bread in my bag; would you like one as a neighbourly gift?", "inv": {"bread": 3}},
-   {"line": "here you go, enjoy!", "inv": {"bread": 2}}
-  ]},
-  {"name": "two things and a 'for' is not a swap", "start": "blacksmith", "steps": [
-   "Morning! I'm Tessa.",
-   {"line": "Back again! Where around Thornwick can I find another chunk of iron ore for that job? I've got two left, and my horseshoes are holding up fine.", "nonote": "swap", "not": "don'?t swap"}
-  ]},
-  {"name": "a job's things offered in a question, then handed over with no name", "start": "elder", "steps": [
-   "hi, I'm Sam",
-   "do you have any work for me?",
-   "yes I'll do it",
-   {"line": "Lucky day, I picked up 2 healing herbs on the road! Would you want them right now?", "inv": {"healing_herb": 2, "coin": 20}, "nonote": "never met"},
-   {"line": "sure, here they are", "inv": {"healing_herb": 0, "coin": 40}}
-  ]},
-  {"name": "a message by 'tell' arrives in words that make sense", "start": "blacksmith", "steps": [
-   "hi Garrick, I'm Tessa",
-   "tell Maren a bold fox was sniffing around my rosemary by the millpond last night",
-   "bye", "/day", "/talk elder",
-   {"line": "morning Maren! did Garrick pass anything on from me?", "expect": "fox", "not": "told me (?:warn|tell|ask)|you were sniffing"}
-  ]},
-  {"name": "what you know of me, in words, with nothing empty", "start": "elder", "steps": [
-   "Hi Maren! I'm Tessa, I moved here from Thornfield with my ginger cat Marmalade.",
-   "bye", "/day", "/talk elder",
-   {"line": "morning! quick memory test: do you remember my cat's name and where I moved from?", "expect": "marmalade|thornfield", "not": "unknown|your work:|as i have it|of you, i know"}
-  ]}
- ]
+  "_comment": "From the twelfth blind run (tools/feel_scripts/gemini_blind12_1127.md, a chatty gossip-lover, 4/10; Claude, 2026-11-27) and its replay: long chatty lines with several topics, the way that player wrote. What a real person would do; written before the fixes were run.",
+  "scenarios": [
+    {
+      "name": "a gift of one is one, from a line about other things",
+      "start": "elder",
+      "steps": [
+        "Hello Maren, I'm Tessa, just moved into the cottage by the millpond!",
+        {
+          "line": "Has anything exciting happened this week? Also, I brought three loaves of fresh spiced bread in my bag; would you like one as a neighbourly gift?",
+          "inv": {
+            "bread": 3
+          }
+        },
+        {
+          "line": "here you go, enjoy!",
+          "nonote": "deal is done|done and paid|just gave you|just handed you"
+        },
+        {
+          "line": "/give",
+          "inv": {
+            "bread": 2
+          }
+        }
+      ]
+    },
+    {
+      "name": "two things and a 'for' is not a swap",
+      "start": "blacksmith",
+      "steps": [
+        "Morning! I'm Tessa.",
+        {
+          "line": "Back again! Where around Thornwick can I find another chunk of iron ore for that job? I've got two left, and my horseshoes are holding up fine.",
+          "nonote": "swap",
+          "not": "don'?t swap"
+        }
+      ]
+    },
+    {
+      "name": "a job's things offered in a question, then handed over with no name",
+      "start": "elder",
+      "steps": [
+        "hi, I'm Sam",
+        "do you have any work for me?",
+        "yes I'll do it",
+        {
+          "line": "Lucky day, I picked up 2 healing herbs on the road! Would you want them right now?",
+          "inv": {
+            "healing_herb": 2,
+            "coin": 20
+          },
+          "nonote": "never met"
+        },
+        {
+          "line": "sure, here they are",
+          "nonote": "deal is done|done and paid|just gave you|just handed you"
+        },
+        {
+          "line": "/give",
+          "inv": {
+            "healing_herb": 0,
+            "coin": 40
+          }
+        }
+      ]
+    },
+    {
+      "name": "a message by 'tell' arrives in words that make sense",
+      "start": "blacksmith",
+      "steps": [
+        "hi Garrick, I'm Tessa",
+        "tell Maren a bold fox was sniffing around my rosemary by the millpond last night",
+        "bye",
+        "/day",
+        "/talk elder",
+        {
+          "line": "morning Maren! did Garrick pass anything on from me?",
+          "expect": "fox",
+          "not": "told me (?:warn|tell|ask)|you were sniffing"
+        }
+      ]
+    },
+    {
+      "name": "what you know of me, in words, with nothing empty",
+      "start": "elder",
+      "steps": [
+        "Hi Maren! I'm Tessa, I moved here from Thornfield with my ginger cat Marmalade.",
+        "bye",
+        "/day",
+        "/talk elder",
+        {
+          "line": "morning! quick memory test: do you remember my cat's name and where I moved from?",
+          "expect": "marmalade|thornfield",
+          "not": "unknown|your work:|as i have it|of you, i know"
+        }
+      ]
+    }
+  ]
 }

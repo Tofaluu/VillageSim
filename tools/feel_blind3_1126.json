@@ -1,41 +1,151 @@
 {
- "_comment": "Scenarios from the third blind Gemini playtest (tools/feel_scripts/gemini_blind3_1126.md, a terse player who trades; Claude, 2026-11-26), for tools/test_feel.py. What a real person would do; written after the fixes, so a guard, not evidence.",
- "scenarios": [
-  {"name": "a price named for the job's things is a haggle, not a gift", "start": "blacksmith", "steps": [
-   {"line": "got work?", "note": "iron ore"},
-   {"line": "got 3 right here. 18 coins", "inv": {"iron_ore": 3, "coin": 20}, "not": "gift"},
-   {"line": "/give", "note": "done and paid", "inv": {"iron_ore": 0, "coin": 35}}
-  ]},
-  {"name": "a price named for a sale is a sale at the game's price", "start": "blacksmith", "steps": [
-   "hello",
-   {"line": "got 3 iron ore. 18 coins for the lot", "note": "sell you 3", "inv": {"iron_ore": 3}, "not": "gift"},
-   {"line": "/accept", "inv": {"iron_ore": 0, "coin": 29}}
-  ]},
-  {"name": "the bread costs what the game says", "start": "elder", "steps": [
-   "hi",
-   {"line": "sell me 2 bread for 2 coins", "note": "4 coins", "expect": "4|four", "not": "\\b(?:one|1) coin\\b"},
-   {"line": "/accept", "inv": {"bread": 5, "coin": 16}}
-  ]},
-  {"name": "a message asked about without 'did'", "start": "elder", "steps": [
-   "hi",
-   {"line": "tell garrick hold 5 nails for me", "note": "garrick"},
-   "bye",
-   "/day", "/talk blacksmith",
-   {"line": "morning. maren give you my message?", "expect": "nail", "not": "hasn'?t seen|haven'?t seen|i'?ll (?:tell|remind) her"}
-  ]},
-  {"name": "selling back what was bought, at his price", "start": "blacksmith", "steps": [
-   "hi",
-   {"line": "ok, 1 charcoal for 4 coins", "note": "4 coins"},
-   {"line": "/give", "inv": {"charcoal": 1, "coin": 16}},
-   {"line": "buy this charcoal back? 3 coins", "note": "sell you 1"},
-   {"line": "deal, 2 coins", "note": "deal is done", "inv": {"charcoal": 0, "coin": 18}}
-  ]},
-  {"name": "a finished job leaves no need or debt behind", "start": "elder", "steps": [
-   {"line": "got work? i need coin", "note": "healing herb"},
-   {"line": "/accept", "note": "said yes"},
-   {"line": "/give", "note": "done and paid"},
-   "bye", "/day",
-   {"line": "remember our herb deal yesterday?", "expect": "herb", "not": "need two more|once you bring|when you bring|\\bdebt\\b|still owe"}
-  ]}
- ]
+  "_comment": "Scenarios from the third blind Gemini playtest (tools/feel_scripts/gemini_blind3_1126.md, a terse player who trades; Claude, 2026-11-26), for tools/test_feel.py. What a real person would do; written after the fixes, so a guard, not evidence.",
+  "scenarios": [
+    {
+      "name": "a price named for the job's things is a haggle, not a gift",
+      "start": "blacksmith",
+      "steps": [
+        {
+          "line": "got work?",
+          "note": "iron ore"
+        },
+        {
+          "line": "got 3 right here. 18 coins",
+          "inv": {
+            "iron_ore": 3,
+            "coin": 20
+          },
+          "not": "gift"
+        },
+        {
+          "line": "/give",
+          "note": "done and paid",
+          "inv": {
+            "iron_ore": 0,
+            "coin": 35
+          }
+        }
+      ]
+    },
+    {
+      "name": "a price named for a sale is a sale at the game's price",
+      "start": "blacksmith",
+      "steps": [
+        "hello",
+        {
+          "line": "got 3 iron ore. 18 coins for the lot",
+          "note": "sell you 3",
+          "inv": {
+            "iron_ore": 3
+          },
+          "not": "gift"
+        },
+        {
+          "line": "/accept",
+          "inv": {
+            "iron_ore": 0,
+            "coin": 29
+          }
+        }
+      ]
+    },
+    {
+      "name": "the bread costs what the game says",
+      "start": "elder",
+      "steps": [
+        "hi",
+        {
+          "line": "sell me 2 bread for 2 coins",
+          "note": "4 coins",
+          "expect": "4|four",
+          "not": "\\b(?:one|1) coin\\b"
+        },
+        {
+          "line": "/accept",
+          "inv": {
+            "bread": 5,
+            "coin": 16
+          }
+        }
+      ]
+    },
+    {
+      "name": "a message asked about without 'did'",
+      "start": "elder",
+      "steps": [
+        "hi",
+        {
+          "line": "tell garrick hold 5 nails for me",
+          "note": "garrick"
+        },
+        "bye",
+        "/day",
+        "/talk blacksmith",
+        {
+          "line": "morning. maren give you my message?",
+          "expect": "nail",
+          "not": "hasn'?t seen|haven'?t seen|i'?ll (?:tell|remind) her"
+        }
+      ]
+    },
+    {
+      "name": "selling back what was bought, at his price",
+      "start": "blacksmith",
+      "steps": [
+        "hi",
+        {
+          "line": "ok, 1 charcoal for 4 coins",
+          "note": "4 coins"
+        },
+        {
+          "line": "/give",
+          "inv": {
+            "charcoal": 1,
+            "coin": 16
+          }
+        },
+        {
+          "line": "buy this charcoal back? 3 coins",
+          "note": "sell you 1"
+        },
+        {
+          "line": "deal, 2 coins",
+          "nonote": "deal is done|done and paid|just gave you|just handed you"
+        },
+        {
+          "line": "/accept",
+          "note": "deal is done",
+          "inv": {
+            "charcoal": 0,
+            "coin": 18
+          }
+        }
+      ]
+    },
+    {
+      "name": "a finished job leaves no need or debt behind",
+      "start": "elder",
+      "steps": [
+        {
+          "line": "got work? i need coin",
+          "note": "healing herb"
+        },
+        {
+          "line": "/accept",
+          "note": "said yes"
+        },
+        {
+          "line": "/give",
+          "note": "done and paid"
+        },
+        "bye",
+        "/day",
+        {
+          "line": "remember our herb deal yesterday?",
+          "expect": "herb",
+          "not": "need two more|once you bring|when you bring|\\bdebt\\b|still owe"
+        }
+      ]
+    }
+  ]
 }

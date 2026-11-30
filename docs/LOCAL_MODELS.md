@@ -1,0 +1,62 @@
+# How small local models behave: research and our own measurements
+
+What is known about 4-9B local models on the jobs this game gives them (reading what a player's line means,
+keeping to the game's state, saying given facts without inventing), from published work and from our own controlled
+experiments. **Read before designing a change**; add findings as they come, each with its source or our measurement.
+Ledger of what we tried: `docs/TRIED.md`. (Claude, started 2026-11-29.)
+
+## Published findings
+
+**Making the model state the current state in its output is what makes it follow state rules.** Kim et al. 2025,
+"State-Inference-Based Prompting for Natural Language Trading with Game NPCs" (arXiv 2507.07203): an NPC trades in
+free text; one call per turn outputs JSON with the last trading state, the new state, items and the reply. Compliance
+with the confirm-before-sell rule over 88 dialogues: states and transitions explained 84.1%; plus the model writing
+the previous state into its output 94.3% (+10.2, the largest single gain); plus being told to identify it first
+97.7%. Being told to identify it without writing it did not help (77.3%). Caveats: cloud Gemini models only (2.0 /
+2.5 Flash, 2.5 Pro), no 4-9B model tested, rules enforced by the prompt only, narrow metrics.
+- **For us:** supports the restructure's core (the model names which open item a line touches and what it does,
+  as output, before anything is decided), but only shows it on much stronger models: we must measure it on ours.
+
+**Placeholders filled by code fix numbers, and let a weaker model match a stronger one.** Same paper: price accuracy
+in the offer, 2.5 Flash 79.7% -> 100% with a `__PRICE__` placeholder the code fills; 2.0 Flash 49.4% -> 100%.
+Structured-output mode alone: 79.7 -> 82.3%, at more latency. Long placeholder names came back misspelt
+("__PRICE_PLACEHOLDE__"); short ones were reliable.
+- **For us:** confirms our facts-as-blanks method (kept since 11-27). Keep blank names short.
+
+**Small models are weaker at keeping to given context than to their own priors, and worse when the context is
+long or wrapped.** Vectara FaithJudge (RAG faithfulness): Llama 3.1 8B 28% hallucination, Ministral 8B 31%, Phi-4-mini
+38%. A 2026 document-QA study: faithfulness Qwen3 4B (2507) 81, Qwen3 8B 77, Llama 3.1 8B 63 at 32k context, the 4B
+dropping at longer contexts. OnionEval: small models far more swayed by how the context is wrapped.
+- **For us:** matches our measurements: the Qwen3 4B 2507 beat bigger Qwen models (11-28), full memory (a longer
+  prompt) made more wrong replies (11-29), and pointed questions flip answers toward priors (11-27). The prompt should
+  stay short and hold only what the line needs.
+
+**Constrained decoding helps choosing among options more than open-ended extraction.** RANLP 2025: classification
+stays stable under constrained decoding while open-ended tasks degrade. Zero-shot intent classification with open
+7-8B models (arXiv 2607.27421, free text, no constraint): Mistral 7B 0.66, Llama 3.1 8B 0.64 aggregate: open intent
+reading by 7-8B models is far from reliable.
+- **For us:** suggests a choice among a few listed items ("which open item, and yes/no/ask/...") with a fixed
+  vocabulary is a better job for a small model than an open reading. Still to be measured on ours (acts_probe).
+
+**Practice in LLM-NPC systems:** keep the small model's job narrow (dialogue only, no planning), couple it to a game
+state the game owns, validate its outputs against that state before speaking (mapping study arXiv 2611.05427; a
+Skyrim local-LLM mod validating outputs against quest state, with QLoRA routing accuracy 53% vs 19% untuned, self-
+reported). No controlled benchmark of these for 4-9B models was found.
+
+## Our own measurements (controlled)
+
+| Question | Result | Date |
+|---|---|---|
+| Does a bigger model keep to a script better? | No: Qwen3 4B 2507 10.6% wrong vs Qwen3 8B, Qwen3.5 9B 15.7% (replays); Qwen3.5 9B 3.0 vs Nemotron 4.0 (blind) | 11-28, 11-29 |
+| Does more context help? | No: full memory, wrong 12 -> 16 on 4 rounds | 11-29 |
+| Does the prompt's wording of records matter? | Little: diary voice, slot labels, temperature 0.3 / 0.7 all equal or worse (42/48) | 11-27 |
+| Pointed vs open questions about the past | open 8/8 right; pointed about half flipped to priors | 11-27 |
+| Fine-tuning on own judged replies | more natural, not truer; small sets learn stories as facts | 11-28, 11-29 |
+
+## Still to measure before the restructure (planned 11-29)
+
+1. **Fault attribution:** every blind-player wrong of the 11-29 rounds, by cause (line misread / open state lost /
+   right decision said wrong / message content / tester error): the restructure's ceiling.
+2. **Reading accuracy:** `tools/acts_probe.py` on Nemotron: the new reading against the current routing on the same
+   labelled lines.
+3. **Oracle:** the faulty turns replayed with the right decision handed in: does the reply come out right?

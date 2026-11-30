@@ -1,5 +1,7 @@
 # Conversation feel: the overhaul (Claude, 2026-11-26)
 
+> **Ledger of everything tried, kept or dropped: `docs/TRIED.md`** (check it before trying anything).
+>
 > **Status (2026-11-29, evening; read first).** The score is the blind player's own wrong rate (8 = 1 in 20 or less):
 > s2 rounds 13% (4.5-5.5), the apprentice brief 3.2 (`village-nem2`) and 4.0 (Nemotron); the replay judge's ~5% is
 > more forgiving. Full memory in the prompt measured worse (dropped). Tonight: the records between player and

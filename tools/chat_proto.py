@@ -3164,7 +3164,7 @@ class Village:
         # goods and coins move only on a button (Accept / Give, a handshake); typed words propose, haggle, agree and
         # ask, and the villager answers them, but a misread can never move the wrong thing. Deals going wrong capped
         # every 11-29 blind round at 4. VILLAGE_BUTTON_DEALS=1 turns it on.
-        self.button_deals = os.environ.get("VILLAGE_BUTTON_DEALS") == "1"
+        self.button_deals = os.environ.get("VILLAGE_BUTTON_DEALS", "1") == "1"  # on by default since 2026-11-30 (paired blind rounds)
         # full_memory (owner, 2026-11-29, to measure): everything between you and this player is in the prompt every turn
         # (no diet, no scope filter), so remembering doesn't hang on the game seeing that a line asks about the past
         self.full_memory = full_memory

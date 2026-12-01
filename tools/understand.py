@@ -415,7 +415,9 @@ def check(u, line, ctx, vid, world, player_name, offer):
     if sure:
         n = sure
     elif n:
-        if not (n.lower() in lw and NAME_CUES.search(line) and n.lower() not in NOT_NAMES
+        # never a contraction or a word of their own ("I'm back like I said" had stored the name "I'm": nsf_p19)
+        if not (n.lower() in lw and NAME_CUES.search(line) and n.lower() not in NOT_NAMES and "'" not in n
+                and n.lower() not in {"i", "im", "me", "myself", "back", "here", "heading", "just", "the", "a", "not", "so"}
                 and not re.search(r"\b%s's\b" % re.escape(n.lower()), low) and world.person_in(n) is None):
             notes.append("name %r dropped" % n)
             n = ""

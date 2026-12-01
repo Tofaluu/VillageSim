@@ -1,5 +1,5 @@
 {
-  "_comment": "Faults from the new-styles blind rounds (nsa/nsb p18-p20, 2026-11-30), written from what a real villager should do: 'tomorrow I'll bring you X' is the player's own plan, not a meeting or a walk the villager agreed to, and nothing is handed over yet; a real ask to meet or go somewhere stays a plan; an odd ask is no part to play; 'remember me?' asks after them; a thing named before a comma is still the thing. Bread offered free or 'take one' is a gift, not a sale; telling what you carry offers nothing; 'u got bread?' asks what they have. Ore at the outcrop is free to pick, nobody sells it there. A message taken back is dropped; said again, it is still the message. A meeting needs an ask to meet or go along, or a place; Accept right after a no that was read takes the job. A go-between offering to carry or ask is no message of theirs; their own promise is not said back as the villager's. A thing offered for a price is never a gift.",
+  "_comment": "Faults from the new-styles blind rounds (nsa/nsb p18-p20, 2026-11-30), written from what a real villager should do: 'tomorrow I'll bring you X' is the player's own plan, not a meeting or a walk the villager agreed to, and nothing is handed over yet; a real ask to meet or go somewhere stays a plan; an odd ask is no part to play; 'remember me?' asks after them; a thing named before a comma is still the thing. Bread offered free or 'take one' is a gift, not a sale; telling what you carry offers nothing; 'u got bread?' asks what they have. Ore at the outcrop is free to pick, nobody sells it there. A message taken back is dropped; said again, it is still the message. A meeting needs an ask to meet or go along, or a place; Accept right after a no that was read takes the job. A go-between offering to carry or ask is no message of theirs; their own promise is not said back as the villager's. A thing offered for a price is never a gift. From the Gemini rounds (gha/ghb, 12-01): a place of their own errand is no meeting; their own price is known; a trailing here hands over; deals asked about are recalled.",
   "scenarios": [
     {
       "name": "bringing bread tomorrow is their plan, not a walk to Thornwick",
@@ -304,6 +304,65 @@
           "line": "Iron ore? I've got three in my bag already, you lucky anvil-botherer. Fifteen coins for it, yes?",
           "nonote": "as a gift|they give you",
           "note": "job|15 coins"
+        }
+      ]
+    },
+    {
+      "name": "sleeping at the inn and see you tomorrow is no meeting",
+      "start": "blacksmith",
+      "steps": [
+        {
+          "line": "Fair enough. I'll sleep at the inn and see you tomorrow. Might have news from Maren.",
+          "nonote": "go with them|meet you at"
+        }
+      ]
+    },
+    {
+      "name": "out to the gate, will come by this evening: no meeting at the gate",
+      "start": "elder",
+      "steps": [
+        {
+          "line": "Maren, I'm out to the gate for ore for Garrick. I'll come by this evening and tell you if I found any. Is that alright?",
+          "nonote": "go with them|meet you at"
+        }
+      ]
+    },
+    {
+      "name": "nails are 2 each, you said so: his own price",
+      "start": "blacksmith",
+      "steps": [
+        "How much are nails?",
+        {
+          "line": "What about the 5 nails? Nails are 2 each, you said so yourself.",
+          "nonote": "never told you",
+          "not": "don't remember|do not remember"
+        }
+      ]
+    },
+    {
+      "name": "ore on me, here: the job handed over",
+      "start": "blacksmith",
+      "steps": [
+        "got any work?",
+        {
+          "line": "oh i already have 3 ore on me lol. here",
+          "not": "here'?s (?:your )?15|here you go"
+        }
+      ]
+    },
+    {
+      "name": "what have i bought so far: the deals",
+      "start": "blacksmith",
+      "steps": [
+        "how much for a bundle of nails?",
+        "/accept",
+        "how much for charcoal?",
+        "/accept",
+        {
+          "line": "what have i bought from u so far",
+          "note": "deals|bought",
+          "expect": "nail",
+          "not": "just (?:that|the)"
         }
       ]
     }

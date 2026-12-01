@@ -149,7 +149,7 @@ COMMON_CAPS = {"the", "traveller", "traveler", "they", "their", "he", "she", "it
                "maybe", "please", "just", "not", "never", "nothing", "anything", "something", "everyone", "someone",
                "spring", "summer", "autumn", "winter", "monday", "coast", "north", "south", "east", "west", "village"}
 # the player handing things over in words ("here's the two lumps", "I brought those herbs")
-HANDOVER = re.compile(r"\bhere(?:'s|s| is| are| you go| they are)\b|\bhere,|^\s*here\b|\bbrought\b|\btake (?:these|them|this|it)\b|\bhand(?:ing)? (?:you|over|them|it)\b", re.I)
+HANDOVER = re.compile(r"\bhere(?:'s|s| is| are| you go| they are)\b|\bhere,|^\s*here\b|(?:^|[.!,]\s*)here\W*$|\bbrought\b|\btake (?:these|them|this|it)\b|\bhand(?:ing)? (?:you|over|them|it)\b", re.I)
 # typed consent to a deal: goods move from words only on a plain yes with no objection in the same line; anything else
 # ("two coins?! give me 6", "wait, 2 EACH? fine, 4 for 2", "pay up or give it back") is talk about the deal, and the
 # villager answers it with the true terms (the Give/Accept buttons are always a yes)
@@ -240,10 +240,10 @@ SECRET_SIGN = re.compile(r"\b(?:just between us|between you and me|keep (?:this|
 # plan, not a meeting the villager agreed to and nothing handed over (new-styles rounds 11-30: read as a walk to
 # 'Thornwick' or 'the well', and as cookies taken today)
 OWN_LATER = re.compile(r"\b(?:i'?ll|ill|i will|i'?m (?:going to|gonna)|i am going to|i plan to|i mean to)\s+(?:[a-z,']+\s+){0,3}?"
-                       r"(?:bring|be back|come back|return|drop (?:by|in|off)|stop by|swing by|bake|make|fetch|get you|find you|see (?:you|ya|u)|"
+                       r"(?:bring|be back|come back|return|drop (?:by|in|off)|stop by|swing by|come by|bake|make|fetch|get you|find you|see (?:you|ya|u)|"
                        r"back (?:tomorrow|tmrw|tmr|later|soon))\b"
                        r"|(?:^|[.!?]\s+)\W*(?:[a-z,']+\s+){0,6}?(?:back|see (?:you|ya|u)) (?:tomorrow|tmrw|tmr|later|soon)\b", re.I)
-LATER_TIME = re.compile(r"\b(?:tomorrow|tmrw|tmr|later|next time|another day|tonight|soon|in the (?:morning|evening)|day after)\b", re.I)
+LATER_TIME = re.compile(r"\b(?:tomorrow|tmrw|tmr|later|next time|another day|tonight|soon|in the (?:morning|evening)|this (?:morning|afternoon|evening)|day after)\b", re.I)
 # asking the villager to meet or go along: a plan of both of them
 MEET_ASK = re.compile(r"\b(?:meet|join me|come with|come along|walk with|go with|together|let'?s|shall we|with me|you and me|"
                       r"will you (?:come|go|walk)|wanna (?:come|go|grab|get)|want to (?:come|go|grab|get)|care to|"
@@ -263,7 +263,9 @@ GIFT_SIGN = re.compile(r"\b(?:for you|you can have|have (?:a|one|some|it|this|th
                        r"gift|giving you|give you|(?:want|like) (?:one|some|it)\s*\?|leave (?:this|that|it|them|a|an|my|the)\b[^.!?]{0,40}\bwith you\b|"
                        r"\bi'?d (?:love|like) to (?:leave|give)\b)", re.I)
 # a reply saying something changed hands: only true when the game just moved it
-CLAIMS = re.compile(r"\bhere(?:'s| is| are),? (?:your|the|take|a|an|some)\b|\btake (?:these|this|them|your)\b|\b(?:i'?ve|i have|i) (?:just )?"
+# ("Here's 15 coins for 3 iron ore", "Here you go. Good iron, those." before anything moved: ghb_p18)
+CLAIMS = re.compile(r"\bhere(?:'s| is| are),? (?:your|the|take|a|an|some|\d+|one|two|three|four|five|six|ten|twelve|fifteen|twenty)\b|"
+                    r"\bhere you (?:go|are)\b|\btake (?:these|this|them|your)\b|\b(?:i'?ve|i have|i) (?:just )?"
                     r"(?:given|paid|handed) you\b|\byou'?ve earned your\b|\bdeal (?:closed|done)\b|\b(?:it'?s|all) settled\b|"
                     r"\bcoins? in your hand\b|\b(?:on|onto) the (?:bench|anvil|counter)\b|\bpaid you\b", re.I)
 # a reply speaking of a job between you: only true when there is one
@@ -763,7 +765,17 @@ class Villager:
                 st["declined_offer"] = {"id": obj["id"], "want": obj["want"], "day": day, "at": len(self.history)}
                 return ("they said no to your job: that is fine with you; let it go (don't ask again, and don't tell them "
                         "to do it anyway)")
+        if does in ("ask", "talk") and rec and rec[0] in ("job", "job_offer") and HANDOVER.search(line)                 and all(self.v.inv.get(i, 0) >= n for i, n in self.task(obj["id"])["requires"].items()):
+            # "oh i already have 3 ore on me lol. here" with the job open: the job's things, handed over (ghb_p18: read
+            # as a question about the job, and the reply paid out before anything moved)
+            does = "hand_over"
         if does == "ask":
+            if kind == "quote" and not qty:  # the count in the words when the reading left it out ("the 5 nails")
+                cw = w.item_in(line)[1]
+                qty = int(cw) if cw.isdigit() else COUNT_WORDS.get(cw)
+            if kind == "quote" and qty and qty != obj["qty"] and item in (None, obj["item"]):
+                # "What about the 5 nails?" with 1 quoted: a new count, quoted again (gha_p20: the 1 was said again)
+                return self.trade("buy" if obj["type"] == "buy" else "sell", "%d %s" % (qty, self.cat[obj["item"]]["name"]), line, coins)
             if kind == "quote":
                 terms = (self.items_text({obj["item"]: obj["qty"]}), self.price_text(obj))
                 self.say_fact("It's %s for %s. Do we have a deal?" % terms, THING=terms[0], PRICE=terms[1])
@@ -853,7 +865,7 @@ class Villager:
                 return self.decide_talk(u, line, r, "pass_message", item)
             if k in ("buy", "sell") and self.own_promise(line) and not re.search(r"\b(?:coins?|price|pay|cost|how much|\d+)\b", low):
                 return self.own_promise(line)  # "ill bring u more herbs tmrw if u want them": no sale now (nsd_p18)
-            if k == "plan" and not MEET_ASK.search(line) and not self.place_named(line):
+            if k == "plan" and not MEET_ASK.search(line) and not self.meet_place(line):
                 # a meeting needs an ask to meet or go along, or a place: "Can I borrow 10 coins until tomorrow? I'll pay
                 # you back 12" had become a walk to the square (nsc_p20); their own plan, or just talk
                 return self.own_promise(line) or self.decide_talk(u, line, none_r, "none", item)
@@ -866,7 +878,13 @@ class Villager:
             # "if you need any help around the village let me know!": an offer to work, read as talk by the reader
             # (feel_blind1126 'herbs handed over'); the step-1 reading had it right
             return self.offer_job()
-        if does == "ask_past" and item and "deals" not in (u.get("recall") or []):
+        # "what have i bought from u so far": the deals, from the records (ghb_p18: no note, and the villager denied
+        # the nails and charcoal sold the same day)
+        deal_words = re.search(r"\b(?:bought|sold|buy|sell|paid|pay|traded|trade|purchases?|deals?|owe)\b", low)
+        if does in ("ask_past", "talk") and QUESTION.search(line) and deal_words \
+                and re.search(r"\b(?:bought|sold|paid|traded|so far|yesterday|before|earlier)\b", low):
+            return self.past_dealings(line)  # what really happened, all of it, from the records
+        if does == "ask_past" and (item or deal_words) and "deals" not in (u.get("recall") or []):
             u.setdefault("recall", []).append("deals")  # answered from the records in other_parts
         return self.decide_talk(u, line, none_r, "none", item)
 
@@ -1355,12 +1373,45 @@ class Villager:
         qty = int(c) if c.isdigit() else nums.get(c, 1)
         return item, qty
 
+    # The game's own deal sentences, a few ways each and in each villager's manner (12-01: one fixed sentence per kind
+    # was 18% of local replies, "I'll sell you 1 iron dagger for 20 coins. Will you take it?" over and over, tagged
+    # stiff). Every way keeps who gives what, the whole clause, the right way round. {T} things, {P} price, {it} it/them.
+    TERMS_WAYS = {
+        "sell": {"blacksmith": ["I'll sell you {T} for {P}. Will you take {it}?", "{T}, {P}. Want {it}?",
+                                "You can have {T} for {P}. Deal?", "{P} buys you {T}. Yes or no?"],
+                 "elder": ["I'll sell you {T} for {P}. Will you take {it}?", "I can let you have {T} for {P}, dear. Shall we?",
+                           "{T} would be {P} from me. Would you like {it}?"],
+                 "": ["I'll sell you {T} for {P}. Will you take {it}?", "You can have {T} for {P}. Deal?"]},
+        "buy": {"blacksmith": ["For your {T} I'd give you {P}. Will you sell {it}?", "I'll pay you {P} for your {T}. Deal?",
+                               "Your {T}? {P} from me. Selling?"],
+                "elder": ["For your {T} I'd give you {P}. Will you sell {it}?", "I could pay you {P} for your {T}. Would that do?",
+                          "I'd give you {P} for your {T}, if you'll part with {it}."],
+                "": ["For your {T} I'd give you {P}. Will you sell {it}?", "I'll pay you {P} for your {T}. Deal?"]},
+        "sold": {"blacksmith": ["I've sold you {T} for {P}, and it's yours now.", "There. {T} for {P}, yours now.",
+                                "Done: you've bought {T} for {P}. Mind how you use it."],
+                 "elder": ["I've sold you {T} for {P}, and it's yours now.", "There we are: {T} for {P}. It's yours now, dear.",
+                           "You've bought {T} from me for {P}. Use it well."],
+                 "": ["I've sold you {T} for {P}, and it's yours now."]},
+        "bought": {"blacksmith": ["You've sold me {T}, and here's your {P}.", "Good. {T} for me, {P} for you.",
+                                  "That's {T} into my stock and {P} into your hand."],
+                   "elder": ["You've sold me {T}, and here's your {P}.", "Thank you: {T} for me, and {P} for you.",
+                             "I'll take {T} gladly, and here's your {P}."],
+                   "": ["You've sold me {T}, and here's your {P}."]},
+    }
+
+    def terms_way(self, kind, o):
+        """One of this villager's ways of saying a deal's terms (TERMS_WAYS), picked by the game's noise: the same
+        moment says the same, the next moment may say it another way."""
+        ways = self.TERMS_WAYS[kind].get(self.vid) or self.TERMS_WAYS[kind][""]
+        w_ = ways[self.pick(len(ways))]
+        things = self.items_text({o["item"]: o["qty"]})
+        out = w_.replace("{T}", things).replace("{P}", self.terms_price(o)).replace("{it}", "it" if o["qty"] == 1 else "them")
+        # lower-case at the start ("Aye, [TERMS]" mid-sentence); sentence starts are capitalised where it's placed
+        return out if re.match(r"I\b|I'", out) else out[0].lower() + out[1:]
+
     def offer_terms(self, o):
         """A deal on the table as one clause, the right way round, with its question: the game's words for [TERMS]."""
-        things, it = self.items_text({o["item"]: o["qty"]}), "it" if o["qty"] == 1 else "them"
-        if o["type"] == "buy":  # they buy from you
-            return "I'll sell you %s for %s. Will you take %s?" % (things, self.terms_price(o), it)
-        return "for your %s I'd give you %s. Will you sell %s?" % (things, self.terms_price(o), it)
+        return self.terms_way("sell" if o["type"] == "buy" else "buy", o)  # "buy": they buy from you
 
     @staticmethod
     def terms_price(o):
@@ -1479,6 +1530,20 @@ class Villager:
             self.say_fact("You told me %s." % self.spoken(hit), ABOUT=hit)
             return ("they ask what you remember of that. All you have on it, from what they told you (about %s, not "
                     "you): %s. Tell it to them, to their face (\"you ...\"), in your own words; add nothing" % (who, hit))
+        it_ = self.v.world.item_in(line)[0]
+        if it_ and re.search(r"\byou (?:said|told me|quoted|charged?|asked|wanted|offered)\b|\byour (?:price|own price)\b", low):
+            # "Nails are 2 each, you said so yourself": what you said is your own price list, which you know (gha_p20:
+            # "I don't remember saying that")
+            nm_ = self.cat[it_]["name"]
+            terms = []
+            if it_ in self.sells:
+                terms.append("you sell %s for %d coins each" % (nm_, self.price(it_)))
+            if it_ in self.buys:
+                terms.append("you pay %d coins each for %s" % (self.pay_price(it_), nm_))
+            if not terms:
+                terms.append("you neither sell nor buy %s" % nm_)
+            return ("they remind you what you said about %s. Your prices: %s%s. If what they say matches, agree plainly; "
+                    "if not, say the true price" % (nm_, "; ".join(terms), self.job_rate(it_)))
         if kinds or keys:
             # "hey garrick, back. remember me?" asks after them, not after 'hey' (nsa_p18: "No, I don't remember")
             if not re.search(r"\babout me\b|\bwho i am\b|\bwhat do you know\b|\b(?:remember|recall|recogni[sz]e|know|forg[eo]t(?:ten)?) (?:me|us)\b", low) or kinds:
@@ -1768,7 +1833,7 @@ class Villager:
             self.last_deal = (o["item"], o["cost"])
             self.mem.add_episode("traded", "The traveller bought %s from you for %d coins." % (self.items_text({o["item"]: o["qty"]}), o["cost"]), self.v.day)
             self.say_fact("There: %s for %d coins. It's yours." % (self.items_text({o["item"]: o["qty"]}), o["cost"]),
-                          TERMS="I've sold you %s for %s, and it's yours now" % (self.items_text({o["item"]: o["qty"]}), self.terms_price(o)))
+                          TERMS=self.terms_way("sold", o))
             return ("the deal is done: you gave them %d %s, and they gave you %d coins (the %s is theirs now, the coins "
                     "are yours); confirm it" % (o["qty"], nm, o["cost"], nm))
         if inv.get(o["item"], 0) < o["qty"]:
@@ -1780,7 +1845,7 @@ class Villager:
         stock[o["item"]] = stock.get(o["item"], 0) + o["qty"]
         self.mem.add_episode("traded", "The traveller sold you %s for %d coins." % (self.items_text({o["item"]: o["qty"]}), o["cost"]), self.v.day)
         self.say_fact("That's %s for me, and here's your %d coins." % (self.items_text({o["item"]: o["qty"]}), o["cost"]),
-                      TERMS="you've sold me %s, and here's your %s" % (self.items_text({o["item"]: o["qty"]}), self.terms_price(o)))
+                      TERMS=self.terms_way("bought", o))
         return ("the deal is done: they gave you %d %s, and you gave them %d coins (the %s is yours now, the coins are "
                 "theirs); confirm it" % (o["qty"], nm, o["cost"], nm))
 
@@ -2003,12 +2068,26 @@ class Villager:
             self.cat[item]["name"], ("%s, free for anyone to pick up" % where) if where else "you don't know where it's found",
             "; you also sell it yourself" if sells else ""))
 
+    def meet_place(self, line):
+        """The place of a meeting in the words: a place of the village right after a word of meeting or coming
+        ("meet at the well", "come by the forge", "see you at the tavern"), or None. A place of their own errand ("I'll
+        sleep at the inn and see you tomorrow", "I'm out to the gate for ore") is no meeting place (gha_p19: both had
+        become meetings)."""
+        low = " %s " % line.lower()
+        for p in self.v.life["places"].values():
+            for n in sorted(p.get("names", []), key=len, reverse=True):
+                if re.search(r"\b(?:meet(?: me| you| up)?|come (?:by|to|over to)|stop by|drop by|swing by|see you|find (?:me|you)|"
+                             r"join (?:me|you)|go to|walk (?:me )?to|head to|over to)\s+(?:at\s+|by\s+|to\s+|near\s+|in\s+)?"
+                             r"(?:the\s+|your\s+|my\s+)?%s\b" % re.escape(re.sub(r"^the ", "", n)), low):
+                    return p["names"][0]
+        return None
+
     def own_promise(self, line):
         """What the player says they'll do later on their own ("tomorrow I'll come back with some bread for you", "ill
         sleep, back tmrw"), with no ask to meet or go along and no place of the village named: their plan, not one of
         both, and nothing handed over yet. The note for it, or None. Kept as an episode, so it can be recalled."""
         low = line.lower()
-        if not (OWN_LATER.search(line) and LATER_TIME.search(line)) or MEET_ASK.search(line) or self.place_named(line) \
+        if not (OWN_LATER.search(line) and LATER_TIME.search(line)) or MEET_ASK.search(line) or self.meet_place(line) \
                 or re.search(r"\bhere(?:'s| is| are| you go|,)|\btake (?:it|this|these|them|one)\b", low):
             return None
         if getattr(self, "promised_line", None) != line:
@@ -2022,7 +2101,7 @@ class Villager:
     def accompany(self, target, content="", line="", meaning=""):
         if line and not self.place_named(target or "") and self.own_promise(line):
             return self.own_promise(line)  # 'tomorrow I'll bring you bread' is no walk to 'Thornwick' (nsb_p20)
-        if line and not MEET_ASK.search(line) and not self.place_named(line):
+        if line and not MEET_ASK.search(line) and not self.meet_place(line):
             # no ask to meet or go along and no place in their words: the place was the reading's own (nsc_p20: a loan
             # asked 'until tomorrow' became a walk to the square)
             return ("they speak of later, but ask no meeting and no walk: answer what they said, as yourself; agree to no "

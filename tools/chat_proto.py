@@ -2938,7 +2938,10 @@ class Villager:
                         "period": PERIODS[v.period], "villager": self.name, "button": button, "line": line,
                         "acts": acts, "open": open_items, "note": self.last_note, "moved": self.moved,
                         "received": self.received, "gave": self.gave, "reply": reply,
-                        "inv": dict(v.state.get("inv", {}))}
+                        "inv": dict(v.state.get("inv", {})),
+                        # why a reply is the game's and not the model's (12-01): what the checks found and the model's drafts
+                        "rewrote": getattr(self, "rewrote", None), "problem": locals().get("problem"),
+                        "drafts": [g[1][:300] for g in getattr(self, "gens", [])][:5]}
                 with open(os.path.join(os.path.dirname(os.path.abspath(STATE)), "turns.jsonl"), "a", encoding="utf-8") as log:
                     log.write(json.dumps(turn, ensure_ascii=False) + "\n")
             except Exception:

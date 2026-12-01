@@ -56,6 +56,9 @@ def chat(body, timeout=120):
     global _spent
     model = body["model"]
     budget = float(os.environ.get("VILLAGE_CLOUD_BUDGET", "6"))
+    bf = os.path.expanduser("~/.config/village/cloud_budget")  # a cap raised or lowered while rounds run (read per call)
+    if os.path.exists(bf):
+        budget = float(open(bf, encoding="utf-8").read().strip())
     if spent() >= budget:
         raise RuntimeError("cloud budget reached ($%.2f of $%.2f): VILLAGE_CLOUD_BUDGET" % (spent(), budget))
     system, contents = [], []

@@ -53,8 +53,9 @@ Nothing else."""
 
 
 COMPACT = ("How to answer: as yourself, to what they just said, in one or two short sentences of plain spoken words. "
-           "The note after their line says what really happened or what you decided: go by it. Of deals, people and "
-           "the past, say only what is written here; you may joke, wonder and chat freely otherwise. Only words, no *actions*.")
+           "The note after their line says what really happened or what you decided: go by it. Facts (who gave, paid "
+           "or said what, what happened, what was agreed) only as written here; your own opinions, feelings and guesses "
+           "are yours to give, about anyone, and play along with jokes and riddles. Only words, no *actions*.")
 
 
 def compact(system):

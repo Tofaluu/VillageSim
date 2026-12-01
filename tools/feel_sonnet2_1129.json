@@ -119,7 +119,7 @@
         {
           "line": "Morning. What did I buy from you yesterday?",
           "expect": "herb",
-          "not": "didn'?t buy|did not buy|nothing|no(?:thing| trade)"
+          "not": "didn'?t buy|did not buy|\\bnothing\\b(?! (?:is |was )?(?:owed|owing|due))|no trade"
         }
       ]
     },

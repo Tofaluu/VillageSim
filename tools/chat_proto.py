@@ -307,7 +307,11 @@ class Villager:
         self.traits = self.info["traits"]
         self.persona = next(p["persona"] for p in personas.values() if p["entity"] == vid)
         self.voice = voices.get(vid, {})
-        others = ["%s (%s, %s)" % (o["name"], o["role"].replace("the ", ""), o.get("pronouns", "they/them"))
+        # with how you see each of them (life.json villagers.<id>.knows): your own opinion of the others is yours to
+        # give, and both sides tell the same story ('I don't know her well enough' vs 'known him long', tch_p19)
+        knows = life["villagers"].get(vid, {}).get("knows", {})
+        others = ["%s (%s, %s%s)" % (o["name"], o["role"].replace("the ", ""), o.get("pronouns", "they/them"),
+                                     ("; to you: " + knows[k]) if knows.get(k) else "")
                   for k, o in w.villagers.items() if k != vid]
         self.village_line = "%s is a small village. The other people here: %s." % (w.village_name or "This", ", ".join(others))
         self.places_line = "Places, and which way they lie from the well: %s." % place_directions(life["places"])
@@ -881,6 +885,14 @@ class Villager:
         # "what have i bought from u so far": the deals, from the records (ghb_p18: no note, and the villager denied
         # the nails and charcoal sold the same day)
         deal_words = re.search(r"\b(?:bought|sold|buy|sell|paid|pay|traded|trade|purchases?|deals?|owe)\b", low)
+        # the deal words must be in the asking sentence itself: "Maren gave me 20 coins for two herbs. Do you remember
+        # where I said I came from?" is no question about deals with you (feel_sonnet1, 'we've made no deals')
+        asking = " ".join(s_ for s_ in re.split(r"(?<=[.!?])\s+", low) if "?" in s_ or QUESTION.search(s_)) or low
+        if does == "ask_past" and re.search(r"\b(?:bought|sold|buy|sell|paid|pay|traded|trade|purchases?|deals?|owe|owed|"
+                                             r"coins?|gave|give|brought|holding)\b", asking) and not ABOUT_ME.search(line):
+            # a question about what passed between you is answered from the records, always ("who's holding the
+            # coins?" was read as one and got no note at all: "check your pockets", tch_p20)
+            return self.past_dealings(line)
         if does in ("ask_past", "talk") and QUESTION.search(line) and deal_words \
                 and re.search(r"\b(?:bought|sold|paid|traded|so far|yesterday|before|earlier)\b", low):
             return self.past_dealings(line)  # what really happened, all of it, from the records
@@ -1544,6 +1556,12 @@ class Villager:
                 terms.append("you neither sell nor buy %s" % nm_)
             return ("they remind you what you said about %s. Your prices: %s%s. If what they say matches, agree plainly; "
                     "if not, say the true price" % (nm_, "; ".join(terms), self.job_rate(it_)))
+        # never "I don't remember" while what passed between you answers it: "what did i do for you yesterday" matched
+        # the occupation ask ('what i did') and got "they never told you" beside the job's own record (tch_p18)
+        shared = [e for e in p["episodes"] if e["type"] in ("traded", "job_done", "job_part", "gave", "agreed_job")]
+        if shared and re.search(r"\b(?:for|to|from|with) (?:you|u|ya)\b|\b(?:yesterday|before|earlier|first day|day one|so far)\b|"
+                                r"\b(?:did|have|had) i (?:do|did|done|bring|brought|give|gave|get|got|sell|sold|buy|bought|pay|paid)\b", low):
+            return self.past_dealings(line)
         if kinds or keys:
             # "hey garrick, back. remember me?" asks after them, not after 'hey' (nsa_p18: "No, I don't remember")
             if not re.search(r"\babout me\b|\bwho i am\b|\bwhat do you know\b|\b(?:remember|recall|recogni[sz]e|know|forg[eo]t(?:ten)?) (?:me|us)\b", low) or kinds:
@@ -1951,10 +1969,37 @@ class Villager:
         """A stored message as the reply note says it: "their name is Pip; Pip brought bread"."""
         return self.mem.plain(re.sub(r"^the traveller's name is", "their name is", content))
 
+    def carry_offer(self, line_):
+        """An offer to carry word from you ("anything you'd like me to carry to him?", "what would you tell him?", "is
+        there a question you'd like me to ask him?", "shall I ask Garrick...?", "tell her yourself through me"): it asks
+        what you want sent; it is no message of theirs (stored as one, the question itself was relayed back, nsd_p19)."""
+        # a question anywhere in the line ("Good doing business. Is there anything...? I'll go back...": QUESTION
+        # reads the whole line as one and missed it, tch_p19)
+        return bool((QUESTION.search(line_) or "?" in line_) and re.search(
+            r"\b(?:anything|something|what|a question)\b[^.?!]{0,30}\b(?:you(?:'d| would)? (?:like|want) me to|would you|do you want me to|"
+            r"should i|shall i|i could)\s+(?:tell|carry|pass|bring|take|say|ask)\b|\b(?:want|like) me to (?:tell|carry|pass|take|ask)\b|"
+            r"\b(?:shall|should|can|could) i (?:ask|tell)\b|\bthrough me\b|"
+            r"\bwhat would you (?:tell|say to)\b", line_, re.I))
+
     def pass_message(self, target, content):
+        line_ = getattr(self, "cur_line", "")
+        # who carries it decides what it is (12-01, tch_p19): an offer to carry ("anything you want me to pass on?") is
+        # theirs to carry, so it is read first, whoever it names; and what they suggest right after ("maybe that the
+        # forge is warm?") is a suggestion for their own errand, which you answer: never your promise to tell it
+        # yourself (it had been stored as Garrick's, and he 'told' Maren the player's words that night)
+        if self.carry_offer(line_):
+            self.st["carry_offer"] = (target or "", len(self.history))
+            return ("they offer to carry word from you to %s: say whether there is anything you'd send, in your own words; "
+                    "nothing is promised" % (target or "the one they named"))
+        co = self.st.get("carry_offer")
+        if co and len(self.history) - co[1] <= 4 and (not target or not co[0] or co[0] == target) and re.search(
+                r"\b(?:maybe|perhaps|how about|what about|something like|anything (?:friendly|nice|kind|at all)|you could "
+                r"(?:say|tell|send|ask)|like that|or that|just that|that you(?:'re| are|'ll| will| could)?)\b", line_, re.I):
+            return ("they suggest what you might send to %s through them (they will carry it, not you): \"%s\". Say "
+                    "whether you'd send that, or what you would send instead, in your own words; you promise to tell no one "
+                    "anything yourself" % (co[0] or target or "the other villager", line_.strip()))
         if not target:
             return "they want you to pass something on, but it isn't clear to whom: ask"
-        line_ = getattr(self, "cur_line", "")
         tw = r"(?:%s|%s)" % (re.escape(target), re.escape(target.split()[-1]))
         # word brought from them ("Garrick says hello, by the way") is news for you, not a message to them: it had been
         # stored to tell Garrick "Garrick says hello", three times over (s2 p19)
@@ -1962,16 +2007,6 @@ class Villager:
                 or re.search(r"^\W*%s\s+(?:says|said|sends)\b" % tw, content or "", re.I):
             return ("they bring you word from %s (what they said, as the player put it: \"%s\"); nothing to pass on. "
                     "Take it the way you would" % (target, line_.strip()))
-        # an offer to carry something ("anything you'd like me to carry to him?", "what would you tell him?") asks
-        # what you want sent; it is no message of theirs
-        # (a go-between's "is there a question you'd like me to ask him?", "shall I ask Garrick if he can forge one?",
-        # "tell her yourself through me": stored as their message, the question itself was relayed back, nsd_p19)
-        if re.search(r"\b(?:anything|something|what|a question)\b[^.?!]{0,30}\b(?:you(?:'d| would)? (?:like|want) me to|would you|do you want me to|"
-                     r"should i|shall i|i could)\s+(?:tell|carry|pass|bring|take|say|ask)\b|\b(?:want|like) me to (?:tell|carry|pass|take|ask)\b|"
-                     r"\b(?:shall|should|can|could) i (?:ask|tell)\b|\bthrough me\b|"
-                     r"\bwhat would you (?:tell|say to)\b", line_, re.I) and QUESTION.search(line_):
-            return ("they offer to carry word from you to %s: say whether there is anything you'd send, in your own words; "
-                    "nothing is promised" % target)
         if re.search(r"\bi(?:'ll| will|'m going to| am going to|'m gonna| can)\s+(?:ask|tell|let)\b", line_, re.I) \
                 and not re.search(r"\b(?:can|could|would|will) (?:you|u) (?:tell|ask|let|pass)\b|\bplease (?:tell|ask|let|pass)\b|"
                                   r"(?:^|[.!?]\s+)\W*(?:tell|ask|let)\b", line_, re.I):
@@ -2193,7 +2228,7 @@ class Villager:
         prompt = ("%s heard this:\n%s\n\nA week later, how much would %s still remember it? One number from 1 to 10: "
                   "1-3 small talk, 5 a fact about the traveller's life, 8-10 something personal, a loss, a promise or a "
                   "secret.") % (self.name, meaning, self.name)
-        out = post("/api/chat", {"model": self.v.model, "stream": False, "think": False, "keep_alive": "30m",
+        out = post("/api/chat", {"model": self.v.understand_model, "stream": False, "think": False, "keep_alive": "30m",
                                  "options": {"temperature": 0, "num_predict": 6}, "messages": [{"role": "user", "content": prompt}]})
         m = re.search(r"\d+", out["message"]["content"])
         return min(10, int(m.group())) if m else 0
@@ -2272,8 +2307,11 @@ class Villager:
             # arrangements, voice). "If asked, say plainly you don't know" is gone: it was the 8% "I don't know" fillers
             lines += ["", "How to answer: as yourself, to what they just said, in one or two short sentences of plain "
                       "spoken words. The note after their line says what really happened or what you decided: go by it. "
-                      "Of deals, people and the past, say only what is written here; you may joke, wonder and chat freely "
-                      "otherwise. Only words, no *actions*."]
+                      "Facts (who gave, paid or said what, what happened, what was agreed) only as written here; your own "
+                      "opinions, feelings and guesses are yours to give, about anyone, and play along with jokes and riddles. "
+                      "Only words, no *actions*."]
+            # facts vs opinions (12-01): "of deals, people and the past, say only what is written here" became "I can't
+            # tell you what I think of her" and "I can't say why eggs don't tell jokes" (tch_p19/p20, empty notes)
             return "\n".join(lines), eps
         lines += ["", "What you don't know: anything about them beyond the above; any person, place or event not named "
                   "here. If asked, say plainly you don't know; never make one up, and never say a name or face seems familiar.",
@@ -2303,7 +2341,7 @@ class Villager:
                "THE REPLY:\n%s\n\nAnswer with JSON only: {\"ok\": true} or {\"ok\": false, \"bad\": \"<the false words>\", "
                "\"why\": \"<what is true instead>\"}" % (msgs[0]["content"], talk or "(nothing yet)", said, reply))
         try:
-            out = post("/api/chat", {"model": self.v.model, "stream": False, "think": False, "keep_alive": "30m",
+            out = post("/api/chat", {"model": self.v.understand_model, "stream": False, "think": False, "keep_alive": "30m",
                                      "format": {"type": "object", "properties": {"ok": {"type": "boolean"}, "bad": {"type": "string"},
                                                                                  "why": {"type": "string"}}, "required": ["ok"]},
                                      "options": {"temperature": 0, "num_ctx": 6144, "num_predict": 120},

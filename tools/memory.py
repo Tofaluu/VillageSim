@@ -354,7 +354,9 @@ class Memory:
             return lead[slot] % (nm, re.sub(r"^from\s+", "", v, flags=re.I) if slot == "from" else v)
         if re.match(r"[a-z]+s\b|(?:is|are|was|has|had|have|gave|hung|moved|came|lost|left|made|grew|sold|bought|fixed)\b", v):
             return "%s %s" % (nm, re.sub(r"^are\b", "is", re.sub(r"^have\b", "has", v)))
-        return "%s: %s" % (nm, v)
+        # anything else in their own words, said as said: "Pip: not really banished, but owes the mayor money" reached
+        # the player as "You told me you: not really banished..." (tch_p20, a note fragment read out)
+        return "%s said \"%s\"" % (nm, v)
 
     def plain(self, text, who="player"):
         """A record in the words a reply needs: the traveller by the name you know them by, or 'they'."""

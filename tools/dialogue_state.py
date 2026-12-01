@@ -165,6 +165,15 @@ def check(acts, items, vil, line):
             notes.append("item %s is not on the list: none" % n)
             a["item"] = n = None
         rec = items[n - 1][1] if n else None
+        if a["does"] == "cancel" and rec is None:
+            # a take-back that names nothing is of the one open thing that can be taken back (a message or a plan just
+            # asked for): "actually never mind, don't tell him" read right as 'withdraws the message' but linked to
+            # nothing, then answered as a deal undone ('we've made no deals', newstyles 12-01)
+            backable = [k_ for k_, (_, r_) in enumerate(items, 1) if r_ and r_[0] in ("message_out", "plan")]
+            if len(backable) == 1:
+                n = a["item"] = backable[0]
+                rec = items[n - 1][1]
+                notes.append("a take-back naming nothing: the one open message or plan")
         sentences = [p_ for p_ in re.split(r"(?<=[.!?])\s+", line) if p_.strip()]
         plain_yes = any(consents(p_) and "?" not in p_ for p_ in sentences)  # "Deal. And could you tell Maren...?"
         # "Good, one horseshoe for 8 coins then. I'll pay now.": saying they'll pay is a yes (held-out 3: read as ask)

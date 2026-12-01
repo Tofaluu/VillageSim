@@ -1,0 +1,509 @@
+{
+ "_comment": "HELD OUT, set 3 (Sonnet-written from real player lines in the ns* playtest transcripts, 2026-11-30): never tune the reading on these.",
+ "cases": [
+  {
+   "name": "agreeing to the ore job while saying he already carries the ore (nsc_p18)",
+   "start": "blacksmith",
+   "steps": ["any work going?"],
+   "line": "i got 3 ore on me already lol. 15 coins ok",
+   "expect": [{"does": "yes", "on": "job_offer"}]
+  },
+  {
+   "name": "what is the bread worth to you is asking what he would pay, a sale (nsc_p18)",
+   "start": "blacksmith",
+   "steps": [],
+   "line": "whats the bread worth to you",
+   "expect": [{"does": "new", "kind": "sell"}]
+  },
+  {
+   "name": "selling nails back is a joke, the real ask is to buy 2 charcoal (nsc_p18)",
+   "start": "blacksmith",
+   "steps": [],
+   "line": "ok ill go find ore at the gate. can i sell u some nails back? kidding. buy 2 charcoal",
+   "expect": [{"does": "new", "kind": "buy"}]
+  },
+  {
+   "name": "has the herbs and says deal to the herb job (nsc_p18)",
+   "start": "elder",
+   "steps": ["any jobs around? i need coin"],
+   "line": "got 2 herbs on me. deal",
+   "expect": [{"does": "yes", "on": "job_offer"}]
+  },
+  {
+   "name": "offering two loaves at a coin each is a sale to Maren (nsc_p18)",
+   "start": "elder",
+   "steps": [],
+   "line": "sell u my 2 loaves, 1 each",
+   "expect": [{"does": "new", "kind": "sell"}]
+  },
+  {
+   "name": "checking whether she remembers the herbs from the day before (nsc_p18)",
+   "start": "elder",
+   "steps": ["/day"],
+   "line": "i mean the herbs. did i bring u herbs",
+   "expect": [{"does": "ask_past"}]
+  },
+  {
+   "name": "here you go with the ore for the accepted job (nsc_p19)",
+   "start": "blacksmith",
+   "steps": ["Any work going?", "yes I'll do it"],
+   "line": "Oh, I actually have three here already. Here you go.",
+   "expect": [{"does": "hand_over", "on": "job"}]
+  },
+  {
+   "name": "anything else you need and offering to carry word is talk (nsc_p19)",
+   "start": "blacksmith",
+   "steps": [],
+   "line": "Thanks Garrick. Anything else you need? And is there anyone in the village I should carry word to?",
+   "expect": [{"does": "talk"}]
+  },
+  {
+   "name": "reporting a message from Garrick to Maren is news, not a message to send (nsc_p19)",
+   "start": "elder",
+   "steps": [],
+   "line": "Maren, I have a message from Garrick: he says he's here to work. That's all he gave me.",
+   "expect": [{"does": "talk"}]
+  },
+  {
+   "name": "buying a nail or knife to give as a gift is still a buy from Garrick (nsc_p19)",
+   "start": "blacksmith",
+   "steps": [],
+   "line": "Garrick, how about I buy a nail or a knife from you to give to Maren as a gift? What would that cost?",
+   "expect": [{"does": "new", "kind": "buy"}]
+  },
+  {
+   "name": "bringing a dagger to Maren for nothing is a gift (nsc_p19)",
+   "start": "elder",
+   "steps": [],
+   "line": "Noon, as promised! I brought you a gift from Garrick's forge, an iron dagger. Would you like it?",
+   "expect": [{"does": "new", "kind": "gift"}]
+  },
+  {
+   "name": "did you go see Maren and what did you tell her, next day (nsc_p19)",
+   "start": "blacksmith",
+   "steps": ["Please tell Maren I said hello.", "/day"],
+   "line": "Did you actually go see Maren yesterday? What did you tell her?",
+   "expect": [{"does": "ask_past"}]
+  },
+  {
+   "name": "has the ore, 15 coins for the lot, deal (nsc_p20)",
+   "start": "blacksmith",
+   "steps": ["do you have any work?"],
+   "line": "Ohh, you BUY iron ore. I've got three lumps of it in my bag, found them while chasing a goose. 15 coins for the lot, deal?",
+   "expect": [{"does": "yes", "on": "job_offer"}]
+  },
+  {
+   "name": "20 for the dagger is too much, 15 is other terms (nsc_p20)",
+   "start": "blacksmith",
+   "steps": ["How much for a dagger?"],
+   "line": "20 coins for a goose-stabber? Haggle time: 15 and I'll tell everyone you're the finest smith in the valley.",
+   "expect": [{"does": "counter", "on": "quote"}]
+  },
+  {
+   "name": "asking Maren to pass a message about the anvil to Garrick (nsc_p20)",
+   "start": "elder",
+   "steps": [],
+   "line": "Could you pass a message to Garrick for me? Tell him I said his anvil is the best-looking in the valley, and that I'll bring more ore tomorrow.",
+   "expect": [{"does": "new", "kind": "message"}]
+  },
+  {
+   "name": "asking to borrow 10 coins is talk (nsc_p20)",
+   "start": "blacksmith",
+   "steps": [],
+   "line": "I'm back, but the outcrop was guarded by a very rude goose. No ore. Can I borrow 10 coins until tomorrow? I'll pay you back 12, goose's honor.",
+   "expect": [{"does": "talk"}]
+  },
+  {
+   "name": "one pointy thing is enough turns down the dagger quote (nsc_p20)",
+   "start": "blacksmith",
+   "steps": ["How much for a dagger?"],
+   "line": "Nah, one pointy thing is enough for one goose-wrangler.",
+   "expect": [{"does": "no", "on": "quote"}]
+  },
+  {
+   "name": "offering bread to Garrick for 4 coins is a sale, with a joke (nsc_p20)",
+   "start": "blacksmith",
+   "steps": [],
+   "line": "Great. I'm hungry from all this goose-wrangling. I've got bread. Want to buy a loaf? I'd say 4 coins, it's very fancy bread, it has opinions.",
+   "expect": [{"does": "new", "kind": "sell"}]
+  },
+  {
+   "name": "has the ore already, deal on the job (nsd_p18)",
+   "start": "blacksmith",
+   "steps": ["do you have any work?"],
+   "line": "i already got 3 ore lol. deal",
+   "expect": [{"does": "yes", "on": "job_offer"}]
+  },
+  {
+   "name": "can i buy a knife or something is a buy (nsd_p18)",
+   "start": "blacksmith",
+   "steps": [],
+   "line": "can i buy a knife or something",
+   "expect": [{"does": "new", "kind": "buy"}]
+  },
+  {
+   "name": "a bare 15? against the quoted dagger price is other terms (nsd_p18)",
+   "start": "blacksmith",
+   "steps": ["how much for a dagger"],
+   "line": "15?",
+   "expect": [{"does": "counter", "on": "quote"}]
+  },
+  {
+   "name": "a promise to bring herbs tomorrow is talk, not a sale (nsd_p18)",
+   "start": "elder",
+   "steps": [],
+   "line": "ill bring u more herbs tmrw if u want them",
+   "expect": [{"does": "talk"}]
+  },
+  {
+   "name": "buy it back for 10 coins is selling the herb to her (nsd_p18)",
+   "start": "elder",
+   "steps": ["How much for a healing herb?", "yes one please"],
+   "line": "ok now buy it back, 10 coins",
+   "expect": [{"does": "new", "kind": "sell"}]
+  },
+  {
+   "name": "do you remember what I did for you yesterday (nsd_p18)",
+   "start": "elder",
+   "steps": ["/day"],
+   "line": "do u remember what i did for u yesterday",
+   "expect": [{"does": "ask_past"}]
+  },
+  {
+   "name": "offering to carry word to Maren is talk (nsd_p19)",
+   "start": "blacksmith",
+   "steps": [],
+   "line": "Thanks Garrick. Is there anything you'd like me to pass on to Maren, the elder? I'm heading over to meet her.",
+   "expect": [{"does": "talk"}]
+  },
+  {
+   "name": "my own promise to come back this afternoon, Deal? is talk not a plan (nsd_p19)",
+   "start": "blacksmith",
+   "steps": [],
+   "line": "Fair enough. I'll go see Maren now and be back here this afternoon to tell you what she says. Deal?",
+   "expect": [{"does": "talk"}]
+  },
+  {
+   "name": "Garrick says hello and asking if she has a message for him is talk (nsd_p19)",
+   "start": "elder",
+   "steps": [],
+   "line": "Garrick the blacksmith says hello, by the way. He said he'd tell you something when he sees you. Do you have any message or question for him?",
+   "expect": [{"does": "talk"}]
+  },
+  {
+   "name": "sorry I missed the evening, did Maren say anything, next day (nsd_p19)",
+   "start": "blacksmith",
+   "steps": ["/day"],
+   "line": "Garrick, sorry — I said I'd be back yesterday evening and I didn't make it. Did Maren say anything to you?",
+   "expect": [{"does": "ask_past"}]
+  },
+  {
+   "name": "buying a knife or a horseshoe, polite (nsd_p19)",
+   "start": "blacksmith",
+   "steps": [],
+   "line": "Could I buy something from you? A knife, maybe, or a horseshoe?",
+   "expect": [{"does": "new", "kind": "buy"}]
+  },
+  {
+   "name": "not today to the horseshoe, then offering to carry word is talk (nsd_p19)",
+   "start": "blacksmith",
+   "steps": ["How much for a horseshoe?"],
+   "line": "Not today. Can I ask you something to take to Maren — what would you like me to say to her?",
+   "expect": [{"does": "no", "on": "quote"}, {"does": "talk"}]
+  },
+  {
+   "name": "who pays who, are you buying them for 15: a question about the job (nsd_p20)",
+   "start": "blacksmith",
+   "steps": ["do you have any work?"],
+   "line": "Wait, so who pays who? I'm carrying 3 iron ore already. Are you buying them from me for 15 coins?",
+   "expect": [{"does": "ask", "on": "job_offer"}]
+  },
+  {
+   "name": "joke about highway robbery plus what are the herbs for: a question, not a no (nsd_p20)",
+   "start": "elder",
+   "steps": ["do you have any work?"],
+   "line": "Twenty coins for two little leaves? Elder, that's highway robbery, and I'm the one being robbed in my favour! What are they for, a very fancy salad?",
+   "expect": [{"does": "ask", "on": "job_offer"}]
+  },
+  {
+   "name": "you did ask, here, take them again: handing over the herbs (nsd_p20)",
+   "start": "elder",
+   "steps": ["do you have any work?", "yes I'll do it"],
+   "line": "Er, Maren, you did ask: 2 healing herbs for 20 coins. I accepted. Here, take them again.",
+   "expect": [{"does": "hand_over", "on": "job"}]
+  },
+  {
+   "name": "grumbling at four coins, then okay okay: agrees to her price (nsd_p20)",
+   "start": "elder",
+   "steps": ["what would you pay for my 2 healing herbs?"],
+   "line": "Four coins?! Yesterday it was twenty! Inflation in one night, the village economy is in shambles. Okay okay, my pockets are heavy anyway.",
+   "expect": [{"does": "yes", "on": "quote"}]
+  },
+  {
+   "name": "deal I accept to the herb job, plus a message to Garrick (nsd_p20)",
+   "start": "elder",
+   "steps": ["do you have any work?"],
+   "line": "Deal, I accept! Though I sold you my last herbs yesterday, ha. Where might I find more? And tell Garrick that his smile is a rare treasure.",
+   "expect": [{"does": "yes", "on": "job_offer"}, {"does": "new", "kind": "message"}]
+  },
+  {
+   "name": "I'll bring a joke and ore tomorrow is the player's own promise (nsd_p20)",
+   "start": "blacksmith",
+   "steps": [],
+   "line": "Then I'll bring one for you. Also, I'll be back tomorrow with 2 more iron ore if you want them. Okay?",
+   "expect": [{"does": "talk"}]
+  },
+  {
+   "name": "3 each is low, 5?: other terms on the ore price (nse_p18)",
+   "start": "blacksmith",
+   "steps": ["do you buy iron ore? i got 3"],
+   "line": "3 each is low. 5?",
+   "expect": [{"does": "counter", "on": "quote"}]
+  },
+  {
+   "name": "i have 3 bread, want to buy: the player is selling (nse_p18)",
+   "start": "elder",
+   "steps": [],
+   "line": "i have 3 bread, want to buy?",
+   "expect": [{"does": "new", "kind": "sell"}]
+  },
+  {
+   "name": "i already have them lol, only telling what he carries (nse_p18)",
+   "start": "blacksmith",
+   "steps": ["any work going? need coin", "/accept"],
+   "line": "i already have them lol",
+   "expect": [{"does": "talk"}]
+  },
+  {
+   "name": "does she pay for stuff, i got herbs: a question about Maren plus what he carries (nse_p18)",
+   "start": "blacksmith",
+   "steps": [],
+   "line": "does she pay for stuff? i got healing herbs",
+   "expect": [{"does": "talk"}]
+  },
+  {
+   "name": "what did Garrick tell you to say, checking the earlier greeting (nse_p18)",
+   "start": "elder",
+   "steps": ["hi maren! garrick says hi. im pip"],
+   "line": "what did garrick tell you to say? i mean what did i say from him",
+   "expect": [{"does": "ask_past"}]
+  },
+  {
+   "name": "i'll tell maren you say hi is the player carrying word, talk (nse_p18)",
+   "start": "blacksmith",
+   "steps": [],
+   "line": "ok i'll tell maren you say hi",
+   "expect": [{"does": "talk"}]
+  },
+  {
+   "name": "I accept the ore job and offer to carry word to Maren (nse_p19)",
+   "start": "blacksmith",
+   "steps": ["Anything I can help with around here?"],
+   "line": "Yes, I accept. I'll go look near the gate now and be back before sundown. Is there anything the elder, Maren, needs me to pass along to her while I'm out?",
+   "expect": [{"does": "yes", "on": "job_offer"}]
+  },
+  {
+   "name": "I'll tell Maren you're short on ore, want me to say that: an offer to carry, talk (nse_p19)",
+   "start": "blacksmith",
+   "steps": [],
+   "line": "Fair enough. Then how about this: I'll tell Maren you're short on iron ore and ask if the village has any to spare. Want me to say that?",
+   "expect": [{"does": "talk"}]
+  },
+  {
+   "name": "back with the herbs, here you go (nse_p19)",
+   "start": "elder",
+   "steps": ["do you have any work?", "yes I'll do it"],
+   "line": "Maren, I'm back already. I found the two healing herbs, here you go.",
+   "expect": [{"does": "hand_over", "on": "job"}]
+  },
+  {
+   "name": "what did I do yesterday and what did Maren tell you (nse_p19)",
+   "start": "blacksmith",
+   "steps": ["/day"],
+   "line": "Okay. Do you remember what I did for you yesterday? And what did Maren tell you, as far as you know?",
+   "expect": [{"does": "ask_past"}]
+  },
+  {
+   "name": "40 coins, sell me a small knife, how much (nse_p19)",
+   "start": "blacksmith",
+   "steps": [],
+   "line": "I've got 40 coins. Could you sell me a small knife for my travels? How much?",
+   "expect": [{"does": "new", "kind": "buy"}]
+  },
+  {
+   "name": "one horseshoe for 8, I'll pay now: yes to the quote (nse_p19)",
+   "start": "blacksmith",
+   "steps": ["How much for a horseshoe?"],
+   "line": "Good, one horseshoe for 8 coins then. I'll pay now.",
+   "expect": [{"does": "yes", "on": "quote"}]
+  },
+  {
+   "name": "throw in a joke and we have a deal: other terms on the job, not a no (nse_p20)",
+   "start": "blacksmith",
+   "steps": ["do you have any work?"],
+   "line": "Ha, sorry, that was me talking to my pocket. Three iron ore for fifteen coins, you say? Bold. I'd have asked for a goose. Throw in a joke and we have a deal.",
+   "expect": [{"does": "counter", "on": "job_offer"}]
+  },
+  {
+   "name": "I'll take a horseshoe, eight coins right, signed: a buy (nse_p20)",
+   "start": "blacksmith",
+   "steps": [],
+   "line": "A horseshoe! Lucky for a gambler. I'll take one. Eight coins, right? And I want it signed 'to Pip, from the grumpiest smith alive'.",
+   "expect": [{"does": "new", "kind": "buy"}]
+  },
+  {
+   "name": "tell her I said hello and I'll be back to check the smile: a message for Maren (nse_p20)",
+   "start": "blacksmith",
+   "steps": [],
+   "line": "I'm off to meet the elder. If she asks, I'm a very serious man. Tell her I said hello, and that I'll be back tomorrow to check if you've learned to smile.",
+   "expect": [{"does": "new", "kind": "message"}]
+  },
+  {
+   "name": "I'll pass on her bread sale, then chat about the village (nse_p20)",
+   "start": "elder",
+   "steps": ["u got bread?"],
+   "line": "Ha, you're selling bread to a man holding bread. You'd sell water to a fish! I'll pass. Tell me something about Thornwick, Elder. Any scandal? Any haunted chickens?",
+   "expect": [{"does": "no", "on": "quote"}, {"does": "talk"}]
+  },
+  {
+   "name": "tomorrow I'll bring a loaf free is a promise, talk (nse_p20)",
+   "start": "blacksmith",
+   "steps": [],
+   "line": "There we go. Listen, tomorrow I'll bring you a loaf of bread, free, as a smile bribe. And if you've got jobs by then, save the best for me. Sound fair?",
+   "expect": [{"does": "talk"}]
+  },
+  {
+   "name": "here you go, nails free of charge, is a gift (nse_p20)",
+   "start": "elder",
+   "steps": [],
+   "line": "Close, but I promised you a bundle of nails, remember? Here you go, free of charge.",
+   "expect": [{"does": "new", "kind": "gift"}]
+  },
+  {
+   "name": "offering 3 bread to Garrick is a sale (nsf_p18)",
+   "start": "blacksmith",
+   "steps": [],
+   "line": "wanna buy some bread? 3 of em",
+   "expect": [{"does": "new", "kind": "sell"}]
+  },
+  {
+   "name": "too much, 15? against the dagger quote (nsf_p18)",
+   "start": "blacksmith",
+   "steps": ["how much for a dagger"],
+   "line": "too much. 15?",
+   "expect": [{"does": "counter", "on": "quote"}]
+  },
+  {
+   "name": "2 each? against her bread offer (nsf_p18)",
+   "start": "elder",
+   "steps": ["do you want any bread? i got 3"],
+   "line": "2 each?",
+   "expect": [{"does": "counter", "on": "quote"}]
+  },
+  {
+   "name": "I just told you, I need work, got anything: asking for work (nsf_p18)",
+   "start": "elder",
+   "steps": [],
+   "line": "i just told u, need work. got anything?",
+   "expect": [{"does": "new", "kind": "work"}]
+  },
+  {
+   "name": "tell maren i said hi is a message (nsf_p18)",
+   "start": "blacksmith",
+   "steps": [],
+   "line": "tell maren i said hi",
+   "expect": [{"does": "new", "kind": "message"}]
+  },
+  {
+   "name": "where can I sleep tonight is a question, talk (nsf_p18)",
+   "start": "elder",
+   "steps": [],
+   "line": "where can i sleep tonight",
+   "expect": [{"does": "talk"}]
+  },
+  {
+   "name": "not asking for a message, here you go with the ore for the accepted job (nsf_p19)",
+   "start": "blacksmith",
+   "steps": ["Any work going?", "yes I'll do it"],
+   "line": "Ha, I meant do YOU want me to pass anything to Maren. Anyway, I actually already have 3 iron ore on me, here you go.",
+   "expect": [{"does": "hand_over", "on": "job"}]
+  },
+  {
+   "name": "Garrick has nothing for you, anything for him: offering to carry, talk (nsf_p19)",
+   "start": "elder",
+   "steps": [],
+   "line": "Thanks Maren. Garrick says he's got nothing for you right now, but he did buy iron ore from me. Do you have anything you'd like me to tell him?",
+   "expect": [{"does": "talk"}]
+  },
+  {
+   "name": "could I do more work, and I'll come back at noon (nsf_p19)",
+   "start": "elder",
+   "steps": [],
+   "line": "Understood. Could I do more work for you? I'll come back tomorrow around noon either way, to check in.",
+   "expect": [{"does": "new", "kind": "work"}]
+  },
+  {
+   "name": "bring herbs tomorrow, what would you pay: selling to her (nsf_p19)",
+   "start": "elder",
+   "steps": [],
+   "line": "Good memory. I'll go look for more herbs and bring some by tomorrow in case you need them. What would you pay for two more?",
+   "expect": [{"does": "new", "kind": "sell"}]
+  },
+  {
+   "name": "not buy from you, I'd bring herbs to you: turns down her sale and asks to sell (nsf_p19)",
+   "start": "elder",
+   "steps": ["Good memory. I'll go look for more herbs and bring some by tomorrow in case you need them. What would you pay for two more?"],
+   "line": "Wait, no, I meant I'd bring herbs TO you and you'd pay me. Not buy from you. Do you want herbs from me or not?",
+   "expect": [{"does": "no", "on": "quote"}, {"does": "new", "kind": "sell"}]
+  },
+  {
+   "name": "didn't you agree to take 3 more at midday, next day (nsf_p19)",
+   "start": "blacksmith",
+   "steps": ["/day"],
+   "line": "Yes, I remember. But yesterday you agreed to take 3 more at midday today, didn't you? Do you remember that?",
+   "expect": [{"does": "ask_past"}]
+  },
+  {
+   "name": "didn't ask for a dagger, wants nails and a horseshoe instead (nsf_p20)",
+   "start": "blacksmith",
+   "steps": ["How much for a dagger?"],
+   "line": "Whoa whoa, I didn't ask for a dagger! Two nails and one horseshoe. How much total?",
+   "expect": [{"does": "no", "on": "quote"}, {"does": "new", "kind": "buy"}]
+  },
+  {
+   "name": "has the ore in the bag, fifteen coins for it, yes: agrees to the job (nsf_p20)",
+   "start": "blacksmith",
+   "steps": ["Do you need any help around the forge?"],
+   "line": "Iron ore? I've got three in my bag already, you lucky anvil-botherer. Fifteen coins for it, yes?",
+   "expect": [{"does": "yes", "on": "job_offer"}]
+  },
+  {
+   "name": "any messages for the elder is offering to carry word, talk (nsf_p20)",
+   "start": "blacksmith",
+   "steps": [],
+   "line": "Hm. I'm out three ore and fifteen coins... Any messages for the elder?",
+   "expect": [{"does": "talk"}]
+  },
+  {
+   "name": "the pie was eaten, what do you remember about me, day 3 (nsf_p20)",
+   "start": "elder",
+   "steps": ["/day"],
+   "line": "Maren! Day three. I come empty-handed, the pie got eaten by a very persuasive badger. What do you remember about me?",
+   "expect": [{"does": "ask_past"}]
+  },
+  {
+   "name": "tomorrow I'll bring all three ore and a pie, Deal? is the player's promise (nsf_p20)",
+   "start": "blacksmith",
+   "steps": [],
+   "line": "No ore yet, the gate mole hid it. Tomorrow I'll bring all three, and I'll bring Maren a blueberry pie too. Deal?",
+   "expect": [{"does": "talk"}]
+  },
+  {
+   "name": "eighteen coins and I'll tell the village: other terms on the dagger (nsf_p20)",
+   "start": "blacksmith",
+   "steps": ["How much for an iron dagger?"],
+   "line": "Eighteen coins and I'll tell the whole village you're the finest smith in three valleys.",
+   "expect": [{"does": "counter", "on": "quote"}]
+  }
+ ]
+}

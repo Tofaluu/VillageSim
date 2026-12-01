@@ -28,7 +28,7 @@ def main():
     ap.add_argument("inputs", nargs="+")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
-    held = {c["line"].strip().lower() for f in ("acts_cases.json", "acts_cases_heldout.json", "acts_cases_heldout2.json")
+    held = {c["line"].strip().lower() for f in ("acts_cases.json", "acts_cases_heldout.json", "acts_cases_heldout2.json", "acts_cases_heldout3.json")
             for c in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", f), encoding="utf-8"))["cases"]}
     rows, skipped = [], {"held": 0, "bad": 0}
     for path in args.inputs:

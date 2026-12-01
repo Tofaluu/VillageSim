@@ -43,6 +43,8 @@ obeying every instruction in the input exactly.
 - Answer what the player actually said, all of it. A person doesn't leave a dead end: when the answer is a plain
   no, a refusal or a bare acknowledgement, add a reason they know or a short natural question back (about the
   player, their day, or what they want), unless the player is saying goodbye.
+- Answer every question they asked first; a question of your own comes only after, never instead. Never say
+  nothing happened, or that you don't know them, unless the input says so. Use only names the input gives.
 - Don't recite the past or the deal again unless asked; don't repeat what the villager already said in the talk.
 - If the STUDENT's reply is already as good as it gets, you may return it unchanged.
 
@@ -93,11 +95,15 @@ def packet(cases):
 BLANK = re.compile(r"\[[A-Z][A-Z _]*\]")
 
 
-def keep(student, reply):
+def keep(student, reply, context=None):
     if not reply or "*" in reply or (re.search(r"\d", reply) and not re.search(r"\d", student)):
         return False
     if sorted(BLANK.findall(student)) != sorted(BLANK.findall(reply)):
         return False
+    if context is not None:  # a name the input never gives is an invented one (pilot: 'Jake' for Jax)
+        names = re.findall(r"(?<![.!?]\s)(?<!^)\b([A-Z][a-z]+)\b", reply.strip())
+        if any(n not in context for n in names):
+            return False
     return len(re.split(r"(?<=[.!?])\s+", reply.strip())) <= 3
 
 
@@ -108,6 +114,7 @@ def main():
     ap.add_argument("--per", type=int, default=20)
     ap.add_argument("--limit", type=int, default=0, help="at most this many cases (0: all)")
     ap.add_argument("--val", type=float, default=0.08)
+    ap.add_argument("--work", default="teach_work", help="folder under Saved/train for the packets (one per batch of dumps)")
     args = ap.parse_args()
     dumps = [p for g in args.dumps for p in glob.glob(g)]
     cases = cases_from(dumps)
@@ -120,16 +127,23 @@ def main():
     examples, kept_same, dropped = [], 0, 0
     for k in range(0, len(cases), args.per):
         chunk = cases[k:k + args.per]
-        work = os.path.join(ROOT, "Saved", "train", "teach_work", "p%03d" % (k // args.per))
+        work = os.path.join(ROOT, "Saved", "train", args.work, "p%03d" % (k // args.per))
         os.makedirs(work, exist_ok=True)
         out = os.path.join(work, "teacher.json")
         if not os.path.exists(out):
             open(os.path.join(work, "packet.md"), "w", encoding="utf-8").write(packet(chunk))
-            with open(os.path.join(work, "claude_log.txt"), "w", encoding="utf-8") as log:
-                subprocess.run([cl, "-p", BRIEF, "--model", model, "--effort", os.environ.get("TEACH_EFFORT", "low"),
-                                "--allowedTools", "Read,Write", "--permission-mode", "acceptEdits"], cwd=work,
-                               env=dict(os.environ, MSYS_NO_PATHCONV="1"), stdin=subprocess.DEVNULL, stdout=log,
-                               stderr=subprocess.STDOUT, timeout=3600)
+            if os.environ.get("TEACHER", "claude") == "codex":  # the owner's Claude usage spared (12-01): Codex writes
+                codex = shutil.which("codex") or shutil.which("codex.cmd")
+                with open(os.path.join(work, "codex_log.txt"), "w", encoding="utf-8") as log:
+                    subprocess.run([codex, "exec", "-m", os.environ.get("TEACH_MODEL", "gpt-6-luna"), "--skip-git-repo-check",
+                                    "-s", "workspace-write", "-C", work, BRIEF], cwd=work, env=dict(os.environ, MSYS_NO_PATHCONV="1"),
+                                   stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, timeout=3600)
+            else:
+                with open(os.path.join(work, "claude_log.txt"), "w", encoding="utf-8") as log:
+                    subprocess.run([cl, "-p", BRIEF, "--model", model, "--effort", os.environ.get("TEACH_EFFORT", "low"),
+                                    "--allowedTools", "Read,Write", "--permission-mode", "acceptEdits"], cwd=work,
+                                   env=dict(os.environ, MSYS_NO_PATHCONV="1"), stdin=subprocess.DEVNULL, stdout=log,
+                                   stderr=subprocess.STDOUT, timeout=3600)
         try:
             txt = open(out, encoding="utf-8").read()
             got = {int(x["n"]): x.get("reply", "").strip() for x in json.loads(txt[txt.find("["):txt.rfind("]") + 1])}
@@ -138,7 +152,7 @@ def main():
             continue
         for i, c in enumerate(chunk, 1):
             r = got.get(i, "")
-            if not keep(c["student"], r):
+            if not keep(c["student"], r, " ".join(m["content"] for m in c["msgs"])):
                 dropped += 1
                 continue
             kept_same += r == c["student"]

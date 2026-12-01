@@ -2266,7 +2266,7 @@ class Villager:
             lines += ["", head_] + ["- " + x for x in mlines]
         elif p["met_day"] is not None:
             lines.append("You remember nothing in particular about them; never make up a shared past.")
-        if os.environ.get("VILLAGE_PROMPT") == "compact":
+        if os.environ.get("VILLAGE_PROMPT", "compact") == "compact":  # the default since 12-01 (paired replays: wrong 18 -> 10 of 332, ok 218 -> 226; VILLAGE_PROMPT=full for the old rules)
             # four rules, not twenty (12-01, off by default until measured): small models drop instructions past ~5-6
             # at once (arXiv 2608.12426, WildIFEval); the rest is held by code after the reply (truth, prices, claims,
             # arrangements, voice). "If asked, say plainly you don't know" is gone: it was the 8% "I don't know" fillers
@@ -2903,7 +2903,7 @@ class Villager:
             # and it must be a sentence that says something: a bare "No." / "Stands." / "I don't know." tacked on after
             # an answer read as stiff fragments (s2 replays: stiff slips 16 -> 25 with the plan), and so did a repeat
             ow = set(words(one))
-            bad = (not one or self.check(one) or re.search(r"\d", one) or one.strip().lower() in reply.lower()
+            bad = (not one or "?" not in one or self.check(one) or re.search(r"\d", one) or one.strip().lower() in reply.lower()
                    or len(words(one)) < 4
                    or re.fullmatch(r"\W*(?:no|yes|aye|nay|maybe|perhaps|i (?:don'?t|do not) know|not sure|stands)\b.{0,12}", one.strip(), re.I)
                    or any(len(ow & set(words(s))) >= max(3, int(0.7 * len(ow))) for s in re.split(r"(?<=[.!?])\s+", reply)))
@@ -2911,7 +2911,9 @@ class Villager:
             if bad:
                 break
             reply = reply.rstrip() + " " + one
-        if getattr(self, "asking", None) and "?" in reply:
+        self.followed = None
+        reply = self.talk_on(reply, line, note, u, msgs)
+        if getattr(self, "asking", None) and "?" in reply and self.asking not in self.st["asked"]:
             self.st["asked"].append(self.asking)  # asked once; not again
         reply = self.tidy(reply)  # whichever way it was made (the blanks, the game's own sentences, a retry)
         self.history += [("player", line), ("npc", reply)]
@@ -2950,7 +2952,8 @@ class Villager:
                         "inv": dict(v.state.get("inv", {})),
                         # why a reply is the game's and not the model's (12-01): what the checks found and the model's drafts
                         "rewrote": getattr(self, "rewrote", None), "problem": locals().get("problem"),
-                        "drafts": [g[1][:300] for g in getattr(self, "gens", [])][:5]}
+                        "drafts": [g[1][:300] for g in getattr(self, "gens", [])][:5],
+                        "followed": getattr(self, "followed", None)}
                 with open(os.path.join(os.path.dirname(os.path.abspath(STATE)), "turns.jsonl"), "a", encoding="utf-8") as log:
                     log.write(json.dumps(turn, ensure_ascii=False) + "\n")
             except Exception:
@@ -3055,6 +3058,62 @@ class Villager:
         if leftover:
             lines.append("also: " + "; ".join(leftover))
         return "\n".join(lines)
+
+    def talk_on(self, reply, line, note, u, msgs):
+        """A reply that closes the talk ("No work now.", "Fine.", "Near the village gate.") gets one more sentence of
+        the villager's own that carries it on, on a thread the game picks from the villager's own state: what they
+        want to know of the player (voices.json curious_about), how the player's errand for them is going, their day,
+        what's on their mind. A dead end was the blind rounds' commonest slip (26% of 854 logged replies were six words
+        or fewer with no question); a small model told twenty rules writes the note's bare minimum, but asked for one
+        sentence on one named thing it writes it well (the same reason uncovered() asks one part at a time). Holds for
+        any villager in any game: the threads are the character's data and state, not phrasings. On by default since 12-01 (paired replays: no harm, wrong 18 -> 10 of 332, within noise); VILLAGE_FOLLOW=0 off."""
+        if os.environ.get("VILLAGE_FOLLOW", "1") != "1" or "?" in reply or len(words(reply)) > 12:
+            return reply
+        if self.st.get("followed_at") == len(self.history) - 2:  # not every turn: the last reply carried it on already
+            return reply
+        if u.get("kind") == "farewell" or re.match(r"they are saying goodbye", note or ""):
+            return reply
+        st = self.st
+        used = st.setdefault("threads", [])
+        threads = []
+        p = self.mem.person()
+        known = {"name": bool(p["name"]), "origin": bool(p["slots"].get("from")),
+                 "purpose": bool(p["slots"].get("looking_for") or p["slots"].get("plans") or st.get("job"))}
+        for key, what in self.voice.get("curious_about", {}).items():
+            if not known.get(key, False) and key not in st.setdefault("asked", []):
+                threads.append(("ask:" + key, "ask them, simply and in your own way, %s" % what))
+        j = st.get("job")
+        if j and j.get("status") == "accepted" and j.get("day", self.v.day) < self.v.day:  # taken on another day
+            threads.append(("job%d" % self.v.day, "ask how they are getting on with the errand they took on for you (don't name what or how much)"))
+        goals = self.info.get("goals", [])
+        if goals:
+            g = goals[int((noise(self.vid, "goal", self.v.day) + 0.5) * len(goals))]
+            threads.append(("goal:" + g[:20], "something that's been on your mind lately (%s): ask what they think, or whether "
+                                              "they could know about it" % g))
+        threads.append(("them%d" % self.v.day, "ask them one simple question about themselves, their day or how they find the village"))
+        fresh = [t for t in threads if t[0] not in used]
+        if not fresh:
+            return reply
+        key, how = fresh[0]
+        ask = (line + "\n(You have already said: \"%s\". Now add ONE short sentence of your own, in your own manner, that "
+               "carries the talk on with a question back to them: %s. No numbers, prices, things for sale or deals, and nothing about the past.)" % (reply, how))
+        self._cover_free = False
+        one = re.split(r"(?<=[.!?])\s+", (self.generate(msgs[:-1] + [{"role": "user", "content": ask}]) or "").strip())[0]
+        self._cover_free = True
+        ow = set(words(one))
+        bad = (not one or "?" not in one or self.check(one) or re.search(r"\d|\bcoins?\b|\b(?:sold|bought|paid|deal|price|owe|buy|sell|trade)\b", one, re.I)
+               or self.v.world.item_in(one)[0] or len(words(one)) < 4 or one.strip().lower() in reply.lower()
+               or any(len(ow & set(words(s))) >= max(3, int(0.7 * len(ow))) for s in st.get("recent", [])[-6:]))
+        if os.environ.get("VILLAGE_FOLLOW_DEBUG"):
+            print("   [follow %s: %r%s]" % (key, one, " REJECTED" if bad else ""))
+        if bad:
+            return reply
+        used.append(key)
+        if key.startswith("ask:") and "?" in one:
+            st["asked"].append(key[4:])
+        self.followed = one
+        st["followed_at"] = len(self.history)
+        return reply.rstrip() + " " + one
 
     def uncovered(self, reply):
         """A part of their line the reply leaves out: one without the game's answer that shares no word with the reply
@@ -3276,6 +3335,12 @@ class Villager:
             if any(len(set(words(k_))) >= 4 and len(set(words(k_)) & xw) >= 0.8 * len(set(words(k_))) for k_ in kept_):
                 continue
             kept_.append(x_)
+        # every sentence starts with a capital ("hey. you just got here.", "bring the 3 iron ore": the writer copies
+        # the player's lower case, and the blanks' game sentences were lowered to fit mid-sentence)
+        if os.environ.get("VILLAGE_CAPS", "1") == "1":  # on since 12-01; VILLAGE_CAPS=0 off
+            kept_ = [x_[:1].upper() + x_[1:] for x_ in kept_]
+            # a game sentence's own mark next to the writer's ("Shall we??", "yours now..": 6 of 945 replayed replies)
+            kept_ = [re.sub(r"([?!])[?!.]+$", r"\1", re.sub(r"(?<!\.)\.\.$", ".", x_)) for x_ in kept_]
         return " ".join(kept_) if kept_ else r
 
     def train_record(self, reply):
@@ -3336,7 +3401,8 @@ class Villager:
             # and, whatever the words, coins reaching me ("I took your nine coins") is the wrong way round
             way = r"\byou bought\b|\bi sold (?:you|ye)\b|\byou paid me\b|\bi'?ll sell (?:you|ye)\b|\bbought [^.?!]{0,30}from me\b|\band paid\b(?! you)|" \
                   r"\b(?:i took|i got|i received|i had|you gave me|you handed me|you paid)\b[^.?!]{0,20}\bcoins?\b|" \
-                  r"\bi (?:brought|gave|handed|sold) (?:you|ye)\b(?![^.?!]{0,20}\bcoins?\b)|\b(?:brought|gave) [^.?!]{0,30}\bto you\b"
+                  r"\bi (?:brought|gave|handed|sold) (?:you|ye)\b(?![^.?!]{0,20}\bcoins?\b)|\b(?:brought|gave) [^.?!]{0,30}\bto you\b|" \
+                  r"\byou (?:got|took|received) (?![^.?!]{0,15}\bcoins?\b)[^.?!]{0,40}\b(?:from me|for)\b"  # the goods reaching them ('You got three iron ore (from me) for nine coins', feel_deals)
         elif player_bought and not player_sold:
             # and coins reaching them is the wrong way round
             way = r"\byou sold me\b|\bi bought\b|\bi paid (?:you|ye)\b|\bi'?d (?:give|pay) (?:you|ye)\b|\bhere(?:'s| are) your (?:\d+ )?coins\b|" \
@@ -3384,6 +3450,19 @@ class Villager:
                 # sentence that named the other villager left their other questions unanswered)
                 restates = lambda x: (lambda ws: bool(ws) and len(ws & rec_words) >= 0.5 * len(ws))({w for w in words(x) if len(w) > 3})
                 r = " ".join(x for x in parts if any(rp[:30] in x.lower() for rp in rec_parts if rp) or not restates(x))
+            if "TERMS" in blanks and os.environ.get("VILLAGE_CAPS", "1") == "1":
+                # the terms are the game's whole sentence: the sentence the writer put them in becomes the terms alone,
+                # keeping at most a short lead-in set off by a comma ("Aye, [TERMS]"). Whatever the writer wrapped round
+                # them ("and I offer you [TERMS] would be ... Would you like them?") is where the stitched, doubled
+                # deal sentences came from (replays 12-01); one rule for the sentence, not a fix per wrapping
+                m_ = re.search(r"\[TERMS\]", r)
+                if m_:
+                    s0 = max(r.rfind(c_, 0, m_.start()) for c_ in ".!?") + 1
+                    e_ = re.search(r"[.!?]", r[m_.end():])
+                    e0 = m_.end() + e_.end() if e_ else len(r)
+                    lead = r[s0:m_.start()].strip()
+                    lead = lead if re.fullmatch(r"\w+(?:\s\w+)?\s*[,—–-]", lead) else ""
+                    r = (r[:s0] + (" " if s0 else "") + (lead + " " if lead else "") + "[TERMS]" + r[e0:]).strip()
             if "TERMS" in blanks:
                 # the terms are a whole sentence, so they start one: a lead-in running into them without a pause goes
                 # ("The charcoal is for [TERMS]" -> "The charcoal is for I'll sell you...", all three models, Sonnet

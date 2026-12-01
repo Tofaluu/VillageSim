@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import chat_proto as cp  # noqa: E402
 import audit  # noqa: E402
 
-cp.STATE = os.path.join(cp.ROOT, "Saved", "proto", "replay_village.json")
+cp.STATE = os.environ.get("VILLAGE_REPLAY_STATE") or os.path.join(cp.ROOT, "Saved", "proto", "replay_village.json")  # a second replay at once needs its own
 sys.stdout.reconfigure(encoding="utf-8")
 
 

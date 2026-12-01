@@ -2266,6 +2266,15 @@ class Villager:
             lines += ["", head_] + ["- " + x for x in mlines]
         elif p["met_day"] is not None:
             lines.append("You remember nothing in particular about them; never make up a shared past.")
+        if os.environ.get("VILLAGE_PROMPT") == "compact":
+            # four rules, not twenty (12-01, off by default until measured): small models drop instructions past ~5-6
+            # at once (arXiv 2608.12426, WildIFEval); the rest is held by code after the reply (truth, prices, claims,
+            # arrangements, voice). "If asked, say plainly you don't know" is gone: it was the 8% "I don't know" fillers
+            lines += ["", "How to answer: as yourself, to what they just said, in one or two short sentences of plain "
+                      "spoken words. The note after their line says what really happened or what you decided: go by it. "
+                      "Of deals, people and the past, say only what is written here; you may joke, wonder and chat freely "
+                      "otherwise. Only words, no *actions*."]
+            return "\n".join(lines), eps
         lines += ["", "What you don't know: anything about them beyond the above; any person, place or event not named "
                   "here. If asked, say plainly you don't know; never make one up, and never say a name or face seems familiar.",
                   "", "Talk like a real person: answer what they just said (all of it: if they ask two things, answer both), in one or two short sentences, in plain everyday "

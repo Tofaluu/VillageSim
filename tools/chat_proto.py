@@ -41,6 +41,9 @@ sys.stdout.reconfigure(encoding="utf-8")
 
 
 def post(path, body, timeout=180):
+    if path == "/api/chat" and str(body.get("model", "")).startswith("gemini"):  # a cloud model (tools/cloud.py)
+        import cloud
+        return cloud.chat(body, timeout)
     req = urllib.request.Request(OLLAMA + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read())

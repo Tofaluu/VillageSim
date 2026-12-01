@@ -13,6 +13,8 @@ PORT = 47613
 PROMPT = "you> "
 # the model the round runs on, pinned by the host (run_round.sh sets it), never left to a default
 MODEL_ARGS = ["--model", os.environ["VILLAGE_MODEL"]] if os.environ.get("VILLAGE_MODEL") else []
+# step 1 on its own model (a cloud writer and reader with a local step 1: tools/cloud.py, 2026-12-01)
+MODEL_ARGS += ["--understand-model", os.environ["VILLAGE_UNDERSTAND_MODEL"]] if os.environ.get("VILLAGE_UNDERSTAND_MODEL") else []
 
 
 def serve(villager):

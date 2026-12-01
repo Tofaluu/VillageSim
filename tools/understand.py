@@ -124,6 +124,9 @@ Answer with JSON only, in this shape:
 
 
 def post(body, timeout=120):
+    if str(body.get("model", "")).startswith("gemini"):  # a cloud model (tools/cloud.py), same body and answer shape
+        import cloud
+        return cloud.chat(body, timeout)
     req = urllib.request.Request(OLLAMA + "/api/chat", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read())

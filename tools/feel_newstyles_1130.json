@@ -1,5 +1,5 @@
 {
-  "_comment": "Faults from the new-styles blind rounds (nsa/nsb p18-p20, 2026-11-30), written from what a real villager should do: 'tomorrow I'll bring you X' is the player's own plan, not a meeting or a walk the villager agreed to, and nothing is handed over yet; a real ask to meet or go somewhere stays a plan; an odd ask is no part to play; 'remember me?' asks after them; a thing named before a comma is still the thing. Bread offered free or 'take one' is a gift, not a sale; telling what you carry offers nothing; 'u got bread?' asks what they have. Ore at the outcrop is free to pick, nobody sells it there. A message taken back is dropped; said again, it is still the message.",
+  "_comment": "Faults from the new-styles blind rounds (nsa/nsb p18-p20, 2026-11-30), written from what a real villager should do: 'tomorrow I'll bring you X' is the player's own plan, not a meeting or a walk the villager agreed to, and nothing is handed over yet; a real ask to meet or go somewhere stays a plan; an odd ask is no part to play; 'remember me?' asks after them; a thing named before a comma is still the thing. Bread offered free or 'take one' is a gift, not a sale; telling what you carry offers nothing; 'u got bread?' asks what they have. Ore at the outcrop is free to pick, nobody sells it there. A message taken back is dropped; said again, it is still the message. A meeting needs an ask to meet or go along, or a place; Accept right after a no that was read takes the job. A go-between offering to carry or ask is no message of theirs; their own promise is not said back as the villager's.",
   "scenarios": [
     {
       "name": "bringing bread tomorrow is their plan, not a walk to Thornwick",
@@ -209,6 +209,79 @@
           "line": "actually never mind, don't tell him",
           "note": "take back",
           "nonote": "deals"
+        }
+      ]
+    },
+    {
+      "name": "a loan until tomorrow is no walk",
+      "start": "blacksmith",
+      "steps": [
+        {
+          "line": "I'm back, but the outcrop was guarded by a very rude goose. No ore. Can I borrow 10 coins until tomorrow? I'll pay you back 12, goose's honor.",
+          "nonote": "go with them|meet you at"
+        }
+      ]
+    },
+    {
+      "name": "herbs promised for tomorrow are no sale",
+      "start": "elder",
+      "steps": [
+        {
+          "line": "ill bring u more herbs tmrw if u want them",
+          "nonote": "sell you|you'd pay|that's \\d+ coins"
+        }
+      ]
+    },
+    {
+      "name": "Accept after a joke read as a no takes the job",
+      "start": "elder",
+      "steps": [
+        "Do you need anything done? I work for cheese and coins.",
+        "Twenty coins for two little leaves? Elder, that's highway robbery, and I'm the one being robbed in my favour!",
+        {
+          "line": "/accept",
+          "note": "bring|job"
+        },
+        {
+          "line": "/give",
+          "note": "done and paid",
+          "inv": {
+            "healing_herb": 0,
+            "coin": 40
+          }
+        }
+      ]
+    },
+    {
+      "name": "tell her yourself through me: an offer to carry, no message",
+      "start": "blacksmith",
+      "steps": [
+        {
+          "line": "Hm. How about this: tell her yourself through me. What's on your mind about Maren or the village?",
+          "note": "offer to carry",
+          "nonote": "You agree, and will tell"
+        }
+      ]
+    },
+    {
+      "name": "a question you would like me to ask him: an offer to carry",
+      "start": "elder",
+      "steps": [
+        {
+          "line": "Will do. And is there a question you'd like me to ask him? Maybe whether the forge could make something for the village?",
+          "note": "offer to carry",
+          "nonote": "You agree, and will tell"
+        }
+      ]
+    },
+    {
+      "name": "their promise to ask Garrick is theirs, not said back",
+      "start": "elder",
+      "steps": [
+        {
+          "line": "I'll ask Garrick if he needs anything from you. Then I'll come back tomorrow morning and tell you his answer.",
+          "nonote": "go with them|meet you at",
+          "not": "^\\W*(?:then )?i'll come back"
         }
       ]
     }

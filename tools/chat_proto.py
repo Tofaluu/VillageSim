@@ -243,7 +243,8 @@ OWN_LATER = re.compile(r"\b(?:i'?ll|ill|i will|i'?m (?:going to|gonna)|i am goin
 LATER_TIME = re.compile(r"\b(?:tomorrow|tmrw|tmr|later|next time|another day|tonight|soon|in the (?:morning|evening)|day after)\b", re.I)
 # asking the villager to meet or go along: a plan of both of them
 MEET_ASK = re.compile(r"\b(?:meet|join me|come with|come along|walk with|go with|together|let'?s|shall we|with me|you and me|"
-                      r"will you (?:come|go|walk)|wanna (?:come|go))\b", re.I)
+                      r"will you (?:come|go|walk)|wanna (?:come|go|grab|get)|want to (?:come|go|grab|get)|care to|"
+                      r"would you like to (?:come|go|walk)|show me|walk me|come over)\b", re.I)
 # a part to play asked for; "other" from the reading is any ask the game has no part for, mostly not this (49 blind
 # rounds: 7 'pretend' refusals, none on a line asking for a part)
 ROLE_ASK = re.compile(r"\b(?:pretend|play(?:ing)? (?:a|the) (?:part|role|game of)|play along as|role ?-?play|act (?:as|like)|"
@@ -557,6 +558,20 @@ class Villager:
             if (o and o["type"] in ("sell", "gift")) or (j_ and j_["status"] == "accepted" and any(self.v.inv.get(i, 0) for i in self.job_items())):
                 return self.give()
         agrees = u["agrees"] if not button else {"accept": "yes", "decline": "no"}.get(button, "none")
+        dj = st.get("declined_offer")
+        if button == "accept" and dj and dj["day"] == day and len(self.history) - dj["at"] <= 6 \
+                and not (o and o["type"] in ("buy", "sell", "job")) and not (st["job"] and st["job"]["status"] == "accepted"):
+            # Accept pressed just after their words were read as a no to the job ("twenty coins for two little leaves?
+            # highway robbery, and I'm the one being robbed in my favour!": nsd_p20): the button is what they mean; the
+            # job is theirs, and the no is forgotten (it had refused every hand-over after)
+            st["declined_offer"] = None
+            eps = mem.person()["episodes"]
+            if eps and eps[-1]["type"] == "declined_job":
+                eps.pop()
+            st["job"] = {"id": dj["id"], "status": "accepted", "day": day}
+            mem.add_episode("agreed_job", "The traveller agreed to bring you %s." % dj["want"], day)
+            return ("they take your job after all (you had heard a no in their joke): you're glad; say plainly what to "
+                    "bring you (%s)" % dj["want"])
         named = item_said or re.search(r"\b(\d+|one|two|three|four|five|six)\b", line.lower())
         if o and o["type"] in ("buy", "sell") and rt0 in ("buy", "sell") and named and not button and not self.names_offer(o, line):
             agrees = "none"  # "I'll take two" after a quote for five: a new ask, quoted again ("yeah deal" is a yes)
@@ -583,6 +598,7 @@ class Villager:
                     mem.add_episode("agreed_job", "The traveller agreed to bring you %s." % o["want"], day)
                     return "they said yes to your job: thank them and say plainly what to bring you (%s)" % o["want"]
                 mem.add_episode("declined_job", "The traveller turned down your job (%s)." % o["want"], day)
+                st["declined_offer"] = {"id": o["id"], "want": o["want"], "day": day, "at": len(self.history)}
                 return ("they said no to your job: that is fine with you; let it go (don't ask again, and don't tell them "
                         "to do it anyway)")
             if o["type"] in ("buy", "sell"):
@@ -673,6 +689,9 @@ class Villager:
         if r0["type"] in ("keep_secret", "other") or u.get("carried_from") or SECRET_SIGN.search(line):
             if does in ("talk", "new", "ask_past") and not (does == "new" and a.get("kind") in ("buy", "sell", "work", "gift")):
                 return self.decide_talk(u, line, r0, r0["type"], item)
+        if re.search(r"\b(?:borrow|lend|loan)\b", low) and re.search(r"\bcoins?|money|gold\b", low) and does in ("new", "talk", "ask"):
+            # "Can I borrow 10 coins until tomorrow?": the game has no lending (nsc_p20: read as a walk, then as a message)
+            return "they ask to borrow coins: you don't lend money; say no in your own way; nothing changes hands"
         # where a thing is found: the thing named, else the job's or the quote's thing the line points to ("them")
         src = item
         if not src and re.search(r"\b(?:them|it|those|these|they)\b", low):
@@ -738,6 +757,7 @@ class Villager:
                 if (st.get("offer") or {}).get("type") == "job":
                     st["offer"] = None
                 mem.add_episode("declined_job", "The traveller turned down your job (%s)." % obj["want"], day)
+                st["declined_offer"] = {"id": obj["id"], "want": obj["want"], "day": day, "at": len(self.history)}
                 return ("they said no to your job: that is fine with you; let it go (don't ask again, and don't tell them "
                         "to do it anyway)")
         if does == "ask":
@@ -814,12 +834,21 @@ class Villager:
                 return self.offer_job()
             if k == "gift":
                 return self.typed_give(content or u["request"].get("content", ""), line)
+            if k == "message" and u["request"]["type"] != "pass_message" and not re.search(
+                    r"\b(?:tell|told|pass|let (?:him|her|them|\w+) know|message|word|say to|send|carry|relay|mention|ask (?:him|her))\b", low):
+                return self.decide_talk(u, line, none_r, "none", item)  # no word to carry in it: no message
             if k == "message":
                 r = u["request"] if u["request"]["type"] == "pass_message" else None
                 if not r:
                     who = w.person_in(line, exclude=self.vid)
                     r = {"type": "pass_message", "target": w.name(who) if who else "", "content": ""}
                 return self.decide_talk(u, line, r, "pass_message", item)
+            if k in ("buy", "sell") and self.own_promise(line) and not re.search(r"\b(?:coins?|price|pay|cost|how much|\d+)\b", low):
+                return self.own_promise(line)  # "ill bring u more herbs tmrw if u want them": no sale now (nsd_p18)
+            if k == "plan" and not MEET_ASK.search(line) and not self.place_named(line):
+                # a meeting needs an ask to meet or go along, or a place: "Can I borrow 10 coins until tomorrow? I'll pay
+                # you back 12" had become a walk to the square (nsc_p20); their own plan, or just talk
+                return self.own_promise(line) or self.decide_talk(u, line, none_r, "none", item)
             if k == "plan":
                 place = next((p_["names"][0] for p_ in self.v.life["places"].values() if p_.get("names")
                               and any(n_ in line.lower() for n_ in p_["names"])), "here")
@@ -1862,11 +1891,20 @@ class Villager:
                     "Take it the way you would" % (target, line_.strip()))
         # an offer to carry something ("anything you'd like me to carry to him?", "what would you tell him?") asks
         # what you want sent; it is no message of theirs
-        if re.search(r"\b(?:anything|something|what)\b[^.?!]{0,30}\b(?:you(?:'d| would)? (?:like|want) me to|would you|do you want me to|"
-                     r"should i|shall i|i could)\s+(?:tell|carry|pass|bring|take|say)\b|\bwant me to (?:tell|carry|pass|take)\b|"
+        # (a go-between's "is there a question you'd like me to ask him?", "shall I ask Garrick if he can forge one?",
+        # "tell her yourself through me": stored as their message, the question itself was relayed back, nsd_p19)
+        if re.search(r"\b(?:anything|something|what|a question)\b[^.?!]{0,30}\b(?:you(?:'d| would)? (?:like|want) me to|would you|do you want me to|"
+                     r"should i|shall i|i could)\s+(?:tell|carry|pass|bring|take|say|ask)\b|\b(?:want|like) me to (?:tell|carry|pass|take|ask)\b|"
+                     r"\b(?:shall|should|can|could) i (?:ask|tell)\b|\bthrough me\b|"
                      r"\bwhat would you (?:tell|say to)\b", line_, re.I) and QUESTION.search(line_):
             return ("they offer to carry word from you to %s: say whether there is anything you'd send, in your own words; "
                     "nothing is promised" % target)
+        if re.search(r"\bi(?:'ll| will|'m going to| am going to|'m gonna| can)\s+(?:ask|tell|let)\b", line_, re.I) \
+                and not re.search(r"\b(?:can|could|would|will) (?:you|u) (?:tell|ask|let|pass)\b|\bplease (?:tell|ask|let|pass)\b|"
+                                  r"(?:^|[.!?]\s+)\W*(?:tell|ask|let)\b", line_, re.I):
+            # "I'll ask Garrick if he needs anything from you": they carry it themselves; no message for you (nsd_p19)
+            return ("they say they will ask or tell %s themselves (they carry it, not you; it is their plan): take it the "
+                    "way you would; if there is something you'd want them to take along, say so" % target)
         if content:  # cleaned as it is stored, whichever way it came (a correction on a later line had skipped it)
             content = resolve_message(content, target, getattr(self, "cur_line", ""), self.v.world.pron(target))
         if not content:  # "pls just tell her": the same ask again
@@ -1969,13 +2007,18 @@ class Villager:
             self.promised_line = line
             said = [s_ for s_ in re.split(r"(?<=[.!?])\s+", line.strip()) if OWN_LATER.search(s_)] or [line.strip()]
             self.mem.add_episode("told", "They told you what they meant to do: \"%s\"" % " ".join(said)[:200], self.v.day)
-        return ("they tell you what they mean to do later: their own plan, not a meeting or an agreement of yours, and "
-                "nothing has been handed over yet: take it the way you would; if they want something of you in return, "
-                "answer that as yourself, but promise nothing")
+        return ("they tell you what THEY mean to do later (they will do it, not you: never say it as your own plan): not "
+                "a meeting or an agreement of yours, and nothing has been handed over yet; take it the way you would; if "
+                "they want something of you in return, answer that as yourself, but promise nothing")
 
     def accompany(self, target, content="", line="", meaning=""):
         if line and not self.place_named(target or "") and self.own_promise(line):
             return self.own_promise(line)  # 'tomorrow I'll bring you bread' is no walk to 'Thornwick' (nsb_p20)
+        if line and not MEET_ASK.search(line) and not self.place_named(line):
+            # no ask to meet or go along and no place in their words: the place was the reading's own (nsc_p20: a loan
+            # asked 'until tomorrow' became a walk to the square)
+            return ("they speak of later, but ask no meeting and no walk: answer what they said, as yourself; agree to no "
+                    "meeting or trip")
         # the place is a place of the village: the one named, never a time the model put there ("tomorrow morning")
         place = self.place_named(target or "") or self.place_named(line) or self.place_named(content or "") or \
             (target if target and not re.search(r"\b(?:tomorrow|today|tonight|morning|afternoon|evening|midday|noon|later)\b", target, re.I) else "") or "here"

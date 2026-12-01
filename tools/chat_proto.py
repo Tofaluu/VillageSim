@@ -821,6 +821,11 @@ class Villager:
                 r = r0 if r0["type"] == "pass_message" else {"type": "pass_message", "target": obj["to_whom"], "content": ""}
                 return self.decide_talk(u, line, r, "pass_message", item)
             return self.decide_talk(u, line, none_r, "none", item)
+        if does == "cancel" and not (item or re.search(r"\b(?:back|refund|return|undo|trades?|traded|bought|buy|sold|sell|"
+                                                       r"paid|pay|deals?|coins?|money|gave|give)\b", low)):
+            # a take-back with nothing open and no exchange in it is talk ("No, I promised I'd come tomorrow morning,
+            # and here I am" had the deals recited as if undone, tcb_p19)
+            return self.decide_talk(u, line, none_r, "none", item)
         if does == "cancel":
             return self.past_dealings(line) + ("; a deal done stays done (you don't take things back or give coins back): "
                                                "say so kindly, and say plainly what really happened")
@@ -837,6 +842,11 @@ class Villager:
                     sent = next((s_ for s_ in sents if thing_w and set(thing_w) & set(words(s_))), line)
                     if FREE_SIGN.search(line) and not re.search(r"\b(?:coins?|price|pay)\b", sent, re.I):
                         return self.typed_give(content, line)
+                    if w.person_in(sent, exclude=self.vid) and re.search(r"\b(?:gave|paid|bought|sold|traded|got)\b", sent, re.I) \
+                            and not QUESTION.search(sent):
+                        # an exchange with someone else, told ("Maren gave me 20 coins for two healing herbs"): news,
+                        # not an offer to you (it was quoted as 'you don't buy healing herbs', feel_sonnet1)
+                        return self.decide_talk(u, line, none_r, "none", item)
                     if QUESTION.search(sent) and re.search(r"\b(?:u|you|ya) (?:got|have|sell|selling)\b", sent, re.I):
                         k = "buy"  # "k. u got bread?": they ask what you have
                     elif not (QUESTION.search(sent) or SALE_SIGN.search(sent)):
@@ -887,7 +897,7 @@ class Villager:
         deal_words = re.search(r"\b(?:bought|sold|buy|sell|paid|pay|traded|trade|purchases?|deals?|owe)\b", low)
         # the deal words must be in the asking sentence itself: "Maren gave me 20 coins for two herbs. Do you remember
         # where I said I came from?" is no question about deals with you (feel_sonnet1, 'we've made no deals')
-        asking = " ".join(s_ for s_ in re.split(r"(?<=[.!?])\s+", low) if "?" in s_ or QUESTION.search(s_)) or low
+        asking = self.about_us(line)
         if does == "ask_past" and re.search(r"\b(?:bought|sold|buy|sell|paid|pay|traded|trade|purchases?|deals?|owe|owed|"
                                              r"coins?|gave|give|brought|holding)\b", asking) and not ABOUT_ME.search(line):
             # a question about what passed between you is answered from the records, always ("who's holding the
@@ -899,6 +909,29 @@ class Villager:
         if does == "ask_past" and (item or deal_words) and "deals" not in (u.get("recall") or []):
             u.setdefault("recall", []).append("deals")  # answered from the records in other_parts
         return self.decide_talk(u, line, none_r, "none", item)
+
+    def about_us(self, line):
+        """The part of a line about you and them, lower-cased: its sentences less those about someone else (another
+        villager named, and no 'you'). "Maren gave me 20 coins for two herbs. Do you remember where I said I came
+        from?" asks no deal of yours (feel_sonnet1); "didn't we settle the ore? i think you still owe me" does."""
+        keep = [s_ for s_ in re.split(r"(?<=[.!?])\s+", line) if not (
+            self.v.world.person_in(s_, exclude=self.vid) and not re.search(r"\b(?:you|u|ya|we|us)\b", s_, re.I))]
+        return " ".join(keep).lower() or line.lower()
+
+    def word_from(self, line):
+        """Word brought from another villager ("Garrick says the road's rough... He sends good day too"): news for
+        you, from them, whatever the reading made of the line; with no note it was turned round into a message for
+        Garrick ("I'll pass on Garrick's good day to him", tcb_p19). Only once a villager is named in the line."""
+        who = self.v.world.person_in(line, exclude=self.vid)
+        if not who:
+            return None
+        nm = self.v.world.name(who)
+        names = r"(?:%s|%s|he|she|they)" % (re.escape(nm), re.escape(nm.split()[-1]))
+        if re.search(r"\b%s\s+(?:says|said|sends|sent|told me|wanted me to (?:tell|say|ask)|asked me to (?:tell|say|ask)|"
+                     r"wants you to know|says to tell you)\b" % names, line, re.I):
+            return ("they bring you word from %s (as the player put it: \"%s\"): it is news for you, from %s; there is "
+                    "nothing to pass on. Take it the way you would, and answer them" % (nm, line.strip(), nm.split()[-1]))
+        return None
 
     def decide_talk(self, u, line, r, rt, item_said):
         """The rest of a line's decision once no deal is in it: a message, a secret, a plan, a question about the past
@@ -923,6 +956,9 @@ class Villager:
             return self.pass_message(r["target"], r["content"])
         if rt == "keep_secret":
             return self.keep_secret(r["content"])
+        brought = self.word_from(line)
+        if rt == "none" and brought and not u.get("carried_from"):
+            return brought
         if u.get("carried_from"):
             # "Garrick asked me to let you know he's stuck at the forge": word for you, from them, carried by the player
             m = re.search(r"\b(?:tell|let)\s+you(?:\s+know)?\s+(?:that\s+)?(.+?)(?:[.!?]|$)", line, re.I)
@@ -1731,6 +1767,17 @@ class Villager:
                 rt = "sell"
             elif item in self.sells:
                 rt = "buy"
+        # what you'd pay for a thing they'd bring later ("how much would you pay me if I brought you charcoal?"): the
+        # words set the way round; that they carry none now only shapes the answer (it was turned into selling them
+        # charcoal, tcb_p19)
+        if rt == "sell" and self.v.inv.get(item, 0) <= 0 and re.search(
+                r"\b(?:pay|give) (?:me|u)\b|\bif i (?:brought|bring|got|get|found|find|fetch|fetched)\b|\bbuy (?:it|them|some|any|one)? ?from me\b", low_):
+            nm_ = self.cat[item]["name"]
+            if item in self.buys:
+                return ("they ask what you'd pay for %s they'd bring you later (they carry none now): you pay %d coins each; "
+                        "say so; nothing changes hands now" % (nm_, self.pay_price(item)))
+            return ("they ask what you'd pay for %s they'd bring you later: you don't buy %s%s; say so plainly; nothing "
+                    "changes hands" % (nm_, nm_, (" (you sell it, %d coins each)" % self.price(item)) if item in self.sells else ""))
         # the direction must be possible: they can't sell what they don't carry, nor buy what you don't sell
         if rt == "sell" and self.v.inv.get(item, 0) <= 0 and item in self.sells:
             rt = "buy"
@@ -3212,10 +3259,20 @@ class Villager:
         note = note or ""
         recall = list(u.get("recall") or [])
         low = line.lower()
+        # the model's 'deals' mark stands only on a line that speaks of an exchange: on 'did anything happen
+        # overnight?', 'I saw him yesterday', 'anything for Garrick?' it had the deals recited in full (tcb_p19: six
+        # replies, read as 'ignores my question, recites the ledger'); the code's own marks below need such words too
+        # (in the asking sentence when there is one: "Maren gave me 20 coins for herbs. Do you remember where I said I
+        # came from?" asks no deal of yours, feel_sonnet1)
+        asking_ = self.about_us(line)
+        if "deals" in recall and not (self.v.world.item_in(asking_)[0] or re.search(
+                r"\b(?:trades?|traded|trading|bought|buy|sold|sell|paid|pay|payment|deals?|dealings|owe|owed|gave|given|"
+                r"gifts?|brought|bring|coins?|price|cost|job|work)\b", asking_)):
+            recall.remove("deals")
         # sure signs beside the model's reading: a remember-question in deal words is about the deals; "traveller"
         # only when it asks about them themselves ("what we traded when I first came" is not about who they are)
-        if re.search(r"\b(?:remember|recall|forget|forgot)\b|\bwhat (?:did )?we\b|\bdidn'?t (?:we|i|you)\b", low) \
-                and re.search(r"\b(?:trade|trades|traded|bought|sold|paid|deal|deals|dealings|owe|owed|gave|given|gift|gifts|brought)\b", low) \
+        if re.search(r"\b(?:remember|recall|forget|forgot)\b|\bwhat (?:did )?we\b|\bdidn'?t (?:we|i|you)\b", asking_) \
+                and re.search(r"\b(?:trade|trades|traded|bought|sold|paid|deal|deals|dealings|owe|owed|gave|given|gift|gifts|brought)\b", asking_) \
                 and "deals" not in recall:  # a gift is in the records too (s2_p17, p19: "what I gave you yesterday?" -> "I don't remember")
             recall.append("deals")
         if "traveller" in recall and "deals" in recall and not (ABOUT_ME.search(line) or any(re.search(rx, low) for rx in SLOT_ASK.values())):

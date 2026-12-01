@@ -276,14 +276,24 @@ NAME_INTROS = [r"\b[Nn]ame(?:'s| is)\s+([A-Z][a-z'-]+)", r"\b(?:[Gg]reetings|[Hh
 VILLAGE_NAMES = {"garrick", "maren", "elder", "blacksmith", "smith"}
 
 
+NEVER_NAMES = {"i", "im", "i'm", "me", "myself", "you", "back", "here", "heading", "just", "the", "a", "not", "so"}
+
+
+def name_ok(n):
+    """Whatever proposes a name (the code's patterns or the model), one rule: a word of letters, never a contraction
+    or a word of the speaker's own ('Hello Elder Maren. I'm Pip...' had stored the name "I'm" through the code's
+    own pattern, which skipped the model's check: 'Goodbye, I'.', tcb_p19)."""
+    return bool(n) and "'" not in n and "’" not in n and n.lower() not in NEVER_NAMES and n.isalpha()
+
+
 def find_name(line):
     for p in NAME_INTROS:
         m = re.search(p, line)
-        if m and m.group(1).lower() not in NOT_NAMES | VILLAGE_NAMES:
+        if m and m.group(1).lower() not in NOT_NAMES | VILLAGE_NAMES and name_ok(m.group(1)):
             return m.group(1).capitalize()
     for i, p in enumerate(NAME_PATTERNS):
         m = re.search(p, line if i == 5 else line.lower().strip(" .!"))
-        if m and m.group(1).lower() not in NOT_NAMES:
+        if m and m.group(1).lower() not in NOT_NAMES and name_ok(m.group(1)):
             # "it's X" names them only written as a name ("It's Nora!") or said as a correction ("no, it's pip"):
             # "better it gets eaten while it's fresh!" had made the player "Fresh" (round 15)
             if i == 4 and not re.search(r"\b[Ii]t'?s\s+%s\b" % re.escape(m.group(1).capitalize()), line) \

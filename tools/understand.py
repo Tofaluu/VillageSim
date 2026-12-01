@@ -137,13 +137,24 @@ def words(text):
 AFTER_THING = {"for", "and", "or", "to", "at", "is", "are", "was", "from", "in", "of", "please", "you", "u", "i", "it",
                "that", "this", "then", "too", "now", "each", "a", "an", "the", "coins", "coin", "here", "there", "if",
                "but", "so", "with", "on", "please", "thanks", "today", "please", "my", "me", "left", "back", "yet", "again",
-               "right", "instead", "as", "would", "will", "can", "could", "do", "did", "does", "have", "has", "sell", "buy"}
+               "right", "instead", "as", "would", "will", "can", "could", "do", "did", "does", "have", "has", "sell", "buy",
+               # chat fillers and function words: "u want some bread tho?" had read 'bread' as describing a 'tho' (nsa_p18)
+               "tho", "though", "pls", "plz", "lol", "haha", "anyway", "maybe", "also", "still", "ever", "either", "really",
+               "mate", "friend", "bro", "man", "ok", "okay", "yeah", "yes", "no", "not", "cuz", "because", "since", "when",
+               "while", "before", "after", "tomorrow", "tonight", "later", "first", "all", "any", "some", "just", "only",
+               "plus", "apiece", "total", "want", "need", "got", "give", "take", "should", "might", "must", "we", "they",
+               "he", "she", "him", "her", "them", "your", "ur", "his", "their", "our", "its", "which", "who", "what",
+               "where", "why", "how", "by", "into", "about", "over", "under", "off", "out", "up", "down", "than", "very",
+               "x", "s", "be", "been", "being", "were", "am", "make", "made", "bring", "brought", "too", "more", "less"}
 
 
-def describes(alias, t, m):
+def describes(alias, t, m, raw=""):
     """A one-word name followed straight by another word that is not a small word is that word's description
-    ("iron hammer", "bread knife"), not the thing itself."""
+    ("iron hammer", "bread knife"), not the thing itself. Straight: not across a comma or a stop in the line itself
+    ("i got a horseshoe, want it?" had read as a 'horseshoe want' and the gift as a thing of their own: nsb_p18)."""
     if " " in alias:
+        return False
+    if raw and re.search(r"(?<![a-z])%s\s*[,.;:!?)]" % re.escape(alias), raw.lower()):
         return False
     nxt = re.match(r"\s*([a-z']+)", t[m.end():])
     return bool(nxt) and nxt.group(1) not in AFTER_THING and not nxt.group(1).isdigit()
@@ -347,7 +358,7 @@ class World:
             if i == "coin":
                 continue
             for m in re.finditer(r"(?<= )%s(?= )" % re.escape(a), t):
-                if describes(a, t, m):
+                if describes(a, t, m, text):
                     continue  # "iron hammer": "iron" says what the hammer is made of; it isn't the ore
                 if any(s < m.end() and m.start() < e for s, e in taken):
                     continue
@@ -375,7 +386,7 @@ class World:
         taken, found = [], set()
         for a, i in sorted(self.items.items(), key=lambda x: -len(x[0])):
             for m in re.finditer(r"(?<= )%s(?= )" % re.escape(a), t):
-                if describes(a, t, m):
+                if describes(a, t, m, text):
                     continue  # "iron hammer": "iron" says what the hammer is made of; it isn't the ore
                 if any(s < m.end() and m.start() < e for s, e in taken):
                     continue

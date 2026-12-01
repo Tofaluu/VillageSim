@@ -233,6 +233,27 @@ def consents(line):
 # a secret asked for in the line ("just between us", "don't repeat this")
 SECRET_SIGN = re.compile(r"\b(?:just between us|between you and me|keep (?:this|it) (?:quiet|between|to yourself|secret)|don'?t (?:repeat|tell|mention) (?:this|it|anyone)|"
                          r"please don'?t repeat|i want to tell you something private|in confidence|keep (?:it|this) secret)\b", re.I)
+# what the player means to do later themselves ("tomorrow I'll come back with bread", "ill sleep, back tmrw"): their own
+# plan, not a meeting the villager agreed to and nothing handed over (new-styles rounds 11-30: read as a walk to
+# 'Thornwick' or 'the well', and as cookies taken today)
+OWN_LATER = re.compile(r"\b(?:i'?ll|ill|i will|i'?m (?:going to|gonna)|i am going to|i plan to|i mean to)\s+(?:[a-z,']+\s+){0,3}?"
+                       r"(?:bring|be back|come back|return|drop (?:by|in|off)|stop by|swing by|bake|make|fetch|get you|find you|see (?:you|ya|u)|"
+                       r"back (?:tomorrow|tmrw|tmr|later|soon))\b"
+                       r"|(?:^|[.!?]\s+)\W*(?:[a-z,']+\s+){0,6}?(?:back|see (?:you|ya|u)) (?:tomorrow|tmrw|tmr|later|soon)\b", re.I)
+LATER_TIME = re.compile(r"\b(?:tomorrow|tmrw|tmr|later|next time|another day|tonight|soon|in the (?:morning|evening)|day after)\b", re.I)
+# asking the villager to meet or go along: a plan of both of them
+MEET_ASK = re.compile(r"\b(?:meet|join me|come with|come along|walk with|go with|together|let'?s|shall we|with me|you and me|"
+                      r"will you (?:come|go|walk)|wanna (?:come|go))\b", re.I)
+# a part to play asked for; "other" from the reading is any ask the game has no part for, mostly not this (49 blind
+# rounds: 7 'pretend' refusals, none on a line asking for a part)
+ROLE_ASK = re.compile(r"\b(?:pretend|play(?:ing)? (?:a|the) (?:part|role|game of)|play along as|role ?-?play|act (?:as|like)|"
+                      r"you(?:'re| are) now|imagine (?:you|that you)|in character|be my\b)", re.I)
+# a thing offered for nothing; and the signs of a sale offered (money, a want, a deal)
+FREE_SIGN = re.compile(r"\b(?:free|for free|on me|on the house|as a gift|no charge|for nothing|my treat|take one|have one)\b", re.I)
+SALE_SIGN = re.compile(r"\b(?:coins?|\d+|price|pay|cost|worth|sell|buy|trade|deal|interested|want|need|offer|how much)\b", re.I)
+# asking where a thing is to be had ("where can i get more ore", "where do i find them", "who sells it at the gate?")
+WHERE_GET = re.compile(r"\bwhere\b[^.!?]{0,30}\b(?:get|find|buy|pick|gather|come by)\b|"
+                       r"\b(?:who|anyone|anybody|somebody|someone)\b[^.!?]{0,12}\b(?:sells?|selling|has)\b", re.I)
 # a gift needs a sign of giving: "i got some herbs in my pack" tells, it doesn't hand over
 GIFT_SIGN = re.compile(r"\b(?:for you|you can have|have (?:a|one|some|it|this|these|them) (?:on me|for free|as a gift)|take (?:a|one|some|it|this)|"
                        r"gift|giving you|give you|(?:want|like) (?:one|some|it)\s*\?|leave (?:this|that|it|them|a|an|my|the)\b[^.!?]{0,40}\bwith you\b|"
@@ -652,6 +673,18 @@ class Villager:
         if r0["type"] in ("keep_secret", "other") or u.get("carried_from") or SECRET_SIGN.search(line):
             if does in ("talk", "new", "ask_past") and not (does == "new" and a.get("kind") in ("buy", "sell", "work", "gift")):
                 return self.decide_talk(u, line, r0, r0["type"], item)
+        # where a thing is found: the thing named, else the job's or the quote's thing the line points to ("them")
+        src = item
+        if not src and re.search(r"\b(?:them|it|those|these|they)\b", low):
+            if rec and rec[0] in ("job_offer", "job"):
+                src = next(iter(self.task(rec[1]["id"])["requires"]), None)
+            elif rec and rec[0] == "quote":
+                src = rec[1].get("item")
+            else:
+                src = next(iter(self.job_items()), None)
+        wn = self.where_to_get(src, line)
+        if wn:
+            return wn
         # "why fifteen in the job but three each otherwise?": the true why, whether or not the job is open (the old
         # routing answered it from the jobs; read as talk, the villager said "I did not say fifteen")
         if QUESTION.search(line) and re.search(r"\b(?:why|how come|what'?s the difference)\b", low) \
@@ -737,12 +770,41 @@ class Villager:
                             "".join(self.job_rate(i) for i in t["requires"])))
         if does == "hand_over":
             return self.give(item if item in self.job_items() else None)
+        if does == "cancel" and kind in ("message_out", "plan"):
+            # a cancel aimed at a message or a plan is no deal undone: "no, tell him my name's thomas" says again what to
+            # tell (feel_cases: read as a cancel, it got 'there are no deals between us'); only a real take-back drops it
+            if re.search(r"\b(?:don'?t|never ?mind|forget (?:it|that|about)|no need|call (?:it|that) off|cancel)\b", low):
+                obj["state"] = "dropped"
+                return ("they take back what they asked (%s): that's fine with you; you won't %s: say so briefly"
+                        % ("the message for %s" % obj["to_whom"] if kind == "message_out" else "the plan",
+                           "pass it on" if kind == "message_out" else "go"))
+            if kind == "message_out":
+                r = r0 if r0["type"] == "pass_message" else {"type": "pass_message", "target": obj["to_whom"], "content": ""}
+                return self.decide_talk(u, line, r, "pass_message", item)
+            return self.decide_talk(u, line, none_r, "none", item)
         if does == "cancel":
             return self.past_dealings(line) + ("; a deal done stays done (you don't take things back or give coins back): "
                                                "say so kindly, and say plainly what really happened")
         if does == "new":
             k = a.get("kind")
             if k in ("buy", "sell"):
+                if k == "sell":
+                    # the reading takes offers of a thing for a sale ("i got 3 bread, want one? free", "u want some
+                    # bread tho? take one"), and the price was quoted (nsa_p18, nsa_p20, nsb_p20: 7 lines). The sentence
+                    # with the thing decides: free is a gift; "u got bread?" asks what you have; only telling what
+                    # they carry ("I have iron ore in my bag") offers nothing
+                    thing_w = [w_ for w_ in words(a.get("thing") or nm or "") if len(w_) > 2]
+                    sents = re.findall(r"[^.!?]+[.!?]*", line)
+                    sent = next((s_ for s_ in sents if thing_w and set(thing_w) & set(words(s_))), line)
+                    if FREE_SIGN.search(line) and not re.search(r"\b(?:coins?|price|pay)\b", sent, re.I):
+                        return self.typed_give(content, line)
+                    if QUESTION.search(sent) and re.search(r"\b(?:u|you|ya) (?:got|have|sell|selling)\b", sent, re.I):
+                        k = "buy"  # "k. u got bread?": they ask what you have
+                    elif not (QUESTION.search(sent) or SALE_SIGN.search(sent)):
+                        if item and any(item in t["requires"] for t in self.jobs):
+                            # "i got some healing herbs in my pack" to the one whose job wants them: the job, offered
+                            return self.offer_job()
+                        return self.decide_talk(u, line, none_r, "none", item)
                 if not item and not (a.get("thing") or "").strip():
                     return "they want to %s something, but it isn't clear what: ask what" % k
                 # a thing not in the game goes through trade too, which says plainly you don't have it; a question
@@ -763,6 +825,10 @@ class Villager:
                               and any(n_ in line.lower() for n_ in p_["names"])), "here")
                 r = u["request"] if u["request"]["type"] == "accompany" else {"type": "accompany", "target": place, "content": ""}
                 return self.decide_talk(u, line, r, "accompany", item)
+        if does == "talk" and r0["type"] == "work" and re.search(r"\b(?:help|work|job|hand|chores?|tasks?|errands?)\b", low):
+            # "if you need any help around the village let me know!": an offer to work, read as talk by the reader
+            # (feel_blind1126 'herbs handed over'); the step-1 reading had it right
+            return self.offer_job()
         if does == "ask_past" and item and "deals" not in (u.get("recall") or []):
             u.setdefault("recall", []).append("deals")  # answered from the records in other_parts
         return self.decide_talk(u, line, none_r, "none", item)
@@ -901,8 +967,15 @@ class Villager:
         if strangers and u["kind"] in ("statement", "answer", "question"):
             return ("they talk about %s: you have never met or seen %s; you know only what they tell you"
                     % (" and ".join(strangers), "them" if len(strangers) > 1 else "that person"))
-        if rt == "other":
+        if rt == "other" and self.own_promise(line):
+            return self.own_promise(line)
+        if rt == "other" and ROLE_ASK.search(line):
             return "they want you to pretend or play a part; you are just yourself: say no, briefly and in your own way"
+        if rt == "other":
+            # an ask the game has no part for (a riddle, a story, could Garrick make a hinge): it had said 'pretend or play
+            # a part' to every one; the villager answers as themselves
+            return ("they ask something of you that isn't a deal or a job: answer it as yourself, the way you would (you "
+                    "may play along with a riddle, a story or a joke); promise nothing you'd have to do, make or give later")
         if u["kind"] == "farewell":
             return "they are saying goodbye: say goodbye back, briefly%s" % ("" if (self.st["job"] or {}).get("status") == "accepted" else " (you have no job waiting for them)")
         if u["kind"] == "greeting" and not u["name"]:
@@ -1370,7 +1443,8 @@ class Villager:
             return ("they ask what you remember of that. All you have on it, from what they told you (about %s, not "
                     "you): %s. Tell it to them, to their face (\"you ...\"), in your own words; add nothing" % (who, hit))
         if kinds or keys:
-            if not re.search(r"\babout me\b|\bwho i am\b|\bwhat do you know\b", low) or kinds:
+            # "hey garrick, back. remember me?" asks after them, not after 'hey' (nsa_p18: "No, I don't remember")
+            if not re.search(r"\babout me\b|\bwho i am\b|\bwhat do you know\b|\b(?:remember|recall|recogni[sz]e|know|forg[eo]t(?:ten)?) (?:me|us)\b", low) or kinds:
                 return ("they ask what you remember of that: they never told you. Say plainly you don't remember it; "
                         "don't guess, and don't list other things you know")
         if said:
@@ -1674,6 +1748,8 @@ class Villager:
                 "theirs); confirm it" % (o["qty"], nm, o["cost"], nm))
 
     def typed_give(self, content, line):
+        if self.own_promise(line):
+            return self.own_promise(line)  # 'I'll be back tomorrow with a dozen cookies': nothing given today (nsa_p20)
         item, qty = self.find_item(content, line)
         last_player = next((t for who, t in reversed(self.history) if who == "player"), "")
         m_ = re.search(r"\b(?:leave|give|gift|bring|brought|made|carved|offer)\b(?:\s+(?:you|u))?\s+(?:this|that|a|an|my|the|these|some)\s+((?:[a-z']+\s+){0,2}[a-z']+)", line.lower())
@@ -1695,6 +1771,13 @@ class Villager:
         j = self.st["job"]
         if item and item in self.job_items() and j and j["status"] == "accepted" and not QUESTION.search(line):
             return self.give(item)  # a job's own things handed over are the job, not a gift
+        if item and item in self.job_items() and j and j["status"] == "accepted":
+            # "I picked up 2 healing herbs! Would you want them right now?" with the job taken: the job's things offered,
+            # not a gift (feel_blind12: read as a gift, the herbs went unpaid)
+            t = self.task(j["id"])
+            return ("they offer you the things for your job (%s), the job they said yes to: yes; ask them to hand them "
+                    "over, and you pay %d coins when they do (nothing has changed hands yet)"
+                    % (self.items_text(t["requires"]), t["reward"].get("coin", 0)))
         m = re.search(r"\b(?:like|want|have|take|give you|giving you|spare you|for you,?)\s+(one|two|three|a couple|\d+)\b(?!\s*coins?)", line.lower())
         if m:  # the count offered, not the count carried ("three loaves ... would you like one": one)
             qty = {"one": 1, "two": 2, "three": 3, "a couple": 2}.get(m.group(1)) or int(m.group(1))
@@ -1861,7 +1944,38 @@ class Villager:
                     best = (p["names"][0], n)
         return best[0] if best else None
 
+    def where_to_get(self, item, line):
+        """"where can i get more ore", "who sells it at the gate?": where it is found and who sells it, from the game, or
+        None when the line doesn't ask that (nsa_p18: read as a price ask, the reply sold it 'near the village gate
+        for 3 coins each'; feel_cases: "where do i find them" of the job's herbs got the job's pay again)."""
+        if not item or not WHERE_GET.search(line):
+            return None
+        spots = [g for g in self.v.gather_spots if g[0] == item]
+        sells = item in self.sells and self.st["stock"].get(item, 0) > 0
+        where = " and ".join("%s near %s" % (g[1], g[2]) for g in spots)
+        return ("they ask where to get %s: %s%s; say so plainly, and name no other place or seller" % (
+            self.cat[item]["name"], ("%s, free for anyone to pick up" % where) if where else "you don't know where it's found",
+            "; you also sell it yourself" if sells else ""))
+
+    def own_promise(self, line):
+        """What the player says they'll do later on their own ("tomorrow I'll come back with some bread for you", "ill
+        sleep, back tmrw"), with no ask to meet or go along and no place of the village named: their plan, not one of
+        both, and nothing handed over yet. The note for it, or None. Kept as an episode, so it can be recalled."""
+        low = line.lower()
+        if not (OWN_LATER.search(line) and LATER_TIME.search(line)) or MEET_ASK.search(line) or self.place_named(line) \
+                or re.search(r"\bhere(?:'s| is| are| you go|,)|\btake (?:it|this|these|them|one)\b", low):
+            return None
+        if getattr(self, "promised_line", None) != line:
+            self.promised_line = line
+            said = [s_ for s_ in re.split(r"(?<=[.!?])\s+", line.strip()) if OWN_LATER.search(s_)] or [line.strip()]
+            self.mem.add_episode("told", "They told you what they meant to do: \"%s\"" % " ".join(said)[:200], self.v.day)
+        return ("they tell you what they mean to do later: their own plan, not a meeting or an agreement of yours, and "
+                "nothing has been handed over yet: take it the way you would; if they want something of you in return, "
+                "answer that as yourself, but promise nothing")
+
     def accompany(self, target, content="", line="", meaning=""):
+        if line and not self.place_named(target or "") and self.own_promise(line):
+            return self.own_promise(line)  # 'tomorrow I'll bring you bread' is no walk to 'Thornwick' (nsb_p20)
         # the place is a place of the village: the one named, never a time the model put there ("tomorrow morning")
         place = self.place_named(target or "") or self.place_named(line) or self.place_named(content or "") or \
             (target if target and not re.search(r"\b(?:tomorrow|today|tonight|morning|afternoon|evening|midday|noon|later)\b", target, re.I) else "") or "here"
@@ -1984,7 +2098,9 @@ class Villager:
         # only when the talk is about finding or trading things: a standing line becomes a topic on its own
         # ("if you find iron ore by the gate, bring it back" as a goodbye; eval_recall case 7, 4/10 -> 7/10 without it)
         if v.gathering and (self.trade_talk or re.search(r"\b(?:where|find|found|get|gather|pick|look(?:ing)? for|forage|collect)\b", (meaning or "").lower())):
-            lines.append("Where things are found: %s." % v.gathering)
+            # free to pick, nobody's to sell: 'near the village gate' alone became 'for 3 coins each' there, and then
+            # 'I don't know who sells it there' (nsa_p18)
+            lines.append("Where things are found, free for anyone to pick up (nobody sells them there): %s." % v.gathering)
         if self.job_line():
             lines.append(self.job_line())
         elif not (self.st["offer"] and self.st["offer"]["type"] == "job"):
@@ -3306,10 +3422,11 @@ class Village:
         if not fresh and os.path.exists(STATE):
             self.state = json.load(open(STATE, encoding="utf-8"))
         named = [(pl["names"][0], pl["x"], pl["y"]) for pl in self.life["places"].values() if pl.get("names")]
-        spots = {}
+        spots, self.gather_spots = {}, []
         for g in load("data/gather.json")["spots"]:
             near = min(named, key=lambda n: (n[1] - g["x"]) ** 2 + (n[2] - g["y"]) ** 2)[0]
-            spots.setdefault(self.items["items"][g["item"]]["name"], []).append("near " + near)
+            spots.setdefault(self.items["items"][g["item"]]["name"], []).append("%s near %s" % (g.get("label", "some"), near))
+            self.gather_spots.append((g["item"], g.get("label", "some"), near))
         self.gathering = "; ".join("%s: %s" % (k, " and ".join(v)) for k, v in spots.items())
         Memory.village_people = set(self.world.people) | self.world.here | self.world.titles
         # what talk of trade sounds like here: the general words, and this game's trades and workplaces ("forge", "smith")

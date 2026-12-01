@@ -832,6 +832,11 @@ class Villager:
                 return self.trade("price" if QUESTION.search(line) and k == "buy" else k, content, line, coins)
             if k == "work":
                 return self.offer_job()
+            if k == "gift" and not FREE_SIGN.search(line) and self.asked_price(line) is not None \
+                    and re.search(r"\bcoins?\b|\bprice\b|\bpay\b", low):
+                # a gift has no price: "I've got three in my bag already... Fifteen coins for it, yes?" read as a gift had
+                # taken the ore for nothing and every recall after told it so (nsf_p20: 6 wrong replies from it)
+                return self.act_note(dict(a, kind="sell", coins=a.get("coins") or self.asked_price(line)), rec, u, line)
             if k == "gift":
                 return self.typed_give(content or u["request"].get("content", ""), line)
             if k == "message" and u["request"]["type"] != "pass_message" and not re.search(

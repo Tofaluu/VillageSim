@@ -60,6 +60,10 @@ def main():
     open(modelfile, "w", encoding="utf-8").write("FROM %s\n%s\n" % (gguf.replace("\\", "/"), body))
     subprocess.run(["ollama", "create", args.name, "-f", modelfile], check=True)
     print("ollama model:", args.name, "(%d template lines kept)" % len(keep))
+    if not args.keep_merged:
+        # Ollama holds its own copy now; the merge is 17-34 GB and filled the disk once (reader3 left 18 GB, 12-01)
+        shutil.rmtree(merged, ignore_errors=True)
+        print("removed", merged)
 
 
 if __name__ == "__main__":

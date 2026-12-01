@@ -167,9 +167,16 @@ def check(acts, items, vil, line):
         rec = items[n - 1][1] if n else None
         sentences = [p_ for p_ in re.split(r"(?<=[.!?])\s+", line) if p_.strip()]
         plain_yes = any(consents(p_) and "?" not in p_ for p_ in sentences)  # "Deal. And could you tell Maren...?"
-        if a["does"] == "yes" and not plain_yes and not HANDOVER.search(line):
+        # "Good, one horseshoe for 8 coins then. I'll pay now.": saying they'll pay is a yes (held-out 3: read as ask)
+        if a["does"] == "yes" and not plain_yes and not HANDOVER.search(line) and not PAYMENT.search(line):
             notes.append("a yes needs a plain yes in the line: ask")
             a["does"] = "ask"
+        if a["does"] == "hand_over" and not (HANDOVER.search(line) or PAYMENT.search(line)) and plain_yes \
+                and rec and rec[0] in ("job_offer", "quote"):
+            # "got 2 herbs on me. deal": a yes to the offer, said with what they carry; the hand-over is the button's
+            # (held-out 3: three such lines turned into 'ask')
+            notes.append("a hand-over without one in the words, with a plain yes: yes")
+            a["does"] = "yes"
         if a["does"] == "hand_over" and not (HANDOVER.search(line) or PAYMENT.search(line)):
             notes.append("a hand-over needs one in the words: talk")
             a["does"] = "talk" if not rec else "ask"

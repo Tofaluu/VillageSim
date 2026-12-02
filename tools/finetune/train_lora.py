@@ -139,10 +139,17 @@ def main():
         data_collator=lambda b: collate(b, tok.pad_token_id),
         args=TrainingArguments(output_dir=args.out, per_device_train_batch_size=1, gradient_accumulation_steps=args.accum,
                                num_train_epochs=args.epochs, learning_rate=args.lr, lr_scheduler_type="cosine",
-                               warmup_steps=max(1, steps // 20), logging_steps=5, save_strategy="no",
+                               warmup_steps=max(1, steps // 20), logging_steps=5,
+                               # a checkpoint every 100 steps (owner), the last two kept, and the run resumes from the newest:
+                               # a Windows Update restart at step 316 of 344 lost a 3-hour run (12-02)
+                               save_strategy="steps", save_steps=100, save_total_limit=2,
                                eval_strategy="epoch" if val else "no", per_device_eval_batch_size=1,
                                bf16=True, gradient_checkpointing=True, report_to=[], remove_unused_columns=False))
-    trainer.train()
+    import glob as _glob
+    resume = bool(_glob.glob(os.path.join(args.out, "checkpoint-*")))
+    if resume:
+        print("resuming from the newest checkpoint in", args.out)
+    trainer.train(resume_from_checkpoint=True if resume else None)
     model.save_pretrained(args.out)
     tok.save_pretrained(args.out)
     print("saved", args.out)

@@ -460,6 +460,23 @@ def check(u, line, ctx, vid, world, player_name, offer):
         val = (f.get("value") or "").strip()
         if not val or f.get("slot") not in SLOTS:
             continue
+        if f.get("slot") == "family" and not re.search(
+                r"\b(?:my|our|i have an?|i've got an?|i got an?)\s+(?:\w+\s+){0,2}(?:family|wife|husband|son|daughter|kids?|children|"
+                r"brother|sister|mother|mum|mom|father|dad|cousin|uncle|aunt|grand\w+|niece|nephew|parents?|sibling|partner)"
+                r"|\b(?:i'?m|i am|im)\s+(?:\w+'s|their|his|her)\s+(?:\w+\s+)?(?:wife|husband|son|daughter|child|brother|sister|"
+                r"mother|father|cousin|uncle|aunt|niece|nephew|twin|sibling|partner)", low):
+            # their family only when they speak of their own: "At least Bess isn't too far off in Harrowfield" (Maren's
+            # daughter, from her own life) was stored as the player's daughter (ghw_p17)
+            notes.append("fact family=%r dropped (not their own family)" % val)
+            continue
+        if f.get("slot") == "occupation" and not re.search(
+                r"\b(?:i'?m an? |i am an? |i work(?:ed)? (?:as|at|in|for)|my (?:job|trade|work|craft|line of work)|by trade|"
+                r"for a living|i (?:make|build|bake|brew|fix|mend|sell|carve|weave|teach|farm|fish)\b|i used to (?:be|work|make)|"
+                r"apprentice|i'?m the )", low):
+            # their work only when they say what they do: "made it back to the forge" had stored "works at the forge"
+            # and both villagers told it back for days (glc_p15)
+            notes.append("fact occupation=%r dropped (no word of what they do)" % val)
+            continue
         if u["name"] and (u["name"].lower() in val.lower() or NAME_CUES.search(val)):
             notes.append("fact %s=%r dropped (it is the name)" % (f["slot"], val))
             continue

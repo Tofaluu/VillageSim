@@ -101,6 +101,11 @@ OFFSTAGE = re.compile(r"\bi(?:'ve| have)? (?:already |just )?(?:asked|told|passe
 LEAD_IN = re.compile(r"^(?:and\s+)?(?:as for|as to|about|regarding|now,? as for)\b.*\?$", re.I)
 
 
+# the talk so far in the writer's prompt, at most this many characters (~1,500 tokens): with the character, the records
+# and the turn's note (~1,500-2,000 more) it leaves the reply room in the 4096-token window
+HISTORY_CHARS = 6000
+
+
 def tidy(text, cut=False):
     """Spoken words only, at most two whole sentences: no *stage directions*, no sentence cut off by the length
     limit, and a lead-in ("As for room for a baker here?") never left standing alone as if it were the answer."""
@@ -672,17 +677,17 @@ class Villager:
         it to may_move (a plain yes, a hand-over or a button)."""
         st = self.st
         notes, touched = [], False
-        before, first_offer = st.get("offer"), None
+        before, self.offers_made = st.get("offer"), []
         for a in acts[:3]:
             rec = items[a["item"] - 1][1] if a.get("item") else None
             touched |= bool(rec and rec[0] == "quote")
             n = self.act_note(a, rec, u, line)
             if n and n not in notes:
                 notes.append(n)
-                if first_offer is None and st.get("offer") is not before and st.get("offer") is not None:
-                    first_offer = st["offer"]
-        if first_offer is not None and st.get("offer") is not first_offer:
-            st["offer"] = first_offer
+                if st.get("offer") is not before and st.get("offer") is not None and st["offer"] not in self.offers_made:
+                    self.offers_made.append(st["offer"])
+        if self.offers_made and st.get("offer") is not self.offers_made[0]:
+            st["offer"] = self.offers_made[0]  # until the reply says which (stated_offer, after the reply)
         o = st.get("offer")
         if o and not touched and o["type"] in ("buy", "sell"):  # a quote nobody answers lapses after three lines
             o["idle"] = o.get("idle", 0) + 1
@@ -929,6 +934,19 @@ class Villager:
             self.v.world.person_in(s_, exclude=self.vid) and not re.search(r"\b(?:you|u|ya|we|us)\b", s_, re.I))]
         return " ".join(keep).lower() or line.lower()
 
+    def stated_offer(self, reply):
+        """A line that opens two offers ("one last loaf if you'd like it, or I can sell it"): the one on the table, behind
+        the buttons, is the one the reply states (its coins said in it), not the first one read; the gift had been kept
+        while the reply offered 1 coin, and Give booked a gift (glc_p19)."""
+        made = getattr(self, "offers_made", None) or []
+        if len(made) < 2:
+            return
+        low = digits(reply.lower())
+        for o in made:
+            if o.get("cost") is not None and re.search(r"\b%d\b" % o["cost"], low):
+                self.st["offer"] = o
+                return
+
     def offer_note(self, target):
         """They offer to carry word from you: what you'd send is yours to say; the window for their suggestions opens."""
         if not target:
@@ -942,7 +960,7 @@ class Villager:
         """Right after they offered to carry word, what they suggest ("maybe a thank you, and that she's welcome?") is
         a suggestion for their errand: you answer it; you promise to tell no one anything yourself (tch_p19)."""
         co = self.st.get("carry_offer")
-        if co and len(self.history) - co[1] <= 4 and (not target or not co[0] or co[0] == target) and re.search(
+        if co and len(self.history) - co[1] <= 2 and (not target or not co[0] or co[0] == target) and re.search(
                 r"\b(?:maybe|perhaps|how about|what about|something like|anything (?:friendly|nice|kind|at all)|you could "
                 r"(?:say|tell|send|ask)|like that|or that|just that|that you(?:'re| are|'ll| will| could)?)\b", line_, re.I):
             return ("they suggest what you might send to %s through them (they will carry it, not you): \"%s\". Say "
@@ -2143,6 +2161,12 @@ class Villager:
         what you want sent; it is no message of theirs (stored as one, the question itself was relayed back, nsd_p19)."""
         # a question anywhere in the line ("Good doing business. Is there anything...? I'll go back...": QUESTION
         # reads the whole line as one and missed it, tch_p19)
+        # who does the telling decides, asked or said: "if you think of anything you want me to tell Maren, let me know"
+        # is their offer to carry (ghw_p19: stored as their message, relayed overnight, then 'I passed your message')
+        if re.search(r"\b(?:you )?(?:want|wanna|like|need) me to (?:tell|pass|carry|take|bring|ask)\b|"
+                     r"\b(?:i can|i could|i'?ll|happy to) (?:tell|pass|carry|take|bring)\b[^.?!]{0,40}\b(?:for you|from you|your (?:word|message))\b", line_, re.I) \
+                and not re.search(r"\b(?:did|have|had) (?:you|u) (?:send|sent|tell|told|say|said|pass|passed|give|gave)\b", line_, re.I):
+            return True
         if re.search(r"\b(?:did|have|had) (?:you|u) (?:send|sent|tell|told|say|said|pass|passed|give|gave)\b", line_, re.I):
             return False  # a question about word already sent, not an offer
         return bool((QUESTION.search(line_) or "?" in line_) and re.search(
@@ -2315,7 +2339,30 @@ class Villager:
                 "a meeting or an agreement of yours, and nothing has been handed over yet; take it the way you would; if "
                 "they want something of you in return, answer that as yourself, but promise nothing")
 
+    def meeting_sentence(self, line):
+        """The sentence of a line that asks to meet or go along: its time and place are the meeting's, nothing else in
+        the line is (12-02, both writers' rounds: 'Thanks for the tip about the south gate. ... Shall we meet tomorrow
+        afternoon for tea?' became a meeting at the gate; a message for Garrick, 'he's welcome to a slice if he stops
+        by', became a plan with Maren that night). A sentence carrying word for someone else asks no meeting of you."""
+        sents = [x for x in re.split(r"(?<=[.!?])\s+|\s+[—–-]\s+", line) if x.strip()]
+        carry = r"\b(?:tell|let) (?:him|her|them|%s)\b|\bpass (?:it |this |that )?on\b" % "|".join(
+            re.escape(n.split()[-1].lower()) for n in self.v.world.people if n)
+        asks = [x for x in sents if (MEET_ASK.search(x) or self.meet_place(x)) and not re.search(carry, x.lower())]
+        return " ".join(asks)
+
     def accompany(self, target, content="", line="", meaning=""):
+        if getattr(self, "met_note", None):
+            return self.met_note  # this line's meeting is decided already
+        n_ = self.accompany_once(target, content, line, meaning)
+        if n_ and re.search(r"\b(?:go with them|walk with them|meet)\b", n_):
+            self.met_note = n_
+        return n_
+
+    def accompany_once(self, target, content="", line="", meaning=""):
+        if line:
+            sent_ = self.meeting_sentence(line)
+            if sent_:
+                line, content = sent_, ""  # the asking sentence alone: no other sentence's place, no model paraphrase
         if line and not self.place_named(target or "") and self.own_promise(line):
             return self.own_promise(line)  # 'tomorrow I'll bring you bread' is no walk to 'Thornwick' (nsb_p20)
         if line and not MEET_ASK.search(line) and not self.meet_place(line):
@@ -2328,7 +2375,8 @@ class Villager:
         if named_ and line and not set(words(named_)) & set(words(line)) - {"the", "a", "of"}:
             named_ = None  # the model's place, not in their words
         place = named_ or self.place_named(line) or self.place_named(content or "") or \
-            (target if target and not re.search(r"\b(?:tomorrow|today|tonight|morning|afternoon|evening|midday|noon|later)\b", target, re.I) else "") or "here"
+            (target if target and set(words(target)) & set(words(line)) - {"the", "a", "of", "to", "at"}
+             and not re.search(r"\b(?:tomorrow|today|tonight|morning|afternoon|evening|midday|noon|later)\b", target, re.I) else "") or "here"
         if place == "here":
             place = self.place_now() or "here"  # "meet here" is where you are now (the forge, for Garrick at work)
         later = self.when_said(line + " " + content)
@@ -2741,13 +2789,16 @@ class Villager:
                     continue  # it went both ways and the clause doesn't say which deal: any account may be right
                 way = ways.pop()
                 if way == "theirs_to_me":  # they gave it to me, and I paid
+                    # the coins said to go the same way as the goods: "you gave nine coins for three iron ore" (they sold it, 12-02)
                     wrong = (r"\bi (?:gave|sold|handed|brought) (?:you|ye)\b|\byou (?:bought|took)\b|\byou paid me\b|\bpa(?:id|ying|y|ys) me\b|"
+                             r"\byou (?:gave|paid|handed)(?: me)? (?:the |\d+ )?coins?\b|"
                              + (r"\byou(?:'ve| have| got)(?: got)? (?:the |your |my |those |that )?(?:\w+ ){0,2}(?:%s)\b|" % alts if it in self.received else "") +
                              r"\b(?:here(?:'s| is| are)|there (?:is|are)) (?:the |your |some )?[^.?!]{0,20}\bfor you\b|\b(?:%s)\b[^.?!]{0,6}\bfor you\b|\bbought [^.?!]{0,25}from me\b|"
                              # handing it to them ("here's your 3 iron ore") when it came from them ("I'll take your ore" is right)
                              r"\bhere(?:'s| is| are) (?:your|the|these|those) (?:\d+ )?(?:\w+ ){0,2}(?:%s)\b" % (alts, alts))
                 else:  # I gave it to them, and they paid
                     wrong = (r"\byou (?:gave|sold|handed|brought) me\b|\bi (?:bought|took)\b|\bi paid (?:you|ye)\b|\bbought [^.?!]{0,25}from you\b|"
+                             r"\bi (?:gave|paid|handed)(?: you)? (?:the |\d+ )?coins?\b|"
                              r"\b(?:that|the|this) (?:%s) is mine\b|"
                              # coins going back to them ("take that horseshoe and the 8 coins you paid")
                              r"\btake\b[^.?!]{0,40}\bcoins\b|\bhere(?:'s| are) (?:your |the )?(?:\d+ )?coins\b|\b(?:give|hand)(?:ing)? you (?:back )?(?:the |your )?(?:\d+ )?coins\b" % alts)
@@ -3011,6 +3062,8 @@ class Villager:
         self.last_deal = None
         self.fact, self.facts = None, []
         self.offer_before = self.st.get("offer")
+        self.offers_made = []
+        self.met_note = None
         self.moved, self.received, self.gave = False, [], []  # set when the game moves things or coins this line: only then may a reply say so
         self.declined = None  # the deal they turned down this line, if any (who keeps what)
         pname = (mem.person()["name"] or {}).get("value")
@@ -3067,7 +3120,14 @@ class Villager:
         system, eps = self.system_prompt(u["meaning"] or line, past)
         self.system = system
         msgs = [{"role": "system", "content": system}]
-        for who, t in self.history:
+        # the talk so far, newest first, up to a budget: the whole of a long talk had filled the writer's window (4096
+        # tokens: ~4090 in by turn 33 of a 52-line talk, 4 tokens left, so 'The name is Pipp', 12-02); what passed
+        # earlier stays in the records above, and whole exchanges are kept or dropped together
+        keep, size = len(self.history), 0
+        while keep >= 2 and size + len(self.history[keep - 1][1]) + len(self.history[keep - 2][1]) <= HISTORY_CHARS:
+            size += len(self.history[keep - 1][1]) + len(self.history[keep - 2][1])
+            keep -= 2
+        for who, t in self.history[keep:]:
             msgs.append({"role": "user" if who == "player" else "assistant", "content": t})
         side = []
         if u["meaning"] and u["kind"] not in ("greeting", "farewell", "reaction") and not button:
@@ -3149,6 +3209,7 @@ class Villager:
                 break
             reply = reply.rstrip() + " " + one
         self.followed = None
+        self.stated_offer(reply)
         o_ = self.st.get("offer")
         if o_ and o_ is not self.offer_before and o_.get("type") in ("buy", "sell") and o_.get("cost") is not None:
             # the buttons show for an offer the reply never stated ('Healing herb is 5 coins each.' under [Accept]
@@ -3176,6 +3237,24 @@ class Villager:
                 r"be interested|care for|use|have use)\b|\binterested in\b|\bany (?:need|use) for\b", line, re.I):
             said_ = " ".join(re.split(r"(?<=[.!?])\s+", reply.strip())[:2])
             self.mem.add_episode("answered", "They asked you: \"%s\" You answered: \"%s\"" % (line.strip()[:160], said_[:200]), self.v.day)
+        elif not button and not self.moved and any(("?" in x or QUESTION.search(x)) and re.search(r"\b(?:you|your|yours|u|ur)\b", x, re.I)
+                                                     and not re.search(r"\b(?:sell|buy|price|cost|coins?|pay|job|work for me|deal)\b", x, re.I)
+                                                     for x in re.split(r"(?<=[.!?])\s+", line)):
+            # a question about you ('what are you working on today?'), and your answer: kept as your own word, so it is
+            # recalled, not denied, later ('I haven't seen the horseshoe', glc_p19)
+            said_ = " ".join(re.split(r"(?<=[.!?])\s+", reply.strip())[:2])
+            if not re.search(r"\d", said_):
+                self.mem.add_episode("answered", "They asked you: \"%s\" You answered: \"%s\"" % (line.strip()[:160], said_[:200]), self.v.day)
+        elif not button and not self.moved:
+            # what you said of yourself and your day ("I'm finishing a horseshoe for the miller"), kept as your own word,
+            # so it is recalled, not denied, later ('I haven't seen the horseshoe', glc_p19); never deals, numbers or goods
+            # (the game's records hold those)
+            own_ = [x for x in re.split(r"(?<=[.!?])\s+", reply.strip())
+                    if re.match(r"\W*(?:i'?m|i am|i'?ve|i have|i was|i'?ll|i will|i'?d|my|i\s+\w+(?:ed|ing))\b", x, re.I)
+                    and not re.search(r"\d|\bcoins?\b|\b(?:sell|sold|buy|bought|pay|paid|deal|owe|job|work for you|bring me)\b", x, re.I)
+                    and len(words(x)) >= 5]  # a thing in your own doings is fine ("finishing a horseshoe"); with a deal word or number it is not
+            if own_:
+                self.mem.add_episode("said", "You told them about yourself: \"%s\"" % own_[0][:200], self.v.day, weight=4)
         if re.search(r"\b%s\b" % re.escape(self.name.split()[-1]), reply):
             self.st["told_name"] = True
         self.st["recent"] = (self.st["recent"] + [reply])[-12:]
@@ -3491,8 +3570,10 @@ class Villager:
         if named_known and "traveller" not in recall:
             recall.append("traveller")
         recall = [r_ for r_ in recall if (r_ == "traveller" and (asks_me or looks_back or named_known)) or (r_ != "traveller" and looks_back)]
-        if QUESTION.search(line) and not note.startswith(("they ask about ", "they ask you to tell", "you'll tell", "they told you something private")):
-            n = self.about_other(line)
+        q_other = " ".join(x for x in re.split(r"(?<=[.!?])\s+", line) if ("?" in x or QUESTION.search(x))
+                           and self.v.world.person_in(x, exclude=self.vid))
+        if q_other and not note.startswith(("they ask about ", "they ask you to tell", "you'll tell", "they told you something private")):
+            n = self.about_other(q_other)
             # once a conversation, unless asked again outright (round 12: "I passed your message to Garrick" on every line)
             if n and (n not in self.st.setdefault("recalled", []) or re.search(r"\b(?:message|pass(?:ed)?|did (?:you|he|she) (?:tell|say|mention))\b", low)):
                 self.st["recalled"].append(n)
@@ -3545,7 +3626,7 @@ class Villager:
         if "traveller" in recall and "remember about them" not in note and "know of them" not in note and "know their name" not in note:
             once("traveller", lambda: self.about_them_note(line))
         if "plan" in recall and u["request"]["type"] != "accompany" and not re.search(r"\b(?:let'?s|shall we|how about|make it|instead|why don'?t we|could we|can we)\b", low) \
-                and re.search(r"\b(?:plan|plans|planned|meet|meeting|agreed|agree|settle|settled|supposed to|we said|like we said|as we said|arranged|here as|turn(?:ed)? up|showed? up|going to|were to|meant to|what we were)\b", low):
+                and re.search(r"\b(?:plan|plans|planned|meet|meeting|agreed|agree|settle|settled|supposed to|we said|like we said|as we said|arranged|here as|turn(?:ed)? up|showed? up|going to|were to|meant to|what we were)\b", self.about_us(line)):
             once("plan", self.plans_said)
         if "job" in recall and "job" not in note:
             out.append(self.job_line() or "they ask about a job between you: there is none, and nobody owes anything for one")

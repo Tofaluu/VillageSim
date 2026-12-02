@@ -144,6 +144,14 @@ class Memory:
         """kind: pass_message (to_whom, what), keep_secret (what), plan (what, where, due_day, due_period)."""
         pr = {"kind": kind, "to_whom": to_whom, "what": what, "state": "open", "day": day}
         pr.update(extra)
+        if kind == "plan":
+            # one meeting with them at a time: a plan for the same day and time replaces the open one (the same plan
+            # agreed again, or moved to another place), never stands beside it (12-02: the same 'go with Pippa to the
+            # forge tomorrow morning' listed twice, and the morning and afternoon plans both kept as agreed)
+            for o in self.s["promises"]:
+                if o["kind"] == "plan" and o["state"] == "open" and o.get("due_day") == pr.get("due_day") \
+                        and o.get("due_period") == pr.get("due_period"):
+                    o["state"] = "replaced"
         self.s["promises"].append(pr)
         return pr
 
@@ -213,7 +221,10 @@ class Memory:
         own = (p["name"] or {}).get("value", "").lower()
         out = {}
         for t in texts:
-            for n in re.findall(r"\b([A-Z][a-z]{2,})\b", t) + [w.capitalize() for w in re.findall(r"\b(?:brother|sister|mother|father|mom|dad|son|daughter|wife|husband|friend|uncle|aunt|cousin)\s+([a-z]{3,})\b", t.lower())]:
+            # a capital that only starts a sentence or a quote is no name: kept episodes quote the player's own words
+            # ('Morning, Garrick!', 'Take care') and those words were listed as people never met (12-02)
+            for n in [m.group(1) for m in re.finditer(r"\b([A-Z][a-z]{2,})\b", t)
+                      if not re.search(r"(?:^|[.!?:;]\s*|[\"'“‘(]\s*)$", t[:m.start()])] + [w.capitalize() for w in re.findall(r"\b(?:brother|sister|mother|father|mom|dad|son|daughter|wife|husband|friend|uncle|aunt|cousin)\s+([a-z]{3,})\b", t.lower())]:
                 if n.lower() in self.village_people or n.lower() == own or n in ("The", "They", "Their", "Traveller"):
                     continue
                 rel = re.search(r"\b(brother|sister|mother|father|mom|dad|son|daughter|wife|husband|friend|uncle|aunt|cousin)\b[^.]*?\b%s\b|\b%s\b[^.]*?\b(brother|sister|mother|father|son|daughter|wife|husband|friend)\b" % (n.lower(), n.lower()), t.lower())
@@ -317,12 +328,12 @@ class Memory:
                     "tomorrow" if pr["due_day"] == day + 1 else "in %d days" % (pr["due_day"] - day)
                 agreed = self.when(pr["day"], day)
                 if pr["state"] == "missed":
-                    lines.append("%s %s you were to go with %s to %s, as you had agreed %s (%s). You did not go." % (
-                        due.capitalize(), pr["due_period"], nm, pr["where"], agreed, what))
+                    lines.append("%s %s you were to go with %s to %s, as you had agreed %s%s. You did not go." % (
+                        due.capitalize(), pr["due_period"], nm, pr["where"], agreed, " (%s)" % what if what else ""))
                 else:
                     at = ("tonight" if pr["due_period"] == "night" else "this " + pr["due_period"]) if due == "today" \
                         else "%s %s" % (due, pr["due_period"])
-                    lines.append("A plan you agreed to %s: go with %s to %s %s (%s)." % (agreed, nm, pr["where"], at, what))
+                    lines.append("A plan you agreed to %s: go with %s to %s %s%s." % (agreed, nm, pr["where"], at, " (%s)" % what if what else ""))
         for d in self.s["decisions"]:
             if d["type"] == "plan" and d["outcome"] == "no" and day - d["day"] <= 2:
                 lines.append("%s %s asked you to go with them to %s (%s); you said no (%s)." % (

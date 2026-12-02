@@ -668,12 +668,17 @@ class Villager:
         it to may_move (a plain yes, a hand-over or a button)."""
         st = self.st
         notes, touched = [], False
+        before, first_offer = st.get("offer"), None
         for a in acts[:3]:
             rec = items[a["item"] - 1][1] if a.get("item") else None
             touched |= bool(rec and rec[0] == "quote")
             n = self.act_note(a, rec, u, line)
             if n and n not in notes:
                 notes.append(n)
+                if first_offer is None and st.get("offer") is not before and st.get("offer") is not None:
+                    first_offer = st["offer"]
+        if first_offer is not None and st.get("offer") is not first_offer:
+            st["offer"] = first_offer
         o = st.get("offer")
         if o and not touched and o["type"] in ("buy", "sell"):  # a quote nobody answers lapses after three lines
             o["idle"] = o.get("idle", 0) + 1
@@ -793,6 +798,8 @@ class Villager:
                     return "they ask why the prices differ" + why  # the true why, as the old routing answered it
                 self.say_fact("It's %d coins when you've brought %s." % (pay, self.items_text(t["requires"])),
                               PAY="%d coins" % pay, THING=self.items_text(t["requires"]))
+                if kind == "job_offer" and st.get("job_offer") and not (st.get("job") and st["job"].get("status") == "accepted"):
+                    st["offer"] = st["job_offer"]  # the buttons are the job's (gma_p18: Accept sold 1 ore at 3 coins)
                 return ("they ask about the job: bring you %s, and you pay %d coins when they do; say it plainly%s%s" % (
                     self.items_text(t["requires"]), pay, why, "" if kind == "job" else ", and ask if they'll do it"))
         if does == "counter":
@@ -1023,6 +1030,13 @@ class Villager:
             sent = self.sent_word_note(line)
             if sent:
                 return sent
+            if any(("?" in s_ or QUESTION.search(s_)) and re.search(
+                    r"\b(?:promise|promised|agreed|arranged|planned|(?:said|say|told you) (?:i'?d|i would|i'?ll|we'?d|we would))\b", s_, re.I)
+                    for s_ in re.split(r"(?<=[.!?])\s+", line)):
+                return self.plans_said()  # "what did I promise you yesterday?": from the records (their word, your plans)
+            prom = self.own_promise(line)  # "I'll swing by tomorrow morning": their word, kept as a record (gma_p19)
+            if prom:
+                return prom
             if self.carry_offer(line):
                 return self.offer_note("")
             sugg = self.carry_suggestion(line)
@@ -1137,8 +1151,17 @@ class Villager:
                     "them: say so plainly, in your own way; promise nothing, and name no price for it" % thing)
         strangers = self.strangers(line + " " + u["meaning"])
         if strangers and u["kind"] in ("statement", "answer", "question"):
-            return ("they talk about %s: you have never met or seen %s; you know only what they tell you"
-                    % (" and ".join(strangers), "them" if len(strangers) > 1 else "that person"))
+            # asked about them ("do you know Tamsin?", "have you met my sister?"): you never have; mentioned in passing
+            # ("my sister Tamsin writes to me"), they are the player's to tell of, and "I've never met Tamsin" said back
+            # to every mention read as a canned dodge (gma_p17: Tamsin, Alden, Bridget, Oakhaven)
+            asked_ = any(("?" in s_ or QUESTION.search(s_)) and any(n_ in s_ for n_ in strangers)
+                         and re.search(r"\b(?:know|knew|met|meet|seen|see|heard|who(?:'s| is| was)|remember|recognise|recognize)\b", s_, re.I)
+                         for s_ in re.split(r"(?<=[.!?])\s+", line))
+            if asked_:
+                return ("they ask about %s: you have never met or seen %s; you know only what they tell you"
+                        % (" and ".join(strangers), "them" if len(strangers) > 1 else "that person"))
+            return ("they mention %s, from their own life: what you know of %s is only what they tell you; "
+                                       "answer what they said the way you would" % (" and ".join(strangers), "them" if len(strangers) > 1 else "that person"))
         if rt == "other" and self.own_promise(line):
             return self.own_promise(line)
         if rt == "other" and ROLE_ASK.search(line):
@@ -1278,6 +1301,8 @@ class Villager:
     def strangers(self, text):
         """People named in the talk whom this villager has never met: anyone not of the village and not the player."""
         known = set(self.v.world.people) | self.v.world.here | self.v.world.titles | {"i", "the", "a"}
+        own = " ".join([self.persona, self.info.get("history", "")] + list(self.info.get("knows", {}).values()))
+        known |= {w.lower() for w in re.findall(r"\b[A-Z][a-z]{2,}\b", own)}
         nm = self.mem.person()["name"]
         if nm:
             known.add(nm["value"].lower())
@@ -1704,6 +1729,18 @@ class Villager:
                 out.append("we agreed %s to %s %s %s%s, and it didn't happen" % (mem.when(pr["day"], day), where, due, pr["due_period"], " (%s)" % what if what else ""))
             else:
                 out.append("we agreed %s to %s %s %s%s" % (mem.when(pr["day"], day), where, due, pr["due_period"], " (%s)" % what if what else ""))
+        for pr in mem.s["promises"]:
+            if pr["kind"] != "their_plan" or pr["state"] == "replaced" or day - pr["day"] > 4:
+                continue
+            said_ = "%s you said: \"%s\"" % (mem.when(pr["day"], day), pr["what"])
+            if pr["state"] == "kept":
+                out.append("%s, and you came %s" % (said_, mem.when(pr.get("done_day", day), day)))
+            elif pr.get("due_day") is not None and (pr["due_day"] < day or (pr["due_day"] == day and pr.get("due_period") in PERIODS
+                                                                            and PERIODS.index(pr["due_period"]) < self.v.period - 1)):
+                out.append("%s, and you didn't" % said_)
+            else:
+                out.append(said_ + (" (that is %s %s)" % ("today" if pr["due_day"] == day else "tomorrow" if pr["due_day"] == day + 1
+                                                          else "later", pr.get("due_period") or "") if pr.get("due_day") is not None else ""))
         agreed = [(pr["day"], pr.get("where")) for pr in mem.s["promises"] if pr["kind"] == "plan"]
         for d in mem.s["decisions"]:
             if any(w == d["target"] and dd >= d["day"] for dd, w in agreed):
@@ -2261,7 +2298,15 @@ class Villager:
         if getattr(self, "promised_line", None) != line:
             self.promised_line = line
             said = [s_ for s_ in re.split(r"(?<=[.!?])\s+", line.strip()) if OWN_LATER.search(s_)] or [line.strip()]
-            self.mem.add_episode("told", "They told you what they meant to do: \"%s\"" % " ".join(said)[:200], self.v.day)
+            # a record with its due time, kept or missed like a plan and told with today's day words (12-01, gma_p19:
+            # 'You told me you'd swing by tomorrow morning' quoted a day after they had come); a newer one of theirs
+            # replaces an open older one (their latest word on it stands)
+            when = self.when_said(" ".join(said))
+            for pr_ in self.mem.s["promises"]:
+                if pr_["kind"] == "their_plan" and pr_["state"] == "open":
+                    pr_["state"] = "replaced"
+            self.mem.promise("their_plan", "", " ".join(said)[:200], self.v.day,
+                             due_day=when[0] if when else None, due_period=when[1] if when else None)
         return ("they tell you what THEY mean to do later (they will do it, not you: never say it as your own plan): not "
                 "a meeting or an agreement of yours, and nothing has been handed over yet; take it the way you would; if "
                 "they want something of you in return, answer that as yourself, but promise nothing")
@@ -2275,7 +2320,10 @@ class Villager:
             return ("they speak of later, but ask no meeting and no walk: answer what they said, as yourself; agree to no "
                     "meeting or trip")
         # the place is a place of the village: the one named, never a time the model put there ("tomorrow morning")
-        place = self.place_named(target or "") or self.place_named(line) or self.place_named(content or "") or \
+        named_ = self.place_named(target or "")
+        if named_ and line and not set(words(named_)) & set(words(line)) - {"the", "a", "of"}:
+            named_ = None  # the model's place, not in their words
+        place = named_ or self.place_named(line) or self.place_named(content or "") or \
             (target if target and not re.search(r"\b(?:tomorrow|today|tonight|morning|afternoon|evening|midday|noon|later)\b", target, re.I) else "") or "here"
         if place == "here":
             place = self.place_now() or "here"  # "meet here" is where you are now (the forge, for Garrick at work)
@@ -2412,6 +2460,11 @@ class Villager:
             lines.append("Something you'd like to know about them, if the talk allows (ask once, simply): %s." % want)
         if self.st.get("told_name"):
             lines.append("They already know your name.")
+        for pr in mem.s["promises"]:
+            if pr["kind"] == "their_plan" and pr["state"] == "open" and pr.get("due_day") is not None and pr["due_day"] >= v.day:
+                lines.append("What they said they would do (their plan, not yours): %s they said \"%s\" (that is %s %s)." % (
+                    mem.when(pr["day"], v.day), pr["what"], "today" if pr["due_day"] == v.day else "tomorrow" if pr["due_day"] == v.day + 1
+                    else "later", pr.get("due_period") or ""))
         if self.st["offer"]:
             if self.st["offer"]["type"] == "gift":
                 lines.append("They have offered you %s as a gift; they haven't handed it over yet." % self.items_text({self.st["offer"]["item"]: self.st["offer"]["qty"]}))
@@ -2953,6 +3006,7 @@ class Villager:
         mem, v = self.mem, self.v
         self.last_deal = None
         self.fact, self.facts = None, []
+        self.offer_before = self.st.get("offer")
         self.moved, self.received, self.gave = False, [], []  # set when the game moves things or coins this line: only then may a reply say so
         self.declined = None  # the deal they turned down this line, if any (who keeps what)
         pname = (mem.person()["name"] or {}).get("value")
@@ -2971,8 +3025,10 @@ class Villager:
         # ever kept one, so every plan read "it didn't happen" the next day: rounds 16 and Sonnet s1; from branch r15)
         kept_now = []
         for pr in mem.s["promises"]:
-            if pr["kind"] == "plan" and pr["state"] == "open" and pr.get("due_day") == v.day and pr.get("due_period") in PERIODS \
-                    and abs(PERIODS.index(pr["due_period"]) - v.period) <= 1:
+            here_ = self.place_now()
+            if pr["kind"] in ("plan", "their_plan") and pr["state"] == "open" and pr.get("due_day") == v.day and pr.get("due_period") in PERIODS \
+                    and abs(PERIODS.index(pr["due_period"]) - v.period) <= 1 \
+                    and (pr["kind"] == "their_plan" or pr.get("where") in ("", "here", None) or not here_ or pr.get("where") == here_):
                 pr["state"], pr["done_day"], pr["done_period"] = "kept", v.day, v.period
                 kept_now.append(pr)
         added = self.remember(u, line) if not button else []
@@ -2988,8 +3044,10 @@ class Villager:
                 note = self.decide(u, line, button)
         else:
             note = self.decide(u, line, button)
-        if kept_now and not button:
-            met = kept_now[-1]
+        if kept_now and not button and all(k_["kind"] == "their_plan" for k_ in kept_now):
+            note = (note + "; and also: " if note else "") + "they came back when they said they would: you're glad to see them"
+        elif kept_now and not button:
+            met = [k_ for k_ in kept_now if k_["kind"] == "plan"][-1]
             note = (note + "; and also: " if note else "") + ("they came to meet you as you'd agreed (%s): you're glad they came"
                                                              % (met["where"] if met["where"] not in ("", "here") else "here"))
         extra = self.other_parts(u, line, note, button)
@@ -3087,6 +3145,19 @@ class Villager:
                 break
             reply = reply.rstrip() + " " + one
         self.followed = None
+        o_ = self.st.get("offer")
+        if o_ and o_ is not self.offer_before and o_.get("type") in ("buy", "sell") and o_.get("cost") is not None:
+            # the buttons show for an offer the reply never stated ('Healing herb is 5 coins each.' under [Accept]
+            # [Decline], then 'I offered to sell you 1 herb', gma_p15): the game's own terms go in, once
+            nums = [n_ for n_ in re.findall(r"\d+", digits(self.offer_terms(o_)))]
+            if not all(re.search(r"\b%s\b" % n_, digits(reply.lower())) for n_ in nums):
+                t_ = self.offer_terms(o_)
+                reply = reply.rstrip() + " " + t_[0].upper() + t_[1:] + ("" if t_[-1] in ".!?" else ".")
+        elif o_ and o_ is not self.offer_before and o_.get("type") == "job" and self.task(o_["id"]):
+            # the job on the table is said too ('Selling?' under the job's buttons, gma_p18)
+            pay_ = self.task(o_["id"])["reward"].get("coin", 0)
+            if not re.search(r"\b%d\b" % pay_, digits(reply.lower())):
+                reply = reply.rstrip() + " I need %s brought to me; %d coins when you do. Will you?" % (o_["want"], pay_)
         reply = self.talk_on(reply, line, note, u, msgs)
         self.keep_sent_word(note, reply)
         if getattr(self, "asking", None) and "?" in reply and self.asking not in self.st["asked"]:

@@ -77,7 +77,10 @@ def run(work, text):
     if not os.path.exists(out):
         open(os.path.join(work, "packet.md"), "w", encoding="utf-8").write(text)
         env = dict(os.environ, MSYS_NO_PATHCONV="1")
-        if os.environ.get("JUDGE", "codex") == "claude":
+        if os.environ.get("JUDGE", "codex") == "gemini":  # agy, a lighter effort (owner 12-01: Claude's weekly usage is short)
+            agy = shutil.which("agy") or shutil.which("agy.exe")
+            cmd = [agy, "-p", BRIEF, "--model", os.environ.get("JUDGE_MODEL", "gemini-4-hydrogen-low")]
+        elif os.environ.get("JUDGE", "codex") == "claude":
             cl = shutil.which("claude") or shutil.which("claude.exe")
             cmd = [cl, "-p", BRIEF, "--model", os.environ.get("JUDGE_MODEL", "sonnet"), "--effort", os.environ.get("JUDGE_EFFORT", "low"),
                    "--allowedTools", "Read,Write", "--permission-mode", "acceptEdits"]

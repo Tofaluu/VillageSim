@@ -918,6 +918,61 @@ class Villager:
             self.v.world.person_in(s_, exclude=self.vid) and not re.search(r"\b(?:you|u|ya|we|us)\b", s_, re.I))]
         return " ".join(keep).lower() or line.lower()
 
+    def offer_note(self, target):
+        """They offer to carry word from you: what you'd send is yours to say; the window for their suggestions opens."""
+        if not target:
+            who = self.v.world.person_in(getattr(self, "cur_line", ""), exclude=self.vid)
+            target = self.v.world.name(who) if who else ""
+        self.st["carry_offer"] = (target or "", len(self.history))
+        return ("they offer to carry word from you to %s: say whether there is anything you'd send, in your own words; "
+                "nothing is promised" % (target or "the one they named"))
+
+    def carry_suggestion(self, line_, target=""):
+        """Right after they offered to carry word, what they suggest ("maybe a thank you, and that she's welcome?") is
+        a suggestion for their errand: you answer it; you promise to tell no one anything yourself (tch_p19)."""
+        co = self.st.get("carry_offer")
+        if co and len(self.history) - co[1] <= 4 and (not target or not co[0] or co[0] == target) and re.search(
+                r"\b(?:maybe|perhaps|how about|what about|something like|anything (?:friendly|nice|kind|at all)|you could "
+                r"(?:say|tell|send|ask)|like that|or that|just that|that you(?:'re| are|'ll| will| could)?)\b", line_, re.I):
+            return ("they suggest what you might send to %s through them (they will carry it, not you): \"%s\". Say "
+                    "whether you'd send that, or what you would send instead, in your own words; you promise to tell no one "
+                    "anything yourself" % (co[0] or target or "the other villager", line_.strip()))
+        return None
+
+    def sent_word_note(self, line):
+        """"What did you send her through me?": the word you sent, from your own record of it (keep_sent_word); none
+        sent, and you say so ('Nothing.' while the record held the thanks, tcc_p19 probe)."""
+        if not re.search(r"\b(?:what|did|have) (?:did |have )?(?:you|u) (?:send|sent|tell|told|say|said|give|gave)\b[^.?!]{0,40}"
+                         r"\b(?:through me|with me|by me|to (?:her|him|them|\w+)|for (?:her|him|them|\w+))\b", line, re.I):
+            return None
+        sent = [e["text"] for e in self.mem.person()["episodes"] if e["text"].startswith("You sent word to")]
+        if not sent:
+            return "they ask what you sent through them: you sent nothing through them; say so plainly"
+        return ("they ask what you sent through them. Your own record: %s. Tell them, in your own words, as it was"
+                % sent[-1].replace("You sent word to", "you sent word to"))
+
+    def keep_sent_word(self, note, reply):
+        """What you send through the player when they offer to carry word: your own record of it (Garrick 'forgot'
+        the thanks he had sent through them, tcc_p19). Kept as you said it; a no ("Nothing I'd send her") keeps none."""
+        m = re.search(r"they (?:offer to carry word from you to|suggest what you might send to) (.+?)(?::| through)", note or "")
+        if not m or re.search(r"\b(?:nothing|no (?:word|message)|not now|none)\b", reply, re.I):
+            return
+        self.mem.add_episode("told", "You sent word to %s through the traveller: \"%s\"" % (m.group(1), reply.strip()[:220]),
+                             self.v.day, weight=6)
+
+    def asks_about_them(self, line):
+        """A question about the player themselves, in a sentence that asks it ("do you remember where I said I came
+        from?", "what's my sister's name?"): words about them in a sentence that tells ("my sister Wren writes to me")
+        ask nothing."""
+        for s_ in re.split(r"(?<=[.!?])\s+", line):
+            low_ = s_.lower()
+            if not ("?" in s_ or QUESTION.search(s_)):
+                continue
+            if ABOUT_ME.search(s_) or any(re.search(rx, low_) for rx in SLOT_ASK.values()) or re.search(
+                    r"\b(?:remember|recall|forget|forgot|know)\b[^?.!]{0,40}\b(?:me|my|i|i'?d|i've)\b", low_):
+                return True
+        return False
+
     def word_from(self, line):
         """Word brought from another villager ("Garrick says the road's rough... He sends good day too"): news for
         you, from them, whatever the reading made of the line; with no note it was turned round into a message for
@@ -928,7 +983,12 @@ class Villager:
         nm = self.v.world.name(who)
         names = r"(?:%s|%s|he|she|they)" % (re.escape(nm), re.escape(nm.split()[-1]))
         if re.search(r"\b%s\s+(?:says|said|sends|sent|told me|wanted me to (?:tell|say|ask)|asked me to (?:tell|say|ask)|"
-                     r"wants you to know|says to tell you)\b" % names, line, re.I):
+                     r"wants you to know|says to tell you)\b|\b(?:a |the )?(?:message|word|news|greetings?) from %s\b"
+                     % (names, names), line, re.I):
+            # kept on your record, so it is known later ("I haven't heard from him" after it was delivered, tcc_p19)
+            said = "The traveller brought you word from %s: \"%s\"" % (nm, line.strip()[:220])
+            if not any(e["text"] == said for e in self.mem.person()["episodes"][-6:]):
+                self.mem.add_episode("told", said, self.v.day, weight=6)
             return ("they bring you word from %s (as the player put it: \"%s\"): it is news for you, from %s; there is "
                     "nothing to pass on. Take it the way you would, and answer them" % (nm, line.strip(), nm.split()[-1]))
         return None
@@ -959,6 +1019,15 @@ class Villager:
         brought = self.word_from(line)
         if rt == "none" and brought and not u.get("carried_from"):
             return brought
+        if rt == "none":
+            sent = self.sent_word_note(line)
+            if sent:
+                return sent
+            if self.carry_offer(line):
+                return self.offer_note("")
+            sugg = self.carry_suggestion(line)
+            if sugg:
+                return sugg
         if u.get("carried_from"):
             # "Garrick asked me to let you know he's stuck at the forge": word for you, from them, carried by the player
             m = re.search(r"\b(?:tell|let)\s+you(?:\s+know)?\s+(?:that\s+)?(.+?)(?:[.!?]|$)", line, re.I)
@@ -1080,7 +1149,9 @@ class Villager:
             return ("they ask something of you that isn't a deal or a job: answer it as yourself, the way you would (you "
                     "may play along with a riddle, a story or a joke); promise nothing you'd have to do, make or give later")
         if u["kind"] == "farewell":
-            return "they are saying goodbye: say goodbye back, briefly%s" % ("" if (self.st["job"] or {}).get("status") == "accepted" else " (you have no job waiting for them)")
+            # no "(you have no job waiting for them)": it was said aloud at every goodbye ('Goodbye, I have no job
+            # waiting for you', tcc_p17/p19); with no job open, simply no errand is mentioned
+            return "they are saying goodbye: say goodbye back, briefly%s" % ("" if (self.st["job"] or {}).get("status") == "accepted" else ", with no errand or job in it")
         if u["kind"] == "greeting" and not u["name"]:
             return "they greet you: greet them back the way you would, and maybe ask them something; don't describe the weather or the place"
         if u["kind"] == "confused" and self.history:
@@ -1690,7 +1761,9 @@ class Villager:
         who = mem.display() if mem.person()["name"] else "them"
         return ("they speak of the deals between you and %s. What really happened, all of it: %s. Each was settled at "
                 "the time and you owe nothing more; if they say otherwise, say plainly what happened. Tell it to them, to "
-                "their face (\"you ...\"), who gave what exactly as it was. Nothing changes hands now" % (who, true))
+                "their face (\"you ...\"), who gave what exactly as it was, and no more than they asked" % (who, true))
+        # (no "Nothing changes hands now": the writer said it as its own line, even right after a gift had moved,
+        # tcc_p17; what moves is the game's, and the claim check holds the reply to it)
 
     def asked_price(self, line):
         """A coin amount the player names ("18 coins", "for 3", "give me 6", "make it 6"), or None."""
@@ -1878,9 +1951,16 @@ class Villager:
             # or a job for it is open between you: then the job's pay is part of any talk of that thing's price (left out,
             # "what do you pay for those 3 ore?" with the job agreed got "3 coins each": paired rounds rf_*, 11-30)
             if n and pay and pay > n * self.pay_price(item) and (asked_why or item in self.job_items()):
-                return ("; your job asks for %s and pays %d coins for the lot: that pays more because it is work you need done, "
-                        "the whole lot; one bought outright is your usual price. If they ask why the two differ, say so"
-                        % (self.items_text({item: n}), pay))
+                # the reason only to a real why ("why is the job more?", "but you said 15"): given with every mention,
+                # the writer recited it as a rule ('that pays more because it is work I need done, the whole lot',
+                # tcc_p16/p19, tch_p18: a slip each time)
+                why = re.search(r"\b(?:why|how come|differ\w*|but you said|you said|instead|cheaper|more than|less than|"
+                                r"one at a time|singly|apiece)\b", line) \
+                    or str(pay) in re.findall(r"\d+", digits(line))
+                return ("; your job asks for %s and pays %d coins for the lot%s" % (
+                    self.items_text({item: n}), pay,
+                    ": that pays more because it is work you need done; one bought outright is your usual price. "
+                    "Say that in your own words" if why else ""))
         return ""
 
     def trade_done(self, o):
@@ -2022,29 +2102,35 @@ class Villager:
         what you want sent; it is no message of theirs (stored as one, the question itself was relayed back, nsd_p19)."""
         # a question anywhere in the line ("Good doing business. Is there anything...? I'll go back...": QUESTION
         # reads the whole line as one and missed it, tch_p19)
+        if re.search(r"\b(?:did|have|had) (?:you|u) (?:send|sent|tell|told|say|said|pass|passed|give|gave)\b", line_, re.I):
+            return False  # a question about word already sent, not an offer
         return bool((QUESTION.search(line_) or "?" in line_) and re.search(
             r"\b(?:anything|something|what|a question)\b[^.?!]{0,30}\b(?:you(?:'d| would)? (?:like|want) me to|would you|do you want me to|"
             r"should i|shall i|i could)\s+(?:tell|carry|pass|bring|take|say|ask)\b|\b(?:want|like) me to (?:tell|carry|pass|take|ask)\b|"
             r"\b(?:shall|should|can|could) i (?:ask|tell)\b|\bthrough me\b|"
-            r"\bwhat would you (?:tell|say to)\b", line_, re.I))
+            r"\bwhat would you (?:tell|say to)\b|"
+            # "any word for Garrick? I can carry a message" (tcc_p19: heard as 'I have no message', relayed overnight)
+            r"\bany (?:word|message|news|greeting)s?\b[^.?!]{0,25}\b(?:for|to)\b|"
+            r"\b(?:i|i'?ll|i can|i could) (?:carry|take|bring|pass)\b[^.?!]{0,15}\b(?:a |any |your )?(?:message|word|greeting)s?\b", line_, re.I))
 
     def pass_message(self, target, content):
         line_ = getattr(self, "cur_line", "")
+        brought = self.word_from(line_)
+        if brought:  # "I've a message from Garrick: he sends his thanks" is word for you, not one to send (tcc_p19)
+            return brought
+        if content and re.search(r"\b(?:no|any) (?:message|word|news)\b|\bnothing (?:to|for)\b|\bhas nothing\b", content, re.I):
+            # "you have no message for him" is no message: stored, it was carried overnight and came back as news
+            return ("they speak of a message for %s, but there is nothing in it to pass on: answer what they said; "
+                    "you promise to pass nothing on" % target)
         # who carries it decides what it is (12-01, tch_p19): an offer to carry ("anything you want me to pass on?") is
         # theirs to carry, so it is read first, whoever it names; and what they suggest right after ("maybe that the
         # forge is warm?") is a suggestion for their own errand, which you answer: never your promise to tell it
         # yourself (it had been stored as Garrick's, and he 'told' Maren the player's words that night)
         if self.carry_offer(line_):
-            self.st["carry_offer"] = (target or "", len(self.history))
-            return ("they offer to carry word from you to %s: say whether there is anything you'd send, in your own words; "
-                    "nothing is promised" % (target or "the one they named"))
-        co = self.st.get("carry_offer")
-        if co and len(self.history) - co[1] <= 4 and (not target or not co[0] or co[0] == target) and re.search(
-                r"\b(?:maybe|perhaps|how about|what about|something like|anything (?:friendly|nice|kind|at all)|you could "
-                r"(?:say|tell|send|ask)|like that|or that|just that|that you(?:'re| are|'ll| will| could)?)\b", line_, re.I):
-            return ("they suggest what you might send to %s through them (they will carry it, not you): \"%s\". Say "
-                    "whether you'd send that, or what you would send instead, in your own words; you promise to tell no one "
-                    "anything yourself" % (co[0] or target or "the other villager", line_.strip()))
+            return self.offer_note(target)
+        sugg = self.carry_suggestion(line_, target)
+        if sugg:
+            return sugg
         if not target:
             return "they want you to pass something on, but it isn't clear to whom: ask"
         tw = r"(?:%s|%s)" % (re.escape(target), re.escape(target.split()[-1]))
@@ -2284,6 +2370,10 @@ class Villager:
     def system_prompt(self, meaning, past):
         v, mem = self.v, self.mem
         lines = [self.persona, ""]
+        if self.info.get("history"):
+            # your own life, yours to tell when asked (data/life.json villagers.<id>.history): without it the
+            # writer's only honest answer was a refusal ('I'm not sure of my family', tcc_p17)
+            lines[1:1] = ["Your own life (yours to tell when asked, in your own words): " + self.info["history"]]
         if self.voice.get("greeting"):
             lines += ["Your manner: %s." % self.voice["greeting"], ""]
         where = "You are at work." if self.at_work() else "You are not working right now."
@@ -2998,6 +3088,7 @@ class Villager:
             reply = reply.rstrip() + " " + one
         self.followed = None
         reply = self.talk_on(reply, line, note, u, msgs)
+        self.keep_sent_word(note, reply)
         if getattr(self, "asking", None) and "?" in reply and self.asking not in self.st["asked"]:
             self.st["asked"].append(self.asking)  # asked once; not again
         reply = self.tidy(reply)  # whichever way it was made (the blanks, the game's own sentences, a retry)
@@ -3305,7 +3396,7 @@ class Villager:
             for k_ in ("deals", "plan", "job"):
                 if k_ not in recall:
                     recall.append(k_)
-        asks_me = ABOUT_ME.search(line) or any(re.search(rx, low) for rx in SLOT_ASK.values())
+        asks_me = self.asks_about_them(line)
         # a remember-question about themselves is a sure sign, beside other asks in the line (Sonnet round s1: "she
         # gave me 20 coins for herbs. Do you remember where I said I came from?" got "I don't know where you came from")
         if asks_me and looks_back and "traveller" not in recall:
@@ -3372,6 +3463,10 @@ class Villager:
                            "it, and add nothing new" % (e_["text"], self.mem.when(e_["day"], self.v.day)))
         if "deals" in recall and not in_hand and "deals between you" not in note and "past dealings" not in note:
             once("deals", lambda: self.past_dealings(line))
+        if "traveller" in recall and not self.asks_about_them(line) and not named_known:
+            # the model's mark on a line that tells their story ("I left Saltmere after the cannery shut... What's your
+            # family like, Garrick?") had their own life recited back to them (tcc_p17: five replies)
+            recall.remove("traveller")
         if "traveller" in recall and "remember about them" not in note and "know of them" not in note and "know their name" not in note:
             once("traveller", lambda: self.about_them_note(line))
         if "plan" in recall and u["request"]["type"] != "accompany" and not re.search(r"\b(?:let'?s|shall we|how about|make it|instead|why don'?t we|could we|can we)\b", low) \

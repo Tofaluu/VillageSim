@@ -21,14 +21,14 @@ touch "prestarted_$WHO"
 # outside the repo with only the game's command and its own notes allowed; PLAYER=gemini is the older player (agy)
 PLAYER="${PLAYER:-claude}"
 if [ "$PLAYER" = gemini ]; then
-  MSYS_NO_PATHCONV=1 timeout 5400 agy -p "$(cat prompt.txt)" --model "Gemini 4 Hydrogen (High)" > agy_log.txt 2>&1
+  MSYS_NO_PATHCONV=1 timeout 5400 agy -p "$(cat prompt.txt)" --model "${PLAYER_MODEL:-gemini-4-hydrogen-medium}" > agy_log.txt 2>&1
 else
   MSYS_NO_PATHCONV=1 timeout 5400 claude -p "$(cat prompt.txt)" --model "${PLAYER_MODEL:-sonnet}"     --allowedTools "Bash(python play.py:*)" "Read(./**)" "Write(./**)" "Edit(./**)"     --disallowedTools "WebFetch" "WebSearch" "Agent" < /dev/null > player_log.txt 2>&1
 fi
 python play.py stop > /dev/null 2>&1
 for m in $(ollama ps | awk 'NR>1{print $1}'); do ollama stop $m >/dev/null 2>&1; done
 if [ -s report.md ]; then
-  P_="${PLAYER}"; [ "$P_" = claude ] && P_="${PLAYER_MODEL:-sonnet}"
+  P_="${PLAYER}"; [ "$P_" = claude ] && P_="${PLAYER_MODEL:-sonnet}"; [ "$P_" = gemini ] && P_="gemini"
   { cat report.md; echo; echo; echo "(model: $VILLAGE_MODEL; player: $P_)"; } > "$R/tools/feel_scripts/${P_}_$NAME.md"
   echo "round $NAME done: $(grep -m1 -iE '[0-9](\.[0-9])?/10|score' report.md | cut -c1-160)"
 else

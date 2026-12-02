@@ -46,7 +46,11 @@ def post(path, body, timeout=180):
         return cloud.chat(body, timeout)
     req = urllib.request.Request(OLLAMA + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read())
+        out = json.loads(r.read())
+    if path == "/api/chat":
+        from understand import dump_call
+        dump_call(body, out)  # the reading model's judging calls too (importance, read-back), for the one-adapter data
+    return out
 
 
 _emb_cache = {}

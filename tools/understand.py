@@ -129,7 +129,24 @@ def post(body, timeout=120):
         return cloud.chat(body, timeout)
     req = urllib.request.Request(OLLAMA + "/api/chat", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read())
+        out = json.loads(r.read())
+    dump_call(body, out)
+    return out
+
+
+def dump_call(body, out):
+    """Every call to the reading model, with its answer (VILLAGE_DUMP_CALLS=<file>, VILLAGE_DUMP_MODEL=<model>): the
+    step-1 half of one adapter that reads and writes (12-01), so a trained writer keeps reading as well as the untrained
+    model does (village-teach doing step 1 had dropped stored facts)."""
+    path = os.environ.get("VILLAGE_DUMP_CALLS")
+    if not path or body.get("model") != os.environ.get("VILLAGE_DUMP_MODEL", "nemotron-lean"):
+        return
+    try:
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"messages": body.get("messages"), "format": body.get("format"),
+                                 "reply": (out.get("message") or {}).get("content", "")}, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
 
 
 def words(text):

@@ -133,7 +133,14 @@ def main():
         out = os.path.join(work, "teacher.json")
         if not os.path.exists(out):
             open(os.path.join(work, "packet.md"), "w", encoding="utf-8").write(packet(chunk))
-            if os.environ.get("TEACHER", "claude") == "codex":  # the owner's Claude usage spared (12-01): Codex writes
+            if os.environ.get("TEACHER", "claude") == "gemini":  # Hydrogen via agy (owner's Gemini plan, not API credit):
+                # the writer that scored 7.7 in the real system (ghw, 12-01) as the teacher
+                agy = shutil.which("agy") or shutil.which("agy.exe")
+                with open(os.path.join(work, "agy_log.txt"), "w", encoding="utf-8") as log:
+                    subprocess.run([agy, "-p", BRIEF, "--model", os.environ.get("TEACH_MODEL", "gemini-4-hydrogen-medium")], cwd=work,
+                                   env=dict(os.environ, MSYS_NO_PATHCONV="1"), stdin=subprocess.DEVNULL, stdout=log,
+                                   stderr=subprocess.STDOUT, timeout=3600)
+            elif os.environ.get("TEACHER", "claude") == "codex":  # the owner's Claude usage spared (12-01): Codex writes
                 codex = shutil.which("codex") or shutil.which("codex.cmd")
                 with open(os.path.join(work, "codex_log.txt"), "w", encoding="utf-8") as log:
                     subprocess.run([codex, "exec", "-m", os.environ.get("TEACH_MODEL", "gpt-6-luna"), "--skip-git-repo-check",

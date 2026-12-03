@@ -65,6 +65,21 @@ def main():
         te.console("village.Act blacksmith give")
         moved, secs3 = wait(mark, r"\[blacksmith\] bridge moved: (.*)", 120)
         results.append(("B4 what moved is applied to the inventory", bool(moved), moved))
+        # trading is the menu's, with a linear script (owner, 12-03): Buy gives the fixed quote, Accept the fixed line and
+        # the trade, recorded on the bridge; typed trade talk gets a pointer to the menu, no deal
+        mark = len(te.log_text())
+        te.console("village.Act blacksmith buy nails 1")
+        quote, _ = wait(mark, r"\[blacksmith\] menu trade buy \(pending [^)]*\) -> (\w*): (.*)", 30)
+        results.append(("B5 Buy gives the fixed quote, no model", bool(quote) and quote[0][0] == "quoted", quote))
+        mark = len(te.log_text())
+        te.console("village.Act blacksmith accept")
+        done, _ = wait(mark, r"\[blacksmith\] menu trade accept \(pending buy\) -> (\w*): (.*)", 30)
+        moved2, _ = wait(mark, r"\[blacksmith\] menu trade moved: (.*)", 10)
+        results.append(("B6 Accept on the quote trades, fixed line", bool(done) and done[0][0] == "traded" and bool(moved2), (done, moved2)))
+        mark = len(te.log_text())
+        te.console("village.Say blacksmith How much for two horseshoes? I'll give you ten coins.")
+        typed, secs4 = wait(mark, r"\[blacksmith\] bridge -> (.*)", 120)
+        results.append(("B7 typed trade talk: no Accept, no deal", bool(typed) and "accept" not in typed[0] and not re.search(r"\b10 coins\b|\bdeal\b", typed[0], re.I), typed))
         print("GPU at the end:", gpu())
     finally:
         te.end_pie_and_restore()

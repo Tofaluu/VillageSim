@@ -1949,6 +1949,15 @@ void UVillageDialogueSubsystem::RequestAction(const AVillageCharacter* Npc, cons
 {
 	if (Npc && IsBridged())
 	{
+		// trading is the menu's, with a linear script (owner, 12-03): Buy / Sell, and Accept / Decline of a menu quote
+		const UVillageQuestSubsystem* Q = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVillageQuestSubsystem>() : nullptr;
+		const FString TradePending = Q ? Q->PendingKind(Npc->EntityID) : FString();
+		if (Action.Kind == TEXT("buy") || Action.Kind == TEXT("sell")
+			|| ((Action.Kind == TEXT("accept") || Action.Kind == TEXT("decline")) && (TradePending == TEXT("buy") || TradePending == TEXT("sell"))))
+		{
+			ScriptedTrade(Npc, Action, MoveTemp(OnDone));
+			return;
+		}
 		// Accept / Decline / Give are the bridge's buttons; any other button is said as its line ("Got any work?")
 		const bool bButton = Action.Kind == TEXT("accept") || Action.Kind == TEXT("decline") || Action.Kind == TEXT("give");
 		if (UVillageLifeSubsystem* Life = Npc->GetWorld() ? Npc->GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr)

@@ -1054,7 +1054,13 @@ void AVillageCharacter::StartConversation(AVillageCharacter* Npc)
 		AVillageCharacter* N = WeakNpc.Get();
 		if (const UVillageDialogueSubsystem* D = WeakDialogue.Get(); D && D->IsBridged())
 		{
-			// the bridge says when an offer waits for Accept / Decline (VillageDialogueBridge.cpp)
+			// a menu quote waits for Accept / Decline (the game's trade); otherwise the bridge says (VillageDialogueBridge.cpp)
+			const UVillageQuestSubsystem* Q = Self && Self->GetGameInstance() ? Self->GetGameInstance()->GetSubsystem<UVillageQuestSubsystem>() : nullptr;
+			const FString Trade = Q && N ? Q->PendingKind(N->EntityID) : FString();
+			if (Trade == TEXT("buy") || Trade == TEXT("sell"))
+			{
+				return Trade;
+			}
 			return N && D->BridgeButtons(N->EntityID).Contains(TEXT("accept")) ? FString(TEXT("bridge")) : FString();
 		}
 		const UVillageQuestSubsystem* Q = Self && Self->GetGameInstance() ? Self->GetGameInstance()->GetSubsystem<UVillageQuestSubsystem>() : nullptr;

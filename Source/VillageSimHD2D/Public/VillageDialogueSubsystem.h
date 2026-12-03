@@ -191,6 +191,8 @@ private:
 
 	TUniquePtr<IVillageLLMBackend> Backend;
 	void BridgeSay(const AVillageCharacter* Npc, const FString& Line, const FString& Button, TFunction<void(const FVillageNPCResponse&)> OnDone);
+	/** A Buy / Sell menu trade (or the Accept / Decline of its quote): the game's rules, a fixed line, no model. */
+	void ScriptedTrade(const AVillageCharacter* Npc, const FVillagePlayerAction& Action, TFunction<void(const FVillageNPCResponse&)> OnDone);
 	FString BridgeUrl;
 	TMap<FString, TArray<FString>> LastBridgeButtons;
 	FString SchemaJson;

@@ -8,7 +8,10 @@
 #include "VillageCharacter.h"
 #include "VillageClockSubsystem.h"
 #include "VillageDialogueLog.h"
+#include "VillageData.h"
 #include "VillageInventorySubsystem.h"
+#include "VillageMemorySubsystem.h"
+#include "VillageQuestSubsystem.h"
 #include "Dom/JsonObject.h"
 #include "HttpModule.h"
 #include "Interfaces/IHttpRequest.h"
@@ -115,6 +118,77 @@ void UVillageDialogueSubsystem::BridgeSay(const AVillageCharacter* Npc, const FS
 		OnDone(R);
 	});
 	Http->ProcessRequest();
+}
+
+void UVillageDialogueSubsystem::ScriptedTrade(const AVillageCharacter* Npc, const FVillagePlayerAction& Action,
+	TFunction<void(const FVillageNPCResponse&)> OnDone)
+{
+	// Trading is a game feature with a linear script (owner, 2026-12-03): the menu's quote and trade are the game's own rules
+	// (UVillageQuestSubsystem), the villager's line is fixed (data/trade_script.json), no model; a finished trade is recorded
+	// on the bridge so the villager remembers it and both sides agree on what the player carries.
+	const FString Id = Npc->EntityID;
+	UGameInstance* GI = GetGameInstance();
+	UVillageQuestSubsystem* Quests = GI ? GI->GetSubsystem<UVillageQuestSubsystem>() : nullptr;
+	UVillageInventorySubsystem* Inv = GI ? GI->GetSubsystem<UVillageInventorySubsystem>() : nullptr;
+	const UVillageMemorySubsystem* Mem = GI ? GI->GetSubsystem<UVillageMemorySubsystem>() : nullptr;
+	FVillageNPCResponse R;
+	R.bOk = true;
+	if (!Quests || !Inv)
+	{
+		R.Dialogue = TEXT("...");
+		OnDone(R);
+		return;
+	}
+	const FString Pending = Quests->PendingKind(Id); // the quote being answered, for Accept / Decline
+	TMap<FString, int32> Before;
+	for (const FString& Item : Inv->ItemsOf(TEXT("player")))
+	{
+		Before.Add(Item, Inv->Count(TEXT("player"), Item));
+	}
+	const int32 Trust = Mem ? Mem->GetRelationship(Id, TEXT("player")).Trust : 0;
+	const FVillageQuestResult Q = Quests->HandleAction(Id, Action.Kind, Trust, FVillageGift(), Action.Items);
+
+	const FString File = TEXT("data/trade_script.json");
+	const TSharedPtr<FJsonObject> Script = VillageData::Json(File);
+	FString Key = Q.Event.IsEmpty() ? FString(TEXT("other")) : Q.Event;
+	if (Q.Event == TEXT("quoted"))
+	{
+		Key = Action.Kind == TEXT("sell") ? TEXT("quoted_sell") : TEXT("quoted_buy");
+	}
+	FString Line = VillageData::Str(Script, Key, File, VillageData::Str(Script, TEXT("other"), File, TEXT("...")));
+	Line.ReplaceInline(TEXT("{items}"), *Inv->Describe(Action.Items));
+	Line.ReplaceInline(TEXT("{price}"), *FString::FromInt(Q.Price));
+	R.Dialogue = Line;
+	UE_LOG(LogVillageLLM, Log, TEXT("[%s] menu trade %s (pending %s) -> %s: %s"), *Id, *Action.Kind, *Pending, *Q.Event, *Line);
+
+	if (Q.Event == TEXT("traded"))
+	{
+		// what moved for the player, told to the bridge with the record of it
+		TSharedRef<FJsonObject> Change = MakeShared<FJsonObject>();
+		TSet<FString> Items;
+		Before.GetKeys(Items);
+		Items.Append(Inv->ItemsOf(TEXT("player")));
+		TArray<FString> Parts;
+		for (const FString& Item : Items)
+		{
+			const int32 Delta = Inv->Count(TEXT("player"), Item) - Before.FindRef(Item);
+			if (Delta != 0)
+			{
+				Change->SetNumberField(Item, Delta);
+				Parts.Add(FString::Printf(TEXT("%+d %s"), Delta, *Item));
+			}
+		}
+		TSharedRef<FJsonObject> Body = MakeShared<FJsonObject>();
+		Body->SetStringField(TEXT("type"), TEXT("trade"));
+		Body->SetStringField(TEXT("to"), Id);
+		Body->SetObjectField(TEXT("inventory_change"), Change);
+		if (IsBridged())
+		{
+			VillageBridgeDetail::BridgePost(BridgeUrl / TEXT("event"), VillageBridgeDetail::BridgeJson(Body))->ProcessRequest();
+		}
+		UE_LOG(LogVillageLLM, Log, TEXT("[%s] menu trade moved: player %s"), *Id, *FString::Join(Parts, TEXT(", ")));
+	}
+	OnDone(R);
 }
 
 void UVillageDialogueSubsystem::BridgeEvent(const FString& Type)

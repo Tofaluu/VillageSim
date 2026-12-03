@@ -14,6 +14,8 @@ ids of data/life.json, things the ids of data/items.json), so a game only maps i
     POST /event  {"type": "new_day"}                             (night passes; the villagers meet: their news back)
     POST /event  {"type": "time", "period": "evening"}           (morning | midday | afternoon | evening | night)
     POST /event  {"type": "meet"}                                (the villagers meet now)
+    POST /event  {"type": "trade", "to": "blacksmith", "inventory_change": {"coin": -4, "nails": 2}}
+                 (a trade made in the game's trade menu: applied here and kept in the villager's records)
     GET  /state                                                  (day, period, the player's things)
 
 Every answer: {"ok": true, "reply": "...", "buttons": ["accept", "decline"], "inventory_change": {"iron_ore": -3,
@@ -115,6 +117,8 @@ def event(body):
         return state({"events": V.next_day()})
     if kind == "meet":
         return state({"events": V.meet()})
+    if kind == "trade":
+        return trade(body)
     if kind == "time":
         per = body.get("period")
         if per not in cp.PERIODS:
@@ -123,6 +127,29 @@ def event(body):
         V.save()
         return state()
     return {"ok": False, "error": "event type must be bye, new_day, meet or time"}
+
+
+def trade(body):
+    """A trade made in the game's trade menu (owner, 12-03: trading is a game feature with a linear script): what moved
+    for the player ({"coin": -4, "nails": 2}) is applied here too, and the villager keeps the record of it, as a trade
+    in talk was kept, so "what did I buy from you yesterday?" is answered from it."""
+    who = body.get("to")
+    change = {k: int(d) for k, d in (body.get("inventory_change") or {}).items() if int(d)}
+    if who not in V.villagers or not change:
+        return {"ok": False, "error": "trade needs a villager ('to') and an inventory_change"}
+    vil = V.villagers[who]
+    coins = change.pop("coin", 0)
+    for item, d in change.items():
+        V.inv[item] = max(0, V.inv.get(item, 0) + d)
+        vil.st["stock"][item] = max(0, vil.st["stock"].get(item, 0) - d)
+        what = vil.items_text({item: abs(d)})
+        if d > 0:
+            vil.mem.add_episode("traded", "The traveller bought %s from you for %d coins." % (what, abs(coins)), V.day)
+        else:
+            vil.mem.add_episode("traded", "The traveller sold you %s for %d coins." % (what, abs(coins)), V.day)
+    V.inv["coin"] = max(0, V.inv.get("coin", 0) + coins)
+    V.save()
+    return state()
 
 
 class Handler(BaseHTTPRequestHandler):

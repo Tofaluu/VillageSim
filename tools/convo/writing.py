@@ -546,6 +546,9 @@ class WritingMixin:
         for c in (self.check_state(reply), self.check_price(reply), self.check_who(reply), self.check_voice(reply, getattr(self, "system", ""))):
             if c:
                 return c
+        echo = self.echoes_line(reply)
+        if echo:
+            return 'those are their words about what THEY will do ("%s"): it is their plan, not yours; answer it as yourself' % echo
         own = self.name_rx(self.name)
         if self.st.get("told_name") and re.search(r"\b(?:name'?s|i'?m|i am|call me)\s+%s\b" % own, reply, re.I):
             return "they already know your name: don't introduce yourself again"
@@ -567,6 +570,38 @@ class WritingMixin:
         mo = opener(reply)
         if mo and pn not in mo and any(opener(t) == mo for t in recent):
             return "you started a recent reply the same way: begin differently"
+        return None
+
+    FIRST_P = re.compile(r"^(?:i|i'?ll|i'?m|i'?d|i'?ve|me|my|mine|myself|we|we'?ll|we'?re|we'?d|we'?ve|us|our)$")
+    SUBJ_P = re.compile(r"^(?:i|i'?ll|i'?m|i'?d|i'?ve|we|we'?ll|we'?re|we'?d|we'?ve|you|you'?ll|you'?re|you'?d|you'?ve|u|he|she|"
+                        r"they|he'?s|she'?s|they'?re|they'?ll|it|it'?s)$")
+
+    def echoes_line(self, reply):
+        """Five words of their line said back of the villager itself: the player's "I'll leave you to it and see you
+        tomorrow" answered "I'll leave you to it and see you tomorrow", their plan to look at the bridge answered "I'll
+        take a look at the south bridge" (batch E 9 and 18). Both sides said of "I" (the nearest pronoun before the
+        words): passing it on with the person turned ("tell him you're heading out on the road") is not an echo, nor
+        are words in quotes. Tagged replies: flags 0 of 589 good, both echoes, 1 other faulty."""
+        line = getattr(self, "cur_line", "") or ""
+        if not line:
+            return None
+        def first(ws, i):
+            for j in range(i, -1, -1):
+                if self.SUBJ_P.match(ws[j]):
+                    return bool(self.FIRST_P.match(ws[j]))
+            return False
+        split = lambda t: [x for x in re.split(r"(?<=[.!?;—])\s+", t) if x.strip()]
+        lgs = []
+        for ls in split(line):
+            lw = words(ls)
+            lgs.append((lw, {tuple(lw[i:i + 5]): i for i in range(len(lw) - 4)}))
+        for rs in split(re.sub(r'"[^"]*"', "", reply)):
+            rw = words(rs)
+            for i in range(len(rw) - 4):
+                g = tuple(rw[i:i + 5])
+                for lw, lg in lgs:
+                    if g in lg and first(rw, i) and first(lw, lg[g]):
+                        return " ".join(g)
         return None
 
     def to_player(self, text):

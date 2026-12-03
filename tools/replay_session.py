@@ -168,6 +168,9 @@ def main():
         for d_, why in getattr(cur, "draft_log", []) or []:
             print("   [draft redone: \"%s\" -> %s]" % (d_[:80], why[:100]))
         cur.draft_log = []
+        for g_, one_, how_ in getattr(cur, "cover_log", []) or []:
+            print("   [cover %s: \"%s\" -> \"%s\"]" % (how_, str(g_)[:80], one_[:120]))
+        cur.cover_log = []
         for q, c in L.get("claim_faults") or []:
             print("   [claim fixed: \"%s\" -> %s]" % (q, c))
         if L.get("note"):

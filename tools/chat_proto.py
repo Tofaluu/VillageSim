@@ -223,9 +223,12 @@ class Villager(ReadingMixin, RecordsMixin, TradeMixin, JobsMixin, MessagesMixin,
             reply = self.draft_until_clean(reply, msgs, said)
         # a part of their line still unanswered gets its own short sentence, asked for alone (a small model asked to
         # cover three things in one reply still dropped one; one thing at a time it answers): checked like any reply
+        self.cover_log = []  # each try: the part unanswered, the sentence written, kept or not (the replays print it)
         for _ in range(2):
             gap = self.uncovered(reply)
-            if not gap:
+            # one sentence per part: a part still read as unanswered after its sentence is the reader missing the answer,
+            # and a second sentence on it only said it again or said the opposite (coverE2: 4 of 4 seconds made it worse)
+            if not gap or any(g_ == gap for g_, _, how_ in self.cover_log if how_ == "kept"):
                 break
             ask_one = (line + "\n(You have already said: \"%s\". Now answer ONLY this part of what they said, in one short "
                        "sentence of your own, as yourself: \"%s\". You know %s well: say what you think, as yourself. No "
@@ -236,11 +239,14 @@ class Villager(ReadingMixin, RecordsMixin, TradeMixin, JobsMixin, MessagesMixin,
             # and it must be a sentence that says something: a bare "No." / "Stands." / "I don't know." tacked on after
             # an answer read as stiff fragments (s2 replays: stiff slips 16 -> 25 with the plan), and so did a repeat
             ow = set(words(one))
-            bad = (not one or "?" not in one or self.check(one) or re.search(r"\d", one) or one.strip().lower() in reply.lower()
+            # (no "must be a question" here: that is talk_on's rule for a follow-up, pasted into this loop on 12-01, and
+            # every answer to a dropped part was thrown away since; batch E, 9 of 28 remaining faults were parts dropped)
+            bad = (not one or self.check(one) or re.search(r"\d", one) or one.strip().lower() in reply.lower()
                    or len(words(one)) < 4
                    or re.fullmatch(r"\W*(?:no|yes|aye|nay|maybe|perhaps|i (?:don'?t|do not) know|not sure|stands)\b.{0,12}", one.strip(), re.I)
                    or any(len(ow & set(words(s))) >= max(3, int(0.7 * len(ow))) for s in re.split(r"(?<=[.!?])\s+", reply)))
             self._cover_free = True
+            self.cover_log.append((gap, one, "dropped" if bad else "kept"))
             if bad:
                 break
             reply = reply.rstrip() + " " + one

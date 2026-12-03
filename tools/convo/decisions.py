@@ -72,6 +72,19 @@ class DecisionsMixin:
             return self.typed_give(c.r["content"], c.line)
         return None
 
+    def stated_offer(self, reply):
+        """A line that opens two offers ("one last loaf if you'd like it, or I can sell it"): the one on the table, behind
+        the buttons, is the one the reply states (its coins said in it), not the first one read; the gift had been kept
+        while the reply offered 1 coin, and Give booked a gift (glc_p19)."""
+        made = getattr(self, "offers_made", None) or []
+        if len(made) < 2:
+            return
+        low = digits(reply.lower())
+        for o in made:
+            if o.get("cost") is not None and re.search(r"\b%d\b" % o["cost"], low):
+                self.st["offer"] = o
+                return
+
     def decide_acts(self, items, acts, u, line):
         """Each act the reading found (dialogue_state), decided by the game's own handlers, in the line's order; the
         notes joined as the old routing joined a line's parts. A deal moves only through these handlers, which hold

@@ -3,19 +3,6 @@ from convo.common import *  # noqa: F401,F403
 
 
 class TradeMixin:
-    def stated_offer(self, reply):
-        """A line that opens two offers ("one last loaf if you'd like it, or I can sell it"): the one on the table, behind
-        the buttons, is the one the reply states (its coins said in it), not the first one read; the gift had been kept
-        while the reply offered 1 coin, and Give booked a gift (glc_p19)."""
-        made = getattr(self, "offers_made", None) or []
-        if len(made) < 2:
-            return
-        low = digits(reply.lower())
-        for o in made:
-            if o.get("cost") is not None and re.search(r"\b%d\b" % o["cost"], low):
-                self.st["offer"] = o
-                return
-
     # The game's own deal sentences, a few ways each and in each villager's manner (12-01: one fixed sentence per kind
     # was 18% of local replies, "I'll sell you 1 iron dagger for 20 coins. Will you take it?" over and over, tagged
     # stiff). Every way keeps who gives what, the whole clause, the right way round. {T} things, {P} price, {it} it/them.

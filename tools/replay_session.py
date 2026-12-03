@@ -39,15 +39,16 @@ def player_lines(path):
     start, out = "blacksmith", []
     # newer reports: "**Player [3]:** line" / "1. **Player:** `line`" / "`> /inv`" (their "> `...`" lines are output)
     tagged = [re.sub(r"^`|`$", "", (m.group(1) or m.group(2)).strip()) for m in (
-        re.match(r"^\s*(?:[-*]\s*)?(?:\d+\.\s*)?\*\*(?:Player|Command)(?: \[\d+\])?:\*\*\s*(.+?)(?:\s*->.*)?\s*$|^\s*`>\s*(.+?)`\s*$", raw)
+        re.match(r"^\s*(?:[-*]\s*)?(?:\d+\.\s*)?\*\*(?:Player|Command)(?: \[\d+\]| \([^)]*\))?:\*\*\s*(.+?)(?:\s*->.*)?\s*$|^\s*`>\s*(.+?)`\s*$", raw)
         for raw in text.splitlines()) if m]
     if tagged:
         cmds = [(m.start(), m.group(1)) for m in re.finditer(r"\(command `(/[^`]+)`", text)]
         if cmds:  # commands written inline: put them in order among the lines
             order = [(m.start(), re.sub(r"^`|`$", "", (m.group(1) or m.group(2)).strip())) for m in re.finditer(
-                r"(?m)^\s*(?:[-*]\s*)?(?:\d+\.\s*)?\*\*(?:Player|Command)(?: \[\d+\])?:\*\*\s*(.+?)(?:\s*->.*)?\s*$|^\s*`>\s*(.+?)`\s*$", text)]
+                r"(?m)^\s*(?:[-*]\s*)?(?:\d+\.\s*)?\*\*(?:Player|Command)(?: \[\d+\]| \([^)]*\))?:\*\*\s*(.+?)(?:\s*->.*)?\s*$|^\s*`>\s*(.+?)`\s*$", text)]
             tagged = [t for _, t in sorted(order + cmds)]
         tagged = [re.sub(r"`.*$", "", t).strip() if t.startswith("/") else t for t in tagged]
+        tagged = [re.sub(r"^/+", "/", t) for t in tagged]  # "//accept" (btb_p15)
         for line in tagged:
             line = re.sub(r'^python play\.py say\s+', "", line).strip().strip('"')
             if re.match(r"python play\.py|/help|/quit|/mem|/prompt", line):

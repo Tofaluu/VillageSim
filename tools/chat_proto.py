@@ -910,21 +910,46 @@ class Villager:
             return self.offer_job()
         # "what have i bought from u so far": the deals, from the records (ghb_p18: no note, and the villager denied
         # the nails and charcoal sold the same day)
-        deal_words = re.search(r"\b(?:bought|sold|buy|sell|paid|pay|traded|trade|purchases?|deals?|owe)\b", low)
-        # the deal words must be in the asking sentence itself: "Maren gave me 20 coins for two herbs. Do you remember
-        # where I said I came from?" is no question about deals with you (feel_sonnet1, 'we've made no deals')
-        asking = self.about_us(line)
-        if does == "ask_past" and re.search(r"\b(?:bought|sold|buy|sell|paid|pay|traded|trade|purchases?|deals?|owe|owed|"
-                                             r"coins?|gave|give|brought|holding)\b", asking) and not ABOUT_ME.search(line):
+        # the deal words must be in a sentence that asks, about you and them: "Maren gave me 20 coins for two herbs. Do
+        # you remember where I said I came from?" is no question about deals with you (feel_sonnet1, 'we've made no
+        # deals'), and "Those nails you sold me worked wonders! Did Maren stop by?" asks nothing of the deals (bta_p15)
+        ask_ = self.asking_part(line)
+        asking = self.about_us(ask_) if ask_ else ""
+        deal_words = re.search(r"\b(?:bought|sold|buy|sell|paid|pay|traded|trade|purchases?|deals?|owe)\b", asking)
+        past_deal = self.asks_past_deal(line)
+        if does == "ask_past" and past_deal and not ABOUT_ME.search(line):
             # a question about what passed between you is answered from the records, always ("who's holding the
             # coins?" was read as one and got no note at all: "check your pockets", tch_p20)
-            return self.past_dealings(line)
-        if does in ("ask_past", "talk") and QUESTION.search(line) and deal_words \
-                and re.search(r"\b(?:bought|sold|paid|traded|so far|yesterday|before|earlier)\b", low):
-            return self.past_dealings(line)  # what really happened, all of it, from the records
-        if does == "ask_past" and (item or deal_words) and "deals" not in (u.get("recall") or []):
+            return self.past_dealings(past_deal)
+        if does in ("ask_past", "talk") and past_deal:
+            return self.past_dealings(past_deal)  # what they ask of the deals, from the records
+        if does == "ask_past" and past_deal and "deals" not in (u.get("recall") or []):
             u.setdefault("recall", []).append("deals")  # answered from the records in other_parts
         return self.decide_talk(u, line, none_r, "none", item)
+
+    @staticmethod
+    def asking_part(line):
+        """The sentences of a line that ask something (a question, or 'remind me' / 'tell me'), joined. A note that
+        answers from the records (past deals, what they told you, plans, people) is for what the line asks, never for
+        what it mentions: notes fired by a mention in a sentence that tells ('those nails you sold me worked wonders!',
+        'my dog Bramble and I just moved in') had the villager recite the ledger or their story back instead of
+        answering (12-02 batches: ~65 of 132 slips and wrongs, every kind of record)."""
+        return " ".join(s_ for s_ in re.split(r"(?<=[.!?])\s+", line) if "?" in s_ or QUESTION.search(s_)
+                        or re.search(r"\b(?:remind me|tell me|let me know)\b", s_, re.I))
+
+    DEAL_RX = (r"\b(?:trades?|traded|trading|bought|buy|sold|sell|paid|pay|payment|deals?|dealings|owe|owed|gave|given|"
+               r"gifts?|brought|coins?|price|cost|purchases?|holding)\b")
+    PAST_RX = (r"\b(?:remember|recall|forget|forgot|agreed|planned|we said|you said|i said|told you|yesterday|earlier|before|"
+               r"already|last time|the other day|ago|first day|day one|so far|did (?:you|we|i)|didn'?t (?:you|we|i)|"
+               r"who (?:paid|gave|owes?|owed|bought|sold|brought)|how (?:much|many) did|what did (?:i|we|you))\b")
+
+    def asks_past_deal(self, line):
+        """The asking sentences about you and them that ask after a past deal: the deal and the past in the same
+        sentence. "Do you remember what I used to do? ... would you like to buy a loaf?" asks no past deal (bta_p15),
+        however the two parts sit in one line."""
+        return " ".join(s_ for s_ in re.split(r"(?<=[.!?])\s+", self.asking_part(line))
+                        if not (self.v.world.person_in(s_, exclude=self.vid) and not re.search(r"(?:you|u|ya|we|us)", s_, re.I))
+                        and re.search(self.DEAL_RX, s_.lower()) and re.search(self.PAST_RX, s_.lower()))
 
     def about_us(self, line):
         """The part of a line about you and them, lower-cased: its sentences less those about someone else (another
@@ -960,6 +985,11 @@ class Villager:
         """Right after they offered to carry word, what they suggest ("maybe a thank you, and that she's welcome?") is
         a suggestion for their errand: you answer it; you promise to tell no one anything yourself (tch_p19)."""
         co = self.st.get("carry_offer")
+        if re.search(r"\b(?:do|did|does|have|has|would|will|can|could|are|were|is)\s+(?:you|u|ya)\b(?!\s+(?:want|like|wanna)\b)|"
+                     r"\bwhat do (?:you|u) think\b", self.asking_part(line_), re.I):
+            # "do you sell anything at all? otherwise I'm off to Garrick", "did Maren mention me?": a question to you,
+            # not what they'd carry (btb_p15, btb_p19: read as their suggestion and answered as an errand)
+            return None
         if co and len(self.history) - co[1] <= 2 and (not target or not co[0] or co[0] == target) and re.search(
                 r"\b(?:maybe|perhaps|how about|what about|something like|anything (?:friendly|nice|kind|at all)|you could "
                 r"(?:say|tell|send|ask)|like that|or that|just that|that you(?:'re| are|'ll| will| could)?)\b", line_, re.I):
@@ -1041,6 +1071,10 @@ class Villager:
             if target and content:
                 return self.pass_message(target, content) + "; and they told you something private and asked you to keep it: you will"
             return "they told you something private and asked you to keep it: you will; and they want a message passed, but it isn't clear what: ask"
+        if rt == "pass_message" and not (r.get("content") or "").strip() and not re.search(r"\\b(?:tell|let (?:him|her|them|\\w+) know|pass (?:it |this |that )?(?:on|along)|give (?:him|her|them)|say (?:to|hi|hello)|send|ask (?:him|her|them|\\w+))\\b", line, re.I):
+            # read as a message, with nothing said to pass on and no ask to tell anyone: no message. "Did you see Maren
+            # since yesterday?" had become "what did you want me to tell Maren?" (bta_p15)
+            rt = "none"
         if rt == "pass_message":
             return self.pass_message(r["target"], r["content"])
         if rt == "keep_secret":
@@ -1104,10 +1138,23 @@ class Villager:
             n = self.about_other(line)
             if n:
                 return n
-        if item_said and u["kind"] in ("question", "statement") and rt not in ("buy", "sell", "give") and re.search(
-                r"\b(?:sold|bought|gave|paid|traded|owe|day one|first day|yesterday|before|last time|you said|didn'?t (?:i|you))\b", line.lower()):
+        # a past dealing in a thing is answered when a sentence asks about it, or when a sentence claims numbers for it
+        # (to set a wrong count or price right); a mention in passing ("the nails you sold me worked wonders") is not
+        # a question about the deals, and the ledger had been recited back to it (12-02 batches)
+        names_ = ([self.cat[item_said]["name"]] + self.cat[item_said].get("aliases", [])) if item_said else []
+        past_rx = r"\b(?:sold|bought|gave|paid|traded|owe|day one|first day|yesterday|before|last time|you said|didn'?t (?:i|you))\b"
+        about_it = [s_ for s_ in re.split(r"(?<=[.!?])\s+", line)
+                    if any(n_ in s_.lower() for n_ in names_) and re.search(past_rx, s_.lower())]
+        asked_it = [s_ for s_ in about_it if "?" in s_ or QUESTION.search(s_)]
+        rec_nums = {n_ for e in self.mem.person()["episodes"] if any(x in e["text"].lower() for x in names_)
+                    for n_ in re.findall(r"\d+", digits(e["text"].lower()))}
+        # a claim to set right: numbers for the thing, said of you and them, that the records don't hold ("I gave you
+        # my last two yesterday" as it was, and "Garrick sold me two bundles", someone else's deal, were set 'right')
+        claims = [s_ for s_ in about_it if re.search(r"\b(?:you|u|ya|we|us)\b", s_.lower())
+                  and not self.v.world.person_in(s_, exclude=self.vid) and set(re.findall(r"\d+", digits(s_.lower()))) - rec_nums]
+        if item_said and u["kind"] in ("question", "statement") and rt not in ("buy", "sell", "give") and (asked_it or claims):
             nm = self.cat[item_said]["name"]
-            names = [nm] + self.cat[item_said].get("aliases", [])
+            names = names_
             recs = ["%s: %s" % (mem.when(e["day"], day), e["text"]) for e in mem.person()["episodes"]
                     if any(n in e["text"].lower() for n in names)]
             price = ("you sell %s for %d each" % (nm, self.price(item_said)) if item_said in self.sells else "") + \
@@ -1122,7 +1169,7 @@ class Villager:
                 and not item_said and not (set(u.get("recall") or []) & {"deals", "traveller", "plan", "job"}):
             stop = {"what", "you", "remember", "recall", "told", "tell", "said", "about", "the", "did", "do", "me", "i", "my",
                     "first", "day", "yesterday", "that", "a", "of", "when", "again", "can", "still", "quick", "question"}
-            keys = set(w for w in words(line) if len(w) > 2) - stop
+            keys = set(w for w in words(self.asking_part(line) or line) if len(w) > 2) - stop  # what the question names, not the rest
             p = mem.person()
             facts = [v["value"] for vals in p["slots"].values() for v in vals]
             eps = [e["text"] for e in p["episodes"]]
@@ -1131,14 +1178,14 @@ class Villager:
             if re.search(deal_words, re.sub(r"\bmy (?:work|job|trade)\b", "", line.lower())):  # the deals, from the records as they happened
                 dn = self.past_dealings(line)
                 if ABOUT_ME.search(line):  # "...what I used to do, and what we traded": both, from the records
-                    return dn + ". And also: " + self.about_them_note(line)
+                    return dn + ". And also: " + self.about_them_note(self.asking_part(line) or line)
                 keys = keys - set(re.findall(r"\w+", deal_words)) - {"we", "our", "made", "yesterday", "today"}
                 found = [mem.plain(t) for t in facts + [e["text"] for e in p["episodes"] if e["type"] not in deal_types]
                          if keys & set(words(t))]
                 return dn + ("" if not found else (". And on the rest they ask, all you have, word for word: %s; if part "
                                                    "is missing, say you don't remember that part" % "; ".join(found[:4])))
             if ABOUT_ME.search(line):  # "what do you remember about me": all you have, from the records, said to them
-                return self.about_them_note(line)
+                return self.about_them_note(self.asking_part(line) or line)
             found = [mem.plain(t) for t in facts + eps if keys & set(words(t))]
             if keys and found:
                 return ("they ask what you remember. All you have on it, word for word: %s. Say it as it is; add nothing, "
@@ -1159,10 +1206,11 @@ class Villager:
         # read as no request at all: with no note the model made up stock and orders (bake-off attribution 11-30)
         m_ = re.search(r"\b(?:do|does|can|could|would|will|d'?you)\s+(?:you|u|ya)\s+(?:also\s+)?(?:have|sell|make|carry|stock|forge|"
                        r"craft|got|do|mend|fix)\s+(?:me\s+)?(?:any\s+|some\s+|a\s+|an\s+|the\s+|\d+\s+|\w+\s+(?=\w+\s*(?:\?|,|\.|$)))?"
-                       r"([a-z][a-z' -]{2,30}?)\s*(?:\?|,|\.|\bfor\b|\bor\b|\byes\b|$)", line.lower())
+                       r"([a-z][a-z' -]{2,30}?)\s*(?:\?|,|\.|\bfor\b|\bor\b|\byes\b|$)", self.asking_part(line).lower())  # in a sentence that asks (12-02)
         personal = r"\b(?:family|wife|husband|son|daughter|kids?|children|brother|sister|mother|father|friends?|pets?|dog|cat|" \
                    r"home|house|room|bed|place|time|minute|moment|idea|advice|news|plans?|questions?|name|work|job|jobs|" \
                    r"help|apprentice|hobby|hobbies|dreams?|regrets?|wish|worries|worry|anything|something|it|that|this|them|" \
+                   r"messages?|word|news|requests?|errands?|greetings?|" \
                    r"then|now|here|there|today|anymore|still|too|also|else|instead|either|though|really|again|ever|lately)\b"
         goodsy = m_ and (not re.search(r"\b(?:have|got)\b", m_.group(0)) or re.search(r"\b(?:any|some)\s+" + re.escape(m_.group(1)), line.lower())
                          or m_.group(1).strip().endswith("s"))
@@ -1176,14 +1224,22 @@ class Villager:
             # asked about them ("do you know Tamsin?", "have you met my sister?"): you never have; mentioned in passing
             # ("my sister Tamsin writes to me"), they are the player's to tell of, and "I've never met Tamsin" said back
             # to every mention read as a canned dodge (gma_p17: Tamsin, Alden, Bridget, Oakhaven)
-            asked_ = any(("?" in s_ or QUESTION.search(s_)) and any(n_ in s_ for n_ in strangers)
+            # by name, or by the relation they told you ("have you seen my brother?": Elric is only in the reading's
+            # meaning, feel_cases 3)
+            in_line = [n_ for n_ in strangers if n_.lower() in line.lower()]
+            asked_ = any(("?" in s_ or QUESTION.search(s_))
+                         and (any(n_ in s_ for n_ in strangers) or (len(in_line) < len(strangers) and re.search(
+                             r"\bmy (?:brother|sister|mother|mum|mom|father|dad|son|daughter|wife|husband|cousin|friend|uncle|aunt|"
+                             r"grand\w+|partner|boy|girl|kid|child)\b", s_, re.I)))
                          and re.search(r"\b(?:know|knew|met|meet|seen|see|heard|who(?:'s| is| was)|remember|recognise|recognize)\b", s_, re.I)
                          for s_ in re.split(r"(?<=[.!?])\s+", line))
             if asked_:
                 return ("they ask about %s: you have never met or seen %s; you know only what they tell you"
                         % (" and ".join(strangers), "them" if len(strangers) > 1 else "that person"))
-            return ("they mention %s, from their own life: what you know of %s is only what they tell you; "
-                                       "answer what they said the way you would" % (" and ".join(strangers), "them" if len(strangers) > 1 else "that person"))
+            # mentioned in passing: no note. "They mention Harl, from their own life" had the villager recite the
+            # people back ("You told me Harl was your father"), took a surname or the villager's own father for the
+            # player's people, and answered the mention instead of the line (12-02 batches: 8 replies); the claim
+            # check still stops a villager claiming to know someone it doesn't
         if rt == "other" and self.own_promise(line):
             return self.own_promise(line)
         if rt == "other" and ROLE_ASK.search(line):
@@ -1209,7 +1265,7 @@ class Villager:
                     "unless they ask" % (nm_, nm_))
         return ""
 
-    def about_other(self, line):
+    def about_other(self, line, asked=False):
         """A question about the other villager ("did you tell him?", "what did Maren say?"): what really passed
         between you and them, as notes and facts; None when no other villager is named."""
         mem, day = self.mem, self.v.day
@@ -1257,7 +1313,10 @@ class Villager:
                 or re.search(r"\b(?:did|have|has) (?:you|u|ya|she|he)\b[^?.!]{0,25}\b%s\b[^?.!]{0,25}\b(?:%s)\b" % (verbs, names), low) \
                 or re.search(r"\b(?:%s)\b[^?.!]{0,15}\b(?:give|gave|pass|passed|tell|told|say|said|mention|mentioned)\b[^?.!]{0,20}\b(?:you|me|my|anything)\b" % names, low) \
                 or re.search(r"\bwhat (?:did|does|has) (?:%s)\b" % names, low)
-            if not asks:
+            # from other_parts (asked=True) the sentence already asks and names them, and speaks of word between
+            # you (the verbs above): "I wanted to check if you heard from her this morning" fits no question form here,
+            # and the delivered word was denied (bta_p19)
+            if not asks and not (asked and re.search(r"\b(?:hear|heard|word from|news from|message from)\b", low)):
                 return None
             mine = []  # what you did with their messages for that person: "did you tell him?"
             # newest first: "did you tell him my message?" means the last one (s2_p20: the first day's message was told
@@ -1355,13 +1414,21 @@ class Villager:
         t = open_jobs[0]
         want = self.items_text(t["requires"])
         pay = t["reward"].get("coin", 0)
+        dec = self.st.get("declined_offer")
+        if dec and dec.get("id") == t["id"] and dec.get("day") == self.v.day:
+            # turned down today: a no stays a no for the day. The job had been offered again on every line that
+            # sounded like work, right after the no and on the next ones (btb_p17: three times in a row)
+            return ("they ask about work: they turned your job down earlier today (bring you %s), and you have no other "
+                    "work for them; say so plainly; the job still stands if they change their mind, but don't press it" % want)
         self.st["offer"] = {"type": "job", "id": t["id"], "want": want, "asked_at": len(self.history), "day": self.v.day,
                             "text": "a job: bring %s %s for %d coins" % (self.name, want, pay)}
         self.st["job_offer"] = self.st["offer"]  # kept while a price is asked in between (see pending_job)
         why = t["offer"].split(";")[0].replace("the player", "them")
         self.say_fact("I need %s brought to me; %d coins when you do. Will you?" % (want, pay), THING=want, PAY="%d coins" % pay)
-        return ("they ask for work. You have exactly one job: bring you %s, for %d coins (%s). Offer that job, nothing "
-                "else, and ask if they'll do it" % (want, pay, why))
+        # (no "offer that job, nothing else": it was read as 'say nothing else', and the rest of the line went
+        # unanswered, 12-02 batches; it meant no other job, which is said as such)
+        return ("they ask for work. You have one job for them, the only work you have: bring you %s, for %d coins (%s). "
+                "Offer it and ask if they'll do it" % (want, pay, why))
 
     def pending_job(self):
         """The job on offer and not yet answered: the offer on the table, or one a price question since has taken its
@@ -1694,8 +1761,8 @@ class Villager:
         if hits:
             hit = "; ".join(dict.fromkeys(hits[:3]))
             self.say_fact("You told me %s." % self.spoken(hit), ABOUT=hit)
-            return ("they ask what you remember of that. All you have on it, from what they told you (about %s, not "
-                    "you): %s. Tell it to them, to their face (\"you ...\"), in your own words; add nothing" % (who, hit))
+            return ("they ask what you remember of that. What they told you of it (about %s, not you): %s. Answer "
+                    "their question from it, to their face (\"you ...\"), in your own words; add nothing" % (who, hit))
         it_ = self.v.world.item_in(line)[0]
         if it_ and re.search(r"\byou (?:said|told me|quoted|charged?|asked|wanted|offered)\b|\byour (?:price|own price)\b", low):
             # "Nails are 2 each, you said so yourself": what you said is your own price list, which you know (gha_p20:
@@ -1818,9 +1885,9 @@ class Villager:
         true = by_day(self.named)
         self.say_fact("%s." % (said[0].upper() + said[1:]), DEALS=true)
         who = mem.display() if mem.person()["name"] else "them"
-        return ("they speak of the deals between you and %s. What really happened, all of it: %s. Each was settled at "
-                "the time and you owe nothing more; if they say otherwise, say plainly what happened. Tell it to them, to "
-                "their face (\"you ...\"), who gave what exactly as it was, and no more than they asked" % (who, true))
+        return ("they ask about the deals between you and %s. The record: %s (each settled at the time; nothing is "
+                "owed). Answer only what they asked, from it, to their face (\"you ...\"), who gave what exactly as it was; "
+                "if they say otherwise, say plainly what happened" % (who, true))
         # (no "Nothing changes hands now": the writer said it as its own line, even right after a gift had moved,
         # tcc_p17; what moves is the game's, and the claim check holds the reply to it)
 
@@ -3111,6 +3178,14 @@ class Villager:
         extra = [x for x in dict.fromkeys(extra) if x not in (note or "")]  # each part's answer once (a plan had come twice)
         if extra:
             note = (note + "; and also: " if note else "") + "; and also: ".join(extra)
+        # every question of the line is answered (12-02 batches: 17 replies had a question with no decision, dropped or
+        # made up). The game decides what it has records and rules for; the questions themselves are set before the
+        # writer whenever a line asks more than one thing, or asks something the game had no note for
+        qs = [q_.strip() for q_ in re.split(r"(?<=[.!?])\s+", self.asking_part(line)) if q_.strip()] if not button else []
+        if len(qs) >= 2 or (qs and not note):
+            note = (note + "; and also: " if note else "") + (
+                "their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, "
+                "plainly, and say you don't know what you don't know): " + " / ".join('"%s"' % q_ for q_ in qs))
         self.last_note = note
         past = bool(re.search(r"\b(yesterday|last time|earlier|the other day|what i said|what i did|before)\b", line, re.I))
         r = u["request"]["type"]
@@ -3504,49 +3579,49 @@ class Villager:
         note = note or ""
         recall = list(u.get("recall") or [])
         low = line.lower()
+        ask_line = self.asking_part(line)  # the sentences that ask: the record notes answer these, never a mention (12-02)
+        ask_low = ask_line.lower()
         # the model's 'deals' mark stands only on a line that speaks of an exchange: on 'did anything happen
         # overnight?', 'I saw him yesterday', 'anything for Garrick?' it had the deals recited in full (tcb_p19: six
         # replies, read as 'ignores my question, recites the ledger'); the code's own marks below need such words too
         # (in the asking sentence when there is one: "Maren gave me 20 coins for herbs. Do you remember where I said I
         # came from?" asks no deal of yours, feel_sonnet1)
-        asking_ = self.about_us(line)
-        if "deals" in recall and not (self.v.world.item_in(asking_)[0] or re.search(
-                r"\b(?:trades?|traded|trading|bought|buy|sold|sell|paid|pay|payment|deals?|dealings|owe|owed|gave|given|"
-                r"gifts?|brought|bring|coins?|price|cost|job|work)\b", asking_)):
+        asking_ = self.about_us(ask_line) if ask_line else ""
+        if "deals" in recall and not self.asks_past_deal(line):
             recall.remove("deals")
         # sure signs beside the model's reading: a remember-question in deal words is about the deals; "traveller"
         # only when it asks about them themselves ("what we traded when I first came" is not about who they are)
-        if re.search(r"\b(?:remember|recall|forget|forgot)\b|\bwhat (?:did )?we\b|\bdidn'?t (?:we|i|you)\b", asking_) \
-                and re.search(r"\b(?:trade|trades|traded|bought|sold|paid|deal|deals|dealings|owe|owed|gave|given|gift|gifts|brought)\b", asking_) \
-                and "deals" not in recall:  # a gift is in the records too (s2_p17, p19: "what I gave you yesterday?" -> "I don't remember")
+        if self.asks_past_deal(line) and re.search(r"\b(?:remember|recall|forget|forgot)\b|\bwhat (?:did )?we\b|\bdidn'?t (?:we|i|you)\b",
+                                                   self.asks_past_deal(line)) and "deals" not in recall:  # a gift is in the records too (s2_p17, p19: "what I gave you yesterday?" -> "I don't remember")
             recall.append("deals")
-        if "traveller" in recall and "deals" in recall and not (ABOUT_ME.search(line) or any(re.search(rx, low) for rx in SLOT_ASK.values())):
+        # both marked: the deals give way to a question about them only when that question names nothing of theirs;
+        # "do you remember my dog's name? also, need any charcoal?" lost the dog to the deals (bta_p15)
+        if "traveller" in recall and "deals" in recall and not (ABOUT_ME.search(ask_line) or self.asks_about_them(line)
+                                                                or any(re.search(rx, ask_low) for rx in SLOT_ASK.values())):
             recall.remove("traveller")
         # "do you remember what I said my dog's name was?", "remember my sister's name?": what they told you of
         # themselves, wherever it sits in the line (round 15: unrouted beside another ask, and the name made up)
         if "traveller" not in recall and re.search(r"\b(?:remember|recall|forget|forgot|know)\b[^?.!]{0,30}\b(?:what|where|who|how|which)?\s*"
                                                    r"(?:i|i'?d|i've)\s+(?:said|told|mentioned|named|called)\b|\b(?:remember|recall|forgot|forget)\b"
-                                                   r"[^?.!]{0,12}\bmy\b", low) \
-                and not re.search(r"\b(?:sold|bought|paid|deal|trade|coins?)\b", low) \
-                and re.search(r"\?|\b(?:do|did|can|could|will|would) (?:you|u|ya)\b", low):
+                                                   r"[^?.!]{0,12}\bmy\b", ask_low) \
+                and not re.search(r"\b(?:sold|bought|paid|deal|trade|coins?)\b", ask_low):
             recall.append("traveller")
         looks_back = re.search(r"\b(?:remember|recall|forget|forgot|agreed|planned|we said|you said|i said|told you|as we|like we|"
                                r"supposed to|yesterday|earlier|before|already|last time|the other day|ago|first day|day one|"
-                               r"owe|still|again|did (?:you|we|i|he|she)|didn'?t (?:you|we|i)|who (?:paid|gave|owes?|owed|bought|sold|brought))\b", low)
+                               r"owe|still|again|did (?:you|we|i|he|she)|didn'?t (?:you|we|i)|who (?:paid|gave|owes?|owed|bought|sold|brought))\b", ask_low)
         # a question about what passed between you, asked in the past ("what did I buy from you yesterday?", "did we
         # trade before?", "how much did you pay me?") is about the deals, whatever the model read (s2_p16: unread, so
         # "You did not buy anything from me yesterday" after a herb and a loaf the day before)
-        if "deals" not in recall and re.search(
+        if "deals" not in recall and self.asks_past_deal(line) and re.search(
                 r"\b(?:what|which|how many|how much)\s+(?:did|have|had)\s+(?:i|we|you)\b[^?.!]{0,20}\b(?:buy|sell|trade|pay|give|get)\b|"
                 r"\b(?:did|have|had)\s+(?:i|we|you)\s+(?:\w+\s+){0,2}(?:buy|bought|sell|sold|trade|traded|pay|paid|give|gave|bring|brought)\b|"
-                r"\bwhat (?:i|we) (?:gave|brought|sold|bought|paid)\b", low) \
-                and ("?" in line or looks_back):
+                r"\bwhat (?:i|we) (?:gave|brought|sold|bought|paid)\b", ask_low):
             recall.append("deals")
         # "who paid whom?", "what did we agree yesterday?", "what did we settle?": the shared past, answered from the
         # records (both had gone without a decision, and the villager denied a past it held: bake-off attribution 11-30)
-        if re.search(r"\bwho (?:paid|gave|owes?|owed|bought|sold|brought)\b", low) and "deals" not in recall:
+        if re.search(r"\bwho (?:paid|gave|owes?|owed|bought|sold|brought)\b", ask_low) and "deals" not in recall:
             recall.append("deals")
-        if re.search(r"\bwhat (?:did|have|had) (?:we|you and i|i and you) (?:agree|agreed|settle|settled|arrange|arranged|decide|decided|say|said)\b", low):
+        if re.search(r"\bwhat (?:did|have|had) (?:we|you and i|i and you) (?:agree|agreed|settle|settled|arrange|arranged|decide|decided|say|said)\b", ask_low):
             for k_ in ("deals", "plan", "job"):
                 if k_ not in recall:
                     recall.append(k_)
@@ -3559,13 +3634,13 @@ class Villager:
         # what they told you of them is what you answer from (s2_p21, day 4: "I do not know anything about Elsie")
         own_names = {w.lower() for w in set(self.v.world.here) | set(self.v.world.people) | self.v.world.titles}
         pn_ = ((self.mem.person()["name"] or {}).get("value") or "").lower()
-        told = {w.lower() for w in re.findall(r"\b[A-Z][a-z]{2,}\b", line)} - own_names - {pn_} - set(COMMON_CAPS)
+        told = {w.lower() for w in re.findall(r"\b[A-Z][a-z]{2,}\b", ask_line)} - own_names - {pn_} - set(COMMON_CAPS)
         # the people they told you of (not their home town or trade's place), asked after ("any news of Elsie?", "seen
         # her?"): "have you ever been to Thornwick?" asks your own past, and "Master says he has enough" tells; both had
         # recited their background ("You are apprentice to Master Odric the cooper", bake-off round bk_nemotron_p22)
         slots_text = " ".join(v["value"] for s_, vals in self.mem.person()["slots"].items() if s_ != "from" for v in vals).lower()
         asks_after = re.search(r"\b(?:news|word|heard?|seen|see|sign|found|find|how(?:'s| is| are)|where(?:'s| is)|any luck|"
-                               r"look(?:ing)? for|search)\b", low) and QUESTION.search(line)
+                               r"look(?:ing)? for|search)\b", ask_low)
         named_known = bool(told & set(words(slots_text))) and bool(asks_after)
         if named_known and "traveller" not in recall:
             recall.append("traveller")
@@ -3573,7 +3648,9 @@ class Villager:
         q_other = " ".join(x for x in re.split(r"(?<=[.!?])\s+", line) if ("?" in x or QUESTION.search(x))
                            and self.v.world.person_in(x, exclude=self.vid))
         if q_other and not note.startswith(("they ask about ", "they ask you to tell", "you'll tell", "they told you something private")):
-            n = self.about_other(q_other)
+            # (widening this to every question naming them gave 'Maren hasn't told me anything about you' to 12 good
+            # replies in the 12-02 replays; only word heard is let through, in about_other)
+            n = self.about_other(q_other, asked=True)
             # once a conversation, unless asked again outright (round 12: "I passed your message to Garrick" on every line)
             if n and (n not in self.st.setdefault("recalled", []) or re.search(r"\b(?:message|pass(?:ed)?|did (?:you|he|she) (?:tell|say|mention))\b", low)):
                 self.st["recalled"].append(n)
@@ -3608,8 +3685,8 @@ class Villager:
                 del self.facts[facts_before:]
         # what you said yourself, asked back ("how many candles did you say you'd want this winter?"): your own answer
         # as it was (the "answered" episodes, kept in say), not a denial
-        if re.search(r"\b(?:did|have) (?:you|u) (?:say|said|tell me|told me|mention)\b|\byou (?:said|told me|mentioned)\b|\bwhat (?:did|was) (?:you|u) (?:say|said|answer)\b", low):
-            topic_ = {re.sub(r"(?:es|s)$", "", w) for w in words(line) if len(w) > 3} - {
+        if re.search(r"\b(?:did|have) (?:you|u) (?:say|said|tell me|told me|mention)\b|\byou (?:said|told me|mentioned)\b|\bwhat (?:did|was) (?:you|u) (?:say|said|answer)\b", ask_low):
+            topic_ = {re.sub(r"(?:es|s)$", "", w) for w in words(ask_line) if len(w) > 3} - {
                 "what", "said", "tell", "told", "would", "could", "about", "that", "this", "your", "you'd", "mention", "mentioned", "want", "need", "many", "much"}
             ans = [e for e in self.mem.person()["episodes"] if e["type"] == "answered"
                    and topic_ & {re.sub(r"(?:es|s)$", "", w) for w in words(e["text"])}]
@@ -3618,15 +3695,15 @@ class Villager:
                 out.append("they ask what you said before: %s (%s). Tell them what you said, as you said it; don't deny "
                            "it, and add nothing new" % (e_["text"], self.mem.when(e_["day"], self.v.day)))
         if "deals" in recall and not in_hand and "deals between you" not in note and "past dealings" not in note:
-            once("deals", lambda: self.past_dealings(line))
+            once("deals", lambda: self.past_dealings(ask_line or line))
         if "traveller" in recall and not self.asks_about_them(line) and not named_known:
             # the model's mark on a line that tells their story ("I left Saltmere after the cannery shut... What's your
             # family like, Garrick?") had their own life recited back to them (tcc_p17: five replies)
             recall.remove("traveller")
         if "traveller" in recall and "remember about them" not in note and "know of them" not in note and "know their name" not in note:
-            once("traveller", lambda: self.about_them_note(line))
+            once("traveller", lambda: self.about_them_note(ask_line or line))
         if "plan" in recall and u["request"]["type"] != "accompany" and not re.search(r"\b(?:let'?s|shall we|how about|make it|instead|why don'?t we|could we|can we)\b", low) \
-                and re.search(r"\b(?:plan|plans|planned|meet|meeting|agreed|agree|settle|settled|supposed to|we said|like we said|as we said|arranged|here as|turn(?:ed)? up|showed? up|going to|were to|meant to|what we were)\b", self.about_us(line)):
+                and ask_line and re.search(r"\b(?:plan|plans|planned|meet|meeting|agreed|agree|settle|settled|supposed to|we said|like we said|as we said|arranged|here as|turn(?:ed)? up|showed? up|going to|were to|meant to|what we were)\b", self.about_us(ask_line)):
             once("plan", self.plans_said)
         if "job" in recall and "job" not in note:
             out.append(self.job_line() or "they ask about a job between you: there is none, and nobody owes anything for one")

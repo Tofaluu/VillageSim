@@ -12,7 +12,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 rep, turns, name = sys.argv[1], sys.argv[2], sys.argv[3]
 rows = [json.loads(l) for l in open(turns, encoding="utf-8")]
 lines = open(rep, encoding="utf-8").read().splitlines()
-SPEAKER = re.compile(r"(?:Garrick|Elder Maren|Maren)\s*>\s*(?:\*\*)?\s*(.+)")
+SPEAKER = re.compile(r"(?:Garrick|Elder Maren|Maren)\s*(?:>|:\*\*|:)\s*(?:\*\*)?\s*(.+)")  # "Garrick> ..." or "**Garrick:** ..."
 TAG = re.compile(r"`?\[(ok|slip|wrong)\]`?", re.I)
 
 

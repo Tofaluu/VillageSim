@@ -998,7 +998,20 @@ class Villager:
         however the two parts sit in one line."""
         return " ".join(s_ for s_ in re.split(r"(?<=[.!?])\s+", self.asking_part(line))
                         if not (self.v.world.person_in(s_, exclude=self.vid) and not re.search(r"(?:you|u|ya|we|us)", s_, re.I))
-                        and re.search(self.DEAL_RX, s_.lower()) and re.search(self.PAST_RX, s_.lower()))
+                        and re.search(self.DEAL_RX, self.deal_sense(s_)) and re.search(self.PAST_RX, s_.lower()))
+
+    @staticmethod
+    def deal_sense(sent):
+        """A sentence, lower-cased, with the deal words that name no exchange taken out (batch E cause B: the record was
+        read out for "do you remember my name and trade?" and "did those herbs I brought you help?"): a trade that is
+        someone's work ("my trade", "by trade"), and a deal word inside a reference to a thing ("the herbs I brought
+        you", "those nails you sold me"), unless the sentence asks whether they remember or recall it."""
+        low = sent.lower()
+        low = re.sub(r"\b(?:my|your|his|her|their|what|which) (?:\w+ (?:and|or) )?trade\b(?!s)|\bby trade\b|\btrade (?:are|were|is) (?:you|u)\b", " ", low)
+        if not re.search(r"\b(?:remember|recall|forget|forgot)\b", low):
+            low = re.sub(r"\b(?:the|those|these|that|this|my|your)\s+(?:\w+\s+){1,3}?(?:that\s+|which\s+)?(?:i|you|u|we)\s+"
+                         r"(?:just\s+)?(?:bought|sold|brought|gave|paid|traded)\b", " ", low)
+        return low
 
     def about_us(self, line):
         """The part of a line about you and them, lower-cased: its sentences less those about someone else (another
@@ -1039,13 +1052,22 @@ class Villager:
             # "do you sell anything at all? otherwise I'm off to Garrick", "did Maren mention me?": a question to you,
             # not what they'd carry (btb_p15, btb_p19: read as their suggestion and answered as an errand)
             return None
-        if co and len(self.history) - co[1] <= 2 and (not target or not co[0] or co[0] == target) and re.search(
-                r"\b(?:maybe|perhaps|how about|what about|something like|anything (?:friendly|nice|kind|at all)|you could "
-                r"(?:say|tell|send|ask)|like that|or that|just that|that you(?:'re| are|'ll| will| could)?)\b", line_, re.I):
-            return ("they suggest what you might send to %s through them (they will carry it, not you): \"%s\". Say "
-                    "whether you'd send that, or what you would send instead, in your own words; you promise to tell no one "
-                    "anything yourself" % (co[0] or target or "the other villager", line_.strip()))
-        return None
+        if not (co and len(self.history) - co[1] <= 2 and (not target or not co[0] or co[0] == target)):
+            return None
+        # the suggestion is the sentence that suggests words to send, never the whole line (batch E cause C: "Alright, no
+        # message then! What about meeting me at the well?" was quoted whole as what to send, and so was a farewell):
+        # not a sentence that proposes something to you, nor one whose 'maybe' / 'what about' leads into their own plan
+        # ("maybe I'll pass back through"), a doing with them ("what about meeting me...?") or back to you ("what about
+        # you, Maren?")
+        mark = re.compile(r"\b(?:maybe|perhaps|how about|what about|something like|anything (?:friendly|nice|kind|at all)|you could "
+                          r"(?:say|tell|send|ask)|like that|or that|just that|that you(?:'re| are|'ll| will| could)?)\b"
+                          r"(?!\s+(?:(?:i|i'?ll|i'?d|i'?m|we|we'?ll)\b|you\b(?!'| are| will| could)|\w+ing\s+(?:me|us|with me)\b|(?:later|not|another|next)\b))", re.I)
+        sent = [s_ for s_ in self.sentences(line_) if mark.search(s_) and not self.proposes(s_)]
+        if not sent:
+            return None
+        return ("they suggest what you might send to %s through them (they will carry it, not you): \"%s\". Say "
+                "whether you'd send that, or what you would send instead, in your own words; you promise to tell no one "
+                "anything yourself" % (co[0] or target or "the other villager", " ".join(sent)))
 
     def sent_word_note(self, line):
         """"What did you send her through me?": the word you sent, from your own record of it (keep_sent_word); none
@@ -1608,6 +1630,8 @@ class Villager:
             out += ["Accept", "Decline"]
         if (o and o["type"] == "gift") or (j and j["status"] == "accepted" and any(inv.get(i, 0) for i in self.job_items())):
             out.append("Give")
+        if not TYPED_TRADE and getattr(self, "trade_talk", False):
+            out += ["Buy", "Sell"]  # trade talk: the trade menu's buttons, shown by the game (the villager never invites)
         return " ".join("[%s]" % b for b in out)
 
     def give_job(self):
@@ -1945,9 +1969,11 @@ class Villager:
         true = by_day(self.named)
         self.say_fact("%s." % (said[0].upper() + said[1:]), DEALS=true)
         who = mem.display() if mem.person()["name"] else "them"
-        return ("they ask about the deals between you and %s. The record: %s (each settled at the time; nothing is "
-                "owed). Answer only what they asked, from it, to their face (\"you ...\"), who gave what exactly as it was; "
-                "if they say otherwise, say plainly what happened" % (who, true))
+        # (as what you remember, not "The record: ...": the writer read the record out whole, in its order, whatever was
+        # asked, batch E cause B, 7 of 56)
+        return ("they ask about what passed between you and %s. What you remember of it: %s (each settled at the time; "
+                "nothing is owed). Tell only the part they asked about, briefly, as you'd remember it, to their face "
+                "(\"you ...\"), who gave what as it was; if they say otherwise, say plainly what happened" % (who, true))
         # (no "Nothing changes hands now": the writer said it as its own line, even right after a gift had moved,
         # tcc_p17; what moves is the game's, and the claim check holds the reply to it)
 
@@ -2022,24 +2048,63 @@ class Villager:
         line = script["quoted_buy" if kind == "buy" else "quoted_sell"]
         return line.replace("{items}", self.items_text({item: n})).replace("{price}", str(cost))
 
+    # Trade talk with trading in the menu (12-03, batch E cause A): the game shows the Buy and Sell buttons itself, so the
+    # note never sends the villager to invite anyone to a menu (that invitation, with 'say no number', was ~11 of batch
+    # E's 56 faults: tacked onto lines where trade was incidental, prices and haggles left unanswered, 'glad to buy'
+    # bread the smith doesn't buy). The note holds the game's facts about the thing named, its set price and stock, and
+    # that the price is not haggled; the deal itself is only made with the buttons.
+    NO_DEAL_IN_TALK = "; nothing changes hands in talk"
+
     def menu_pointer(self, rt):
-        """Trade talk, with trading in the menu: what you sell or buy, by name, and that it's done with the trade menu;
-        no price, amount or deal in words (owner, 12-03)."""
-        sells = [self.cat[i]["name"] for i in self.sells if i in self.cat and self.st["stock"].get(i, 0) > 0]
-        buys = [self.cat[i]["name"] for i in self.buys if i in self.cat]
-        what = "; ".join(x for x in ("you sell %s" % ", ".join(sells) if sells else "",
-                                     "you buy %s" % ", ".join(buys) if buys else "") if x) or "you don't trade in goods"
-        # (worded as an invitation: "trading is done... agree to no deal" was read as a refusal, 'I can't take coins for
-        # horseshoes', test_bridge B7)
-        return ("they want to %s: you're glad to; they can look over your wares and prices with you on the trade menu "
-                "(the Buy and Sell buttons) (%s): invite them to, in your own way, briefly; say no number in words"
-                % ({"buy": "buy something", "sell": "sell you something", "price": "know a price"}.get(rt, "trade"), what))
+        """Trade talk naming no thing (what do you sell? a swap?): your wares and what you buy, at your set prices;
+        say only what fits what they asked."""
+        # (the lists as plain data, not sentences: "you sell loaf of bread (2 coins each)..." was copied out whole, "I sell
+        # you sell...", bte_p19 replays)
+        sells = ["%s %d" % (self.cat[i]["name"], self.price(i)) for i in self.sells
+                 if i in self.cat and self.st["stock"].get(i, 0) > 0]
+        buys = ["%s %d" % (self.cat[i]["name"], self.pay_price(i)) for i in self.buys if i in self.cat]
+        what = "; ".join(x for x in ("for sale, coins each: %s" % ", ".join(sells) if sells else "",
+                                     "wanted, coins each you pay: %s" % ", ".join(buys) if buys else "") if x) or "you don't trade in goods"
+        if sells or buys:
+            self.say_fact(what[0].upper() + what[1:] + ".", WARES=what)
+        swap = "; you don't swap goods for goods, only coins" if rt == "trade" else ""
+        self.trade_talk = True
+        return ("they talk of trade. Your set prices, the same for anyone, not haggled (%s)%s. Answer only the part they "
+                "asked, in a few words of your own; never read the list out%s" % (what, swap, self.NO_DEAL_IN_TALK))
+
+    def menu_facts(self, rt, item, qty, asked):
+        """Trade talk naming a thing, with trading in the menu: whether you sell or buy it, at what set price, how many
+        you have; a price they name instead is not taken (you don't haggle)."""
+        nm = self.cat[item]["name"]
+        each_sell, each_buy = self.price(item), self.pay_price(item)
+        self.trade_talk = True
+        have = self.st["stock"].get(item, 0)
+        firm = lambda each: ("; they named %d coins, but you don't haggle: %d each is your set price, the same for "
+                             "anyone; say so in your own way" % (asked, each)) if asked is not None and asked not in (each, each * max(1, qty)) else ""
+        if rt == "sell":
+            j_ = self.st["job"]
+            if j_ and j_["status"] == "accepted" and item in self.job_items() and self.v.inv.get(item, 0) > 0:
+                t = self.task(j_["id"])  # the job's things, brought at the job's pay (jobs stay in talk)
+                return ("they offer you %s, the things for your job (%s, %d coins): say yes and ask them to hand them over; "
+                        "it's the job's pay, not a sale (nothing has changed hands yet)" % (nm, self.items_text(t["requires"]), t["reward"].get("coin", 0)))
+            if item not in self.buys:
+                return "they'd sell you %s, but you don't buy it: say so plainly%s" % (nm, self.NO_DEAL_IN_TALK)
+            self.say_fact("I pay %d coins each for %s." % (each_buy, nm), THING=nm, PRICE="%d coins each" % each_buy)
+            return "they'd sell you %s: you buy it, at %d coins each%s%s" % (nm, each_buy, firm(each_buy), self.NO_DEAL_IN_TALK)
+        if item not in self.sells:
+            if item in self.buys:
+                self.say_fact("I don't sell %s, but I pay %d coins each for it." % (nm, each_buy), THING=nm, PRICE="%d coins each" % each_buy)
+                return "they ask about %s: you don't sell it, but you buy it at %d coins each; say so%s" % (nm, each_buy, self.NO_DEAL_IN_TALK)
+            return "they ask about %s: you neither sell nor buy it: say so plainly and name no price" % nm
+        if have <= 0:
+            self.say_fact("I've no %s left to sell." % nm, THING=nm, STOCK="none left")
+            return "they'd buy %s from you: you sell it, but you have none left: say so" % nm
+        self.say_fact("%s is %d coins each." % (nm.capitalize(), each_sell), THING=nm, PRICE="%d coins each" % each_sell)
+        return "they'd buy %s from you: you sell it, at %d coins each, your set price, and you have %d%s%s" % (
+            nm, each_sell, have, firm(each_sell), self.NO_DEAL_IN_TALK)
 
     def trade(self, rt, content, line, asked=None):
         item, qty = self.find_item(content, line)
-        if not TYPED_TRADE and item:
-            self.st["offer"] = None if (self.st.get("offer") or {}).get("type") in ("buy", "sell") else self.st.get("offer")
-            return self.menu_pointer(rt)
         if not item:
             # (with trading in the menu, a thing the game doesn't have is still a plain no, and a general ask ("what do
             # you sell?") goes to the menu below: "do you sell candles?" was pointed to the menu, records 1129)
@@ -2111,6 +2176,9 @@ class Villager:
             rt = "buy"
         elif rt == "buy" and item not in self.sells and item in self.buys and self.v.inv.get(item, 0) > 0:
             rt = "sell"
+        if not TYPED_TRADE:  # the way round decided as above; the facts of it, no deal in words
+            self.st["offer"] = None if (self.st.get("offer") or {}).get("type") in ("buy", "sell") else self.st.get("offer")
+            return self.menu_facts(rt, item, qty, asked)
         if rt == "price":
             if item in self.sells:
                 have = self.st["stock"].get(item, 0)
@@ -3271,6 +3339,7 @@ class Villager:
         self.cur_button = button
         mem, v = self.mem, self.v
         self.last_deal = None
+        self.trade_talk = False  # a trade note this turn: the game shows Buy and Sell (menu_facts)
         self.fact, self.facts = None, []
         self.offer_before = self.st.get("offer")
         self.offers_made = []

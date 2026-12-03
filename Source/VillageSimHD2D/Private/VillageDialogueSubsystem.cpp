@@ -59,6 +59,13 @@ void UVillageDialogueSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	}
 	VillagePrompts::Validate(); // logs an error at startup instead of failing silently in the first conversation
 	UE_LOG(LogVillageLLM, Log, TEXT("LLM backend: %s"), *Backend->GetName());
+	// the dialogue bridge: the player's talk goes to the conversation system in Python (VillageDialogueBridge.cpp)
+	BridgeUrl = FPlatformMisc::GetEnvironmentVariable(TEXT("VILLAGE_DIALOGUE_BRIDGE")).TrimStartAndEnd();
+	BridgeUrl.RemoveFromEnd(TEXT("/"));
+	if (IsBridged())
+	{
+		UE_LOG(LogVillageLLM, Log, TEXT("dialogue bridge: %s (the player's talk is answered there)"), *BridgeUrl);
+	}
 	Backend->Warmup();
 }
 
@@ -954,6 +961,15 @@ VillagePrompts::FClaimCheckInput UVillageDialogueSubsystem::BuildClaimCheckInput
 
 void UVillageDialogueSubsystem::RequestDialogue(const AVillageCharacter* Npc, const FString& PlayerLine, TFunction<void(const FVillageNPCResponse&)> OnDone)
 {
+	if (Npc && IsBridged())
+	{
+		if (UVillageLifeSubsystem* Life = Npc->GetWorld() ? Npc->GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr)
+		{
+			Life->ConversationStarted(Npc->EntityID); // the villager stops to talk, as with the game's own dialogue
+		}
+		BridgeSay(Npc, PlayerLine, FString(), MoveTemp(OnDone));
+		return;
+	}
 	if (!Npc || !Backend)
 	{
 		FVillageNPCResponse Fail;
@@ -1931,6 +1947,17 @@ FString UVillageDialogueSubsystem::ActionLine(const FVillagePlayerAction& Action
 
 void UVillageDialogueSubsystem::RequestAction(const AVillageCharacter* Npc, const FVillagePlayerAction& Action, TFunction<void(const FVillageNPCResponse&)> OnDone)
 {
+	if (Npc && IsBridged())
+	{
+		// Accept / Decline / Give are the bridge's buttons; any other button is said as its line ("Got any work?")
+		const bool bButton = Action.Kind == TEXT("accept") || Action.Kind == TEXT("decline") || Action.Kind == TEXT("give");
+		if (UVillageLifeSubsystem* Life = Npc->GetWorld() ? Npc->GetWorld()->GetSubsystem<UVillageLifeSubsystem>() : nullptr)
+		{
+			Life->ConversationStarted(Npc->EntityID);
+		}
+		BridgeSay(Npc, bButton ? FString() : ActionLine(Action), bButton ? Action.Kind : FString(), MoveTemp(OnDone));
+		return;
+	}
 	if (auto* Commissions = Npc && Npc->GetWorld() ? Npc->GetWorld()->GetSubsystem<UVillageCommissionSubsystem>() : nullptr)
 	{
 		const FString& Id = Npc->EntityID;

@@ -721,6 +721,7 @@ void AVillageCharacter::CloseDialogue()
 		if (UVillageDialogueSubsystem* D = GetGameInstance() ? GetGameInstance()->GetSubsystem<UVillageDialogueSubsystem>() : nullptr)
 		{
 			D->CancelPending(Npc->EntityID); // an answer nobody will read is not worth the GPU time
+			D->BridgeEvent(TEXT("bye")); // the bridge's conversation ends too (nothing when there is no bridge)
 		}
 	}
 	if (AVillageCharacter* Npc = TalkingTo.Get())
@@ -1047,10 +1048,15 @@ void AVillageCharacter::StartConversation(AVillageCharacter* Npc)
 		}
 		return Q->ListItems(N->EntityID, Mode, Mem ? Mem->GetRelationship(N->EntityID, TEXT("player")).Trust : 0);
 	};
-	Hooks.PendingKind = [WeakSelf, WeakNpc]()
+	Hooks.PendingKind = [WeakSelf, WeakNpc, WeakDialogue]()
 	{
 		AVillageCharacter* Self = WeakSelf.Get();
 		AVillageCharacter* N = WeakNpc.Get();
+		if (const UVillageDialogueSubsystem* D = WeakDialogue.Get(); D && D->IsBridged())
+		{
+			// the bridge says when an offer waits for Accept / Decline (VillageDialogueBridge.cpp)
+			return N && D->BridgeButtons(N->EntityID).Contains(TEXT("accept")) ? FString(TEXT("bridge")) : FString();
+		}
 		const UVillageQuestSubsystem* Q = Self && Self->GetGameInstance() ? Self->GetGameInstance()->GetSubsystem<UVillageQuestSubsystem>() : nullptr;
 		const auto* C = N && N->GetWorld() ? N->GetWorld()->GetSubsystem<UVillageCommissionSubsystem>() : nullptr;
 		const FString PendingQuest = Q && N ? Q->PendingKind(N->EntityID) : FString();

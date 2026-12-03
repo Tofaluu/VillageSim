@@ -91,6 +91,18 @@ public:
 	}
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 
+	/** The dialogue bridge (VILLAGE_DIALOGUE_BRIDGE, e.g. http://127.0.0.1:8765; tools/dialogue_server.py): set, the
+	 *  conversation system in Python answers the player and decides what moves (VillageDialogueBridge.cpp). */
+	bool IsBridged() const { return !BridgeUrl.IsEmpty(); }
+	/** The buttons the bridge asked for after this villager's last answer (accept, decline, give). */
+	TArray<FString> BridgeButtons(const FString& EntityID) const
+	{
+		const TArray<FString>* B = LastBridgeButtons.Find(EntityID);
+		return B ? *B : TArray<FString>();
+	}
+	/** Tells the bridge something happened outside the talk: "bye" (the conversation ended), "meet". */
+	void BridgeEvent(const FString& Type);
+
 	/** Asks the NPC to answer PlayerLine. OnDone runs on the game thread, always (bOk=false carries a fallback line). */
 	void RequestDialogue(const AVillageCharacter* Npc, const FString& PlayerLine, TFunction<void(const FVillageNPCResponse&)> OnDone);
 
@@ -178,6 +190,9 @@ private:
 	uint64 NextSeq = 0;
 
 	TUniquePtr<IVillageLLMBackend> Backend;
+	void BridgeSay(const AVillageCharacter* Npc, const FString& Line, const FString& Button, TFunction<void(const FVillageNPCResponse&)> OnDone);
+	FString BridgeUrl;
+	TMap<FString, TArray<FString>> LastBridgeButtons;
 	FString SchemaJson;
 	TMap<FString, TArray<FVillageChatMessage>> History;
 

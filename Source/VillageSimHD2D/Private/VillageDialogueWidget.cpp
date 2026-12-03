@@ -11,6 +11,8 @@
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
 #include "Components/RichTextBlock.h"
+#include "Components/ScaleBox.h"
+#include "Components/ScaleBoxSlot.h"
 #include "Components/ScrollBox.h"
 #include "Components/SizeBox.h"
 #include "Components/Spacer.h"
@@ -311,7 +313,18 @@ TSharedRef<SWidget> UVillageDialogueWidget::RebuildWidget()
 		PassOnButton = AddContext(MakeButton(TEXT("pass_on"), TEXT("Pass on"), 3, [this]() { SubmitAction(TEXT("pass_on"), {}); }));
 		AcceptButton = AddContext(MakeButton(TEXT("accept"), TEXT("Accept"), 3, [this]() { SubmitAction(TEXT("accept"), {}); }));
 		DeclineButton = AddContext(MakeButton(TEXT("decline"), TEXT("Decline"), 3, [this]() { SubmitAction(TEXT("decline"), {}); }));
-		Stack->AddChildToVerticalBox(ActionRow)->SetPadding(FMargin(0, 0, 0, 6));
+		// The row's reserved slots (four actions + Pass on, Accept, Decline) are wider than the box on windows narrower than
+		// 16:9, and a horizontal box overflows its parent: Accept/Decline went outside the box (owner playtest, 2026-11-26).
+		// Shrink the whole row to the box width instead (never enlarge); at full width nothing changes.
+		UScaleBox* ActionFit = WidgetTree->ConstructWidget<UScaleBox>();
+		ActionFit->SetStretch(EStretch::ScaleToFitX);
+		ActionFit->SetStretchDirection(EStretchDirection::DownOnly);
+		ActionFit->SetContent(ActionRow);
+		if (UScaleBoxSlot* FitSlot = Cast<UScaleBoxSlot>(ActionRow->Slot))
+		{
+			FitSlot->SetHorizontalAlignment(HAlign_Fill); // the spacer still pushes Pass on/Accept/Decline to the right edge
+		}
+		Stack->AddChildToVerticalBox(ActionFit)->SetPadding(FMargin(0, 0, 0, 6));
 
 		// Key hints row: fixed min widths and Hidden (not Collapsed) so the row never shifts or collapses.
 		UHorizontalBox* Hints = WidgetTree->ConstructWidget<UHorizontalBox>();

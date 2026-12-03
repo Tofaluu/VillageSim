@@ -1844,7 +1844,7 @@ FVillageAppraisal UVillageDialogueSubsystem::ApplyRules(const FString& NpcId, co
 			else if (Q.Event == TEXT("completed"))
 			{
 				FString What, Pay, Ign;
-				if (Q.Notes.Split(TEXT("handed over "), &Ign, &What) && What.Split(TEXT(". You pay them "), &What, &Pay) && Pay.Split(TEXT("."), &Pay, &Ign))
+				if (Q.Notes.Split(TEXT("handed over "), &Ign, &What) && What.Split(TEXT(", and you have already paid them "), &What, &Pay) && Pay.Split(TEXT(":"), &Pay, &Ign))
 				{
 					DeedEvent = UVillageMemorySubsystem::RecordEventText(TEXT("finished_job"), {{TEXT("qty"), TEXT("")}, {TEXT("item"), What}, {TEXT("reward"), Pay}}).Replace(TEXT("  "), TEXT(" "));
 				}

@@ -1,0 +1,952 @@
+{
+ "S1 past deals recited on a mention": [
+  {
+   "round": "bta_p15",
+   "turn": 16,
+   "tag": "slip",
+   "line": "Thanks for the coins! Before I head back to unpack, you never did tell me what's worrying you about the south roadâ€”is it bandits, or just bad weather? Also, I'll see you at the well tomorrow afterno",
+   "reply": "Earlier today, you brought me 2 healing herbs for my job, and I paid you 20 coins. Yes, we'll meet at the well tomorrow afternoon."
+  },
+  {
+   "round": "bta_p15",
+   "turn": 18,
+   "tag": "slip",
+   "line": "I'm working on it! Where around here can a newcomer even find iron ore? Also, I've got three loaves of fresh bread if you're hungryâ€”or do you have any ore or tools to sell? Oh, and did I mention I'm",
+   "reply": "It's 15 coins when you've brought 3 iron ore. Yesterday, you sold me 3 iron ore for 9 coins and you agreed to bring me 3 iron ore."
+  },
+  {
+   "round": "bta_p15",
+   "turn": 22,
+   "tag": "slip",
+   "line": "It's lovely out here! Hey, do you remember what I told you yesterday I used to do back in the next valley before moving here? Oh, and I baked some extra breadâ€”would you like to buy a loaf or two?",
+   "reply": "You told me yesterday you're from the next valley over and that you baked some extra bread. I could pay you 2 coins (1 each) for your 2 loaves of bread. Would that do?"
+  },
+  {
+   "round": "bta_p15",
+   "turn": 27,
+   "tag": "slip",
+   "line": "Haha, she's quick! Did she say anything else while you two were talking? Also, do you have anything for sale right nowâ€”tools, ore, anything? By the way, I'm finally fixing up the leaky roof on the m",
+   "reply": "She didn't say anything else, and I don't sell ore; I've got horseshoes, daggers, charcoal, and nails. Yesterday, you sold me 3 iron ore for 9 coins, and you agreed to bring me 3 iron ore."
+  },
+  {
+   "round": "bta_p15",
+   "turn": 34,
+   "tag": "slip",
+   "line": "Morning, Garrick! Turned up just like I promised. Those nails you sold me worked wonders on my leaky roof last night! Did Maren happen to stop by this morning or mention anything?",
+   "reply": "Good of you to show up as you said you would. Yesterday, you bought 1 bundle of nails from me for 2 coins; that was settled then."
+  },
+  {
+   "round": "bta_p15",
+   "turn": 38,
+   "tag": "slip",
+   "line": "Haha, maybe after a bit! By the way, I'm planning to plant lavender and rosemary by my cottage doorâ€”autumn's my favorite season, so I want everything cozy before the leaves turn. Tell me honestly th",
+   "reply": "Yesterday, you sold me 2 loaves of bread for 2 coins."
+  },
+  {
+   "round": "bta_p15",
+   "turn": 40,
+   "tag": "slip",
+   "line": "Haha, didn't you just say you had nothing to sell? Well, 5 coins is a bit steep when you offered me 2 coins for a healing herb two days ago! Would you take 3 coins for it?",
+   "reply": "1 healing herb would be 5 coins from me. Would you like it? 2 days ago, you brought me 2 healing herbs for my job, and I paid you 20 coins."
+  },
+  {
+   "round": "bta_p15",
+   "turn": 51,
+   "tag": "slip",
+   "line": "Wait, really? I could've sworn I just saw Garrick talking to you a moment agoâ€”something about me picking wild herbs by the village gate and baking you honey-cakes! Did he really not mention it?",
+   "reply": "3 days ago, you brought me 2 healing herbs for my job, and I paid you 20 coins."
+  },
+  {
+   "round": "btb_p15",
+   "turn": 15,
+   "tag": "slip",
+   "line": "Haha, well I spoke with Maren yesterday and she called you the hardest worker in the village, honest enough, though gruff! By the way, do you remember what I told you about my sister? And how much to ",
+   "reply": "You mentioned your sister, Ruth, who makes lavender soap back home."
+  },
+  {
+   "round": "btb_p15",
+   "turn": 24,
+   "tag": "slip",
+   "line": "Deal! I'll go look near the village gate for that second herb. Before I go, is there any other news or gossip in Thornwick? Any trouble on the ridge road lately?",
+   "reply": "No news or gossip here, and as for the ridge road, I'm afraid I know nothing. You sold me 1 healing herb for 2 coins yesterday, and earlier today you agreed to bring me 2 healing herbs."
+  },
+  {
+   "round": "btb_p15",
+   "turn": 32,
+   "tag": "slip",
+   "line": "Hold on, Maren, you didn't answer me! Did you speak to Garrick this morning? Also, since I only have 1 healing herb on me right now, would you take 1 healing herb for 10 coins instead?",
+   "reply": "2 days ago, you sold me 1 healing herb for 2 coins; yesterday, you agreed to bring me 2 healing herbs. Garrick hasn't told me anything about you. No, I haven't spoken to Garrick this morning."
+  },
+  {
+   "round": "bta_p17",
+   "turn": 14,
+   "tag": "slip",
+   "line": "Thank you, Maren. I'll see about the tavern's back room tonight. Before I turn inâ€”any advice on getting along with folks here? Garrick seemed a bit guarded earlier, though I sold him some iron ore.",
+   "reply": "We didn't deal in ore; I don't trade in it. As for Garrick, he's gruff, but honest; I've known him since he was a boy at the forge."
+  },
+  {
+   "round": "bta_p17",
+   "turn": 21,
+   "tag": "slip",
+   "line": "Fair enough. Did those three chunks of iron ore I sold you yesterday come in handy yet? Also, I was thinking about what you said yesterdayâ€”about worrying the forge won't outlive you without an appre",
+   "reply": "You sold me 3 iron ore for 9 coins yesterday; we settled then, and I owe you nothing more. I told you, \"It needs ore to keep the fire going."
+  },
+  {
+   "round": "bta_p17",
+   "turn": 25,
+   "tag": "slip",
+   "line": "Fair enough, I'll keep my bread for lunch. Say, Maren mentioned she's known you since you were a boy at the forge. Did your father Harl build this smithy, or was it here before him?",
+   "reply": "Maren hasn't told me anything about you. Yesterday, you sold me 3 iron ore for 9 coins. I haven't seen the bridge, but I hope it's safe enough to cross."
+  },
+  {
+   "round": "bta_p17",
+   "turn": 45,
+   "tag": "slip",
+   "line": "I don't have any ore on me right now, Garrick, and I'm not looking to buy anything today. Just wanted to check in as neighbors before I head back to Maren.",
+   "reply": "3 days ago, you sold me 3 iron ore for 9 coins."
+  },
+  {
+   "round": "bta_p17",
+   "turn": 49,
+   "tag": "slip",
+   "line": "I'm sorry about Aldricâ€”eleven winters is a long time to carry that quiet. Being the village healer explains why you needed those two healing herbs on my first day! Do folks still come to you when th",
+   "reply": "3 days ago, you brought me 2 healing herbs for my job, and I paid you 20 coins. I have no work for you now, and I'm afraid I can't say whether folks still come to me when they're ill."
+  },
+  {
+   "round": "btb_p17",
+   "turn": 17,
+   "tag": "slip",
+   "line": "Fair enough! Did you get a chance to think about that rotting bridge over the brook we talked about yesterday? Also, do you remember what trade I did back in Oakhaven?",
+   "reply": "Yesterday, you gave me two bundles of healing herbs as a gift, and I owe you nothing more. As for your trade in Oakhaven, you told me you are from a river town three days south, and worked as a wheelw"
+  },
+  {
+   "round": "btb_p17",
+   "turn": 21,
+   "tag": "slip",
+   "line": "I still don't have any more herbs, Elder Maren - I gave you my last two yesterday! I'll head over to Garrick's forge now.",
+   "reply": "Yesterday, you gave me 2 healing herbs as a gift, and yesterday, you gave me 2 healing herbs as a gift."
+  },
+  {
+   "round": "btb_p17",
+   "turn": 23,
+   "tag": "slip",
+   "line": "That's alright, I went over and introduced myself to her yesterday anyway. By the way, how did that iron ore I brought you yesterday work out? Do you remember where I'm from?",
+   "reply": "You're from Oakhaven, three days south, and you used to work as a wheelwright and carpenter until the mill upriver flooded."
+  },
+  {
+   "round": "btb_p17",
+   "turn": 25,
+   "tag": "slip",
+   "line": "Wait, did you already use up the three iron ore I gave you yesterday for 15 coins? Also, you didn't say - is your father Harl still around?",
+   "reply": "Yesterday, you brought me 3 iron ore for my job, and I paid you 15 coins. Nothing has changed hands today."
+  },
+  {
+   "round": "btb_p17",
+   "turn": 52,
+   "tag": "slip",
+   "line": "Elder Maren, Garrick just sold me two bundles of nails for building my cabin, and he spoke very warmly of you - said you've always been fair and wise. I think I'm really going to like it here in Thorn",
+   "reply": "I'm glad to hear it, Tobin. I've only been here forty years, and I've seen a fair bit of folks come and go, so I'm sure you'll find your way settled enough."
+  },
+  {
+   "round": "bta_p19",
+   "turn": 4,
+   "tag": "slip",
+   "line": "I'm a tinker's apprenticeâ€”I can mend pots, sharpen blades, haul coal, or deliver parcels. If you think of something, I'll swing back by this afternoon before dusk. Sound good?",
+   "reply": "You said nothing about charcoal; I sell it for 4 coins and pay 2 coins for it. If you're looking for work, what sort of job do you mind doing?"
+  },
+  {
+   "round": "bta_p19",
+   "turn": 21,
+   "tag": "slip",
+   "line": "When you saw Maren this morning to pass along my message, did she say anything about needing supplies or anything else? Also, I've got 3 loaves of bread in my packâ€”do you ever buy food, or are you s",
+   "reply": "Yesterday, you brought me 3 iron ore for my job, and I paid you 15 coins. I passed your message to Maren. Maren hasn't told me anything about you. She didn't mention needing supplies."
+  },
+  {
+   "round": "btb_p19",
+   "turn": 18,
+   "tag": "slip",
+   "line": "Alright, I won't push it. Out of curiosity, when you saw Maren earlier, did she mention how her work setback went? I brought her some healing herbs yesterday afternoon.",
+   "reply": "Yesterday, you brought me 3 iron ore for my job, and I paid you 15 coins. Maren hasn't told me anything about you. You've got no work for me today, either."
+  },
+  {
+   "round": "btb_p19",
+   "turn": 29,
+   "tag": "slip",
+   "line": "Doing well, thanks! By the way, how was that loaf of bread I gave you yesterday? And if I run into Maren later, should I tell her you're still looking for an apprentice?",
+   "reply": "Yesterday, you gave me 1 loaf of bread as a gift. As for Maren, nothing to send her right now."
+  },
+  {
+   "round": "btb_p19",
+   "turn": 41,
+   "tag": "slip",
+   "line": "Gotcha. Hey, I've still got this healing herb I bought from you yesterday, plus one last loaf of bread. Want to buy either of them, or do you happen to remember how many coins you paid me for those tw",
+   "reply": "I can't help you with the bread or the herb, and you have no work for me today."
+  },
+  {
+   "round": "btb_p19",
+   "turn": 50,
+   "tag": "slip",
+   "line": "Elder Maren, I'm getting ready to head back down the road toward Oakhaven soon. Before I go, would you like my last loaf of bread? And is there anything you want me to remember about Thornwick?",
+   "reply": "2 days ago, you gave me 1 loaf of bread as a gift. I could pay you 1 coin for your 1 loaf of bread. Would that do?"
+  }
+ ],
+ "S2 part of the line with no note (or misread)": [
+  {
+   "round": "bta_p15",
+   "turn": 6,
+   "tag": "slip",
+   "line": "You've got a deal! Though now you've got me curiousâ€”why the secrecy with Maren? Is there some old feud between you two? Anyway, I'll hunt down some more ore and check back in with you tomorrow morni",
+   "reply": "I can't tell you why I need the secrecy; I have no word for her. I have no feud with her."
+  },
+  {
+   "round": "bta_p15",
+   "turn": 8,
+   "tag": "slip",
+   "line": "I wanted a quieter life and good neighbors, honestly! What's wrong with the road to the south? Oh, and I just came from talking to Garrick at the forgeâ€”he seemed awfully tight-lipped when I mentione",
+   "reply": "I can't tell you about Garrick; I haven't spoken to him today. As for us, I can't say one way or the other."
+  },
+  {
+   "round": "bta_p15",
+   "turn": 9,
+   "tag": "slip",
+   "line": "Gotcha, I won't pry! Say, since I'm settling in, do you have any jobs or errands around the village I could help with? Or anything you'd like to trade? I've got some fresh bread and healing herbs in m",
+   "reply": "Wild herbs grow near the elder's cottage and near the village gate, free for anyone to pick up."
+  },
+  {
+   "round": "btb_p15",
+   "turn": 31,
+   "tag": "slip",
+   "line": "Morning, Maren! Here I am at the well. Did you happen to run into Garrick this morning? And I'm still hunting for that second healing herbâ€”I've got one in my bag so far.",
+   "reply": "It's 20 coins when you've brought 2 healing herbs."
+  },
+  {
+   "round": "bta_p17",
+   "turn": 5,
+   "tag": "slip",
+   "line": "To be clear, the floods took our livelihood, and sickness took my father last winter. Still, I understand wanting your trade to carry on. If I wanted to put down roots here and maybe set up a carpente",
+   "reply": "Maren's the one to talk to about settling here. Can you do anything useful with your hands?"
+  },
+  {
+   "round": "bta_p17",
+   "turn": 6,
+   "tag": "slip",
+   "line": "Eight years as a joiner under Master Halâ€”wagon beds, timber framing, sturdy furniture, tool handles. If your bellows frame or tool handles ever need mending, just say the word. I'll go introduce mys",
+   "reply": "I don't have a bellows frame, and I'm not going to get one for you. Go talk to Maren."
+  },
+  {
+   "round": "bta_p17",
+   "turn": 20,
+   "tag": "slip",
+   "line": "Morning, Garrick! How's the forge treating you today? I spoke with Maren just now, and she mentioned the loft above your forge might have space for a joiner's bench. What do you think?",
+   "reply": "It needs ore to keep the fire going. As for the loft, I can't say, but I'd let Maren check on the space first."
+  },
+  {
+   "round": "bta_p17",
+   "turn": 44,
+   "tag": "wrong",
+   "line": "No thanks, not now.",
+   "reply": "Right, no more buying ore from me. Are you heading to the forge, or are you going to rest that ore somewhere first?"
+  },
+  {
+   "round": "bta_p17",
+   "turn": 51,
+   "tag": "slip",
+   "line": "A herb-drying rack it is, thenâ€”first thing off my bench. By the way, since you raised Bess yourself, any advice for a soon-to-be uncle? My sister Bess is expecting her first child back in Oakhaven, ",
+   "reply": "I have no work for you now. I can't speak to the care of a new uncle, but I hope the cradle or toy is a welcome gift for the child in Oakhaven."
+  },
+  {
+   "round": "btb_p17",
+   "turn": 1,
+   "tag": "slip",
+   "line": "I'm looking to settle somewhere quiet for good. I grew up in Oakhaven, three days south, and used to work as a wheelwright and carpenter until the mill upriver flooded. How's business at the forge her",
+   "reply": "Hard to say, a bit quiet this morning, just working the forge. Are you looking to work on anything here, or just passing through?"
+  },
+  {
+   "round": "btb_p17",
+   "turn": 10,
+   "tag": "slip",
+   "line": "A rotting bridge sounds right up my alley - I've framed plenty of timber spans in my time. I also happen to have two bundles of healing herbs my mother packed for my trip if you'd like them. If I'm lo",
+   "reply": "Thank you kindly for the healing herbs, you'll do well with those. As for a cottage, I've never kept a record of available rooms or vacant spots, I'm afraid."
+  },
+  {
+   "round": "btb_p17",
+   "turn": 11,
+   "tag": "slip",
+   "line": "You're welcome! Who in Thornwick would know about a vacant plot or a room to rent? And what's your impression of Garrick - you two seem like the pillars of the village.",
+   "reply": "I don't know who would know of a vacant plot or a room to rent, and I couldn't speak to Garrick's day. Are you looking to settle here for good, as you mentioned?"
+  },
+  {
+   "round": "btb_p17",
+   "turn": 30,
+   "tag": "slip",
+   "line": "Elder Maren, good news - Garrick and I just agreed to team up on the old brook bridge. He'll handle the ironwork and I'll frame the timber once we inspect it. Also, would you like a loaf of bread for ",
+   "reply": "For your 1 loaf of bread I'd give you 1 coin. Will you sell it?"
+  },
+  {
+   "round": "btb_p17",
+   "turn": 34,
+   "tag": "wrong",
+   "line": "What's wrong with the forest road south? Is it washed out from rain, or overgrown?",
+   "reply": "It's neither washed out nor overgrown, Tobin, though the old bridge over the brook there is rotting, and nobody has the timber or hands to mend it. I'm afraid I can't say if it's washed out or overgro"
+  },
+  {
+   "round": "btb_p17",
+   "turn": 47,
+   "tag": "slip",
+   "line": "Honestly, I'm a bit worried about where I'll sleep if I stay long-term. Two nights camping out is fine, but winter comes eventually. Do you think folks in Thornwick would mind if I cleared a small plo",
+   "reply": "The village is a small place, and folks here usually keep to their own land, so I wouldn't think it's much trouble. Does the forge need anything else before you head out there?"
+  },
+  {
+   "round": "btb_p19",
+   "turn": 14,
+   "tag": "slip",
+   "line": "Glad to help! Earlier you said you weren't unwellâ€”are the herbs for someone else, or for that setback at work? Also, I'm going to see Garrick tomorrow morning; want me to tell him anything?",
+   "reply": "Healing herb is 5 coins each. I have no word for Garrick today, thank you. I'll sell you 1 healing herb for 5 coins. Will you take it?"
+  },
+  {
+   "round": "btb_p19",
+   "turn": 46,
+   "tag": "wrong",
+   "line": "Fair enough! Since I'm seeing Garrick at midday, I've got a little time to chatâ€”how long have you been Thornwick's elder? And did that setback at work from my first day ever get sorted out?",
+   "reply": "I've been Thornwick's elder for forty years, and I'm afraid I don't know about any setback at your first day."
+  }
+ ],
+ "S3 the one job pushed / re-offered": [
+  {
+   "round": "btb_p15",
+   "turn": 2,
+   "tag": "slip",
+   "line": "You don't know Maren? Goodness, I'll have to introduce you two! Say, I've got three lumps of iron ore in my pack. Could you use them, or do you have any work I could help with?",
+   "reply": "No, I don't know her, she's my acquaintance's friend. I'm short on ore, so bring me 3 iron ore and I'll pay 15 coins."
+  },
+  {
+   "round": "btb_p15",
+   "turn": 21,
+   "tag": "slip",
+   "line": "Sharp as a tack, Maren! Say, I've still got one healing herb and three loaves of bread in my bag. Want to buy any of them, or do you have an errand I could run for you today?",
+   "reply": "You've got plenty to buy, but I'm short of healing herbs myself, so I have a job for you: bring me 2 healing herbs for 20 coins—will you do it?"
+  },
+  {
+   "round": "bta_p17",
+   "turn": 33,
+   "tag": "slip",
+   "line": "Haha, fair enoughâ€”I wasn't offering bread today! Just asking about your family. Anyway, once I get my joiner's bench set up, I'll be needing iron nails, hinges, and brackets. Would you be willing to",
+   "reply": "I need 3 iron ore brought to me; 15 coins when you do. Will you?"
+  },
+  {
+   "round": "btb_p17",
+   "turn": 12,
+   "tag": "wrong",
+   "line": "Yes, I really do want to settle here for good. Where should I sleep tonight - is there an inn, or somewhere a traveler can bunk down? And if you ever want me to look at that rotting bridge over the br",
+   "reply": "There's no inn here, and I'm short of healing herbs—would you bring me 2 healing herbs for 20 coins instead?"
+  },
+  {
+   "round": "btb_p17",
+   "turn": 19,
+   "tag": "wrong",
+   "line": "That's lovely to hear. I'm going to head over to the forge and see how Garrick is getting on today. Any advice on how a newcomer like me can earn his keep around here?",
+   "reply": "Good day, Tobin. Since the village healer is short of healing herbs, I've got a job for you: bring me 2 healing herbs for 20 coins, will you do it?"
+  },
+  {
+   "round": "btb_p17",
+   "turn": 37,
+   "tag": "wrong",
+   "line": "Glad to hear it! My father Hector was a cooper there, and my sister Nora just married a barge pilot last autumn, so I'm really the last of us looking for a new home. Since I've been camping out for tw",
+   "reply": "I've only known what you've told me of your father Hector and sister Nora, and as for earning trust and building a home, I've got a small job for you: bring me 2 healing herbs for 20 coins, will you d"
+  },
+  {
+   "round": "bta_p19",
+   "turn": 7,
+   "tag": "slip",
+   "line": "Good morning, Elder Maren! I'm Rowan, a tinker's apprentice just arrived in the village. I just helped Garrick with some iron ore. Is there anything you need help with, or any word you'd like me to ca",
+   "reply": "The village healer is short of healing herbs; would you bring me 2 healing herbs for 20 coins?"
+  }
+ ],
+ "S4 messages (misread, missing on delivery, garbled relay)": [
+  {
+   "round": "bta_p15",
+   "turn": 35,
+   "tag": "wrong",
+   "line": "Haha, yes, settled and hammered in! Say, did you see Maren at all since yesterday? Also, random questionâ€”do you remember what kind of tea I told you I was making last night, or where I live?",
+   "reply": "Nothing new about Maren since yesterday. You said you were making a big mug of chamomile tea, and you're from the south; what were you hoping I'd tell Maren when you asked?"
+  },
+  {
+   "round": "bta_p15",
+   "turn": 50,
+   "tag": "wrong",
+   "line": "Morning, Maren! Did Garrick catch up with you just now and pass along my message? Also, I'm testing your memoryâ€”do you remember what herbs I'm planting by my cottage door, or what my favorite season",
+   "reply": "No, Garrick hasn't caught up with me. You said you'd plant lavender and rosemary by your cottage door."
+  },
+  {
+   "round": "btb_p15",
+   "turn": 17,
+   "tag": "wrong",
+   "line": "Ah, fair enough! Well, how about some fresh bread or a healing herb? I've got three loaves of bread and one healing herb left. Also, what do you think of Maren calling you gruff?",
+   "reply": "I don't sell or buy bread, and I don't know of the healing herb, so I couldn't send either to Maren. As for her calling me gruff, she's fair and wise, though she worries too much."
+  },
+  {
+   "round": "btb_p15",
+   "turn": 41,
+   "tag": "wrong",
+   "line": "He really did tell you! What do you make of a stranger in a red cloak on the ridge road? Also, did you remember to tell Garrick about my sister Ruth bringing a cart of lavender soap next week?",
+   "reply": "I couldn't tell you what to make of a stranger, as all Garrick told me was that you spotted a strange traveler in a red cloak on the ridge road. As for Ruth bringing soap next week, I only recall you "
+  },
+  {
+   "round": "btb_p15",
+   "turn": 46,
+   "tag": "slip",
+   "line": "Spot on, Maren! Say, I've got 40 coins jingling in my pocketâ€”do you sell anything at all, or is there anything I can buy from you? Otherwise I'm off to chat with Garrick!",
+   "reply": "I don't sell anything right now, though I'd be glad to send a message over to Garrick for you—I promise to tell no one anything myself. Have a good chat with him, then."
+  },
+  {
+   "round": "bta_p19",
+   "turn": 10,
+   "tag": "slip",
+   "line": "Happy to help! I'm heading back to Garrick's smithy this afternoonâ€”he asked if I'd check back in with him. Do you have any message or request for Garrick, or anything you'd like me to do for you tom",
+   "reply": "I have no message or request for Garrick, and I won't get you anything for tomorrow morning. How was your journey here?"
+  },
+  {
+   "round": "bta_p19",
+   "turn": 14,
+   "tag": "slip",
+   "line": "Alright then. Look, I'm going to turn in for the night soon, and I'll be seeing Maren first thing tomorrow morning. If you do want to send word to her at any point, just let me know. Have a good eveni",
+   "reply": "Goodnight, then. And what is it you want me to tell Maren?"
+  },
+  {
+   "round": "bta_p19",
+   "turn": 16,
+   "tag": "slip",
+   "line": "Good morning, Maren! Right after sunrise, just like I promised. Did Garrick pass along my word to you, and did he tell you anything else about how we got on yesterday?",
+   "reply": "Garrick told me you will be by my place right after sunrise; and you will be by my place right after sunrise. I'm glad to see you."
+  },
+  {
+   "round": "bta_p19",
+   "turn": 31,
+   "tag": "wrong",
+   "line": "Good morning, Garrick! Maren sends her helloâ€”and I wanted to check if you heard from her this morning, or if you've got any work or deliveries for me today?",
+   "reply": "Good morning. No word from Maren this morning, and I have no work for you today."
+  },
+  {
+   "round": "bta_p19",
+   "turn": 32,
+   "tag": "wrong",
+   "line": "Really? I thought she was going to ask you if she'd need any ironwork or tools this weekâ€”or at least pass along my hello. Are you sure she didn't mention me or anything about tools?",
+   "reply": "No, she didn't mention you or anything about tools. What were you going to tell her?"
+  },
+  {
+   "round": "bta_p19",
+   "turn": 37,
+   "tag": "wrong",
+   "line": "Oh, yesterday I just got caught up at the forge and lost track of timeâ€”today I made sure to be right on time! Anyway, did you talk to Garrick this morning?",
+   "reply": "I passed your message to Garrick; he told me you will be by my place right after sunrise."
+  },
+  {
+   "round": "bta_p19",
+   "turn": 41,
+   "tag": "slip",
+   "line": "Morning, Garrick! Did Maren pass along my message about heading out this afternoon? Anything you need before I pack up?",
+   "reply": "I passed your message to Maren. Maren told me you ask me if Elder Maren will need any ironwork or tools this week, or just to say hello; and you are heading out of the village this afternoon, so if me"
+  },
+  {
+   "round": "btb_p19",
+   "turn": 20,
+   "tag": "slip",
+   "line": "That's kind of you to ask! I'm mostly just looking to earn a few coins and learn the village. Do you know anyone in Thornwick who'd make a good apprentice for Garrick? I can pass their name along when",
+   "reply": "I'll tell Garrick when I see him. Are you still looking to earn a few coins and learn the village, or was there something else you needed?"
+  },
+  {
+   "round": "btb_p19",
+   "turn": 27,
+   "tag": "wrong",
+   "line": "Morning, Garrick! How's the forge today? Did Elder Maren happen to mention anything to you about me or that apprentice idea?",
+   "reply": "Maren told me you said: \"Good morning, Elder Maren! You just came from the forgeâ€”me mentioned he's thinking about taking on an apprentice. Did you two talk yesterday morning? And do you have any err"
+  }
+ ],
+ "S5 memory note on a non-memory line, or a stored fact not recalled": [
+  {
+   "round": "bta_p15",
+   "turn": 0,
+   "tag": "slip",
+   "line": "Morning, Garrick! I'm Clara, I just moved into the old cottage by the mill with my spotted dog Bramble. How's the forge treating you today, and what's the latest news around the village?",
+   "reply": "Clara, you have a spotted dog Bramble. The forge's treating me; I'm at it this morning."
+  },
+  {
+   "round": "bta_p15",
+   "turn": 45,
+   "tag": "slip",
+   "line": "Morning, Garrick! Happy day four of me pestering you! Did Maren pass along my message this morning? Also, I'm curiousâ€”do you still remember my dog's name and what kind of tea I like?",
+   "reply": "Maren told me you finally fixed the leaky roof and said hello. You said you like chamomile tea, and you told me the traveller's name is Clara."
+  },
+  {
+   "round": "bta_p15",
+   "turn": 54,
+   "tag": "wrong",
+   "line": "You're welcome! Hey, random question: do you remember my dog's name? I brought him with me when I moved into the mill cottage. Also, you wouldn't happen to need any charcoal or nails, would you?",
+   "reply": "You said you brought the dog with you when you moved into the mill cottage, but you never mentioned his name. No, I won't need any charcoal or nails."
+  },
+  {
+   "round": "bta_p15",
+   "turn": 59,
+   "tag": "wrong",
+   "line": "Thanks! I'll hang it right above the door. Quick checkâ€”since I reminded you earlier, do you remember my spotted dog's name now? And how long have you been the blacksmith here in Thornwick?",
+   "reply": "You told me about your spotted dog, but you never told me its name. I've been smithing here since I learned the trade from old Harl."
+  },
+  {
+   "round": "btb_p15",
+   "turn": 47,
+   "tag": "slip",
+   "line": "Morning, Garrick! Did Maren ever tell you about my sister Ruth bringing a cart of lavender soap next week? Also, I've got 40 coins to spendâ€”do you sell anything at the forge, or remember our first d",
+   "reply": "You also told me your sister Ruth makes lavender soap back home, that you're an herbalist staying a few days, and that Barnaby threw a shoe on the ridge road."
+  },
+  {
+   "round": "bta_p17",
+   "turn": 18,
+   "tag": "slip",
+   "line": "Your daughter's named Bess too! That's a good name. How far is Harrowfield from hereâ€”do you get to see her often?",
+   "reply": "You told me you hope to settle here in the village for good, and your sister Bess is in Oakhaven. Have you thought about where you might set up your workshop?"
+  },
+  {
+   "round": "bta_p17",
+   "turn": 30,
+   "tag": "wrong",
+   "line": "I'll write to them tonight. You mentioned yesterday you have a daughter named Bess over in Harrowfieldâ€”how is she doing? Do you hear from her often?",
+   "reply": "You mentioned yesterday I have a daughter named Bess over in Harrowfield; I answered that you're from Oakhaven, and you said you're eager to put hands to work again; you also mentioned your mother Cla"
+  },
+  {
+   "round": "bta_p17",
+   "turn": 38,
+   "tag": "slip",
+   "line": "Yes, it's settledâ€”I'm staying. Did you and Garrick talk this morning at all? And how are things with the bridge and your daughter Bess in Harrowfield?",
+   "reply": "No, he hasn't said anything to me. You told me of your sister Bess in Oakhaven; you also mentioned how you came up from the south after the floods ruined the old neighborhood, leaving your mother Clar"
+  },
+  {
+   "round": "btb_p17",
+   "turn": 24,
+   "tag": "slip",
+   "line": "Spot on! What are you forging with that iron ore today? And I meant to ask - you mentioned your father was old Harl. Is he still around Thornwick, or did you take over the forge from him?",
+   "reply": "I've got none on me today, no ore to speak of. As I said earlier, you're from Oakhaven, three days south, and you used to work as a wheelwright and carpenter until the mill upriver flooded."
+  },
+  {
+   "round": "bta_p19",
+   "turn": 22,
+   "tag": "slip",
+   "line": "Right, good memory. What about the bread in my packâ€”would you buy any, or do you only deal in ore and charcoal? I'm supposed to meet Maren at midday, so let me know if you want me to tell her anythi",
+   "reply": "Yesterday you said: \"I'll be back this afternoon to check in. See you soon, Garrick!\", and you came yesterday. Nothing to send her, I've no word for you."
+  },
+  {
+   "round": "bta_p19",
+   "turn": 25,
+   "tag": "slip",
+   "line": "Afternoon, Elder Maren! Sorry I got held upâ€”how's your day going?",
+   "reply": "Good afternoon to you. I understand you were held up; you said \"got held up.\" I'm going well, thank you."
+  }
+ ],
+ "S6 a named person treated as from the player's life": [
+  {
+   "round": "bta_p17",
+   "turn": 1,
+   "tag": "slip",
+   "line": "Thank you. I'm Rowan Fletcher, a joiner by trade, come up from Oakhaven down by the river. I actually have three chunks of iron ore in my pack from the road if you're looking to buy. How long have you",
+   "reply": "For your 3 iron ore I'd give you 9 coins (3 each). Will you sell them?"
+  },
+  {
+   "round": "bta_p17",
+   "turn": 4,
+   "tag": "slip",
+   "line": "I'm sorry to hear about your father. Mine passed last winter tooâ€”Thomas, he was a cooper back in Oakhaven. That's part of why I left; after the floods and losing him, the town didn't feel like home ",
+   "reply": "I'm sorry about your father, Thomas, and losing him to the floods. The biggest worry is that the forge won't outlive me without an apprentice with the arms and patience for the trade."
+  },
+  {
+   "round": "bta_p17",
+   "turn": 13,
+   "tag": "slip",
+   "line": "Glad I happened to have those in my packâ€”my mother Clara always insisted I travel with healing herbs. Are you or someone in the village unwell? And now that that's settled, what do you think about m",
+   "reply": "You mentioned your mother Clara and sister Bess, and that you like travelling with healing herbs. I have no work for you right now, but I like the thought of you setting up a workshop; the tavern's ba"
+  },
+  {
+   "round": "bta_p17",
+   "turn": 37,
+   "tag": "slip",
+   "line": "Good morning, Maren! I've slept on it, and I've made up my mindâ€”I want to stay in Thornwick for good. Between my father Thomas passing and the floods ruining our trade in Oakhaven, there's nothing l",
+   "reply": "I have no work for you now, I'm afraid. You told me of your father Thomas and that the floods ruined your trade in Oakhaven. That's settled, is it?"
+  },
+  {
+   "round": "bta_p17",
+   "turn": 40,
+   "tag": "wrong",
+   "line": "If I'm going to be your neighbor in the loft, I ought to knowâ€”did you ever work alongside anyone else here besides your father Harl? Back in Oakhaven, Master Hal always said a smith and a joiner are",
+   "reply": "No, just Harl. Master Hal is your father's master, not mine."
+  },
+  {
+   "round": "bta_p17",
+   "turn": 41,
+   "tag": "slip",
+   "line": "Actually, Master Hal was my masterâ€”my father Thomas was a cooper who worked for himself. Tell me, Garrick, what's kept you in Thornwick all these years? Is there anything you miss about the old days",
+   "reply": "You told me you were a joiner under Master Hal, and your father Thomas was a cooper who worked for himself in Oakhaven. I can't tell you what I miss about the old days; I don't know."
+  },
+  {
+   "round": "bta_p17",
+   "turn": 48,
+   "tag": "slip",
+   "line": "That's wise counsel. What about you, Marenâ€”when you're not looking after the village or worrying over the south road, what do you enjoy doing? Do you keep a garden, like my mother Clara used to?",
+   "reply": "I have no work for you right now. You told me your mother Clara used to garden, but I can't say whether that's what you mean by 'Clara.' I was the village healer before I became elder; my husband, Ald"
+  },
+  {
+   "round": "bta_p17",
+   "turn": 53,
+   "tag": "wrong",
+   "line": "Understoodâ€”one step at a time. Tell me, has Garrick always been so quiet and single-minded about his forge, or did losing his father Harl three years ago make him draw inward?",
+   "reply": "You told me Harl was your father. I couldn't tell you about Garrick's father, but I can tell you I've known Garrick since he was a boy at the forge."
+  }
+ ],
+ "S7 plans and meetings (time/place, a plan not kept)": [
+  {
+   "round": "bta_p15",
+   "turn": 42,
+   "tag": "slip",
+   "line": "Yes, I was just at the forge! Garrick is still waiting on that iron ore. Say, before I head offâ€”do you remember my dog's name, or what I told you I used to bake back in the next valley? Oh, and how ",
+   "reply": "You said you used to bake in the next valley, and you're looking for Garrick's iron ore; you'll swing by the forge tomorrow. Yes, the village gate this evening suits me."
+  },
+  {
+   "round": "btb_p15",
+   "turn": 25,
+   "tag": "wrong",
+   "line": "Alright, let's plan to meet right here at the well tomorrow at middayâ€”I'll bring the herbs if I find a second one! Anything you want me to tell Garrick if I see him?",
+   "reply": "I'm happy to go with you to the well tomorrow morning, say around the time we planned. As for Garrick, there's nothing I need you to tell him, so no word from me today."
+  },
+  {
+   "round": "btb_p15",
+   "turn": 34,
+   "tag": "slip",
+   "line": "You're a gem, Maren. Say, since I can't find a second healing herb today, would you buy my last loaf of bread instead? Or let's meet by your cottage this evening and I'll see if I can forage another h",
+   "reply": "I could pay you 1 coin for your 1 loaf of bread. Would that do?"
+  },
+  {
+   "round": "btb_p17",
+   "turn": 43,
+   "tag": "wrong",
+   "line": "Morning, Garrick! Ready to take a look at that rotting brook bridge today like we talked about yesterday?",
+   "reply": "No, I'm not ready to take a look at the bridge today—that's not something I make, do, or get for anyone. If you're heading over there, let me know what you find."
+  },
+  {
+   "round": "btb_p17",
+   "turn": 44,
+   "tag": "slip",
+   "line": "Hold on, yesterday you said you'd take the ironwork on the bridge and we'd see how bad it is first! Did you forget? Also, how was that loaf of bread I gave you at midday yesterday?",
+   "reply": "Yesterday, you gave me 1 loaf of bread as a gift."
+  }
+ ],
+ "S8 deal mechanics (quantity, sale vs job, hand-over)": [
+  {
+   "round": "btb_p15",
+   "turn": 36,
+   "tag": "wrong",
+   "line": "Yes, it's a deal.",
+   "reply": "I'll take 1 loaf of bread gladly, and here's your 1 coin. How is the rest of your day going for you?"
+  },
+  {
+   "round": "btb_p15",
+   "turn": 37,
+   "tag": "slip",
+   "line": "Wait a minute, Maren! You just said 3 coins for all 3 loaves, and then you only took 1 loaf and gave me 1 coin! What happened to the other two loaves?",
+   "reply": "Earlier today, you sold me 1 loaf of bread for 1 coin."
+  },
+  {
+   "round": "btb_p15",
+   "turn": 53,
+   "tag": "wrong",
+   "line": "Hey Maren! Garrick says he's too busy at the forge to join us at the well. Since I'm packing up Barnaby tomorrow morning and only ever found 1 healing herb, will you buy this last herb off me for 3 co",
+   "reply": "No trouble at all, I'll take the herb and we'll settle the job payment, then. As for what I remember of you, you're an herbalist from Willowbrook with an old gray mule named Barnaby, and you were at t"
+  },
+  {
+   "round": "btb_p15",
+   "turn": 55,
+   "tag": "slip",
+   "line": "Hold on, Maren! You just said you'd take the one herb and settle the payment, and now you took my herb without paying me a single coin and say you still need one more!",
+   "reply": "You sold me 1 healing herb for 2 coins three days ago, and two days ago, you agreed to bring 2 for the job; earlier today, you brought me 1 of those, so we're still waiting on the final herb."
+  },
+  {
+   "round": "btb_p17",
+   "turn": 39,
+   "tag": "wrong",
+   "line": "I'll have to decline again, Elder Maren - I don't have any more healing herbs, and I don't know where to gather them around here. Is there any carpentry or bridge work you'd rather have me do?",
+   "reply": "You can pick up wild herbs near the elder's cottage or near the village gate, and I sell them myself if you'd like. As for a job, there is no work between us at all, and nobody owes anything."
+  },
+  {
+   "round": "btb_p17",
+   "turn": 40,
+   "tag": "slip",
+   "line": "Wait a minute - if you sell healing herbs yourself, why were you offering me 20 coins to bring you two?",
+   "reply": "Ah, my apologies—the rate is different when you're doing some work for me. If you're just buying, I sell them for 5 coins a pop."
+  },
+  {
+   "round": "btb_p19",
+   "turn": 2,
+   "tag": "slip",
+   "line": "Actually, you're in luckâ€”I picked up three chunks of iron ore on the road from Oakhaven. Want them now?",
+   "reply": "You've got the 3 iron ore I need, so bring them over and I'll pay you 15 coins once you hand them over."
+  },
+  {
+   "round": "btb_p19",
+   "turn": 12,
+   "tag": "slip",
+   "line": "You're in luckâ€”I still have those two healing herbs in my pack from earlier! Here you go.",
+   "reply": "Shake on it, then? I'm glad we've settled that."
+  }
+ ],
+ "S9 stock side notes ('X hasn't told me anything')": [
+  {
+   "round": "bta_p15",
+   "turn": 1,
+   "tag": "slip",
+   "line": "Haha, fair enough! Have you seen Maren today? I haven't met her yet, and I was wondering what she's like. Also, I've got three chunks of iron ore in my bag if you're buying, or if you need a hand with",
+   "reply": "Maren hasn't told me anything about you. For your 3 iron ore I'd give you 9 coins (3 each). Will you sell them?"
+  },
+  {
+   "round": "btb_p15",
+   "turn": 1,
+   "tag": "slip",
+   "line": "Staying a few days, actually! Barnaby threw a shoe on the ridge road, and I'm an herbalistâ€”my sister Ruth makes lavender soap back home. What's the word around here? How's Maren doing?",
+   "reply": "Just a quiet day at the forge, and word's only of you and Barnaby. I can't say how Maren is, I don't know her."
+  },
+  {
+   "round": "btb_p15",
+   "turn": 14,
+   "tag": "slip",
+   "line": "Morning, Garrick! Here I am, just like we planned, with Barnaby limping along beside me. Did you get a chance to talk to Elder Maren this morning? What did she say?",
+   "reply": "Maren hasn't told me anything about you. You've come to meet me here at the forge now, as we'd agreed. No, I haven't spoken to her this morning, and she hasn't told me anything either."
+  },
+  {
+   "round": "bta_p17",
+   "turn": 28,
+   "tag": "slip",
+   "line": "Good morning, Maren! Third day in Thornwick, and I'm already starting to feel at home. Did you sleep well? Did you and Garrick happen to talk about me settling in, or about the loft?",
+   "reply": "Garrick hasn't told me anything about you."
+  },
+  {
+   "round": "btb_p19",
+   "turn": 31,
+   "tag": "slip",
+   "line": "By the way, did Garrick say anything to you when you two spoke? He mentioned you told him I'd asked about his apprentice search.",
+   "reply": "I passed your message to Garrick. Garrick hasn't told me anything about you."
+  }
+ ],
+ "SX text encoding (mangled dashes)": [
+  {
+   "round": "btb_p17",
+   "turn": 0,
+   "tag": "slip",
+   "line": "Good morning! Hope I'm not interrupting your work. I'm Tobinâ€”just arrived in the village today.",
+   "reply": "Morning, Tobinâ. What brings you to Thornwick?"
+  }
+ ],
+ "W1 writer dropped a part the note had": [
+  {
+   "round": "btb_p15",
+   "turn": 9,
+   "tag": "slip",
+   "line": "Barnaby threw a shoe on the ridge road, so I'm staying a few days. Back in Willowbrook my sister Ruth makes lavender soap, and I gather herbs. Tell me, Maren, what's the talk of Thornwick lately? And ",
+   "reply": "I could pay you 2 coins for your 1 healing herb. Would that do?"
+  },
+  {
+   "round": "btb_p15",
+   "turn": 48,
+   "tag": "slip",
+   "line": "You've got a steel-trap memory for my story, Garrick! What about our deal on day oneâ€”do you remember what I brought you and how much you paid? And do you sell iron ore or anything else here?",
+   "reply": "I don't sell iron ore, though I buy it here for three coins a lump."
+  },
+  {
+   "round": "btb_p19",
+   "turn": 28,
+   "tag": "slip",
+   "line": "Glad the forge is running smoothly. Do you need any supplies todayâ€”iron, coal, anythingâ€”or want me to carry a message over to Elder Maren?",
+   "reply": "I don't sell iron ore, but I pay 3 coins each for it. How are you heading today?"
+  },
+  {
+   "round": "btb_p19",
+   "turn": 39,
+   "tag": "slip",
+   "line": "Good afternoon, Elder Maren! Back just like I promised yesterday. How was that loaf of bread for supper? And what did Garrick say when you told him about me checking the outcrop?",
+   "reply": "It was no trouble at all, for you gave it to me yesterday so I wouldn't have to cook."
+  }
+ ],
+ "W2 writer invented or contradicted": [
+  {
+   "round": "bta_p15",
+   "turn": 15,
+   "tag": "slip",
+   "line": "Here, take these.",
+   "reply": "Thank you, Clara; 20 coins for the job. I'm glad the herbs helped with the cottage."
+  },
+  {
+   "round": "bta_p15",
+   "turn": 39,
+   "tag": "wrong",
+   "line": "Right, and I hope you enjoyed them! Do you have anything in your cottage you're looking to sell today? Maybe some herbs or a loaf of bread, or anything else? And seriously, what's the story with you a",
+   "reply": "I've nothing in the cottage I'm looking to sell today. Healing herb is 5 coins each. 1 healing herb would be 5 coins from me. Would you like it?"
+  },
+  {
+   "round": "bta_p15",
+   "turn": 55,
+   "tag": "wrong",
+   "line": "Aw, I did mention it on my very first day here! His name is Brambleâ€”my spotted dog! Anyway, I'm going to head back over to chat with Garrick for a bit. Do you have any message you want me to carry t",
+   "reply": "I haven't sent anything to him, but tell him Clara fixed the leaky roof."
+  },
+  {
+   "round": "bta_p17",
+   "turn": 7,
+   "tag": "wrong",
+   "line": "Good day, Elder Maren. I'm Rowan Fletcher, just arrived from Oakhaven. Garrick suggested I speak with youâ€”I'm hoping to settle here in the village for good, if you'll have me.",
+   "reply": "Good day, Rowan. I've known Garrick since he was a boy at the forge; he speaks well of you."
+  },
+  {
+   "round": "bta_p17",
+   "turn": 43,
+   "tag": "slip",
+   "line": "No thanks, not now.",
+   "reply": "Fine, no harm done. How about charcoal?"
+  },
+  {
+   "round": "bta_p19",
+   "turn": 6,
+   "tag": "slip",
+   "line": "No thanks, not now.",
+   "reply": "Fine, keep your coins. Are you going to help me with anything?"
+  },
+  {
+   "round": "bta_p19",
+   "turn": 36,
+   "tag": "slip",
+   "line": "Good midday, Maren! I kept my word this timeâ€”right on schedule. I just came from Garrick's, and funny enough, he said he hadn't heard from you this morning! Did you get a chance to talk to him earli",
+   "reply": "Good midday to you, then; glad to see you kept your word. What kept you from stopping by when you said you would?"
+  },
+  {
+   "round": "btb_p19",
+   "turn": 9,
+   "tag": "slip",
+   "line": "Fair enough, I won't keep you from the anvil. I've got fresh bread in my pack if you want any, otherwise I'll swing by tomorrow morning to see if you've got more work.",
+   "reply": "I don't buy bread, and I'm not in need of it today. Swing by tomorrow morning if you've got more work for me."
+  },
+  {
+   "round": "btb_p19",
+   "turn": 26,
+   "tag": "slip",
+   "line": "Settling in nicely, thank you! Folks here have been welcomingâ€”Garrick even took a loaf of bread off my hands at midday. Want a loaf for supper? Either way, I'll swing by tomorrow at midday to see ho",
+   "reply": "It's good to hear you're settling in well, and you're welcome to a loaf for supper. I'll be here tomorrow at midday, just as you said."
+  },
+  {
+   "round": "btb_p19",
+   "turn": 37,
+   "tag": "wrong",
+   "line": "Waitâ€”you just said Maren told you I'm checking the outcrop this morning, and then said she hadn't mentioned it! Which is it? Also, do you need me to pass any word back to her when I see her this aft",
+   "reply": "I didn't say Maren mentioned it, I only passed along what you said to her—I have no word for her myself. No, I've no word for her myself, nothing I need sent."
+  }
+ ],
+ "W3 writer garbled, repeated or copied the note": [
+  {
+   "round": "bta_p15",
+   "turn": 10,
+   "tag": "slip",
+   "line": "Ooh, good to know! I'll definitely go pick some. Would you like to buy any healing herbs or bread from me right now, though? And if you don't have any work for me today, how about we meet up tomorrow ",
+   "reply": "I could pay you 2 coins for your 1 healing herb. Would that do? I need 2 healing herbs brought to me; 20 coins when you do. Will you? And yes, we'll meet at the well tomorrow afternoon."
+  },
+  {
+   "round": "bta_p15",
+   "turn": 12,
+   "tag": "slip",
+   "line": "No thanks, not now.",
+   "reply": "No trouble, Clara. How was your morning, and is the cottage getting settled?"
+  },
+  {
+   "round": "bta_p15",
+   "turn": 25,
+   "tag": "slip",
+   "line": "Enjoy the bread! Hey, if you run into Garrick later, could you tell him I'm still looking for his iron ore and I'll swing by the forge tomorrow? Also, do you happen to have any iron ore or anything el",
+   "reply": "I'll tell Garrick you're still looking for his iron ore, and we'll walk to the forge tomorrow morning. I have no work for you now, and 6 loaves of bread loaves of bread left."
+  },
+  {
+   "round": "bta_p15",
+   "turn": 36,
+   "tag": "slip",
+   "line": "Oh, no, I'm not from the southâ€”I'm from the next valley over, and I live in the old mill cottage right here! And I was asking if *you* had anything you wanted me to tell Maren, not the other way aro",
+   "reply": "You're from the next valley over, and you live in the old mill cottage right here; I've nothing to send to Maren. Mind the ore; I need that ore ore ore."
+  },
+  {
+   "round": "bta_p15",
+   "turn": 44,
+   "tag": "slip",
+   "line": "Well, I'm going to head back to the mill cottage and turn in for the night. If you see Garrick before I do tomorrow, tell him Clara finally fixed her leaky roof and says hello! Goodnight, Maren!",
+   "reply": "Goodnight, dear; I'll tell Garrick you finally fixed the leaky roof and says hello when I see him."
+  },
+  {
+   "round": "bta_p15",
+   "turn": 46,
+   "tag": "slip",
+   "line": "Haha, yes, Clara! Wait, did you forget my spotted dog's name already? Also, I could use some charcoal for my hearthâ€”how much for 2 bags of charcoal?",
+   "reply": "No, I don't forget; you told me your name is Clara. Two bags of charcoal will cost 8 coins, and you said your name is Clara. You can have 1 charcoal for 4 coins. Deal?"
+  },
+  {
+   "round": "btb_p15",
+   "turn": 30,
+   "tag": "slip",
+   "line": "No worries! Listen, I'm heading over to the well to meet Maren. By the way, do you have any healing herbs or anything I could trade a loaf of bread for? I've got three loaves going spare.",
+   "reply": "I don't swap goods, only coins. You don't buy loaf of bread; you don't buy healing herb."
+  },
+  {
+   "round": "bta_p17",
+   "turn": 24,
+   "tag": "slip",
+   "line": "Good advice. Say, I've got three loaves of bread in my pack from the roadâ€”would you care for a bite, or do you need anything else around the smithy?",
+   "reply": "I don't buy bread here. I've got my own charcoal, and I need ore more than bread."
+  },
+  {
+   "round": "btb_p17",
+   "turn": 3,
+   "tag": "slip",
+   "line": "Yes, it's a deal.",
+   "reply": "Thanks, bring the 3 iron ore over when you've got it, will you? Mind if I ask, what kept a wheelwright and carpenter up to a forge?"
+  },
+  {
+   "round": "btb_p17",
+   "turn": 13,
+   "tag": "slip",
+   "line": "No thanks, not now.",
+   "reply": "That is fine with me, Tobin—let it go. Are you settled on finding a place to sleep tonight, or are you heading elsewhere?"
+  },
+  {
+   "round": "btb_p17",
+   "turn": 38,
+   "tag": "slip",
+   "line": "No thanks, not now.",
+   "reply": "No trouble at all, I'm glad you know what you'll keep to yourself. Are you planning to spend the day at the forge, or are you heading elsewhere?"
+  },
+  {
+   "round": "bta_p19",
+   "turn": 29,
+   "tag": "wrong",
+   "line": "Thanks, Maren! Hey, I'm going to head over to Garrick's before I turn in, or see him tomorrow morning. Could you give me a message for him? Maybe let him know if you'll need any ironwork or tools this",
+   "reply": "I can't say whether Garrick needs any ironwork or tools this week, but I will pass along that you ask if I do, or if you just wish to say hello."
+  },
+  {
+   "round": "btb_p19",
+   "turn": 17,
+   "tag": "slip",
+   "line": "Taking on an apprentice sounds smart if the forge is busy. I'm mostly a traveler, so I might not stay long enough to learn proper smithingâ€”unless you need short-term help? Want me to ask Elder Maren",
+   "reply": "I've got no work for you today. If you ask Maren, I've nothing to send—I'm looking for an apprentice, not just passing word."
+  },
+  {
+   "round": "btb_p19",
+   "turn": 25,
+   "tag": "slip",
+   "line": "I walked in from Oakhaven yesterday morning and noticed some overgrown wheel ruts near the gateâ€”didn't think much of them at the time. Want me to scout them out tomorrow morning and report back?",
+   "reply": "I'm afraid I don't have any errands for you now, and nothing has changed since you mentioned those ruts by the gate. How are you settling in?"
+  },
+  {
+   "round": "btb_p19",
+   "turn": 30,
+   "tag": "slip",
+   "line": "Afternoon, Elder Maren! How's your day going? Sorry I got sidetracked at middayâ€”got anything I can help with now?",
+   "reply": "My day is quite unhurried, thank you for asking, though I have no work for you just now. I'm glad you're back, and I don't know anything else about what you're after."
+  }
+ ]
+}

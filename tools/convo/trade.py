@@ -395,3 +395,148 @@ class TradeMixin:
             thing = nm or self.cat[obj["item"]]["name"]
             return self.trade(direction, "%d %s" % (qty or obj["qty"], thing), line, coins)
         return None
+
+    # ---- trade's stages in decide (DECIDE_STAGES) ----------------------------------------------------------------------
+    def d_quote_eclipse(self, c):
+        o = c.o
+        if o and not c.button and c.rt0 in ("buy", "sell", "price") and c.item_said and not self.names_offer(o, c.line):
+            o["eclipsed"] = True  # another thing asked about: a later "yep" answers that, not this quote
+        return None
+
+    def d_quote_numbers(self, c):
+        st, o, asked, line, button, item_said = self.st, c.o, c.asked, c.line, c.button, c.item_said
+        if o and o["type"] in ("buy", "sell") and asked is not None and not button and consents(line) \
+                and asked in (o["cost"], o["cost"] // max(1, o["qty"])) and item_said in (None, o["item"]):
+            st["offer"] = None  # "deal, 2 coins" to the 2-coin sale on the table: the yes, in its own numbers
+            return self.trade_done(o)
+        if o and o["type"] in ("buy", "sell") and not o.get("eclipsed") and not button and asked is not None \
+                and asked not in (o["cost"], o["cost"] // max(1, o["qty"])) and item_said in (None, o["item"]):
+            # "two coins?! give me 6": a counter to the deal on the table; the game's price stands, the deal stays open
+            o["idle"] = 0
+            terms = (self.items_text({o["item"]: o["qty"]}), self.price_text(o))
+            # the same whole clause as the offer, the right way round ("I'm selling one iron ore" when buying it)
+            self.say_fact("My price is %s for %s. Do we have a deal?" % (terms[1], terms[0]), TERMS=self.offer_terms(o))
+            return ("they want %d coins instead, for the deal on the table (you offered %s). Your price stands: say it "
+                    "plainly in your own manner (it is your usual price, the same for anyone) and ask if they'll take it; nothing has "
+                    "changed hands%s" % (asked, o["text"], self.job_rate(o["item"]) if o["type"] == "sell" else ""))
+        return None
+
+    def d_swap(self, c):
+        line, button, rt0 = c.line, c.button, c.rt0
+        things = self.v.world.items_named(line)
+        if len(things) >= 2 and not button and rt0 in ("give", "sell", "buy", "price", "none") and self.goods_for_goods(line, things) \
+                and not TYPED_TRADE:
+            return self.menu_pointer("trade")  # a swap is trade talk too: the menu (owner, 12-03)
+        if len(things) >= 2 and not button and rt0 in ("give", "sell", "buy", "price", "none") and self.goods_for_goods(line, things):
+            # goods for goods: not done; each thing gets the one price that fits it, from the game: what is theirs
+            # ("my bread", "give you my ore") what you'd pay; what they want, what you sell it for (round 11: given
+            # both of the herb's prices, the model said the wrong one)
+            low = norm(line)
+            theirs = {i for i in things if any(re.search(r"\b(?:my|give (?:you|u))\s+(?:\w+\s+){0,3}?%s\b|\bof my %s\b" % (re.escape(a), re.escape(a)), low)
+                                               for a in [self.cat[i]["name"]] + self.cat[i].get("aliases", []))}
+            parts = []
+            for i in things:
+                nm_ = self.cat[i]["name"]
+                if i in theirs or (not theirs and i not in self.sells):
+                    parts.append("for %s you'd pay %d coins each" % (nm_, self.pay_price(i)) if i in self.buys else "you don't buy %s" % nm_)
+                else:
+                    parts.append("%s costs %d coins each" % (nm_, self.price(i)) if i in self.sells else "you don't sell %s" % nm_)
+            terms = "; ".join(parts)
+            self.say_fact("I don't swap goods, only coins. %s." % (terms[0].upper() + terms[1:]), WARES=terms)
+            return ("they offer to swap %s; you don't swap goods, only sell for coins and buy for coins. The prices: %s. "
+                    "Nothing changes hands" % (" and ".join(self.cat[i]["name"] for i in things), terms))
+        return None
+
+    def d_priced_offer(self, c):
+        st, o, asked, line, u, item_said = self.st, c.o, c.asked, c.line, c.u, c.item_said
+        open_deal = bool(o and o["type"] in ("buy", "sell") and not o.get("eclipsed"))
+        if c.rt0 in ("give", "sell") and asked is not None and not c.button and not (open_deal and item_said in (None, o["item"])):
+            # "got 3 right here. 18 coins": a price named is an offer to sell, never a gift
+            item, qty = self.find_item(u["request"]["content"], line)
+            if item and item in self.job_items():
+                t = self.task((st["job"] or {}).get("id") if st["job"] and st["job"]["status"] == "accepted" else self.pending_job()["id"])
+                pay = t["reward"].get("coin", 0)
+                if asked != pay:
+                    return ("they want %d coins for your job's %s instead of the %d you pay. The pay is %d: say so plainly; "
+                            "they can still do it. Nothing has changed hands" % (asked, self.items_text(t["requires"]), pay, pay))
+                return self.give(item)  # the job's things, not a quote on the table for something else
+            if item:
+                return self.trade("sell", self.v.world.item_names[item] if not qty else "%d %s" % (qty, self.v.world.item_names[item]), line, asked)
+        return None
+
+    def d_hand_sale(self, c):
+        o, asked = c.o, c.asked
+        if c.handing and c.item_said and not c.button:
+            if o and o["type"] == "sell" and o["item"] == c.item_said and (asked is None or asked in (o["cost"], o["cost"] // max(1, o["qty"]))):
+                return self.give()  # "here's the two lumps" after agreeing a price: the sale
+        return None
+
+    def d_quote_agrees(self, c):
+        o, line, button, item_said, asked, u = c.o, c.line, c.button, c.item_said, c.asked, c.u
+        named = item_said or re.search(r"\b(\d+|one|two|three|four|five|six)\b", line.lower())
+        if o and o["type"] in ("buy", "sell") and c.rt0 in ("buy", "sell") and named and not button and not self.names_offer(o, line):
+            c.agrees = "none"  # "I'll take two" after a quote for five: a new ask, quoted again ("yeah deal" is a yes)
+        if o and o.get("eclipsed") and c.agrees != "none" and not button and not self.names_offer(o, line):
+            c.agrees = "none"  # "yep thats right" to the villager's last question, not to the ore sale three lines back
+        if o and c.agrees != "none" and not button and o["type"] in ("buy", "sell") and asked is not None \
+                and asked not in (o["cost"], o["cost"] // max(1, o["qty"])):
+            c.agrees = "none"  # "ok deal, 1 pair for 8 coins" while charcoal at 4 was on the table: a new ask (a counter, quoted again)
+        if o and c.agrees == "yes" and not button and not consents(line):
+            c.agrees = "none"  # "two coins?! fine..." or "wait, EACH?": talk about the deal, not a yes; the terms are said again
+            if o["type"] in ("buy", "sell") and (u["request"]["type"] not in ("buy", "sell", "price") or item_said is None or self.names_offer(o, line)):
+                self.say_fact("It's %s for %s, no other price. Do we have a deal?" % (self.items_text({o["item"]: o["qty"]}), self.price_text(o)),
+                              THING=self.items_text({o["item"]: o["qty"]}), PRICE=self.price_text(o))
+                return ("they're talking about the deal on the table, but haven't plainly agreed to it: you offered %s, and "
+                        "nothing has changed hands yet. Say the terms plainly and ask if they agree" % o["text"])
+        if o and c.agrees == "yes" and not button and o["type"] in ("buy", "sell") and item_said and item_said != o["item"]:
+            c.agrees = "none"  # "deal!! one herb for five" while bread was quoted: a new ask for the herb
+        return None
+
+    def buy_answer(self, o, agrees):
+        """A plain yes or no to the quote on the table (d_offer_answer)."""
+        if agrees == "no":  # who keeps what, said: left out, it was "I'll keep the bread" of their bread
+            self.declined = o
+            nm_ = self.cat[o["item"]]["name"]
+            keep = ("they keep their coins, and you keep your %s" % nm_) if o["type"] == "buy" else \
+                ("they keep their %s, and you keep your coins" % nm_)
+            return "they don't want the deal after all: fine; nothing changes hands (%s)" % keep
+        return self.trade_done(o)
+
+    sell_answer = buy_answer
+
+    def d_trade_request(self, c):
+        st, o, line, button, item_said = self.st, c.o, c.line, c.button, c.item_said
+        r, rt = c.r, c.rt
+        if rt in ("buy", "sell", "price", "give") and o and o["type"] in ("buy", "sell") and not o.get("eclipsed") and not button \
+                and item_said is None and (c.asked is not None or not re.search(r"\b(?:\d+|one|two|three|four|five|six)\b", line.lower())) \
+                and re.search(r"\b(?:deal|price|coins?|buy|sell|take|it|that|those|them|offer|cost|each|pay|worth|cheaper)\b", line.lower()):
+            # "wait, 2 coins EACH?" with the deal on the table and no new thing or count: about that deal, said again as it is
+            terms = (self.items_text({o["item"]: o["qty"]}), self.price_text(o))
+            self.say_fact("It's %s for %s. Do we have a deal?" % (terms[0], terms[1]), THING=terms[0], PRICE=terms[1])
+            return ("they ask about the deal on the table: you offered %s. Say the terms plainly and ask if they agree; "
+                    "nothing has changed hands" % o["text"])
+        if rt in ("buy", "sell") and consents(line) and not QUESTION.search(line):
+            # "yes, I'll take the bundle of nails for two coins!": the game's own price, and a plain yes: quoted and
+            # agreed in one line, so done (it had quoted it back and asked again)
+            note = self.trade(rt, r["content"], line, self.asked_price(line))
+            o2 = st["offer"]
+            said = self.asked_price(line)
+            if o2 and o2["type"] in ("buy", "sell") and said is not None and said in (o2["cost"], o2["cost"] // max(1, o2["qty"])):
+                st["offer"] = None
+                del self.facts[:]
+                return self.trade_done(o2)
+            return note
+        # "do you buy iron ore too?", a thing named and asked whether they buy it: a price question whatever the model
+        # read (it came back as nothing to decide, and the reply made up "I buy iron ore near the village gate")
+        if rt == "none" and self.buy_ask(line) and item_said and not button:
+            c.rt, c.r = "price", dict(r, type="price", content=self.v.world.item_names[item_said])
+        # a thing named with a price ("ok, 1 charcoal for 4 coins") is a deal, its way set by who has what (the trade
+        # rules), whatever the model read (it came back as nothing, and the sale was never set up: feel_blind3)
+        if c.rt == "none" and item_said and self.asked_price(line) is not None and not button:
+            c.rt, c.r = "price", dict(c.r, type="price", content=line)
+        return None
+
+    def d_trade(self, c):
+        if c.rt in ("buy", "sell", "price"):
+            return self.trade(c.rt, c.r["content"], c.line, self.asked_price(c.line))
+        return None

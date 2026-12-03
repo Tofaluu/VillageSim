@@ -221,3 +221,12 @@ class ReadingMixin:
             if len(words(sent)) >= 2 and self.ASK.search(sent):
                 pieces.append(sent)
         return pieces[:4]
+
+    @staticmethod
+    def buy_ask(line):
+        """Asking whether or how they buy a thing ("do you buy iron ore too, one at a time?", "what would you pay for
+        one?"): a question about trade, not the job's things offered (the job-rate question had become "Aye. Hand them
+        over now.")."""
+        return QUESTION.search(line) and re.search(
+            r"\b(?:do|would|will|could|can) (?:you|u|ya) (?:also )?(?:buy|take|pay)\b|\bwhat (?:do|would|will) (?:you|u|ya) (?:pay|give)\b|"
+            r"\bhow much (?:do|would|will) (?:you|u|ya) (?:pay|give)\b|\bone at a time\b|\bsingly\b", line.lower())

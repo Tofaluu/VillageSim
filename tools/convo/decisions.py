@@ -2,229 +2,75 @@
 from convo.common import *  # noqa: F401,F403
 
 
+class Turn:
+    """The facts of one line as decide() reads it, shared by its stages."""
+
+    def __init__(self, **kw):
+        self.__dict__.update(kw)
+
+
 class DecisionsMixin:
     # ------------------------------------------------------------ 2. decide: code, from what was understood
     def decide(self, u, line, button=None):
-        """Returns the note for the reply ('what just happened'), or ''. Every game change happens here."""
-        day, mem, st, inv = self.v.day, self.mem, self.st, self.v.inv
-        o = st["offer"]
-        rt0 = u["request"]["type"]
+        """Returns the note for the reply ('what just happened'), or ''. Every game change happens here. The routing is
+        an ordered list of stages (DECIDE_STAGES, set where the parts are put together: chat_proto.Villager); each part
+        brings its own (trade's, the jobs'), and each stage returns the note or None to pass the line on. What no stage
+        takes is talk (decide_talk)."""
+        c = Turn(u=u, line=line, button=button, rt0=u["request"]["type"], o=self.st["offer"], item_said=None, asked=None,
+                 handing=False, agrees="none", r=u["request"], rt=u["request"]["type"])
+        for name in self.DECIDE_STAGES:
+            n = getattr(self, "d_" + name)(c)
+            if n is not None:
+                return n
+        return self.decide_talk(u, line, c.r, c.rt, c.item_said)
+
+    # ---- the core's stages ---------------------------------------------------------------------------------------------
+    def d_offer_upkeep(self, c):
+        o, u = c.o, c.u
         if o:  # an offer lapses after three lines about something else (asking about it keeps it open)
             o["idle"] = 0 if u["kind"] in ("question", "confused", "answer") or u["agrees"] != "none" else o.get("idle", 0) + 1
             if o["idle"] >= 3:
-                st["offer"] = o = None
-        item_said = self.v.world.item_in(line)[0]
-        if o and not button and (rt0 in ("pass_message", "keep_secret", "accompany", "other") or
-                                 (rt0 in ("buy", "sell", "price") and item_said and not self.names_offer(o, line))):
+                self.st["offer"] = c.o = o = None
+        c.item_said = self.v.world.item_in(c.line)[0]
+        if o and not c.button and c.rt0 in ("pass_message", "keep_secret", "accompany", "other"):
             o["eclipsed"] = True  # the talk moved on to another ask: a later "yep" answers that, not this offer
-        if o and o["type"] == "job" and not o.get("eclipsed") and rt0 in ("price", "buy", "sell") and not item_said and not button:
-            # "20 coins?" while a job is on offer: about the job's pay, not a trade
-            return ("they ask about the job you offered: bring you %s, and you pay %s; say it plainly and ask if they'll do it"
-                    % (o["want"], o["text"].rsplit(" for ", 1)[-1]))
-        j = st["job"]
-        if j and j["status"] == "accepted" and not button and re.search(r"\b(?:the pay|pay again|my pay|reward|wages?|get paid|what do i get|how much (?:do|will) (?:i|you) (?:get|pay))\b", line.lower()) \
-                and not self.v.world.item_in(line)[0]:
-            # "what's the pay again?" with a job agreed: the job's pay, not a price
-            t = self.task(j["id"])
-            pay = t["reward"].get("coin", 0)
-            self.say_fact("It's %d coins when you've brought %s." % (pay, self.items_text(t["requires"])), PAY="%d coins" % pay, THING=self.items_text(t["requires"]))
-            return "they ask about the pay for the job they agreed to: %d coins, paid when they bring %s; say so" % (pay, self.items_text(t["requires"]))
-        # buttons, handovers and answers to an open offer come first
-        if button == "give":
-            return self.give()
-        asked = self.asked_price(line)
-        if not button and COMPLAINT.search(line) and mem.person()["episodes"] and rt0 not in ("work",):
-            return self.past_dealings(line)  # "you owe me 2 more", "give one loaf back": what really happened; nothing moves
-        if o and o["type"] in ("buy", "sell") and asked is not None and not button and consents(line) \
-                and asked in (o["cost"], o["cost"] // max(1, o["qty"])) and item_said in (None, o["item"]):
-            st["offer"] = None  # "deal, 2 coins" to the 2-coin sale on the table: the yes, in its own numbers
-            return self.trade_done(o)
-        if o and o["type"] in ("buy", "sell") and not o.get("eclipsed") and not button and asked is not None \
-                and asked not in (o["cost"], o["cost"] // max(1, o["qty"])) and item_said in (None, o["item"]):
-            # "two coins?! give me 6": a counter to the deal on the table; the game's price stands, the deal stays open
-            o["idle"] = 0
-            terms = (self.items_text({o["item"]: o["qty"]}), self.price_text(o))
-            # the same whole clause as the offer, the right way round ("I'm selling one iron ore" when buying it)
-            self.say_fact("My price is %s for %s. Do we have a deal?" % (terms[1], terms[0]), TERMS=self.offer_terms(o))
-            return ("they want %d coins instead, for the deal on the table (you offered %s). Your price stands: say it "
-                    "plainly in your own manner (it is your usual price, the same for anyone) and ask if they'll take it; nothing has "
-                    "changed hands%s" % (asked, o["text"], self.job_rate(o["item"]) if o["type"] == "sell" else ""))
-        things = self.v.world.items_named(line)
-        if len(things) >= 2 and not button and rt0 in ("give", "sell", "buy", "price", "none") and self.goods_for_goods(line, things) \
-                and not TYPED_TRADE:
-            return self.menu_pointer("trade")  # a swap is trade talk too: the menu (owner, 12-03)
-        if len(things) >= 2 and not button and rt0 in ("give", "sell", "buy", "price", "none") and self.goods_for_goods(line, things):
-            # goods for goods: not done; each thing gets the one price that fits it, from the game: what is theirs
-            # ("my bread", "give you my ore") what you'd pay; what they want, what you sell it for (round 11: given
-            # both of the herb's prices, the model said the wrong one)
-            low = norm(line)
-            theirs = {i for i in things if any(re.search(r"\b(?:my|give (?:you|u))\s+(?:\w+\s+){0,3}?%s\b|\bof my %s\b" % (re.escape(a), re.escape(a)), low)
-                                               for a in [self.cat[i]["name"]] + self.cat[i].get("aliases", []))}
-            parts = []
-            for i in things:
-                nm_ = self.cat[i]["name"]
-                if i in theirs or (not theirs and i not in self.sells):
-                    parts.append("for %s you'd pay %d coins each" % (nm_, self.pay_price(i)) if i in self.buys else "you don't buy %s" % nm_)
-                else:
-                    parts.append("%s costs %d coins each" % (nm_, self.price(i)) if i in self.sells else "you don't sell %s" % nm_)
-            terms = "; ".join(parts)
-            self.say_fact("I don't swap goods, only coins. %s." % (terms[0].upper() + terms[1:]), WARES=terms)
-            return ("they offer to swap %s; you don't swap goods, only sell for coins and buy for coins. The prices: %s. "
-                    "Nothing changes hands" % (" and ".join(self.cat[i]["name"] for i in things), terms))
-        open_deal = bool(o and o["type"] in ("buy", "sell") and not o.get("eclipsed"))
-        if rt0 in ("give", "sell") and asked is not None and not button and not (open_deal and item_said in (None, o["item"])):
-            # "got 3 right here. 18 coins": a price named is an offer to sell, never a gift
-            item, qty = self.find_item(u["request"]["content"], line)
-            if item and item in self.job_items():
-                t = self.task((st["job"] or {}).get("id") if st["job"] and st["job"]["status"] == "accepted" else self.pending_job()["id"])
-                pay = t["reward"].get("coin", 0)
-                if asked != pay:
-                    return ("they want %d coins for your job's %s instead of the %d you pay. The pay is %d: say so plainly; "
-                            "they can still do it. Nothing has changed hands" % (asked, self.items_text(t["requires"]), pay, pay))
-                return self.give(item)  # the job's things, not a quote on the table for something else
-            if item:
-                return self.trade("sell", self.v.world.item_names[item] if not qty else "%d %s" % (qty, self.v.world.item_names[item]), line, asked)
-        handing = rt0 == "give" or (u["kind"] in ("statement", "answer", "request", "question") and self.tells(line, HANDOVER))  # "would you want them?" offers; it does not hand over
-        if handing and item_said and not button:
-            if o and o["type"] == "sell" and o["item"] == item_said and (asked is None or asked in (o["cost"], o["cost"] // max(1, o["qty"]))):
-                return self.give()  # "here's the two lumps" after agreeing a price: the sale
-            if item_said in self.job_items():
-                return self.give(item_said)  # "I brought those two herbs": the job's things, handed over
-        j_ = st["job"]
-        # asking whether or how they buy the thing ("do you buy iron ore too, one at a time?", "what would you pay for
-        # one?") is a question about trade, not the job's things offered: it goes to trade (the job-rate question had
-        # become "Aye. Hand them over now.")
-        buy_ask = QUESTION.search(line) and re.search(
-            r"\b(?:do|would|will|could|can) (?:you|u|ya) (?:also )?(?:buy|take|pay)\b|\bwhat (?:do|would|will) (?:you|u|ya) (?:pay|give)\b|"
-            r"\bhow much (?:do|would|will) (?:you|u|ya) (?:pay|give)\b|\bone at a time\b|\bsingly\b", line.lower())
-        # the job's things offered while the job is only on offer: that is taking the job ("I've got the two herbs you
-        # asked for, ready for those twenty coins?" had gone to trade, then paid at 2 a herb, round 16)
-        pj = self.pending_job()
-        if not button and pj and item_said and item_said in self.task(pj["id"])["requires"] \
-                and self.v.inv.get(item_said, 0) > 0 and not buy_ask \
-                and (rt0 in ("give", "none", "sell") or (consents(line) and not QUESTION.search(line))):
-            # a yes to the job with its things in hand ("I have two healing herbs on me. Twenty coins, yes, I'll do
-            # it") had been read as buying herbs, and quoted 10 coins for them (s2 p21)
-            st["job"] = j_ = {"id": pj["id"], "status": "accepted", "day": day}
-            mem.add_episode("agreed_job", "The traveller agreed to bring you %s." % pj["want"], day)
-            st["job_offer"] = None
-            if o and (o["type"] == "job" or o.get("item") == item_said):
-                st["offer"] = o = None
-            if not QUESTION.search(line) and not HANDOVER.search(line):
-                # taken, with its things in hand: that's the answer, not a trade after it (it went on to quote the herbs)
-                t = self.task(pj["id"])
-                return ("they said yes to your job and have %s on them: thank them and ask them to hand them over; you "
-                        "pay %d coins when they do (nothing has changed hands yet)" % (self.items_text(t["requires"]), t["reward"].get("coin", 0)))
-        job_said = j_ and j_["status"] == "accepted" and (
-            re.search(r"\b(?:you (?:asked|wanted|needed|need)(?: me)?(?: to bring)?(?: for)?|for (?:the|your) job|your job)\b", line.lower())
-            or str(self.task(j_["id"])["reward"].get("coin", -1)) in re.findall(r"\d+", digits(line.lower())))
-        if not button and QUESTION.search(line) and item_said in self.job_items() and j_ and j_["status"] == "accepted" \
-                and self.v.inv.get(item_said, 0) > 0 and (rt0 in ("give", "none", "sell") or job_said) and not (buy_ask and not job_said):
-            # "I've got the 2 herbs, want them now?": the job's things offered; yes, hand them over
-            t = self.task(j_["id"])
-            return ("they offer the things for your job (%s) now: say yes and ask them to hand them over; you pay %d "
-                    "coins when they do, no more (nothing has changed hands yet)" % (self.items_text(t["requires"]), t["reward"].get("coin", 0)))
-        if handing and not item_said and not button and HANDOVER.search(line):
-            # "sure, here they are" names nothing: it completes what is open between you, the sale on the table or the
-            # job they agreed to (it had gone out as a gift of one herb)
-            j_ = st["job"]
-            if (o and o["type"] in ("sell", "gift")) or (j_ and j_["status"] == "accepted" and any(self.v.inv.get(i, 0) for i in self.job_items())):
-                return self.give()
-        agrees = u["agrees"] if not button else {"accept": "yes", "decline": "no"}.get(button, "none")
-        dj = st.get("declined_offer")
-        if button == "accept" and dj and dj["day"] == day and len(self.history) - dj["at"] <= 6 \
-                and not (o and o["type"] in ("buy", "sell", "job")) and not (st["job"] and st["job"]["status"] == "accepted"):
-            # Accept pressed just after their words were read as a no to the job ("twenty coins for two little leaves?
-            # highway robbery, and I'm the one being robbed in my favour!": nsd_p20): the button is what they mean; the
-            # job is theirs, and the no is forgotten (it had refused every hand-over after)
-            st["declined_offer"] = None
-            eps = mem.person()["episodes"]
-            if eps and eps[-1]["type"] == "declined_job":
-                eps.pop()
-            st["job"] = {"id": dj["id"], "status": "accepted", "day": day}
-            mem.add_episode("agreed_job", "The traveller agreed to bring you %s." % dj["want"], day)
-            return ("they take your job after all (you had heard a no in their joke): you're glad; say plainly what to "
-                    "bring you (%s)" % dj["want"])
-        named = item_said or re.search(r"\b(\d+|one|two|three|four|five|six)\b", line.lower())
-        if o and o["type"] in ("buy", "sell") and rt0 in ("buy", "sell") and named and not button and not self.names_offer(o, line):
-            agrees = "none"  # "I'll take two" after a quote for five: a new ask, quoted again ("yeah deal" is a yes)
-        if o and o.get("eclipsed") and agrees != "none" and not button and not self.names_offer(o, line):
-            agrees = "none"  # "yep thats right" to the villager's last question, not to the ore sale three lines back
-        if o and agrees != "none" and not button and o["type"] in ("buy", "sell") and asked is not None \
-                and asked not in (o["cost"], o["cost"] // max(1, o["qty"])):
-            agrees = "none"  # "ok deal, 1 pair for 8 coins" while charcoal at 4 was on the table: a new ask (a counter, quoted again)
-        if o and agrees == "yes" and not button and not consents(line):
-            agrees = "none"  # "two coins?! fine..." or "wait, EACH?": talk about the deal, not a yes; the terms are said again
-            if o["type"] in ("buy", "sell") and (u["request"]["type"] not in ("buy", "sell", "price") or item_said is None or self.names_offer(o, line)):
-                self.say_fact("It's %s for %s, no other price. Do we have a deal?" % (self.items_text({o["item"]: o["qty"]}), self.price_text(o)),
-                              THING=self.items_text({o["item"]: o["qty"]}), PRICE=self.price_text(o))
-                return ("they're talking about the deal on the table, but haven't plainly agreed to it: you offered %s, and "
-                        "nothing has changed hands yet. Say the terms plainly and ask if they agree" % o["text"])
-        if o and agrees == "yes" and not button and o["type"] in ("buy", "sell") and item_said and item_said != o["item"]:
-            agrees = "none"  # "deal!! one herb for five" while bread was quoted: a new ask for the herb
-        if o and agrees in ("yes", "no") and o["type"] != "gift":  # a gift waits for the handover, not a yes
-            st["offer"] = None
-            if o["type"] == "job":
-                st["job_offer"] = None
-                if agrees == "yes":
-                    st["job"] = {"id": o["id"], "status": "accepted", "day": day}
-                    mem.add_episode("agreed_job", "The traveller agreed to bring you %s." % o["want"], day)
-                    return "they said yes to your job: thank them and say plainly what to bring you (%s)" % o["want"]
-                mem.add_episode("declined_job", "The traveller turned down your job (%s)." % o["want"], day)
-                st["declined_offer"] = {"id": o["id"], "want": o["want"], "day": day, "at": len(self.history)}
-                return ("they said no to your job: that is fine with you; let it go (don't ask again, and don't tell them "
-                        "to do it anyway)")
-            if o["type"] in ("buy", "sell"):
-                if agrees == "no":  # who keeps what, said: left out, it was "I'll keep the bread" of their bread
-                    self.declined = o
-                    nm_ = self.cat[o["item"]]["name"]
-                    keep = ("they keep their coins, and you keep your %s" % nm_) if o["type"] == "buy" else                         ("they keep their %s, and you keep your coins" % nm_)
-                    return "they don't want the deal after all: fine; nothing changes hands (%s)" % keep
-                return self.trade_done(o)
-        r = u["request"]
-        rt = r["type"]
-        if rt == "work":
-            return self.offer_job()
-        if rt in ("buy", "sell", "price", "give") and o and o["type"] in ("buy", "sell") and not o.get("eclipsed") and not button \
-                and item_said is None and (asked is not None or not re.search(r"\b(?:\d+|one|two|three|four|five|six)\b", line.lower())) \
-                and re.search(r"\b(?:deal|price|coins?|buy|sell|take|it|that|those|them|offer|cost|each|pay|worth|cheaper)\b", line.lower()):
-            # "wait, 2 coins EACH?" with the deal on the table and no new thing or count: about that deal, said again as it is
-            terms = (self.items_text({o["item"]: o["qty"]}), self.price_text(o))
-            self.say_fact("It's %s for %s. Do we have a deal?" % (terms[0], terms[1]), THING=terms[0], PRICE=terms[1])
-            return ("they ask about the deal on the table: you offered %s. Say the terms plainly and ask if they agree; "
-                    "nothing has changed hands" % o["text"])
-        if rt in ("buy", "sell") and consents(line) and not QUESTION.search(line):
-            # "yes, I'll take the bundle of nails for two coins!": the game's own price, and a plain yes: quoted and
-            # agreed in one line, so done (it had quoted it back and asked again)
-            note = self.trade(rt, r["content"], line, self.asked_price(line))
-            o2 = st["offer"]
-            said = self.asked_price(line)
-            if o2 and o2["type"] in ("buy", "sell") and said is not None and said in (o2["cost"], o2["cost"] // max(1, o2["qty"])):
-                st["offer"] = None
-                del self.facts[:]
-                return self.trade_done(o2)
-            return note
-        # "do you buy iron ore too?", a thing named and asked whether they buy it: a price question whatever the model
-        # read (it came back as nothing to decide, and the reply made up "I buy iron ore near the village gate")
-        if rt == "none" and buy_ask and item_said and not button:
-            rt, r = "price", dict(r, type="price", content=self.v.world.item_names[item_said])
-        # a thing named with a price ("ok, 1 charcoal for 4 coins") is a deal, its way set by who has what (the trade
-        # rules), whatever the model read (it came back as nothing, and the sale was never set up: feel_blind3)
-        if rt == "none" and item_said and self.asked_price(line) is not None and not button:
-            rt, r = "price", dict(r, type="price", content=line)
-        # "why fifteen for three in the job but three each otherwise?": the true why, from the game (B, owner 2026-11-29)
-        if not button and self.asks(line, r"\b(?:why|how come|what'?s the difference)\b") \
-                and re.search(r"\b(?:job|each|price|pay|coins?|\d+|one|two|three|four|five|ten|fifteen|twenty)\b", line.lower()):
-            for t in self.jobs:
-                for it in t["requires"]:
-                    why = self.job_rate(it)
-                    if why and (item_said in (None, it)):
-                        return "they ask why the prices differ" + why
-        if rt in ("buy", "sell", "price"):
-            return self.trade(rt, r["content"], line, self.asked_price(line))
-        if rt == "give" and (HANDOVER.search(line) or GIFT_SIGN.search(line)):
-            return self.typed_give(r["content"], line)
-        return self.decide_talk(u, line, r, rt, item_said)
+        return None
+
+    def d_read_price(self, c):
+        c.asked = self.asked_price(c.line)
+        return None
+
+    def d_complaint(self, c):
+        if not c.button and COMPLAINT.search(c.line) and self.mem.person()["episodes"] and c.rt0 not in ("work",):
+            return self.past_dealings(c.line)  # "you owe me 2 more", "give one loaf back": what really happened; nothing moves
+        return None
+
+    def d_read_handing(self, c):
+        u = c.u
+        c.handing = c.rt0 == "give" or (u["kind"] in ("statement", "answer", "request", "question") and self.tells(c.line, HANDOVER))  # "would you want them?" offers; it does not hand over
+        return None
+
+    def d_read_agrees(self, c):
+        c.agrees = c.u["agrees"] if not c.button else {"accept": "yes", "decline": "no"}.get(c.button, "none")
+        return None
+
+    def d_offer_answer(self, c):
+        """A plain yes or no to the offer on the table, answered by the offer's own part (<type>_answer)."""
+        o = c.o
+        if o and c.agrees in ("yes", "no") and o["type"] != "gift":  # a gift waits for the handover, not a yes
+            self.st["offer"] = None
+            ans = getattr(self, "%s_answer" % o["type"], None)
+            if ans:
+                return ans(o, c.agrees)
+        return None
+
+    def d_work(self, c):
+        return self.offer_job() if c.rt == "work" else None
+
+    def d_typed_give(self, c):
+        if c.rt == "give" and (HANDOVER.search(c.line) or GIFT_SIGN.search(c.line)):
+            return self.typed_give(c.r["content"], c.line)
+        return None
 
     def decide_acts(self, items, acts, u, line):
         """Each act the reading found (dialogue_state), decided by the game's own handlers, in the line's order; the

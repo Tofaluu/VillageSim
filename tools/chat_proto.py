@@ -32,6 +32,13 @@ STATE = os.path.join(ROOT, "Saved", "proto", "village.json")
 
 
 class Villager(ReadingMixin, RecordsMixin, TradeMixin, JobsMixin, MessagesMixin, DecisionsMixin, WritingMixin):
+    # the order decide() goes through (convo/decisions.py): the core's stages with each part's own in their places; a
+    # game without trade (the next game) leaves trade's out
+    DECIDE_STAGES = ("offer_upkeep", "quote_eclipse", "job_offer_pay", "job_pay", "give_button", "read_price", "complaint",
+                     "quote_numbers", "swap", "priced_offer", "read_handing", "hand_sale", "hand_job", "job_things",
+                     "read_agrees", "accept_after_decline", "quote_agrees", "offer_answer", "work", "trade_request",
+                     "why_prices", "trade", "typed_give")
+
     def __init__(self, vid, village):
         self.vid, self.v = vid, village
         w = village.world

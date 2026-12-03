@@ -347,3 +347,115 @@ class JobsMixin:
     def gift_act(self, does, obj, a, u, line, qty, item, nm, coins):
         """A yes to the gift on offer takes it (the hand-over)."""
         return self.give() if does == "yes" else None
+
+    # ---- the jobs' stages in decide (DECIDE_STAGES) --------------------------------------------------------------------
+    def d_job_offer_pay(self, c):
+        o = c.o
+        if o and o["type"] == "job" and not o.get("eclipsed") and c.rt0 in ("price", "buy", "sell") and not c.item_said and not c.button:
+            # "20 coins?" while a job is on offer: about the job's pay, not a trade
+            return ("they ask about the job you offered: bring you %s, and you pay %s; say it plainly and ask if they'll do it"
+                    % (o["want"], o["text"].rsplit(" for ", 1)[-1]))
+        return None
+
+    def d_job_pay(self, c):
+        j, line = self.st["job"], c.line
+        if j and j["status"] == "accepted" and not c.button and re.search(r"\b(?:the pay|pay again|my pay|reward|wages?|get paid|what do i get|how much (?:do|will) (?:i|you) (?:get|pay))\b", line.lower()) \
+                and not self.v.world.item_in(line)[0]:
+            # "what's the pay again?" with a job agreed: the job's pay, not a price
+            t = self.task(j["id"])
+            pay = t["reward"].get("coin", 0)
+            self.say_fact("It's %d coins when you've brought %s." % (pay, self.items_text(t["requires"])), PAY="%d coins" % pay, THING=self.items_text(t["requires"]))
+            return "they ask about the pay for the job they agreed to: %d coins, paid when they bring %s; say so" % (pay, self.items_text(t["requires"]))
+        return None
+
+    def d_give_button(self, c):
+        # buttons, handovers and answers to an open offer come first
+        return self.give() if c.button == "give" else None
+
+    def d_hand_job(self, c):
+        if c.handing and c.item_said and not c.button and c.item_said in self.job_items():
+            return self.give(c.item_said)  # "I brought those two herbs": the job's things, handed over
+        return None
+
+    def d_job_things(self, c):
+        st, mem, day, line, button, rt0, item_said = self.st, self.mem, self.v.day, c.line, c.button, c.rt0, c.item_said
+        o = c.o
+        j_ = st["job"]
+        buy_ask = self.buy_ask(line)
+        # the job's things offered while the job is only on offer: that is taking the job ("I've got the two herbs you
+        # asked for, ready for those twenty coins?" had gone to trade, then paid at 2 a herb, round 16)
+        pj = self.pending_job()
+        if not button and pj and item_said and item_said in self.task(pj["id"])["requires"] \
+                and self.v.inv.get(item_said, 0) > 0 and not buy_ask \
+                and (rt0 in ("give", "none", "sell") or (consents(line) and not QUESTION.search(line))):
+            # a yes to the job with its things in hand ("I have two healing herbs on me. Twenty coins, yes, I'll do
+            # it") had been read as buying herbs, and quoted 10 coins for them (s2 p21)
+            st["job"] = j_ = {"id": pj["id"], "status": "accepted", "day": day}
+            mem.add_episode("agreed_job", "The traveller agreed to bring you %s." % pj["want"], day)
+            st["job_offer"] = None
+            if o and (o["type"] == "job" or o.get("item") == item_said):
+                st["offer"] = c.o = o = None
+            if not QUESTION.search(line) and not HANDOVER.search(line):
+                # taken, with its things in hand: that's the answer, not a trade after it (it went on to quote the herbs)
+                t = self.task(pj["id"])
+                return ("they said yes to your job and have %s on them: thank them and ask them to hand them over; you "
+                        "pay %d coins when they do (nothing has changed hands yet)" % (self.items_text(t["requires"]), t["reward"].get("coin", 0)))
+        job_said = j_ and j_["status"] == "accepted" and (
+            re.search(r"\b(?:you (?:asked|wanted|needed|need)(?: me)?(?: to bring)?(?: for)?|for (?:the|your) job|your job)\b", line.lower())
+            or str(self.task(j_["id"])["reward"].get("coin", -1)) in re.findall(r"\d+", digits(line.lower())))
+        if not button and QUESTION.search(line) and item_said in self.job_items() and j_ and j_["status"] == "accepted" \
+                and self.v.inv.get(item_said, 0) > 0 and (rt0 in ("give", "none", "sell") or job_said) and not (buy_ask and not job_said):
+            # "I've got the 2 herbs, want them now?": the job's things offered; yes, hand them over
+            t = self.task(j_["id"])
+            return ("they offer the things for your job (%s) now: say yes and ask them to hand them over; you pay %d "
+                    "coins when they do, no more (nothing has changed hands yet)" % (self.items_text(t["requires"]), t["reward"].get("coin", 0)))
+        if c.handing and not item_said and not button and HANDOVER.search(line):
+            # "sure, here they are" names nothing: it completes what is open between you, the sale on the table or the
+            # job they agreed to (it had gone out as a gift of one herb)
+            j_ = st["job"]
+            if (o and o["type"] in ("sell", "gift")) or (j_ and j_["status"] == "accepted" and any(self.v.inv.get(i, 0) for i in self.job_items())):
+                return self.give()
+        return None
+
+    def d_accept_after_decline(self, c):
+        st, mem, day, o = self.st, self.mem, self.v.day, c.o
+        dj = st.get("declined_offer")
+        if c.button == "accept" and dj and dj["day"] == day and len(self.history) - dj["at"] <= 6 \
+                and not (o and o["type"] in ("buy", "sell", "job")) and not (st["job"] and st["job"]["status"] == "accepted"):
+            # Accept pressed just after their words were read as a no to the job ("twenty coins for two little leaves?
+            # highway robbery, and I'm the one being robbed in my favour!": nsd_p20): the button is what they mean; the
+            # job is theirs, and the no is forgotten (it had refused every hand-over after)
+            st["declined_offer"] = None
+            eps = mem.person()["episodes"]
+            if eps and eps[-1]["type"] == "declined_job":
+                eps.pop()
+            st["job"] = {"id": dj["id"], "status": "accepted", "day": day}
+            mem.add_episode("agreed_job", "The traveller agreed to bring you %s." % dj["want"], day)
+            return ("they take your job after all (you had heard a no in their joke): you're glad; say plainly what to "
+                    "bring you (%s)" % dj["want"])
+        return None
+
+    def job_answer(self, o, agrees):
+        """A plain yes or no to the job on offer (d_offer_answer)."""
+        st, mem, day = self.st, self.mem, self.v.day
+        st["job_offer"] = None
+        if agrees == "yes":
+            st["job"] = {"id": o["id"], "status": "accepted", "day": day}
+            mem.add_episode("agreed_job", "The traveller agreed to bring you %s." % o["want"], day)
+            return "they said yes to your job: thank them and say plainly what to bring you (%s)" % o["want"]
+        mem.add_episode("declined_job", "The traveller turned down your job (%s)." % o["want"], day)
+        st["declined_offer"] = {"id": o["id"], "want": o["want"], "day": day, "at": len(self.history)}
+        return ("they said no to your job: that is fine with you; let it go (don't ask again, and don't tell them "
+                "to do it anyway)")
+
+    def d_why_prices(self, c):
+        # "why fifteen for three in the job but three each otherwise?": the true why, from the game (B, owner 2026-11-29)
+        line = c.line
+        if not c.button and self.asks(line, r"\b(?:why|how come|what'?s the difference)\b") \
+                and re.search(r"\b(?:job|each|price|pay|coins?|\d+|one|two|three|four|five|ten|fifteen|twenty)\b", line.lower()):
+            for t in self.jobs:
+                for it in t["requires"]:
+                    why = self.job_rate(it)
+                    if why and (c.item_said in (None, it)):
+                        return "they ask why the prices differ" + why
+        return None

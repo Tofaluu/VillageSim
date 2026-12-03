@@ -97,69 +97,63 @@ class DecisionsMixin:
         return "; and also: ".join(notes)
 
     def act_note(self, a, rec, u, line):
-        st, mem, day, w = self.st, self.mem, self.v.day, self.v.world
+        """The note for one act the reading found (decide_acts): an ordered list of stages (ACT_STAGES, set where the
+        parts are put together), each part's own; a stage returns the note or None to pass the act on."""
+        w = self.v.world
         kind, obj = rec if rec else (None, None)
-        does = a["does"]
         item = w.item_in(a.get("thing") or "")[0] or w.item_in(line)[0]
         nm = self.cat[item]["name"] if item else ""
         qty = a.get("qty")
-        content = ("%d %s" % (qty, nm) if qty else nm) if item else (a.get("thing") or "")
-        coins = a.get("coins")
-        none_r = {"type": "none", "target": "", "content": ""}
-        low = line.lower()
-        r0 = u["request"]
+        c = Turn(a=a, rec=rec, u=u, line=line, kind=kind, obj=obj, does=a["does"], item=item, nm=nm, qty=qty,
+                 content=("%d %s" % (qty, nm) if qty else nm) if item else (a.get("thing") or ""), coins=a.get("coins"),
+                 none_r={"type": "none", "target": "", "content": ""}, low=line.lower(), r0=u["request"])
+        for name in self.ACT_STAGES:
+            n = getattr(self, "a_" + name)(c)
+            if n is not None:
+                return n
+        return self.decide_talk(u, line, c.none_r, "none", item)
+
+    # ---- the core's stages for an act ----------------------------------------------------------------------------------
+    def a_unread(self, c):
         # what the reading has no act for, the step-1 reading still decides: a secret, a part to play, word carried from
         # the other villager (whole suite with the reader on, 11-30: these went noteless)
+        r0, u, line, a = c.r0, c.u, c.line, c.a
         if r0["type"] in ("keep_secret", "other") or u.get("carried_from") or SECRET_SIGN.search(line):
-            if does in ("talk", "new", "ask_past") and not (does == "new" and a.get("kind") in ("buy", "sell", "work", "gift")):
-                return self.decide_talk(u, line, r0, r0["type"], item)
-        if re.search(r"\b(?:borrow|lend|loan)\b", low) and re.search(r"\bcoins?|money|gold\b", low) and does in ("new", "talk", "ask"):
+            if c.does in ("talk", "new", "ask_past") and not (c.does == "new" and a.get("kind") in ("buy", "sell", "work", "gift")):
+                return self.decide_talk(u, line, r0, r0["type"], c.item)
+        return None
+
+    def a_borrow(self, c):
+        low = c.low
+        if re.search(r"\b(?:borrow|lend|loan)\b", low) and re.search(r"\bcoins?|money|gold\b", low) and c.does in ("new", "talk", "ask"):
             # "Can I borrow 10 coins until tomorrow?": the game has no lending (nsc_p20: read as a walk, then as a message)
             return "they ask to borrow coins: you don't lend money; say no in your own way; nothing changes hands"
+        return None
+
+    def a_where_found(self, c):
         # where a thing is found: the thing named, else the job's or the quote's thing the line points to ("them")
-        src = item
-        if not src and re.search(r"\b(?:them|it|those|these|they)\b", low):
+        rec = c.rec
+        src = c.item
+        if not src and re.search(r"\b(?:them|it|those|these|they)\b", c.low):
             if rec and rec[0] in ("job_offer", "job"):
                 src = next(iter(self.task(rec[1]["id"])["requires"]), None)
             elif rec and rec[0] == "quote":
                 src = rec[1].get("item")
             else:
                 src = next(iter(self.job_items()), None)
-        wn = self.where_to_get(src, line)
-        if wn:
-            return wn
-        # "why fifteen in the job but three each otherwise?": the true why, whether or not the job is open (the old
-        # routing answered it from the jobs; read as talk, the villager said "I did not say fifteen")
-        if self.asks(line, r"\b(?:why|how come|what'?s the difference)\b") \
-                and re.search(r"\b(?:job|each|price|pay|coins?|\d+|fifteen|twenty|three|five)\b", low):
-            for t in self.jobs:
-                for it in t["requires"]:
-                    why = self.job_rate(it)
-                    if why and item in (None, it):
-                        return "they ask why the prices differ" + why
-        # goods for goods, and buying their own thing back, by the game's own rules (they read the direction from who
-        # has what: "buy this charcoal back?" is them selling; "my ore and 5 coins for the dagger" is a swap)
-        things = w.items_named(line)
-        if does in ("new", "counter", "cancel") and len(things) >= 2 and self.goods_for_goods(line, things):
-            return self.decide(u, line)
-        if does in ("new", "cancel") and re.search(r"\bbuy (?:this|these|that|those|it|them|my)\b[^.?!]{0,25}\bback\b|\bbuy back\b", low) and item:
-            return self.trade("sell", content, line, coins)
-        # a sale of exactly what an open job asks for, with the job's pay or a plain yes, is the job taken ("fifteen
-        # coins then, deal" with the ore job open had been read as selling the ore at 3 each)
-        pj = self.pending_job()
-        if does == "new" and a.get("kind") == "sell" and pj and item in self.task(pj["id"])["requires"]:
-            pay = self.task(pj["id"])["reward"].get("coin", 0)
-            if (coins == pay or str(pay) in re.findall(r"\d+", digits(low))) or consents(line):
-                return self.act_note(dict(a, does="yes", item=None), ("job_offer", pj), u, line)
+        return self.where_to_get(src, c.line) or None
+
+    def a_open_item(self, c):
         # what was done to an open item is answered by that item's own part (<kind>_act: trade's quote, the job and
-        # its offer, a gift); None lets the general handling below go on (phase 2 of the split, 12-03)
-        act = getattr(self, "%s_act" % kind, None) if kind else None
-        if act:
-            n = act(does, obj, a, u, line, qty, item, nm, coins)
-            if n is not None:
-                return n
-        if does == "hand_over":
-            return self.give(item if item in self.job_items() else None)
+        # its offer, a gift); None lets the general handling go on
+        act = getattr(self, "%s_act" % c.kind, None) if c.kind else None
+        return act(c.does, c.obj, c.a, c.u, c.line, c.qty, c.item, c.nm, c.coins) if act else None
+
+    def a_hand_over(self, c):
+        return self.give(c.item if c.item in self.job_items() else None) if c.does == "hand_over" else None
+
+    def a_cancel(self, c):
+        does, kind, obj, low, u, line, item = c.does, c.kind, c.obj, c.low, c.u, c.line, c.item
         if does == "cancel" and kind in ("message_out", "plan"):
             # a cancel aimed at a message or a plan is no deal undone: "no, tell him my name's thomas" says again what to
             # tell (feel_cases: read as a cancel, it got 'there are no deals between us'); only a real take-back drops it
@@ -169,91 +163,35 @@ class DecisionsMixin:
                         % ("the message for %s" % obj["to_whom"] if kind == "message_out" else "the plan",
                            "pass it on" if kind == "message_out" else "go"))
             if kind == "message_out":
+                r0 = c.r0
                 r = r0 if r0["type"] == "pass_message" else {"type": "pass_message", "target": obj["to_whom"], "content": ""}
                 return self.decide_talk(u, line, r, "pass_message", item)
-            return self.decide_talk(u, line, none_r, "none", item)
+            return self.decide_talk(u, line, c.none_r, "none", item)
         if does == "cancel" and not (item or re.search(r"\b(?:back|refund|return|undo|trades?|traded|bought|buy|sold|sell|"
                                                        r"paid|pay|deals?|coins?|money|gave|give)\b", low)):
             # a take-back with nothing open and no exchange in it is talk ("No, I promised I'd come tomorrow morning,
             # and here I am" had the deals recited as if undone, tcb_p19)
-            return self.decide_talk(u, line, none_r, "none", item)
+            return self.decide_talk(u, line, c.none_r, "none", item)
         if does == "cancel":
             return self.past_dealings(line) + ("; a deal done stays done (you don't take things back or give coins back): "
                                                "say so kindly, and say plainly what really happened")
-        if does == "new":
-            k = a.get("kind")
-            if k in ("buy", "sell"):
-                if k == "sell":
-                    # the reading takes offers of a thing for a sale ("i got 3 bread, want one? free", "u want some
-                    # bread tho? take one"), and the price was quoted (nsa_p18, nsa_p20, nsb_p20: 7 lines). The sentence
-                    # with the thing decides: free is a gift; "u got bread?" asks what you have; only telling what
-                    # they carry ("I have iron ore in my bag") offers nothing
-                    thing_w = [w_ for w_ in words(a.get("thing") or nm or "") if len(w_) > 2]
-                    sents = re.findall(r"[^.!?]+[.!?]*", line)
-                    sent = next((s_ for s_ in sents if thing_w and set(thing_w) & set(words(s_))), line)
-                    if FREE_SIGN.search(line) and not re.search(r"\b(?:coins?|price|pay)\b", sent, re.I):
-                        return self.typed_give(content, line)
-                    if w.person_in(sent, exclude=self.vid) and re.search(r"\b(?:gave|paid|bought|sold|traded|got)\b", sent, re.I) \
-                            and not QUESTION.search(sent):
-                        # an exchange with someone else, told ("Maren gave me 20 coins for two healing herbs"): news,
-                        # not an offer to you (it was quoted as 'you don't buy healing herbs', feel_sonnet1)
-                        return self.decide_talk(u, line, none_r, "none", item)
-                    if QUESTION.search(sent) and re.search(r"\b(?:u|you|ya) (?:got|have|sell|selling)\b", sent, re.I):
-                        k = "buy"  # "k. u got bread?": they ask what you have
-                    elif not (QUESTION.search(sent) or SALE_SIGN.search(sent)):
-                        if item and any(item in t["requires"] for t in self.jobs):
-                            # "i got some healing herbs in my pack" to the one whose job wants them: the job, offered
-                            return self.offer_job()
-                        return self.decide_talk(u, line, none_r, "none", item)
-                if not item and not (a.get("thing") or "").strip():
-                    return "they want to %s something, but it isn't clear what: ask what" % k
-                # a thing not in the game goes through trade too, which says plainly you don't have it; a question
-                # about it is a price ask ("two herbs, what do you want for them?"), as the old routing read it
-                return self.trade("price" if QUESTION.search(line) and k == "buy" else k, content, line, coins)
-            if k == "work":
-                return self.offer_job()
-            if k == "gift" and not FREE_SIGN.search(line) and self.asked_price(line) is not None \
-                    and re.search(r"\bcoins?\b|\bprice\b|\bpay\b", low):
-                # a gift has no price: "I've got three in my bag already... Fifteen coins for it, yes?" read as a gift had
-                # taken the ore for nothing and every recall after told it so (nsf_p20: 6 wrong replies from it)
-                return self.act_note(dict(a, kind="sell", coins=a.get("coins") or self.asked_price(line)), rec, u, line)
-            if k == "gift":
-                return self.typed_give(content or u["request"].get("content", ""), line)
-            if k == "message" and u["request"]["type"] != "pass_message" and not re.search(
-                    r"\b(?:tell|told|pass|let (?:him|her|them|\w+) know|message|word|say to|send|carry|relay|mention|ask (?:him|her))\b", low):
-                return self.decide_talk(u, line, none_r, "none", item)  # no word to carry in it: no message
-            if k == "message":
-                r = u["request"] if u["request"]["type"] == "pass_message" else None
-                if not r:
-                    who = w.person_in(line, exclude=self.vid)
-                    r = {"type": "pass_message", "target": w.name(who) if who else "", "content": ""}
-                return self.decide_talk(u, line, r, "pass_message", item)
-            if k in ("buy", "sell") and self.own_promise(line) and not re.search(r"\b(?:coins?|price|pay|cost|how much|\d+)\b", low):
-                return self.own_promise(line)  # "ill bring u more herbs tmrw if u want them": no sale now (nsd_p18)
-            if k == "plan" and not self.proposes(line) and not self.meet_place(line):
-                # a meeting needs an ask to meet or go along, or a place: "Can I borrow 10 coins until tomorrow? I'll pay
-                # you back 12" had become a walk to the square (nsc_p20); their own plan, or just talk
-                return self.own_promise(line) or self.decide_talk(u, line, none_r, "none", item)
-            if k == "plan":
-                place = next((p_["names"][0] for p_ in self.v.life["places"].values() if p_.get("names")
-                              and any(n_ in line.lower() for n_ in p_["names"])), "here")
-                r = u["request"] if u["request"]["type"] == "accompany" else {"type": "accompany", "target": place, "content": ""}
-                return self.decide_talk(u, line, r, "accompany", item)
-        if does == "talk" and r0["type"] == "work" and re.search(r"\b(?:help|work|job|hand|chores?|tasks?|errands?)\b", low) \
-                and any(self.is_ask(s_) or re.search(r"\b(?:you|u|ya)\b", s_, re.I) for s_ in self.sentences(line)):
-            # (with an ask or offer to them in the line, "Do you need anything done? I work for cheese and coins": "He
-            # sent me over with a few errands" only told of their own errands and was offered the job, btd_p22)
-            # "if you need any help around the village let me know!": an offer to work, read as talk by the reader
-            # (feel_blind1126 'herbs handed over'); the step-1 reading had it right
-            return self.offer_job()
+        return None
+
+    def a_new(self, c):
+        """A new request, by its kind, answered by the part that owns it (new_<kind>: trade's buy and sell, the jobs'
+        work and gift, messages' message and plan)."""
+        if c.does != "new":
+            return None
+        handler = getattr(self, "new_%s" % c.a.get("kind"), None)
+        return handler(c) if handler else None
+
+    def a_past_deals(self, c):
         # "what have i bought from u so far": the deals, from the records (ghb_p18: no note, and the villager denied
         # the nails and charcoal sold the same day)
         # the deal words must be in a sentence that asks, about you and them: "Maren gave me 20 coins for two herbs. Do
         # you remember where I said I came from?" is no question about deals with you (feel_sonnet1, 'we've made no
         # deals'), and "Those nails you sold me worked wonders! Did Maren stop by?" asks nothing of the deals (bta_p15)
-        ask_ = self.asking_part(line)
-        asking = self.about_us(ask_) if ask_ else ""
-        deal_words = re.search(r"\b(?:bought|sold|buy|sell|paid|pay|traded|trade|purchases?|deals?|owe)\b", asking)
+        does, line, u = c.does, c.line, c.u
         past_deal = self.asks_past_deal(line)
         if does == "ask_past" and past_deal and not self.asks(line, ABOUT_ME):
             # a question about what passed between you is answered from the records, always ("who's holding the
@@ -263,7 +201,7 @@ class DecisionsMixin:
             return self.past_dealings(past_deal)  # what they ask of the deals, from the records
         if does == "ask_past" and past_deal and "deals" not in (u.get("recall") or []):
             u.setdefault("recall", []).append("deals")  # answered from the records in other_parts
-        return self.decide_talk(u, line, none_r, "none", item)
+        return None
 
     def decide_talk(self, u, line, r, rt, item_said):
         """The rest of a line's decision once no deal is in it: a message, a secret, a plan, a question about the past
@@ -377,8 +315,8 @@ class DecisionsMixin:
             names = names_
             recs = ["%s: %s" % (mem.when(e["day"], day), e["text"]) for e in mem.person()["episodes"]
                     if any(n in e["text"].lower() for n in names)]
-            price = ("you sell %s for %d each" % (nm, self.price(item_said)) if item_said in self.sells else "") + \
-                    ("%syou pay %d each for %s" % ("; " if item_said in self.sells else "", self.pay_price(item_said), nm) if item_said in self.buys else "")
+            # its prices, from trade if this game trades (item_terms); "" when it doesn't
+            price = getattr(self, "item_terms", lambda i: "")(item_said)
             if any(e["type"] in ("traded", "job_done", "job_part", "gave", "agreed_job") and any(n in e["text"].lower() for n in names)
                    for e in mem.person()["episodes"]):
                 return self.past_dealings(line) + ". %s" % (price or "you don't trade in it")
@@ -418,10 +356,9 @@ class DecisionsMixin:
         # below, which read "what do you sell then?" as asking after a thing called "then" (rf_p22)
         if QUESTION.search(line) and re.search(r"\bwhat (?:do|d'?you|would|else do) (?:you|u|ya) (?:sell|have for sale|have to sell|got for sale|buy|pay for|trade)\b|"
                                                 r"\bwhat(?:'s| is) for sale\b|\bwhat (?:wares|goods)\b", line.lower()):
-            if re.search(r"\b(?:buy|pay for)\b", line.lower()) and self.buys:
-                return self.trade("sell", "", line)
-            if self.sells:
-                return self.trade("buy", "", line)
+            n_ = getattr(self, "wares_asked", lambda l: None)(line)  # trade's answer, if this game trades
+            if n_ is not None:
+                return n_
         # a thing asked after that the game doesn't have ("do you have oak staves?", "could you make barrel hoops?"),
         # read as no request at all: with no note the model made up stock and orders (bake-off attribution 11-30)
         m_ = re.search(r"\b(?:do|does|can|could|would|will|d'?you)\s+(?:you|u|ya)\s+(?:also\s+)?(?:have|sell|make|carry|stock|forge|"

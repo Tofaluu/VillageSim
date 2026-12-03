@@ -315,3 +315,26 @@ class MessagesMixin:
         if score < 0:
             return "they ask you to walk with them to %s; you won't (%s): say so" % (place, reason)
         return "they ask you to walk with them to %s; you agree (you'll go together now)" % place
+
+    # ---- the new requests messages own (act_note's a_new) ---------------------------------------------------------------
+    def new_message(self, c):
+        u, line, w = c.u, c.line, self.v.world
+        if u["request"]["type"] != "pass_message" and not re.search(
+                r"\b(?:tell|told|pass|let (?:him|her|them|\w+) know|message|word|say to|send|carry|relay|mention|ask (?:him|her))\b", c.low):
+            return self.decide_talk(u, line, c.none_r, "none", c.item)  # no word to carry in it: no message
+        r = u["request"] if u["request"]["type"] == "pass_message" else None
+        if not r:
+            who = w.person_in(line, exclude=self.vid)
+            r = {"type": "pass_message", "target": w.name(who) if who else "", "content": ""}
+        return self.decide_talk(u, line, r, "pass_message", c.item)
+
+    def new_plan(self, c):
+        u, line = c.u, c.line
+        if not self.proposes(line) and not self.meet_place(line):
+            # a meeting needs an ask to meet or go along, or a place: "Can I borrow 10 coins until tomorrow? I'll pay
+            # you back 12" had become a walk to the square (nsc_p20); their own plan, or just talk
+            return self.own_promise(line) or self.decide_talk(u, line, c.none_r, "none", c.item)
+        place = next((p_["names"][0] for p_ in self.v.life["places"].values() if p_.get("names")
+                      and any(n_ in line.lower() for n_ in p_["names"])), "here")
+        r = u["request"] if u["request"]["type"] == "accompany" else {"type": "accompany", "target": place, "content": ""}
+        return self.decide_talk(u, line, r, "accompany", c.item)

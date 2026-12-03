@@ -38,6 +38,8 @@ class Villager(ReadingMixin, RecordsMixin, TradeMixin, JobsMixin, MessagesMixin,
                      "quote_numbers", "swap", "priced_offer", "read_handing", "hand_sale", "hand_job", "job_things",
                      "read_agrees", "accept_after_decline", "quote_agrees", "offer_answer", "work", "trade_request",
                      "why_prices", "trade", "typed_give")
+    ACT_STAGES = ("unread", "borrow", "where_found", "why_prices", "swap_or_buy_back", "sale_is_job", "open_item",
+                  "hand_over", "cancel", "new", "work_offered", "past_deals")
 
     def __init__(self, vid, village):
         self.vid, self.v = vid, village

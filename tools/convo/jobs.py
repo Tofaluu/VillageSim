@@ -459,3 +459,47 @@ class JobsMixin:
                     if why and (c.item_said in (None, it)):
                         return "they ask why the prices differ" + why
         return None
+
+    # ---- the jobs' stages for an act (ACT_STAGES), and the new requests they own ---------------------------------------
+    def a_why_prices(self, c):
+        # "why fifteen in the job but three each otherwise?": the true why, whether or not the job is open (the old
+        # routing answered it from the jobs; read as talk, the villager said "I did not say fifteen")
+        if self.asks(c.line, r"\b(?:why|how come|what'?s the difference)\b") \
+                and re.search(r"\b(?:job|each|price|pay|coins?|\d+|fifteen|twenty|three|five)\b", c.low):
+            for t in self.jobs:
+                for it in t["requires"]:
+                    why = self.job_rate(it)
+                    if why and c.item in (None, it):
+                        return "they ask why the prices differ" + why
+        return None
+
+    def a_sale_is_job(self, c):
+        # a sale of exactly what an open job asks for, with the job's pay or a plain yes, is the job taken ("fifteen
+        # coins then, deal" with the ore job open had been read as selling the ore at 3 each)
+        a, pj = c.a, self.pending_job()
+        if c.does == "new" and a.get("kind") == "sell" and pj and c.item in self.task(pj["id"])["requires"]:
+            pay = self.task(pj["id"])["reward"].get("coin", 0)
+            if (c.coins == pay or str(pay) in re.findall(r"\d+", digits(c.low))) or consents(c.line):
+                return self.act_note(dict(a, does="yes", item=None), ("job_offer", pj), c.u, c.line)
+        return None
+
+    def a_work_offered(self, c):
+        if c.does == "talk" and c.r0["type"] == "work" and re.search(r"\b(?:help|work|job|hand|chores?|tasks?|errands?)\b", c.low) \
+                and any(self.is_ask(s_) or re.search(r"\b(?:you|u|ya)\b", s_, re.I) for s_ in self.sentences(c.line)):
+            # (with an ask or offer to them in the line, "Do you need anything done? I work for cheese and coins": "He
+            # sent me over with a few errands" only told of their own errands and was offered the job, btd_p22)
+            # "if you need any help around the village let me know!": an offer to work, read as talk by the reader
+            # (feel_blind1126 'herbs handed over'); the step-1 reading had it right
+            return self.offer_job()
+        return None
+
+    def new_work(self, c):
+        return self.offer_job()
+
+    def new_gift(self, c):
+        a, line = c.a, c.line
+        if not FREE_SIGN.search(line) and self.asked_price(line) is not None and re.search(r"\bcoins?\b|\bprice\b|\bpay\b", c.low):
+            # a gift has no price: "I've got three in my bag already... Fifteen coins for it, yes?" read as a gift had
+            # taken the ore for nothing and every recall after told it so (nsf_p20: 6 wrong replies from it)
+            return self.act_note(dict(a, kind="sell", coins=a.get("coins") or self.asked_price(line)), c.rec, c.u, line)
+        return self.typed_give(c.content or c.u["request"].get("content", ""), line)

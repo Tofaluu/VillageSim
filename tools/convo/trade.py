@@ -540,3 +540,67 @@ class TradeMixin:
         if c.rt in ("buy", "sell", "price"):
             return self.trade(c.rt, c.r["content"], c.line, self.asked_price(c.line))
         return None
+
+    # ---- trade's stages for an act (ACT_STAGES), and the new requests it owns -----------------------------------------
+    def a_swap_or_buy_back(self, c):
+        # goods for goods, and buying their own thing back, by the game's own rules (they read the direction from who
+        # has what: "buy this charcoal back?" is them selling; "my ore and 5 coins for the dagger" is a swap)
+        things = self.v.world.items_named(c.line)
+        if c.does in ("new", "counter", "cancel") and len(things) >= 2 and self.goods_for_goods(c.line, things):
+            return self.decide(c.u, c.line)
+        if c.does in ("new", "cancel") and re.search(r"\bbuy (?:this|these|that|those|it|them|my)\b[^.?!]{0,25}\bback\b|\bbuy back\b", c.low) and c.item:
+            return self.trade("sell", c.content, c.line, c.coins)
+        return None
+
+    def new_buy(self, c):
+        return self.new_trade(c, "buy")
+
+    def new_sell(self, c):
+        return self.new_trade(c, "sell")
+
+    def new_trade(self, c, k):
+        a, line, item, nm, w = c.a, c.line, c.item, c.nm, self.v.world
+        if k == "sell":
+            # the reading takes offers of a thing for a sale ("i got 3 bread, want one? free", "u want some
+            # bread tho? take one"), and the price was quoted (nsa_p18, nsa_p20, nsb_p20: 7 lines). The sentence
+            # with the thing decides: free is a gift; "u got bread?" asks what you have; only telling what
+            # they carry ("I have iron ore in my bag") offers nothing
+            thing_w = [w_ for w_ in words(a.get("thing") or nm or "") if len(w_) > 2]
+            sents = re.findall(r"[^.!?]+[.!?]*", line)
+            sent = next((s_ for s_ in sents if thing_w and set(thing_w) & set(words(s_))), line)
+            if FREE_SIGN.search(line) and not re.search(r"\b(?:coins?|price|pay)\b", sent, re.I):
+                return self.typed_give(c.content, line)
+            if w.person_in(sent, exclude=self.vid) and re.search(r"\b(?:gave|paid|bought|sold|traded|got)\b", sent, re.I) \
+                    and not QUESTION.search(sent):
+                # an exchange with someone else, told ("Maren gave me 20 coins for two healing herbs"): news,
+                # not an offer to you (it was quoted as 'you don't buy healing herbs', feel_sonnet1)
+                return self.decide_talk(c.u, line, c.none_r, "none", item)
+            if QUESTION.search(sent) and re.search(r"\b(?:u|you|ya) (?:got|have|sell|selling)\b", sent, re.I):
+                k = "buy"  # "k. u got bread?": they ask what you have
+            elif not (QUESTION.search(sent) or SALE_SIGN.search(sent)):
+                if item and any(item in t["requires"] for t in self.jobs):
+                    # "i got some healing herbs in my pack" to the one whose job wants them: the job, offered
+                    return self.offer_job()
+                return self.decide_talk(c.u, line, c.none_r, "none", item)
+        if not item and not (a.get("thing") or "").strip():
+            return "they want to %s something, but it isn't clear what: ask what" % k
+        # a thing not in the game goes through trade too, which says plainly you don't have it; a question
+        # about it is a price ask ("two herbs, what do you want for them?"), as the old routing read it
+        # (the check after this in the old act_note, "ill bring u more herbs tmrw if u want them" as their own
+        # promise for buy/sell, could never be reached: this always answers; dropped in the split, 12-03)
+        return self.trade("price" if QUESTION.search(line) and k == "buy" else k, c.content, line, c.coins)
+
+    # ---- trade's answers inside talk (decide_talk's hooks) ------------------------------------------------------------
+    def item_terms(self, item):
+        """A thing's prices with you, for a note about past dealings in it ("" if you don't trade in it)."""
+        nm = self.cat[item]["name"]
+        return ("you sell %s for %d each" % (nm, self.price(item)) if item in self.sells else "") + \
+            ("%syou pay %d each for %s" % ("; " if item in self.sells else "", self.pay_price(item), nm) if item in self.buys else "")
+
+    def wares_asked(self, line):
+        """What you sell or buy, asked outright: trade answers it (None if you trade in neither)."""
+        if re.search(r"\b(?:buy|pay for)\b", line.lower()) and self.buys:
+            return self.trade("sell", "", line)
+        if self.sells:
+            return self.trade("buy", "", line)
+        return None

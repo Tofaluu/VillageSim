@@ -290,3 +290,60 @@ class JobsMixin:
             return ("they give you %s, a thing of their own (not anything from their pack): take it gladly and thank "
                     "them in your own way; nothing from the game changes hands" % thing)
         return "they say they're giving you something, but you see nothing in their hands: say so lightly"
+
+    def job_offer_act(self, does, obj, a, u, line, qty, item, nm, coins):
+        """What was done to the job on offer: yes, no, or as for the job itself."""
+        st, mem, day = self.st, self.mem, self.v.day
+        if does == "yes":
+            t = self.task(obj["id"])
+            st["job"] = {"id": obj["id"], "status": "accepted", "day": day}
+            mem.add_episode("agreed_job", "The traveller agreed to bring you %s." % obj["want"], day)
+            st["job_offer"] = None
+            if (st.get("offer") or {}).get("type") == "job":
+                st["offer"] = None
+            if all(self.v.inv.get(i, 0) >= n for i, n in t["requires"].items()):
+                return ("they said yes to your job and have %s on them: thank them and ask them to hand them over; "
+                        "you pay %d coins when they do (nothing has changed hands yet)" % (self.items_text(t["requires"]), t["reward"].get("coin", 0)))
+            return "they said yes to your job: thank them and say plainly what to bring you (%s)" % obj["want"]
+        if does == "no":
+            st["job_offer"] = None
+            if (st.get("offer") or {}).get("type") == "job":
+                st["offer"] = None
+            mem.add_episode("declined_job", "The traveller turned down your job (%s)." % obj["want"], day)
+            st["declined_offer"] = {"id": obj["id"], "want": obj["want"], "day": day, "at": len(self.history)}
+            return ("they said no to your job: that is fine with you; let it go (don't ask again, and don't tell them "
+                    "to do it anyway)")
+        return self.job_act(does, obj, a, u, line, qty, item, nm, coins, kind="job_offer")
+
+    def job_act(self, does, obj, a, u, line, qty, item, nm, coins, kind="job"):
+        """What was done to the job (agreed, or on offer): its things handed over, asked about, its pay countered."""
+        st = self.st
+        if does in ("ask", "talk") and HANDOVER.search(line) \
+                and all(self.v.inv.get(i, 0) >= n for i, n in self.task(obj["id"])["requires"].items()):
+            # "oh i already have 3 ore on me lol. here" with the job open: the job's things, handed over (ghb_p18: read
+            # as a question about the job, and the reply paid out before anything moved)
+            return self.give(item if item in self.job_items() else None)
+        if does == "ask":
+            t = self.task(obj["id"])
+            pay = t["reward"].get("coin", 0)
+            why = "".join(self.job_rate(i) for i in t["requires"])
+            if why and re.search(r"\b(?:why|how come|differ\w*|but only|otherwise)\b", line.lower()):
+                return "they ask why the prices differ" + why  # the true why, as the old routing answered it
+            self.say_fact("It's %d coins when you've brought %s." % (pay, self.items_text(t["requires"])),
+                          PAY="%d coins" % pay, THING=self.items_text(t["requires"]))
+            if kind == "job_offer" and st.get("job_offer") and not (st.get("job") and st["job"].get("status") == "accepted"):
+                st["offer"] = st["job_offer"]  # the buttons are the job's (gma_p18: Accept sold 1 ore at 3 coins)
+            return ("they ask about the job: bring you %s, and you pay %d coins when they do; say it plainly%s%s" % (
+                self.items_text(t["requires"]), pay, why, "" if kind == "job" else ", and ask if they'll do it"))
+        if does == "counter":
+            t = self.task(obj["id"])
+            pay = t["reward"].get("coin", 0)
+            return ("they want %s coins for your job's %s instead of the %d you pay. The pay is %d: say so plainly%s; "
+                    "they can still do it. Nothing has changed hands" % (
+                        coins if coins is not None else "other", self.items_text(t["requires"]), pay, pay,
+                        "".join(self.job_rate(i) for i in t["requires"])))
+        return None
+
+    def gift_act(self, does, obj, a, u, line, qty, item, nm, coins):
+        """A yes to the gift on offer takes it (the hand-over)."""
+        return self.give() if does == "yes" else None

@@ -305,79 +305,13 @@ class DecisionsMixin:
             pay = self.task(pj["id"])["reward"].get("coin", 0)
             if (coins == pay or str(pay) in re.findall(r"\d+", digits(low))) or consents(line):
                 return self.act_note(dict(a, does="yes", item=None), ("job_offer", pj), u, line)
-        if does == "yes":
-            if kind == "quote":
-                st["offer"] = obj
-                return self.trade_done(obj)
-            if kind == "job_offer":
-                t = self.task(obj["id"])
-                st["job"] = {"id": obj["id"], "status": "accepted", "day": day}
-                mem.add_episode("agreed_job", "The traveller agreed to bring you %s." % obj["want"], day)
-                st["job_offer"] = None
-                if (st.get("offer") or {}).get("type") == "job":
-                    st["offer"] = None
-                if all(self.v.inv.get(i, 0) >= n for i, n in t["requires"].items()):
-                    return ("they said yes to your job and have %s on them: thank them and ask them to hand them over; "
-                            "you pay %d coins when they do (nothing has changed hands yet)" % (self.items_text(t["requires"]), t["reward"].get("coin", 0)))
-                return "they said yes to your job: thank them and say plainly what to bring you (%s)" % obj["want"]
-            if kind == "gift":
-                return self.give()
-        if does == "no":
-            if kind == "quote":
-                st["offer"] = None
-                self.declined = obj
-                nm_ = self.cat[obj["item"]]["name"]
-                keep = ("they keep their coins, and you keep your %s" % nm_) if obj["type"] == "buy" else \
-                    ("they keep their %s, and you keep your coins" % nm_)
-                return "they don't want the deal after all: fine; nothing changes hands (%s)" % keep
-            if kind == "job_offer":
-                st["job_offer"] = None
-                if (st.get("offer") or {}).get("type") == "job":
-                    st["offer"] = None
-                mem.add_episode("declined_job", "The traveller turned down your job (%s)." % obj["want"], day)
-                st["declined_offer"] = {"id": obj["id"], "want": obj["want"], "day": day, "at": len(self.history)}
-                return ("they said no to your job: that is fine with you; let it go (don't ask again, and don't tell them "
-                        "to do it anyway)")
-        if does in ("ask", "talk") and rec and rec[0] in ("job", "job_offer") and HANDOVER.search(line)                 and all(self.v.inv.get(i, 0) >= n for i, n in self.task(obj["id"])["requires"].items()):
-            # "oh i already have 3 ore on me lol. here" with the job open: the job's things, handed over (ghb_p18: read
-            # as a question about the job, and the reply paid out before anything moved)
-            does = "hand_over"
-        if does == "ask":
-            if kind == "quote" and not qty:  # the count in the words when the reading left it out ("the 5 nails")
-                cw = w.item_in(line)[1]
-                qty = int(cw) if cw.isdigit() else COUNT_WORDS.get(cw)
-            if kind == "quote" and qty and qty != obj["qty"] and item in (None, obj["item"]):
-                # "What about the 5 nails?" with 1 quoted: a new count, quoted again (gha_p20: the 1 was said again)
-                return self.trade("buy" if obj["type"] == "buy" else "sell", "%d %s" % (qty, self.cat[obj["item"]]["name"]), line, coins)
-            if kind == "quote":
-                terms = (self.items_text({obj["item"]: obj["qty"]}), self.price_text(obj))
-                self.say_fact("It's %s for %s. Do we have a deal?" % terms, THING=terms[0], PRICE=terms[1])
-                return ("they ask about the deal on the table: you offered %s. Say the terms plainly and ask if they "
-                        "agree; nothing has changed hands" % obj["text"])
-            if kind in ("job_offer", "job"):
-                t = self.task(obj["id"])
-                pay = t["reward"].get("coin", 0)
-                why = "".join(self.job_rate(i) for i in t["requires"])
-                if why and re.search(r"\b(?:why|how come|differ\w*|but only|otherwise)\b", line.lower()):
-                    return "they ask why the prices differ" + why  # the true why, as the old routing answered it
-                self.say_fact("It's %d coins when you've brought %s." % (pay, self.items_text(t["requires"])),
-                              PAY="%d coins" % pay, THING=self.items_text(t["requires"]))
-                if kind == "job_offer" and st.get("job_offer") and not (st.get("job") and st["job"].get("status") == "accepted"):
-                    st["offer"] = st["job_offer"]  # the buttons are the job's (gma_p18: Accept sold 1 ore at 3 coins)
-                return ("they ask about the job: bring you %s, and you pay %d coins when they do; say it plainly%s%s" % (
-                    self.items_text(t["requires"]), pay, why, "" if kind == "job" else ", and ask if they'll do it"))
-        if does == "counter":
-            if kind == "quote":
-                direction = "buy" if obj["type"] == "buy" else "sell"
-                thing = nm or self.cat[obj["item"]]["name"]
-                return self.trade(direction, "%d %s" % (qty or obj["qty"], thing), line, coins)
-            if kind in ("job_offer", "job"):
-                t = self.task(obj["id"])
-                pay = t["reward"].get("coin", 0)
-                return ("they want %s coins for your job's %s instead of the %d you pay. The pay is %d: say so plainly%s; "
-                        "they can still do it. Nothing has changed hands" % (
-                            coins if coins is not None else "other", self.items_text(t["requires"]), pay, pay,
-                            "".join(self.job_rate(i) for i in t["requires"])))
+        # what was done to an open item is answered by that item's own part (<kind>_act: trade's quote, the job and
+        # its offer, a gift); None lets the general handling below go on (phase 2 of the split, 12-03)
+        act = getattr(self, "%s_act" % kind, None) if kind else None
+        if act:
+            n = act(does, obj, a, u, line, qty, item, nm, coins)
+            if n is not None:
+                return n
         if does == "hand_over":
             return self.give(item if item in self.job_items() else None)
         if does == "cancel" and kind in ("message_out", "plan"):

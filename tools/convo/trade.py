@@ -365,3 +365,33 @@ class TradeMixin:
                       TERMS=self.terms_way("bought", o))
         return ("the deal is done: they gave you %d %s, and you gave them %d coins (the %s is yours now, the coins are "
                 "theirs); confirm it" % (o["qty"], nm, o["cost"], nm))
+
+    def quote_act(self, does, obj, a, u, line, qty, item, nm, coins):
+        """What was done to the quote on the table (typed deals): yes, no, asked about, countered."""
+        st, w = self.st, self.v.world
+        if does == "yes":
+            st["offer"] = obj
+            return self.trade_done(obj)
+        if does == "no":
+            st["offer"] = None
+            self.declined = obj
+            nm_ = self.cat[obj["item"]]["name"]
+            keep = ("they keep their coins, and you keep your %s" % nm_) if obj["type"] == "buy" else \
+                ("they keep their %s, and you keep your coins" % nm_)
+            return "they don't want the deal after all: fine; nothing changes hands (%s)" % keep
+        if does == "ask":
+            if not qty:  # the count in the words when the reading left it out ("the 5 nails")
+                cw = w.item_in(line)[1]
+                qty = int(cw) if cw.isdigit() else COUNT_WORDS.get(cw)
+            if qty and qty != obj["qty"] and item in (None, obj["item"]):
+                # "What about the 5 nails?" with 1 quoted: a new count, quoted again (gha_p20: the 1 was said again)
+                return self.trade("buy" if obj["type"] == "buy" else "sell", "%d %s" % (qty, self.cat[obj["item"]]["name"]), line, coins)
+            terms = (self.items_text({obj["item"]: obj["qty"]}), self.price_text(obj))
+            self.say_fact("It's %s for %s. Do we have a deal?" % terms, THING=terms[0], PRICE=terms[1])
+            return ("they ask about the deal on the table: you offered %s. Say the terms plainly and ask if they "
+                    "agree; nothing has changed hands" % obj["text"])
+        if does == "counter":
+            direction = "buy" if obj["type"] == "buy" else "sell"
+            thing = nm or self.cat[obj["item"]]["name"]
+            return self.trade(direction, "%d %s" % (qty or obj["qty"], thing), line, coins)
+        return None

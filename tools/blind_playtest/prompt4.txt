@@ -5,7 +5,7 @@ Play as one particular kind of player: curious and chatty, a bit of a gossip. Yo
 How to play (in this folder, one command per line; a reply can take a few seconds):
     python play.py start blacksmith      (starts the game next to Garrick the blacksmith; /talk elder walks over to Maren, the village elder)
     python play.py say "your line here"  (say something to the villager you are with)
-    python play.py say "/help"           (the game's commands: /talk to walk to the other villager, /day to sleep until the next day, /time to let the day go on, /give /accept /decline for the buttons, /inv to look in your bag)
+    python play.py say "/help"           (the game's commands: /talk to walk to the other villager, /day to sleep until the next day, /time to let the day go on, /give /accept /decline for the buttons, /wares /buy /sell for the trade menu (fixed prices), /inv to look in your bag)
     python play.py stop                  (when you are done)
 If a /command comes back as if the villager heard it as speech, your shell turned it into a file path: write it as "//help" instead.
 

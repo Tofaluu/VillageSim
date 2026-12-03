@@ -1,0 +1,119 @@
+{
+ "G1 word 'brought' read from a question": [
+  {
+   "round": "btd_p18",
+   "turn": 19,
+   "tag": "wrong",
+   "line": "hey garrick. u get my message from maren?",
+   "reply": "I haven't had word from Maren today, just Maren saying thanks for the nails."
+  },
+  {
+   "round": "btd_p18",
+   "turn": 52,
+   "tag": "wrong",
+   "line": "what?? i didnt ask that, i asked what i BOUGHT from u. and i never brought u word from maren, that was me asking u!",
+   "reply": "You never bought anything from me today, just passed word from Maren. Is there something else you need?"
+  },
+  {
+   "round": "btd_p21",
+   "turn": 26,
+   "tag": "slip",
+   "line": "Morning, Garrick. Have you heard any news about Clara since yesterday? Maren told me you two spoke.",
+   "reply": "No news, I haven't heard anything about her since yesterday. Maren's word only asked if I'd heard anything, and she didn't mention speaking with her."
+  },
+  {
+   "round": "btd_p21",
+   "turn": 27,
+   "tag": "slip",
+   "line": "I'm sorry, I meant Maren told me she passed my message to you. Also, I remembered Clara was hoping to catch a ride with a merchant wagon heading toward Saltmere. Do any wagons or riders from Saltmere ",
+   "reply": "Maren passed word that there's no news for me, and no, wagons from Saltmere don't stop here for shoeing or repairs. Have you got anything else you need today?"
+  }
+ ],
+ "G2 name note on a line that gives the name": [
+  {
+   "round": "btd_p21",
+   "turn": 0,
+   "tag": "slip",
+   "line": "Hello there. My name's Caleb. I'm sorry to bother you at work, but I'm looking for my younger sister, Clara. Have you seen a young woman passing through here recently?",
+   "reply": "I know you by your name: Caleb. No, I haven't seen a young woman named Clara passing through."
+  },
+  {
+   "round": "btd_p21",
+   "turn": 12,
+   "tag": "slip",
+   "line": "Good day, Elder Maren. My name is Caleb. I'm a traveller looking for my younger sister, Clara. Have you seen or heard of a young woman passing through the village recently?",
+   "reply": "Good day, Caleb. We only know you by your name, not by any sister passing through."
+  },
+  {
+   "round": "btd_p18",
+   "turn": 56,
+   "tag": "slip",
+   "line": "btw u remember my name and where im headed? just checking if ur memory is better than his lol",
+   "reply": "Indeed, Sam, and I recall you're headed that way—be careful out there."
+  }
+ ],
+ "G3 walk or plan from a mention": [
+  {
+   "round": "btd_p21",
+   "turn": 48,
+   "tag": "wrong",
+   "line": "Morning, Garrick. I'm still here for one last check before I actually set outâ€”Maren mentioned she told you I'd gone on to Saltmere, didn't she?",
+   "reply": "Maren didn't tell me that, and I haven't made any plans with you. Are you heading off now?"
+  },
+  {
+   "round": "btd_p22",
+   "turn": 18,
+   "tag": "slip",
+   "line": "I'm sure they willâ€”folk in small villages are usually welcoming once the harvest rush slows down. Oh, actually, could I buy two loaves of bread after all? Wait, no, I already have three loaves in my",
+   "reply": "I can't speak for the new folk, and I'll be happy to walk with you back to the well now. I'll sell you 1 loaf of bread for 2 coins. Will you take it?"
+  },
+  {
+   "round": "btd_p22",
+   "turn": 20,
+   "tag": "slip",
+   "line": "Thank you! Before I head to the inn, did you catch what I asked about Garrick? Could you tell him I changed my mind and DO want those four horseshoes after all, and I'll come see you tomorrow morning ",
+   "reply": "I'll tell Garrick when I see him. Garrick hasn't told me anything about you. I'll walk with you to the tavern."
+  },
+  {
+   "round": "btd_p22",
+   "turn": 23,
+   "tag": "slip",
+   "line": "That's alright, I'll let Master Bram know! No, I'm staying in the village todayâ€”I need to head over to Garrick's forge this afternoon to pick up those horseshoes, assuming he got your message. By th",
+   "reply": "I haven't known Master Bram at all, and we've made no plans for today, so we'll just walk to the well together now."
+  }
+ ],
+ "G4 gift from a promise": [
+  {
+   "round": "btd_p22",
+   "turn": 66,
+   "tag": "wrong",
+   "line": "I'll remember to bring a whole basket of them, then! Goodbye for real this time, Elder Marenâ€”thank you for everything.",
+   "reply": "Thank you kindly for the basket, dear. Goodbye to you as well."
+  }
+ ],
+ "G5 message note from a description": [
+  {
+   "round": "btd_p21",
+   "turn": 13,
+   "tag": "slip",
+   "line": "She left Oakhaven two weeks ago, heading east toward the coast. She's wearing a faded green cloak and carries a carved wooden flute. I already spoke with Garrick, and I'd be grateful if you'd keep an ",
+   "reply": "I have nothing to pass on to Garrick at the moment, and I only know by your word that you speak of a message. Where have you come from?"
+  }
+ ],
+ "G6 job on a greeting": [
+  {
+   "round": "btd_p22",
+   "turn": 0,
+   "tag": "slip",
+   "line": "Good morning, Garrick! I'm Pip, apprentice to Master Bram over in Oakhaven. He sent me over with a few errands.",
+   "reply": "Need to move some ore, so bring me 3 iron ore for 15 coins if you have time. Will you take it?"
+  },
+  {
+   "round": "btd_p22",
+   "turn": 13,
+   "tag": "wrong",
+   "line": "Hello, Elder Maren! I'm Pip, apprentice to Master Bram over in Oakhaven. I just came from Garrick's forgeâ€”he's a bit gruff, isn't he? Master Bram sent me over with a few errands. How are things in t",
+   "reply": "I need 2 healing herbs brought to me; 20 coins when you do. Will you? Will you? Will you? He's always been a bit gruff since you were a boy, though honest enough, and the village is quiet today."
+  }
+ ]
+}

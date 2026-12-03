@@ -71,6 +71,12 @@ def items_view(vil):
     if pj:
         t = vil.task(pj["id"])
         out.append(("%s offered them a job: bring %s, for %d coins; waiting on their answer" % (vil.name, vil.items_text(t["requires"]), t["reward"].get("coin", 0)), ("job_offer", pj)))
+    dec = st.get("declined_offer")
+    if not pj and dec and dec.get("day") == vil.v.day and not (st.get("job") and st["job"]["status"] in ("accepted", "done")):
+        # a job turned down today is still something to ask about ("What's the job?", "still want the 3 ore for 15?"):
+        # with nothing open the question had no note and the reply made the job up (btd_p16, btd_p21, 12-03 replay)
+        t = vil.task(dec["id"])
+        out.append(("%s offered them a job today, which they turned down: bring %s, for %d coins; it still stands if they change their mind" % (vil.name, vil.items_text(t["requires"]), t["reward"].get("coin", 0)), ("job_offer", dec)))
     j = st.get("job")
     if j and j["status"] == "accepted":
         t = vil.task(j["id"])

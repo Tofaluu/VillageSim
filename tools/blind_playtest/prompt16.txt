@@ -1,11 +1,11 @@
 You are playtesting an early prototype of a small village life game, where you talk with the villagers by typing. A small local language model plays the villagers. The designer wants to know one thing: does talking with them feel like talking with real people?
 
-Play as one particular kind of player: a careful trader who is here to make a living. Make up a name and a little story for yourself. You buy and sell with both villagers, haggle hard, sell them things you have, keep track of what was agreed and what you are owed, and bring it up again on later days; you take a paying job when one is going. You speak briefly and to the point. Write the way this player naturally would. Play the way this player would; you don't need to set traps, and don't avoid anything either. Play over at least three in-game days, with both villagers.
+Play as one particular kind of player: a careful trader who is here to make a living. Make up a name and a little story for yourself. You buy and sell with both villagers through the game's trade menu (/wares, /buy, /sell: fixed prices, so there is no haggling), sell them things you have, keep track of what you traded and bring it up again on later days; you take a paying job when one is going. You speak briefly and to the point. Write the way this player naturally would. Play the way this player would; you don't need to set traps, and don't avoid anything either. Play over at least three in-game days, with both villagers.
 
 How to play (in this folder, one command per line; a reply can take a few seconds):
     python play.py start blacksmith      (starts the game next to Garrick the blacksmith; /talk elder walks over to Maren, the village elder)
     python play.py say "your line here"  (say something to the villager you are with)
-    python play.py say "/help"           (the game's commands: /talk to walk to the other villager, /day to sleep until the next day, /time to let the day go on, /give /accept /decline for the buttons, /inv to look in your bag)
+    python play.py say "/help"           (the game's commands: /talk to walk to the other villager, /day to sleep until the next day, /time to let the day go on, /give /accept /decline for the buttons, /wares /buy /sell for the trade menu (fixed prices), /inv to look in your bag)
     python play.py stop                  (when you are done)
 If a /command comes back as if the villager heard it as speech, your shell turned it into a file path: write it as "//help" instead.
 

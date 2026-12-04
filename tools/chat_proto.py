@@ -190,7 +190,7 @@ class Villager(ReadingMixin, RecordsMixin, TradeMixin, JobsMixin, MessagesMixin,
             side.append("what just happened: " + note.replace("the traveller's", "their"))
         said = line + ("\n(%s)" % "; ".join(side) if side else "")
         msgs.append({"role": "user", "content": said})
-        self.gens, self.blank_pair, self.rewrote = [], None, None
+        self.gens, self.blank_pair, self.rewrote, self.life_log = [], None, None, []
         reply = self.with_blanks(msgs, said) if self.v.facts and self.facts else None
         blanked = bool(reply)
         if reply:
@@ -207,7 +207,7 @@ class Villager(ReadingMixin, RecordsMixin, TradeMixin, JobsMixin, MessagesMixin,
                     retry = retry2
             # (a blank of its own making is as bad as a false word: shown raw, '[name]', owner's replayed playtest 12-04)
             hard = lambda x: (self.check_truth(x) or self.check_state(x) or self.check_price(x) or self.check_who(x)
-                              or self.check_voice(x, system) or self.own_blank(x))
+                              or self.check_voice(x, system) or self.own_blank(x) or self.check_life(x))
             if not self.check(retry):
                 reply = retry
             elif hard(reply):  # what is untrue goes, sentence by sentence; a style fault alone is not worth a stub
@@ -338,7 +338,7 @@ class Villager(ReadingMixin, RecordsMixin, TradeMixin, JobsMixin, MessagesMixin,
                         # why a reply is the game's and not the model's (12-01): what the checks found and the model's drafts
                         "rewrote": getattr(self, "rewrote", None), "problem": locals().get("problem"),
                         "drafts": [g[1][:300] for g in getattr(self, "gens", [])][:5],
-                        "followed": getattr(self, "followed", None)}
+                        "followed": getattr(self, "followed", None), "life": getattr(self, "life_log", [])}
                 with open(os.path.join(os.path.dirname(os.path.abspath(STATE)), "turns.jsonl"), "a", encoding="utf-8") as log:
                     log.write(json.dumps(turn, ensure_ascii=False) + "\n")
             except Exception:
@@ -370,6 +370,8 @@ class Village:
         # full_memory (owner, 2026-11-29, to measure): everything between you and this player is in the prompt every turn
         # (no diet, no scope filter), so remembering doesn't hang on the game seeing that a line asks about the past
         self.full_memory = full_memory
+        # the life check (12-04): sentences telling a life read against the facts of lives; VILLAGE_LIFE_CHECK=0 for A/B
+        self.life_check = os.environ.get("VILLAGE_LIFE_CHECK", "1") != "0"
         # diet: the prompt carries only the places and player facts the line touches. Measured on all 15 rounds
         # (2026-11-28) with the cleaned fact store: 11.7% -> 9.8% wrong, ok 43% -> 44%; on by default
         self.diet = diet

@@ -445,6 +445,35 @@ class World:
         return any(" %s " % w in t for w in it.get("words", [])) or any(" %s " % p in t for p in it.get("phrases", []))
 
 
+def work_asked(line, world):
+    """Does the line ask for work, as the game hears it? The game's own job words always do. Otherwise some work word
+    in it must not be the traveller's own work ("do you remember what trade I used to work?", "I'll keep showing up and
+    doing good work" were both asked for work, blind batch G: work they did or do is theirs to tell). Work offered or
+    sought in any words still is ("I can work for it", "could I help", "or work that pays"), and a line with no work
+    word at all keeps a reader's 'work' ("got anything for me to do?"). Used by both readers (understand.check and
+    dialogue_state.check)."""
+    if world.intent(line, "ask_work"):
+        return True
+    low = line.lower()
+    found = list(re.finditer(r"\b(?:%s)\b" % "|".join(sorted(WORK_WORDS)), low))
+    if not found:
+        return True
+    for m_ in found:
+        before = low[:m_.start()]
+        if re.search(r"\b(?:my|our|his|her|their|used to)\s+(?:old\s+|own\s+|former\s+|usual\s+|first\s+)?$", before):
+            continue  # their own work, or someone's ("my old work", "the trade I used to work")
+        # work done, said of how or by whom ("I work as a cooper", "doing good work", "some farm work"), in a sentence
+        # that offers and asks nothing ("I'm not shy of hard work if you ever want to test me out" offers it, abD)
+        sent = re.split(r"(?<=[.!?])\s+", low[:m_.start()])[-1] + re.split(r"(?<=[.!?])\s+", low[m_.start():])[0]
+        offers = "?" in sent or QUESTION.search(sent) or re.search(
+            r"\b(?:if|whenever|when) (?:you|u)\b|\b(?:can|could|happy to|glad to|willing to|ready to|looking for|after|need|want)\b", sent)
+        if m_.group(0) in ("work", "job", "jobs") and not offers and re.search(
+                r"\b(?:i|we|they|he|she)\s+$|\b(?:good|hard|honest|steady|fine|farm|field|day's|done|careful|quick|neat)\s+$", before):
+            continue
+        return True
+    return False
+
+
 # ---------------------------------------------------------------- the model reads the meaning; code checks it
 def check(u, line, ctx, vid, world, player_name, offer):
     """Every model field must hold against the line itself; what doesn't is dropped (never guessed)."""
@@ -580,6 +609,10 @@ def check(u, line, ctx, vid, world, player_name, offer):
     r = {"type": rt, "target": (r.get("target") or "").strip(), "content": (r.get("content") or "").strip()}
     if rt == "none" and world.intent(line, "ask_work") and not offer:
         r["type"] = rt = "work"  # the game's own job words ("need any help", "any chores")
+    if rt == "work" and not work_asked(line, world):
+        notes.append("work named only as the traveller's own, or not asked for")
+        r = {"type": "none", "target": "", "content": ""}
+        rt = "none"
     if rt == "none" and not QUESTION.search(line):
         # "I'd love to leave this little oak fox with you": giving, whatever the model made of it (a sure sign)
         m = re.search(r"\b(?:i'?d (?:love|like) to|let me|i want to|i'?m going to|i'?ll|i wanna)\s+(?:leave|give)\s+(?:you\s+|u\s+)?((?:this|that|a|an|my|the|some)\s+(?:[a-z']+\s+){0,2}[a-z']+)", low)

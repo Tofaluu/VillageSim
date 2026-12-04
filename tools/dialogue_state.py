@@ -203,6 +203,11 @@ def check(acts, items, vil, line):
             notes.append("a message or plan takes no yes from them: talk")
             a["does"] = "talk"
         item_named = vil.v.world.item_in(line)[0]
+        if a["does"] == "new" and a["kind"] == "work":
+            from understand import work_asked
+            if not work_asked(line, vil.v.world):  # the same rule as the line's reading (understand.work_asked)
+                notes.append("work named only as the traveller's own, or not asked for: talk")
+                a["does"], a["kind"] = "talk", "none"
         if a["does"] == "new" and a["kind"] in ("buy", "sell") and not item_named and not a.get("thing"):
             notes.append("a deal with nothing named: talk")
             a["does"] = "talk"

@@ -72,7 +72,11 @@ class ReadingMixin:
         someone's work ("my trade", "by trade"), and a deal word inside a reference to a thing ("the herbs I brought
         you", "those nails you sold me"), unless the sentence asks whether they remember or recall it."""
         low = sent.lower()
-        low = re.sub(r"\b(?:my|your|his|her|their|what|which) (?:\w+ (?:and|or) )?trade\b(?!s)|\bby trade\b|\btrade (?:are|were|is) (?:you|u)\b", " ", low)
+        low = re.sub(r"\b(?:my|your|his|her|their|what|which) (?:old |former |own |usual |first )?(?:\w+ (?:and|or) )?trade\b(?!s)|\bby trade\b|\btrade (?:are|were|is) (?:you|u)\b", " ", low)
+        # someone's own work, and work done or to do ("my old work", "the trade I used to work", "doing good work"):
+        # work that is a life, not a deal between you (batch G: 'do you remember what my old trade was' got the deals)
+        low = re.sub(r"\b(?:my|your|his|her|their|our) (?:old |former |own |usual |first )?(?:work|job)\b|\b(?:used to|i|we) work\b|"
+                     r"\b(?:good|hard|honest|steady|fine) work\b", " ", low)
         if not re.search(r"\b(?:remember|recall|forget|forgot)\b", low):
             low = re.sub(r"\b(?:the|those|these|that|this|my|your)\s+(?:\w+\s+){1,3}?(?:that\s+|which\s+)?(?:i|you|u|we)\s+"
                          r"(?:just\s+)?(?:bought|sold|brought|gave|paid|traded)\b", " ", low)

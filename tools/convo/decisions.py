@@ -348,7 +348,9 @@ class DecisionsMixin:
             eps = [e["text"] for e in p["episodes"]]
             deal_words = r"\b(?:trade|trades|traded|bought|sold|deal|deals|dealings|paid|buy|sell|job|work|owe)\b"
             deal_types = ("traded", "job_done", "job_part", "gave", "agreed_job")
-            if re.search(deal_words, re.sub(r"\bmy (?:work|job|trade)\b", "", line.lower())):  # the deals, from the records as they happened
+            # the deal words of the sentences that ask, read for their sense ("I'll keep doing good work. Do you remember
+            # what my old trade was?" asks no deal: batch G, the deal record came back and 'I don't recall your trade')
+            if re.search(deal_words, self.deal_sense(self.asking_part(line) or line)):  # the deals, from the records as they happened
                 dn = self.past_dealings(line)
                 if self.asks(line, ABOUT_ME):  # "...what I used to do, and what we traded": both, from the records
                     return dn + ". And also: " + self.about_them_note(self.asking_part(line) or line)
@@ -570,6 +572,11 @@ class DecisionsMixin:
         nm = self.mem.person()["name"]
         if nm:
             known.add(nm["value"].lower())
+        # a place they told you of is a place wherever it is named later ("why I left Redbrook" after "Callum is from
+        # Redbrook" was a person never met, blind batch G): what you remember of them says which names are places
+        p_ = self.mem.person()
+        told_ = " ".join([v_["value"] for vals in p_["slots"].values() for v_ in vals] + [e["text"] for e in p_["episodes"]])
+        known |= {w.lower() for w in re.findall(r"\b(?:from|left|leaving|back in|out of|lives? in|living in)\s+([A-Z][a-z]{2,})\b(?!')", told_)}
         out = []
         for m in re.finditer(r"\b[A-Z][a-z]{2,}\b", text):
             w, lw = m.group(0), m.group(0).lower()

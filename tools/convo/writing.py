@@ -208,6 +208,21 @@ class WritingMixin:
                      r"[^.?!]{0,40}\b(?:for you|to pass|pass (?:it )?(?:along|on)|to send|to give|to tell you|when you)\b", reply, re.I) \
                 and not re.search(r"\b(?:word|message|news|told|passed|carry|pass on|tell)\b", getattr(self, "last_note", "") or "", re.I):
             return "you have no word or message for them, and none to send: say nothing of one"
+        # a past with them from before you met: the game knows the day you met (the traveller is new here), so "we've
+        # known each other since you were a boy at the forge" (the elder's knowledge of Garrick, turned to the
+        # traveller; blind batch G) is false by the records, unless they said it themselves; the reader passed it in
+        # one context of two (golden bte_p17), so it is held by code
+        p_ = self.mem.person()
+        if True:  # the traveller is always new here
+            long_ = re.search(r"\b(?:we'?ve|we have|i'?ve|i have) known (?:each other|you)\b(?!'| (?:a|for a|only|just|since (?:yesterday|this|today|"
+                              r"you (?:came|arrived|got)))\b)|\bknown you (?:for (?:years|ages|a long time|long)|since you were|all your life)\b|"
+                              r"\b(?:since|when) you were (?:a |just a |only a )?(?:boy|girl|lad|lass|child|kid|little|young|small|baby|youngster|babe)\b|"
+                              r"\bwe go (?:way )?back\b|\bas (?:a|when) (?:boy|girl|child) you\b", reply, re.I)
+            theirs = " ".join(t for w_, t in self.history if w_ == "player") + " " + (getattr(self, "cur_line", "") or "")
+            if long_ and not re.search(re.escape(long_.group(0).split()[-1]), theirs, re.I):
+                return ("you met them only %s, and they are new to the village: there is no past between you from before that, "
+                        "and you never knew them as a child; don't say there is" % (
+                            self.mem.when(p_["met_day"], self.v.day) if p_["met_day"] is not None else "today"))
         # who turned a plan down: the records say it was me; "you said no" flips it
         mine_no = [d for d in self.mem.s["decisions"] if d["type"] == "plan" and d["outcome"] == "no" and self.v.day - d["day"] <= 3]
         if mine_no and re.search(r"\byou (?:said no|refused|turned (?:me|it|that) down|wouldn'?t come|didn'?t want to)\b", reply, re.I):
@@ -267,6 +282,9 @@ class WritingMixin:
                         and not re.search(r"\b(?:i|we) (?:told|asked|passed|gave)\b|\bif\b|\bwill\b|\bwould\b|\?", sent, re.I):
                     return "%s has told you nothing new about them: don't say what %s said, sent or did" % (short, short)
         low = reply.lower()
+        w_ = self.wares_said(low)
+        if w_:
+            return w_
         for i in self.sells:
             if i not in self.cat or self.st["stock"].get(i, 0) <= 0:
                 continue
@@ -294,6 +312,144 @@ class WritingMixin:
                                                      not (o and o["type"] == "job") and JOB_CLAIM.search(reply)):
             return "there is no job or debt between you: don't speak as if they owe you work, goods or money"
         return None
+
+    def wares_said(self, low):
+        """What the villager says it sells or doesn't, clause by clause, against what it does sell ('I can only sell
+        bread, healing herbs, or ale' from the elder, who keeps no ale; 'I don't sell bread right now either' with four
+        loaves on the shelf; blind batch G). The wares are the game's: said either way, they must be the true ones."""
+        mine = [i for i in self.sells if i in self.cat]
+        listed = ", ".join(self.cat[i]["name"] for i in mine) or "nothing"
+        for clause in re.split(r"[.!?;]|\bbut\b|\bthough\b", low):
+            m = re.search(r"\bi (?:can |could |do |also |only |just |mostly |usually )*(sell|have for sale|keep for sale)\b(.*)", clause)
+            n = re.search(r"\bi (?:don'?t|do not|never|can'?t|cannot) (?:\w+ )?sell\b(.*)|\bi'?m not selling\b(.*)", clause)
+            if m and not n and not re.search(r"\b(?:if|would|whether|could you|do you)\b[^.]{0,10}$", clause[:m.start()]):
+                sold_ = re.split(r"\b(?:buy|buying|pay|take|need|want|for|at|if)\b|—|\s-\s|,\s*(?:and|but|so)?\s*(?:i|the|you|my|it|that|we|there)\b|"
+                                 r"\band (?:i|the|you|my|it|that|we|there)\b", m.group(2))[0]  # not "... and buy iron ore"
+                for i in self.v.world.items_named(sold_):
+                    if i != "coin" and i not in self.sells:
+                        return "you don't sell %s; what you sell is %s: say only those" % (self.cat[i]["name"] if i in self.cat else i, listed)
+            # a denial with its exception ("not selling anything besides bread and herbs") or of a price ("I can't sell
+            # you bread for 1 coin", "not selling it at five coins") says nothing false of the wares (log scan, 12-04)
+            if n and re.search(r"\b(?:besides|except|other than|else than|apart from|but)\b|\b(?:for|at|by)\s+(?:the\s+)?(?:\d+|a|one|two|three|"
+                               r"four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty)\b[^.!?]{0,20}\bcoins?\b|\bprice\b", n.group(0) + clause[n.end():]):
+                n = None
+            if n:
+                # the goods denied are the ones the verb takes, up to where a new clause starts ("i don't sell bread, nor
+                # do i buy it—i only trade in charcoal"; "i'm not selling ore, and the deal on the table is nails")
+                rest = re.split(r"—|\s-\s|\bnor\b|\bonly\b|\bjust\b|\bif\b|,\s*(?:and|but|so|or)?\s*(?:i|the|you|my|it|that|we|there)\b|"
+                                r"\band (?:i|the|you|my|it|that|we|there)\b", n.group(1) or n.group(2) or "")[0]
+                stocked = [i for i in mine if self.st["stock"].get(i, 0) > 0]
+                if stocked and re.match(r"\s*(?:a thing|anything)(?:\s+(?:myself|at all|now|today|right now|here))?\s*(?:[,.]|$)", rest):
+                    return "you do sell %s: don't say you sell nothing" % ", ".join(self.cat[i]["name"] for i in stocked)
+                for i in self.v.world.items_named(rest):
+                    if i in self.sells and self.st["stock"].get(i, 0) > 0:
+                        return "you do sell %s, and you have %d: don't say you don't" % (self.cat[i]["name"], self.st["stock"][i])
+        return None
+
+    # sentences that tell a life: the traveller's (who they are, what they did), a past the two share, or the speaker's
+    # own (kin, who taught them, where they grew up). These are facts the game holds (life.json history and knows,
+    # what the traveller told, the talk), and the writer slipped from them while holding them in its prompt: Garrick
+    # "taught himself" the trade his father taught him, the elder told Kyle "we've known each other since you were a
+    # boy at the forge" (her knowledge of Garrick, turned to the traveller), a newcomer was "the smith's apprentice"
+    # (blind batch G). The general reread (every reply against everything, 11-28) was too noisy and slow; this asks
+    # one narrow question of the few sentences that tell a life, against only the facts of lives.
+    LIFE_TRAV = re.compile(r"\byou(?:'re| are)\s+(?:the|a|an|my|our)\s+\w+|\byou (?:were|used to|grew up|came from|worked|lived|"
+                           r"was|once)\b|\bsince you\b|\bwhen you were\b|\byou'?ve (?:always|been (?:here|coming|around))\b", re.I)
+    LIFE_SHARED = re.compile(r"\b(?:we'?ve|we have|i'?ve|i have) (?:known|been friends)\b|\bknown (?:you|each other)\b|"
+                             r"\bwe go (?:way )?back\b|\blike old times\b|\bas you always\b", re.I)
+    LIFE_OWN = re.compile(r"\bi (?:only |just |always |first |really |once |mostly )?(?:taught myself|learned|learnt|was taught|grew up|was born|was raised|built|apprenticed|"
+                          r"trained|never (?:knew|met|had)|have no (?:family|kin|children|wife|husband)|lost my)\b|"
+                          r"\b(?:taught|trained|raised) me\b|\bmy (?:own )?(?:father|mother|da|dad|pa|ma|mum|mom|husband|wife|"
+                          r"daughter|son|brother|sister|family|kin|master|teacher|parents|folks)\b", re.I)
+
+    def life_sentences(self, reply):
+        out = []
+        for s_ in re.split(r"(?<=[.!?])\s+", reply):
+            if self.LIFE_TRAV.search(s_) or self.LIFE_SHARED.search(s_) or self.LIFE_OWN.search(s_):
+                out.append(s_)
+        return out
+
+    def check_life(self, reply):
+        """A sentence telling a life that the facts of lives contradict, or, of the traveller or a shared past, don't
+        hold: a correction for a retry, else None. One reader call for the reply's life sentences (none most turns)."""
+        sents = self.life_sentences(reply)
+        if not sents or not getattr(self.v, "life_check", True):
+            return None
+        cache = getattr(self, "_life_cache", None)
+        if cache is None or cache[0] != getattr(self, "cur_line", None):
+            cache = self._life_cache = (getattr(self, "cur_line", None), {})
+        key = " ".join(sents)
+        if key in cache[1]:
+            return cache[1][key]
+        p = self.mem.person()
+        who = (p["name"] or {}).get("value") or "the traveller"
+        # the facts of lives said of the speaker by name: written to the villager as "you", and read in a question about
+        # the speaker they muddled the reader ("Old Harl, my father": 'your father was Harl, not your father', probe)
+        me_ = self.name.split()[-1]
+        def third(t):
+            for a, b in ((r"\byou were\b", me_ + " was"), (r"\byou are\b|\byou'?re\b", me_ + " is"), (r"\byou have\b|\byou'?ve\b", me_ + " has"),
+                         (r"\byour own\b", me_ + "'s own"), (r"\byours\b", me_ + "'s"), (r"\byour\b", me_ + "'s"), (r"\byou\b", me_)):
+                t = re.sub(a, b, t, flags=re.I)
+            return t
+        own = third(self.info.get("history", "")) or "(nothing written)"
+        knows = "; ".join("%s: %s" % (self.v.world.name(k) if k in self.v.world.villagers else k, third(t))
+                          for k, t in self.info.get("knows", {}).items())
+        told = [self.mem.plain(v_["value"]) for vals in p["slots"].values() for v_ in vals] + \
+               [self.mem.plain(e["text"]) for e in p["episodes"][-25:]]
+        met = "you met them for the first time %s" % self.mem.when(p["met_day"], self.v.day) if p["met_day"] is not None else "you have just met them"
+        talk = "\n".join("%s: %s" % (who if w_ == "player" else self.name, t) for w_, t in self.history[-12:])
+        ask = ("%s is talking with %s, a traveller who came to the village recently (%s). Below are the true facts of lives, "
+               "then sentences %s is about to say.\n\n%s'S OWN LIFE: %s\nWHAT %s KNOWS OF THE OTHERS: %s\nWHAT %s HAS TOLD OR "
+               "DONE (the only things known about them): %s\nTHE TALK SO FAR:\n%s\n%s: %s\n\nSENTENCES (said by %s: \"I\", \"me\" and \"my\" in them are %s):\n%s\n\n"
+               "Is any sentence false? A sentence is false if it (a) says something of %s's own life that the facts above "
+               "contradict, (b) says something about %s (who they are, their work, their past, where they come from) that "
+               "they never told or did, or (c) speaks of a past between %s and %s from before they met. Feelings, opinions, "
+               "guesses asked as questions, and the speaker's own life where nothing above speaks of it are fine.\n"
+               "Answer with JSON only: {\"false\": false} or {\"false\": true, \"bad\": \"<the false words>\", \"why\": "
+               "\"<what is true instead>\"}" % (
+                   self.name, who, met, self.name, self.name.upper(), own, self.name.upper(), knows or "(nothing)",
+                   who.upper(), "; ".join(told) or "(nothing yet)", talk or "(nothing yet)", who,
+                   getattr(self, "cur_line", "") or "", self.name, self.name, "\n".join("- " + s_ for s_ in sents),
+                   self.name, who, self.name, who))
+        res = None
+        try:
+            out = post("/api/chat", {"model": self.v.understand_model, "stream": False, "think": False, "keep_alive": "30m",
+                                     "format": {"type": "object", "properties": {"false": {"type": "boolean"}, "bad": {"type": "string"},
+                                                                                 "why": {"type": "string"}}, "required": ["false"]},
+                                     "options": {"temperature": 0, "num_ctx": 6144, "num_predict": 120},
+                                     "messages": [{"role": "user", "content": ask}]})
+            j = json.loads(out["message"]["content"])
+            bad_ = (j.get("bad") or "").strip()
+            # a flag on words the facts themselves say is the reader's slip ('son to old Harl' flagged against "the son
+            # of old Harl", abD replay): the speaker's own life is held to its written life, the traveller and a past
+            # shared to what the traveller said and did (so "since you were a boy at the forge", true of Garrick in
+            # what the elder knows, still counts against the traveller)
+            stop_ = {"the", "and", "you", "your", "was", "were", "are", "his", "her", "him", "she", "they", "their", "for",
+                     "with", "from", "that", "this", "have", "has", "had", "not", "but", "old", "been", "into", "who", "since"}
+            cw = {w_ for w_ in words(bad_) if len(w_) > 2 and w_ not in stop_}
+            own_kind = any(self.LIFE_OWN.search(s_) and not (self.LIFE_TRAV.search(s_) or self.LIFE_SHARED.search(s_)) for s_ in sents
+                           if not bad_ or bad_.lower()[:30] in s_.lower() or s_.lower()[:30] in bad_.lower())
+            backing = set(words(own + " " + knows)) if own_kind else \
+                set(words(" ".join(told) + " " + " ".join(t for w_, t in self.history if w_ == "player") + " " + (getattr(self, "cur_line", "") or "")))
+            # (a word the facts deny backs nothing: "no wife or children" does not back "my wife")
+            src_ = (own + " " + knows) if own_kind else " ".join(told)
+            denied = {w_ for m_ in re.finditer(r"\b(?:no|not|never|without|nobody|none)\b((?:\s+[a-z]+){1,4})", src_, re.I)
+                      for w_ in words(m_.group(1))}
+            backed = bool(cw) and not (cw & denied) and cw <= {re.sub(r"s$", "", w_) for w_ in backing} | backing
+            # and of the speaker's own life, a flag on a person the life names, said with one word of one's own about
+            # them ("my master, old Harl" of the man who taught him; golden record), is a way of saying, not a fact;
+            # "Harl, my father-in-law" keeps its flag (no name in the flagged words), and so does a denied word
+            names_ = {n_.lower() for n_ in re.findall(r"\b[A-Z][a-z]{2,}\b", own + " " + knows)}
+            if own_kind and not backed and not (cw & denied) and (cw & names_) and len(cw - backing - names_) <= 1:
+                backed = True
+            if j.get("false") and not backed:
+                res = "not true: \"%s\" (%s). Keep to what is true of lives, or leave it out" % (
+                    bad_[:120], (j.get("why") or "").strip()[:160])
+        except (OSError, ValueError, KeyError, TypeError):  # the reader down or its answer not JSON: the reply stands
+            res = None
+        cache[1][key] = res
+        self.life_log = getattr(self, "life_log", []) + [(sents, res)]
+        return res
 
     def check_ways(self, reply):
         """A thing said to have gone the other way from the records (who gave it, who paid), clause by clause: the
@@ -557,6 +713,9 @@ class WritingMixin:
         for c in (self.check_state(reply), self.check_price(reply), self.check_who(reply), self.check_voice(reply, getattr(self, "system", ""))):
             if c:
                 return c
+        life = self.check_life(reply)  # last of the truth checks: the only one that asks a model
+        if life:
+            return life
         # a blank of the model's own making ("nice to meet you, [their name]", the owner's UE5 playtest 12-04, to "my
         # name" said with no name): the writer learnt blanks the game fills, and the game's are upper case ([PRICE])
         if self.own_blank(reply):

@@ -281,7 +281,17 @@ def resolve_message(content, target, line="", pron=None):
         if not re.search(r"\b(?:brother|sister|mother|father|son|daughter|wife|husband|friend|uncle|aunt|cousin|man|woman)\b", c, re.I):
             c = sub(r"\b(?:he|she)'s\b", short + " is", c, {"he's", "she's"})
             c = sub(r"\b(?:he|she)\b", short, c, {"he", "she"})
-    return c
+    # no part of a message ends on a word that joins it to the next ("i said hi and that my name is thomas": the name
+    # is its own part, and the rest came "the traveller said hi and that", delivered "you said hi and"; owner's UE5
+    # playtest 12-04)
+    joiner = r"(?:\s*,)?\s+(?:and|but|or|which|because|plus)(?:\s+that)?\s*$"  # never a message's last word ("so", "then" can be)
+    parts = []
+    for p_ in c.split(";"):
+        p_ = p_.strip()
+        while re.search(joiner, p_, re.I):
+            p_ = re.sub(joiner, "", p_, flags=re.I)
+        parts.append(p_)
+    return "; ".join(x for x in parts if x) or c
 
 
 # introductions the patterns above missed (blind round nsb_p20, 11-30: "Pip Wobblesworth, professional cheese taster",

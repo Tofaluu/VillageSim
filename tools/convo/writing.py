@@ -546,6 +546,10 @@ class WritingMixin:
         for c in (self.check_state(reply), self.check_price(reply), self.check_who(reply), self.check_voice(reply, getattr(self, "system", ""))):
             if c:
                 return c
+        # a blank of the model's own making ("nice to meet you, [their name]", the owner's UE5 playtest 12-04, to "my
+        # name" said with no name): the writer learnt blanks the game fills, and the game's are upper case ([PRICE])
+        if re.search(r"\[(?![A-Z_ ]+\])[^\]]{1,40}\]", reply):
+            return "a blank in brackets: say it in your own words, and ask for what you don't know"
         echo = self.echoes_line(reply)
         if echo:
             return 'those are their words about what THEY will do ("%s"): it is their plan, not yours; answer it as yourself' % echo

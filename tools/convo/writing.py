@@ -637,6 +637,20 @@ class WritingMixin:
             t = re.sub(r"\b%s's\b" % re.escape(n), "my", t)
             # the one doing it is "I", the one it's done to "me" ("Maren saw you" -> "I saw you", "told Maren" -> "told me")
             t = re.sub(r"(^|[;,.]\s*|\band\s+)%s\b" % re.escape(n), lambda m: m.group(1) + "I", t)
+            # and wherever else the name does something ("...save one if Garrick tells a good story": "if me tells",
+            # blind batch F; "Clara thinks Garrick works too hard": "me works"): I, and the verb agreeing with it
+            def _i(m):
+                v_ = m.group(1)
+                irr = {"is": "am", "has": "have", "does": "do", "goes": "go", "was": "was"}
+                if v_.lower() in irr:
+                    return "I " + irr[v_.lower()]
+                if v_.lower() in ("will", "would", "can", "could", "should", "may", "might", "must", "shall", "had", "did"):
+                    return "I " + v_
+                return "I " + (v_[:-2] if re.search(r"(?:ch|sh|ss|x|o)es$", v_) else v_[:-1])
+            # (not after a preposition: "the beard of Garrick looks like a hedgehog" is the beard's verb; that "me" below)
+            t = re.sub(r"(?<!\bof )(?<!\bto )(?<!\bfor )(?<!\bwith )(?<!\bfrom )(?<!\bby )(?<!\bat )(?<!\babout )(?<!\blike )"
+                       r"\b%s\s+(is|was|has|does|goes|will|would|can|could|should|may|might|must|shall|had|did|[a-z]{2,}[^s\W]s)\b"
+                       % re.escape(n), _i, t)
             t = re.sub(r"\b%s\b" % re.escape(n), "me", t)
         pr = getattr(self.mem, "listener_pron", None)
         if pr in ("he", "she"):  # "one of his horseshoes ... meet him", said by him: "one of my horseshoes ... meet me"
@@ -805,7 +819,7 @@ class WritingMixin:
             st["asked"].append(key[4:])
         self.followed = one
         st["followed_at"] = len(self.history)
-        return reply.rstrip() + " " + one
+        return closed(reply) + " " + one
 
     def uncovered(self, reply):
         """A part of their line the reply leaves out: one without the game's answer that shares no word with the reply
@@ -1190,6 +1204,8 @@ class WritingMixin:
             r = re.sub(r"\s*\((?:%s)\)" % "|".join(re.escape(m_) for m_ in meaning.values()), "", r, flags=re.I)
             for k, v in blanks.items():
                 r = r.replace("[%s]" % k, v)
+            # a filled price and the writer's own unit after it ("1 coin each coins", fixF2 replays)
+            r = re.sub(r"\b(each|apiece|a piece|for the lot|in all)\s+coins?\b", r"\1", r)
             r = re.sub(r"(^\s*|[.!?]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), r)  # "[TERMS]." opening a sentence
             if "TERMS" in blanks:
                 # the deal is said once, by the game: another sentence of its own on the deal is where it slipped

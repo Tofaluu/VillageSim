@@ -89,6 +89,18 @@ class RecordsMixin:
                                                                        .replace("works", "work").replace("takes", "take")
                                                                        .replace("drinks", "drink").replace("turns", "turn"))
 
+    def last_met(self):
+        """When this villager last saw the others, as the game keeps it (Village.meet): "You saw Garrick this morning,
+        when you met." or "You haven't seen Garrick since yesterday." With none yet, nothing is said."""
+        met = self.v.state.get("met")
+        others = " and ".join(o.name.split()[-1] for o in self.v.villagers.values() if o is not self)
+        if not met or not others:
+            return ""
+        if met["day"] == self.v.day:
+            when = "this morning" if met["period"] <= 1 else "earlier today" if met["period"] < self.v.period else "just now"
+            return "You saw %s %s, when you met." % (others, when)
+        return "You haven't seen %s since %s." % (others, self.mem.when(met["day"], self.v.day))
+
     def today_line(self):
         """The day so far (one of the game's everyday ups and downs, fixed per day) and one thing on their mind
         lately (one of their own goals): real things to talk about, so they don't fill the silence with weather."""
@@ -98,6 +110,8 @@ class RecordsMixin:
         fresh = [x for x in goals if len(set(words(x)) & set(words(self.persona)) - {"the", "a", "of", "to", "and", "keep", "be"}) < 2]
         g = fresh[int((noise(self.vid, "goal", self.v.day) + 0.5) * len(fresh))] if fresh else ""
         out = "So far today: %s." % e["what"]
+        # (not when you last saw the others: in this always-on context it reached the reader too, and the notes of 27 of
+        # 95 good turns changed, 'they ask for work' among them; fixF replays. It goes in the notes that ask of them.)
         if g:
             out += " On your mind lately: %s (bring it up only if the talk goes there)." % g
         return out
@@ -303,6 +317,14 @@ class RecordsMixin:
         if item:
             names = [self.cat[item]["name"]] + self.cat[item].get("aliases", [])
             recs = [e for e in recs if any(n in e["text"].lower() for n in names)] or recs
+        # the kind of deal they ask after, as they ask it ("what did I buy from you?": what they bought, not the ore
+        # brought for the job as well; blind batch F, the whole record read out for it): the records of that kind
+        ask_ = (getattr(self, "asks_past_deal", lambda l: "")(line) or low).lower()
+        kind_ = (r"\bbought\b" if re.search(r"\b(?:i|we)\s+(?:\w+\s+)?(?:buy|bought)\b|\bbought (?:off|from)\b", ask_) else
+                 r"\bsold\b" if re.search(r"\b(?:i|we)\s+(?:\w+\s+)?(?:sell|sold)\b", ask_) else
+                 r"\b(?:brought|gave|gift)\b" if re.search(r"\b(?:i|we)\s+(?:\w+\s+)?(?:bring|brought|give|gave)\b", ask_) else None)
+        if kind_:
+            recs = [e for e in recs if re.search(kind_, e["text"].lower())] or recs
         if not recs:
             self.say_fact("We've made no deals, you and I.", DEALS="no deals between us yet")
             return "they speak of deals between you, but there have been none: say so plainly; nothing changes hands"

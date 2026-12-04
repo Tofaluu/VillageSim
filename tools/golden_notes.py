@@ -201,7 +201,10 @@ def first_difference(old, new, cache):
         diffs = ["%s: %r -> %r" % (k, (a.get(k) or "")[:200] if isinstance(a.get(k), str) else a.get(k),
                                    (b.get(k) or "")[:200] if isinstance(b.get(k), str) else b.get(k))
                  for k in ("who", "reply", "note", "moved", "hint", "said", "error") if a.get(k) != b.get(k)]
-        diffs += state_diff(a.get("state"), b.get("state"))[:15]
+        # GOLDEN_IGNORE=met,other: state keys a change added on purpose, left out so what else changed shows (12-04)
+        skip_ = [k_ for k_ in os.environ.get("GOLDEN_IGNORE", "").split(",") if k_]
+        diffs += [d_ for d_ in state_diff(a.get("state"), b.get("state"))
+                  if not any(d_.startswith(".%s" % k_) or ".%s:" % k_ in d_ or ".%s." % k_ in d_ for k_ in skip_)][:15]
         if diffs:
             return a, diffs
     if len(old) != len(new):

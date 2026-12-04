@@ -147,6 +147,17 @@ class Villager(ReadingMixin, RecordsMixin, TradeMixin, JobsMixin, MessagesMixin,
             note = (note + "; and also: " if note else "") + (
                 "their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, "
                 "plainly, and say you don't know what you don't know): " + " / ".join('"%s"' % q_ for q_ in qs))
+        # a question that names another villager carries what the game knows of when you last saw them, whatever its
+        # form ('u end up seeing maren?' fits no form the ask-about reading knows, and the writer said "No, I haven't
+        # seen her" with the meeting in its context; blind batch F)
+        # (the line naming them anywhere, or the turn after one that did: 'u see him?' names no one, fixF replays)
+        seen_ = self.last_met() if (qs or QUESTION.search(line)) and not button else ""
+        named_ = self.v.world.person_in(line, exclude=self.vid) or (
+            self.st.get("met_said_at") == len(self.history) - 2 and re.search(r"\b(?:he|she|him|her|they|them)\b", line, re.I))
+        if seen_ and named_ and not re.search(r"\byou (?:saw|haven't seen)\b", note or ""):
+            note = (note + "; and also: " if note else "") + seen_[0].lower() + seen_[1:].rstrip(".")
+        if seen_ and named_:
+            self.st["met_said_at"] = len(self.history)
         self.last_note = note
         past = bool(re.search(r"\b(yesterday|last time|earlier|the other day|what i said|what i did|before)\b", line, re.I))
         r = u["request"]["type"]
@@ -250,7 +261,7 @@ class Villager(ReadingMixin, RecordsMixin, TradeMixin, JobsMixin, MessagesMixin,
             self.cover_log.append((gap, one, "dropped" if bad else "kept"))
             if bad:
                 break
-            reply = reply.rstrip() + " " + one
+            reply = closed(reply) + " " + one
         self.followed = None
         self.stated_offer(reply)
         o_ = self.st.get("offer")
@@ -397,6 +408,9 @@ class Village:
         """The villagers meet (their lives bring them together each day): promised messages are passed on. If the
         listener already knows it (the player told them first), the promise is simply done."""
         out = []
+        # that they met is a fact too: asked "did you see Garrick?" right after, they had said "I haven't seen him this
+        # morning" (blind batch F, 8 of 58 faults; owner's UE5 playtest). Kept as when, read by today_line and the notes.
+        self.state["met"] = {"day": self.day, "period": self.period}
         for a in self.villagers.values():
             for pr in a.mem.s["promises"]:
                 if pr["state"] != "open" or pr["kind"] != "pass_message":

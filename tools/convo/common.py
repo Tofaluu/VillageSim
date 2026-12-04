@@ -297,3 +297,10 @@ NOT_THINGS = {"name", "way", "own", "word", "words", "mind", "god", "dear", "lor
 TIERS = {"16gb": "nemotron-lean", "8gb": "qwen3:4b-instruct-2507-q4_K_M"}
 TRADE_WORDS = {"sell", "sells", "buy", "buying", "trade", "wares", "price", "prices", "cost", "costs", "coins", "coin",
                "make", "makes", "goods", "shop", "much", "selling", "craft"}  # and each game's trades and workplaces (Village)
+
+
+def closed(text):
+    """A reply ended as a sentence before another is put after it: "Thanks, that'll do for the job. 15 coins" ran on
+    into the next sentence as "15 coins I'm looking to take on an apprentice" (blind batch F)."""
+    t = (text or "").rstrip()
+    return t if not t or t[-1] in ".!?\"')’”" else t + "."

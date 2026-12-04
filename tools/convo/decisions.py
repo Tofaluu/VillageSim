@@ -235,9 +235,11 @@ class DecisionsMixin:
             if target and content:
                 return self.pass_message(target, content) + "; and they told you something private and asked you to keep it: you will"
             return "they told you something private and asked you to keep it: you will; and they want a message passed, but it isn't clear what: ask"
-        if rt == "pass_message" and not (r.get("content") or "").strip() and not re.search(r"\\b(?:tell|let (?:him|her|them|\\w+) know|pass (?:it |this |that )?(?:on|along)|give (?:him|her|them)|say (?:to|hi|hello)|send|ask (?:him|her|them|\\w+))\\b", line, re.I):
-            # read as a message, with nothing said to pass on and no ask to tell anyone: no message. "Did you see Maren
-            # since yesterday?" had become "what did you want me to tell Maren?" (bta_p15)
+        if rt == "pass_message" and not (r.get("content") or "").strip():
+            # read as a message, with nothing said to pass on: no message. "Did you see Maren since yesterday?" had become
+            # "what did you want me to tell Maren?" (bta_p15). (A pattern here meant to keep "tell her ..." with no words
+            # as a message never matched: '\\b' in a raw string. Made to match on 12-04 it read "anything I should tell
+            # Maren?" and "can you tell me about Maren?" as asks to tell her; so none, as every batch since measured.)
             rt = "none"
         if rt == "pass_message":
             return self.pass_message(r["target"], r["content"])
@@ -533,6 +535,10 @@ class DecisionsMixin:
             if old and not fresh:
                 told.append("nothing new: the last was %s (%s)" % (Memory.to_you(mem.plain(mem.anchored(old[-1], day)), self.name, mem.listener_pron), mem.when(old[-1]["day"], day)))
             said = "; ".join(mine) + "; " if mine else ""
+            # whether you saw them, and when, is the game's too (blind batch F: "I haven't seen him" after they met)
+            seen = self.last_met()
+            if seen:
+                said = seen[0].lower() + seen[1:].rstrip(".") + "; " + said
             delivered = [x for x in mine if x.startswith("you DID")]
             head = ("I passed your message to %s. " % short) if delivered else ""
             latest = next((pr for pr in mine_prs if pr["state"] == "kept"), None)

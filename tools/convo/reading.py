@@ -49,8 +49,11 @@ class ReadingMixin:
                    for s_ in cls.sentences(line))
 
     DEAL_RX = (r"\b(?:trades?|traded|trading|bought|buy|sold|sell|paid|pay|payment|deals?|dealings|owe|owed|gave|given|"
-               r"gifts?|brought|coins?|price|cost|purchases?|holding)\b")
-    PAST_RX = (r"\b(?:remember|recall|forget|forgot|agreed|planned|we said|you said|i said|told you|yesterday|earlier|before|"
+               r"gifts?|brought|coins?|price|cost|purchases?|holding(?! up\b))\b")  # "the herbs holding up?" asks no deal
+    # "before" with a clause after it looks ahead ("before I go, could I buy a herb?", "before it goes stale, would you
+    # buy a loaf?": the deal record read out for both, blind batch F); "before" alone looks back ("as I did before")
+    PAST_RX = (r"\b(?:remember|recall|forget|forgot|agreed|planned|we said|you said|i said|told you|yesterday|earlier|"
+               r"before(?!\s+(?:i|you|u|we|it|he|she|they|the|my|your|our|this|that|then|long|dark|dusk|nightfall)\b)|"
                r"already|last time|the other day|ago|first day|day one|so far|did (?:you|we|i)|didn'?t (?:you|we|i)|"
                r"who (?:paid|gave|owes?|owed|bought|sold|brought)|how (?:much|many) did|what did (?:i|we|you))\b")
 
@@ -59,7 +62,7 @@ class ReadingMixin:
         sentence. "Do you remember what I used to do? ... would you like to buy a loaf?" asks no past deal (bta_p15),
         however the two parts sit in one line."""
         return " ".join(s_ for s_ in re.split(r"(?<=[.!?])\s+", self.asking_part(line))
-                        if not (self.v.world.person_in(s_, exclude=self.vid) and not re.search(r"(?:you|u|ya|we|us)", s_, re.I))
+                        if not (self.v.world.person_in(s_, exclude=self.vid) and not re.search(r"\b(?:you|u|ya|we|us)\b", s_, re.I))
                         and re.search(self.DEAL_RX, self.deal_sense(s_)) and re.search(self.PAST_RX, s_.lower()))
 
     @staticmethod

@@ -129,7 +129,13 @@ class TradeMixin:
         what = "; ".join(x for x in ("for sale, coins each: %s" % ", ".join(sells) if sells else "",
                                      "wanted, coins each you pay: %s" % ", ".join(buys) if buys else "") if x) or "you don't trade in goods"
         if sells or buys:
-            self.say_fact(what[0].upper() + what[1:] + ".", WARES=what)
+            # the game's own sentence is said aloud when the writer's fails: speech, not the note's data ('For sale,
+            # coins each: horseshoe 8, ...' was said so, blind batch F)
+            sp_ = lambda xs: ", ".join("%s for %d coins" % (self.cat[i]["name"], p_) for i, p_ in xs)
+            spoken = "; ".join(x for x in (
+                "I sell %s" % sp_([(i, self.price(i)) for i in self.sells if i in self.cat and self.st["stock"].get(i, 0) > 0]) if sells else "",
+                "I buy %s" % sp_([(i, self.pay_price(i)) for i in self.buys if i in self.cat]) if buys else "") if x)
+            self.say_fact(spoken + ".", WARES=spoken)
         swap = "; you don't swap goods for goods, only coins" if rt == "trade" else ""
         self.trade_talk = True
         return ("they talk of trade. Your set prices, the same for anyone, not haggled (%s)%s. Answer only the part they "

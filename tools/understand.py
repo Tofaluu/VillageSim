@@ -316,6 +316,10 @@ def name_ok(n):
 def find_name(line):
     for p in NAME_INTROS:
         m = re.search(p, line)
+        # whose name it is: someone else's ("his name is Pippin!", of the player's cat, made the player Pippin for the
+        # rest of the round, every message and record with it; blind batch F)
+        if m and re.search(r"\b(?:his|her|its|their|our|your|\w+'s)\s+$", line[:m.start()], re.I):
+            continue
         if m and m.group(1).lower() not in NOT_NAMES | VILLAGE_NAMES and name_ok(m.group(1)):
             return m.group(1).capitalize()
     for i, p in enumerate(NAME_PATTERNS):
@@ -455,7 +459,9 @@ def check(u, line, ctx, vid, world, player_name, offer):
         # never a contraction or a word of their own ("I'm back like I said" had stored the name "I'm": nsf_p19)
         if not (n.lower() in lw and NAME_CUES.search(line) and n.lower() not in NOT_NAMES and "'" not in n
                 and n.lower() not in {"i", "im", "me", "myself", "back", "here", "heading", "just", "the", "a", "not", "so"}
-                and not re.search(r"\b%s's\b" % re.escape(n.lower()), low) and world.person_in(n) is None):
+                and not re.search(r"\b%s's\b" % re.escape(n.lower()), low) and world.person_in(n) is None
+                # someone else's name ("his name is Pippin", the cat's; blind batch F)
+                and not re.search(r"\b(?:his|her|its|their|our|your|\w+'s)\s+name(?:'s| is| was)\s+%s\b" % re.escape(n.lower()), low)):
             notes.append("name %r dropped" % n)
             n = ""
     u["name"] = n.capitalize() if n else ""

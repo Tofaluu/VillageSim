@@ -620,7 +620,22 @@ def _guarded(spec, fn):
         check(spec, False, "raised %s: %s" % (type(error).__name__, error))
 
 
+def src1():
+    """No control characters in the tools' Python sources: a '\\b' written through a shell has twice become a
+    backspace byte or a doubled backslash, and the pattern holding it silently never matched (asks_past_deal,
+    decide_talk; found 12-04)."""
+    import glob
+    root = os.path.dirname(os.path.abspath(__file__))
+    bad = []
+    for p in glob.glob(os.path.join(root, "**", "*.py"), recursive=True):
+        d = open(p, "rb").read()
+        if any(bytes([c]) in d for c in range(32) if c not in (9, 10, 13)):
+            bad.append(os.path.relpath(p, root))
+    check("SRC1", not bad, "control characters in: %s" % (", ".join(bad) or "none"))
+
+
 def main():
+    src1()
     _guarded("NV1", nv1_source)
     _guarded("NV3", nv3)
     _guarded("NV4", nv4)

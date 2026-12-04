@@ -1,0 +1,518 @@
+{
+ "A meeting denied (note had no meeting fact)": [
+  {
+   "round": "btf_p15",
+   "turn": 1,
+   "tag": "slip",
+   "line": "Oh, an ore outcrop by the gate? I actually have some iron ore in my bag! Have you talked to Maren lately? I heard she knows everything that goes on around here.",
+   "reply": "Maren hasn't told me anything about you. The ore outcrop is right by the gate, and I've had no word from Maren.",
+   "note": "they ask about Elder Maren: Maren hasn't told you anything about them; and also: their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"Oh, an ore outcrop by the gate?\" / \"Have you talked to Maren lately?\""
+  },
+  {
+   "round": "btf_p15",
+   "turn": 15,
+   "tag": "slip",
+   "line": "Good morning, Elder Maren! Here I am at the well just like we planned. Did you happen to run into Garrick this morning? What did he have to say?",
+   "reply": "Garrick hasn't told me anything about you. No, I haven't run into Garrick at all this morning.",
+   "note": "they ask about Garrick: Garrick hasn't told you anything about them; and also: they came to meet you as you'd agreed (the well): you're glad they came; and also: their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"Did you happen to run into Garrick this morning?\" / \"What did he have to say?\""
+  },
+  {
+   "round": "btf_p15",
+   "turn": 32,
+   "tag": "slip",
+   "line": "Good morning, Elder Maren! Here I am by the well like we planned. Did you get a chance to talk to Garrick? What did he say?",
+   "reply": "I passed your message to Garrick. Garrick hasn't told me anything about you.",
+   "note": "they ask about Garrick: you DID pass on their latest message to Garrick, earlier today: \"Pippin is baking cinnamon rolls tomorrow and Pippin will save one if Garrick tells a good story about the village\"; you DID pass on their earlier message to Garrick, yesterday: \"Pippin is bringing a fresh loaf to the forge tonight\"; Garrick hasn't told you anything about them; and also: they came to meet you as you'd agreed (the well): you're glad they came; and also: their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"Did you get a chance to talk to Garrick?\" / \"What did he say?\""
+  },
+  {
+   "round": "btf_p17",
+   "turn": 18,
+   "tag": "slip",
+   "line": "I did, thank you. Did you happen to speak with Garrick this morning? Also, were those two healing herbs I brought you yesterday any help?",
+   "reply": "Garrick hasn't told me anything about you. No word from Garrick this morning, I'm afraid. They've done just fine, I'm glad to hear.",
+   "note": "they ask about Garrick: Garrick hasn't told you anything about them; and also: their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"Did you happen to speak with Garrick this morning?\" / \"Also, were those two healing herbs I brought you yesterday any help?\""
+  },
+  {
+   "round": "btf_p19",
+   "turn": 12,
+   "tag": "wrong",
+   "line": "Good morning, Elder Maren! I'm here just like I promised. Did you happen to speak with Garrick since yesterday? Also, I'm free to run errands or carry messages today if you need anything.",
+   "reply": "Garrick hasn't told me anything about you. Good morning to you as well.",
+   "note": "they ask for work: you have none for them now; say so, and don't make one up; and also: they greet you: greet them back the way you would, and maybe ask them something; don't describe the weather or the place; and also: they ask about Garrick: Garrick hasn't told you anything about them"
+  },
+  {
+   "round": "btf_p18",
+   "turn": 22,
+   "tag": "wrong",
+   "line": "yo garrick, u end up seeing maren?",
+   "reply": "No, I don't know when she'll be here.",
+   "note": "their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"yo garrick, u end up seeing maren?\""
+  },
+  {
+   "round": "btf_p18",
+   "turn": 27,
+   "tag": "wrong",
+   "line": "yo maren, garrick said he'd tell u hi from me. u see him?",
+   "reply": "No, I haven't seen him this morning, though he's usually at the forge by now. Take it the way you would—I'm glad to hear he's thinking of you.",
+   "note": "they bring you word from Garrick (as the player put it: \"yo maren, garrick said he'd tell u hi from me.\"): it is news for you, from Garrick; there is nothing to pass on. Take it the way you would, and answer them"
+  },
+  {
+   "round": "btf_p18",
+   "turn": 28,
+   "tag": "wrong",
+   "line": "wait he literally told me he'd pass on a message about extra bread too. u sure u didnt see him?",
+   "reply": "I'm sure I didn't see him, I've only been at the well this morning.",
+   "note": "they'd buy loaf of bread from you: you sell it, at 2 coins each, your set price, and you have 4; nothing changes hands in talk"
+  }
+ ],
+ "B deal record: fired on 'before I go', or whole record for one kind asked, or wares data said": [
+  {
+   "round": "btf_p19",
+   "turn": 24,
+   "tag": "slip",
+   "line": "Got it, I'll ask him gently. Before I go, could I buy a healing herb from you for the road? And I'll come back this evening to let you know what Garrick says!",
+   "reply": "2 days ago, you brought me 2 healing herbs for my job, and I paid you 20 coins. Healing herb is 5 coins each.",
+   "note": "they ask about what passed between you and Rowan. What you remember of it: 2 days ago, Rowan brought you 2 healing herbs for your job, and you paid Rowan 20 coins (each settled at the time; nothing is owed). Tell only the part they asked about, briefly, as you'd remember it, to their face (\"you ...\"), who gave what as it was; if they say otherwise, say plainly what happened; and also: they'd buy healing herb from you: you sell it, at 5 coins each, your set price, and you have 5; nothing changes hands in talk"
+  },
+  {
+   "round": "btf_p19",
+   "turn": 36,
+   "tag": "slip",
+   "line": "Well, I asked Garrick to let you know if he saw you first, that I'll take a look at that south forest road bridge once my cart's finished. Also, I noticed I've got more bread than I can eat before it goes staleâ€”would you like to buy a loaf or two off me?",
+   "reply": "3 days ago, you brought me 2 healing herbs for my job, and I paid you 20 coins; yesterday, you bought 1 healing herb from me for 5 coins. I pay 1 coin each for loaf of bread.",
+   "note": "they ask about what passed between you and Rowan. What you remember of it: 3 days ago, Rowan brought you 2 healing herbs for your job, and you paid Rowan 20 coins; yesterday, Rowan bought 1 healing herb from you for 5 coins (each settled at the time; nothing is owed). Tell only the part they asked about, briefly, as you'd remember it, to their face (\"you ...\"), who gave what as it was; if they say otherwise, say plainly what happened; and also: they'd sell you loaf of bread: you buy it, at 1 coins each; nothing changes hands in talk"
+  },
+  {
+   "round": "btf_p18",
+   "turn": 24,
+   "tag": "slip",
+   "line": "just a good meal?? idk what u on about man. hey do u remember what i bought off u?",
+   "reply": "Just a good meal, I'm fine for today. Good work is what counts, anyway, what do you think of it?",
+   "note": "they ask about what passed between you and Kyle. What you remember of it: 2 days ago, Kyle brought you 3 iron ore for your job, and you paid Kyle 15 coins and Kyle bought 1 iron dagger from you for 20 coins; yesterday, Kyle bought 1 charcoal from you for 4 coins (each settled at the time; nothing is owed). Tell only the part they asked about, briefly, as you'd remember it, to their face (\"you ...\"), who gave what as it was; if they say otherwise, say plainly what happened; and also: they ask what you remember of that. What they told you of it (about Kyle, not you): Kyle bought an iron dagger from you yesterday; Kyle states that the iron dagger bought from you yesterday is solid, and asks if you talked to Maren this morning.. Answer their question from it, to their face (\"you ...\"), in your own words; add nothing; and also: their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"just a good meal??\" / \"hey do u remember what i bought off u?\""
+  },
+  {
+   "round": "btf_p18",
+   "turn": 25,
+   "tag": "slip",
+   "line": "bro u not even answering me lol. what did i buy from u? iron dagger? charcoal?",
+   "reply": "2 days ago, you brought me 3 iron ore for my job, and I paid you 15 coins and you bought 1 iron dagger from me for 20 coins; yesterday, you bought 1 charcoal from me for 4 coins. 2 days ago, you bought 1 iron dagger from me for 20 coins.",
+   "note": "they ask about what passed between you and Kyle. What you remember of it: 2 days ago, Kyle brought you 3 iron ore for your job, and you paid Kyle 15 coins and Kyle bought 1 iron dagger from you for 20 coins; yesterday, Kyle bought 1 charcoal from you for 4 coins (each settled at the time; nothing is owed). Tell only the part they asked about, briefly, as you'd remember it, to their face (\"you ...\"), who gave what as it was; if they say otherwise, say plainly what happened; and also: they ask about what passed between you and Kyle. What you remember of it: 2 days ago, Kyle bought 1 iron dagger from you for 20 coins (each settled at the time; nothing is owed). Tell only the part they asked about, briefly, as you'd remember it, to their face (\"you ...\"), who gave what as it was; if they say otherwise, say plainly what happened; and also: their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"what did i buy from u?\" / \"iron dagger?\" / \"charcoal?\""
+  },
+  {
+   "round": "btf_p15",
+   "turn": 39,
+   "tag": "slip",
+   "line": "Thank you! Well, I'm heading back to the millhouse to check on Pippin. Before I go, do you remember what I brought you on my very first day here?",
+   "reply": "3 days ago, you brought me 2 healing herbs for my job, and I paid you 20 coins and you sold me 1 loaf of bread for 1 coin. What are you giving me?",
+   "note": "they ask about what passed between you and Pippin. What you remember of it: 3 days ago, Pippin brought you 2 healing herbs for your job, and you paid Pippin 20 coins and Pippin sold you 1 loaf of bread for 1 coins (each settled at the time; nothing is owed). Tell only the part they asked about, briefly, as you'd remember it, to their face (\"you ...\"), who gave what as it was; if they say otherwise, say plainly what happened; and also: they say they're giving you something, but you see nothing in their hands: say so lightly"
+  },
+  {
+   "round": "btf_p19",
+   "turn": 28,
+   "tag": "slip",
+   "line": "Wait a second, Garrickâ€”I already gave you the 3 iron ore on my first day here, remember? You paid me 15 coins for it! Are you asking for more iron ore in exchange for the bridge nails, or did you mix that up?",
+   "reply": "2 days ago, you brought me 3 iron ore for my job, and I paid you 15 coins. For sale, coins each: horseshoe 8, iron dagger 20, charcoal 4, bundle of nails 2; wanted, coins each you pay: iron ore 3, charcoal 2, horseshoe 4, iron dagger 10. 2 days ago, you bought 1 bundle of nails from me for 2 coins.",
+   "note": "they ask about what passed between you and Rowan. What you remember of it: 2 days ago, Rowan brought you 3 iron ore for your job, and you paid Rowan 15 coins (each settled at the time; nothing is owed). Tell only the part they asked about, briefly, as you'd remember it, to their face (\"you ...\"), who gave what as it was; if they say otherwise, say plainly what happened; and also: they talk of trade. Your set prices, the same for anyone, not haggled (for sale, coins each: horseshoe 8, iron dagger 20, charcoal 4, bundle of nails 2; wanted, coins each you pay: iron ore 3, charcoal 2, horseshoe 4, iron dagger 10); you don't swap goods for goods, only coins. Answer only the part they asked, in a few words of your own; never read the list out; nothing changes hands in talk; and also: they ask about what passed between you and Rowan. What you remember of it: 2 days ago, Rowan bought 1 bundle of nails from you for 2 coins (each settled at the time; nothing is owed). Tell only the part they asked about, briefly, as you'd remember it, to their face (\"you ...\"), who gave what as it was; if they say otherwise, say plainly what happened; and also: their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"Wait a second, Garrickâ€”I already gave you the 3 iron ore on my first day here, remember?\" / \"Are you asking for more iron ore in exchange for the bridge nails, or did you mix that up?\""
+  },
+  {
+   "round": "btf_p15",
+   "turn": 33,
+   "tag": "wrong",
+   "line": "Got it! By the way, do you have any jobs for me today? And do you remember my cat's name now after our chat yesterday?",
+   "reply": "No jobs for you today, I'm afraid. As for your cat's name, you haven't mentioned it to me—yesterday you bought one healing herb from me for five coins, though. I've not heard from Garrick, and I don't have any work for you today, I'm afraid.",
+   "note": "they ask for work: you have none for them now; say so, and don't make one up; and also: they ask about what passed between you and Pippin. What you remember of it: yesterday, Pippin bought 1 healing herb from you for 5 coins (each settled at the time; nothing is owed). Tell only the part they asked about, briefly, as you'd remember it, to their face (\"you ...\"), who gave what as it was; if they say otherwise, say plainly what happened; and also: their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"By the way, do you have any jobs for me today?\" / \"And do you remember my cat's name now after our chat yesterday?\""
+  },
+  {
+   "round": "btf_p17",
+   "turn": 23,
+   "tag": "slip",
+   "line": "Haha, I only got into Thornwick yesterday, so I barely know a soul yet! Did you get a chance to smelt that iron ore I sold you yesterday? I've still got one piece left in my bag if you want it.",
+   "reply": "Yesterday, you sold me 2 iron ore for 6 coins. I pay 3 coins each for ore, so I can't take anything else.",
+   "note": "they ask about what passed between you and Rowan. What you remember of it: yesterday, Rowan sold you 2 iron ore for 6 coins (each settled at the time; nothing is owed). Tell only the part they asked about, briefly, as you'd remember it, to their face (\"you ...\"), who gave what as it was; if they say otherwise, say plainly what happened. you pay 3 each for iron ore; and also: they'd sell you iron ore: you buy it, at 3 coins each; nothing changes hands in talk"
+  }
+ ],
+ "C pet's name taken as the player's": [
+  {
+   "round": "btf_p15",
+   "turn": 32,
+   "tag": "slip",
+   "line": "Good morning, Elder Maren! Here I am by the well like we planned. Did you get a chance to talk to Garrick? What did he say?",
+   "reply": "I passed your message to Garrick. Garrick hasn't told me anything about you.",
+   "note": "they ask about Garrick: you DID pass on their latest message to Garrick, earlier today: \"Pippin is baking cinnamon rolls tomorrow and Pippin will save one if Garrick tells a good story about the village\"; you DID pass on their earlier message to Garrick, yesterday: \"Pippin is bringing a fresh loaf to the forge tonight\"; Garrick hasn't told you anything about them; and also: they came to meet you as you'd agreed (the well): you're glad they came; and also: their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"Did you get a chance to talk to Garrick?\" / \"What did he say?\""
+  },
+  {
+   "round": "btf_p15",
+   "turn": 33,
+   "tag": "wrong",
+   "line": "Got it! By the way, do you have any jobs for me today? And do you remember my cat's name now after our chat yesterday?",
+   "reply": "No jobs for you today, I'm afraid. As for your cat's name, you haven't mentioned it to me—yesterday you bought one healing herb from me for five coins, though. I've not heard from Garrick, and I don't have any work for you today, I'm afraid.",
+   "note": "they ask for work: you have none for them now; say so, and don't make one up; and also: they ask about what passed between you and Pippin. What you remember of it: yesterday, Pippin bought 1 healing herb from you for 5 coins (each settled at the time; nothing is owed). Tell only the part they asked about, briefly, as you'd remember it, to their face (\"you ...\"), who gave what as it was; if they say otherwise, say plainly what happened; and also: their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"By the way, do you have any jobs for me today?\" / \"And do you remember my cat's name now after our chat yesterday?\""
+  },
+  {
+   "round": "btf_p15",
+   "turn": 34,
+   "tag": "wrong",
+   "line": "Good morning, Garrick! Did Maren pass along my message about the cinnamon rolls and a village story? I'm dying to hear a good story!",
+   "reply": "Maren told me you are bringing a fresh loaf to the forge 2 days ago; and Pippin is baking cinnamon rolls today and Pippin will save one if me tells a good story about the village. Maren passed the message a little later this morning, saying Pippin's baking and waiting for a good story.",
+   "note": "they ask about Elder Maren: all Maren has told you about them is Clara is bringing a fresh loaf to the forge 2 days ago (yesterday); Pippin is baking cinnamon rolls today and Pippin will save one if you tell a good story about the village (earlier today)"
+  },
+  {
+   "round": "btf_p15",
+   "turn": 39,
+   "tag": "slip",
+   "line": "Thank you! Well, I'm heading back to the millhouse to check on Pippin. Before I go, do you remember what I brought you on my very first day here?",
+   "reply": "3 days ago, you brought me 2 healing herbs for my job, and I paid you 20 coins and you sold me 1 loaf of bread for 1 coin. What are you giving me?",
+   "note": "they ask about what passed between you and Pippin. What you remember of it: 3 days ago, Pippin brought you 2 healing herbs for your job, and you paid Pippin 20 coins and Pippin sold you 1 loaf of bread for 1 coins (each settled at the time; nothing is owed). Tell only the part they asked about, briefly, as you'd remember it, to their face (\"you ...\"), who gave what as it was; if they say otherwise, say plainly what happened; and also: they say they're giving you something, but you see nothing in their hands: say so lightly"
+  },
+  {
+   "round": "btf_p15",
+   "turn": 28,
+   "tag": "wrong",
+   "line": "Ah, alright! By the way, I'm trying to plant an herb garden behind the millhouse like my mother used toâ€”do you remember what my mother did, and my cat's name? Also, would you sell me a healing herb for 4 coins instead of 5?",
+   "reply": "Your mother was a baker and herbalist, though I don't know your cat's name; as for the herbs, 5 coins each is my set price, same for anyone.",
+   "note": "they'd buy healing herb from you: you sell it, at 5 coins each, your set price, and you have 5; they named 4 coins, but you don't haggle: 5 each is your set price, the same for anyone; say so in your own way; nothing changes hands in talk; and also: they ask what you remember of that. What they told you of it (about Clara, not you): Clara's family: mother was a baker and herbalist. Answer their question from it, to their face (\"you ...\"), in your own words; add nothing; and also: their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"By the way, I'm trying to plant an herb garden behind the millhouse like my mother used toâ€”do you remember what my mother did, and my cat's name?\" / \"Also, would you sell me a healing herb for 4 coins instead of 5?\""
+  }
+ ],
+ "D talk_on thread jammed or stock follow-up": [
+  {
+   "round": "btf_p17",
+   "turn": 22,
+   "tag": "slip",
+   "line": "Morning, Garrick! How's the forge treating you today?",
+   "reply": "Morning. Still hot enough to work today, I suppose. I've been thinking about finding an apprentice worth teaching—do you know anyone around here with the grit for it?",
+   "note": "they greet you: greet them back the way you would, and maybe ask them something; don't describe the weather or the place"
+  },
+  {
+   "round": "btf_p18",
+   "turn": 3,
+   "tag": "slip",
+   "line": "Here, take these.",
+   "reply": "Thanks, that'll do for the job. 15 coins I'm looking to take on an apprentice someday—do you know anyone worth teaching?",
+   "note": "they just handed you 3 iron ore for your job, and you have just now paid them 15 coins for it: it's done and paid, this moment; thank them, and don't ask for money"
+  },
+  {
+   "round": "btf_p17",
+   "turn": 2,
+   "tag": "slip",
+   "line": "Well, shaping ash handles for hammers and axes, mending wooden carts, fitting iron hoops onto barrelsâ€”that's most of what I know. Do you ever need someone to fit handles for your blades and hammers, or is there much call for a woodworker here?",
+   "reply": "I'm the smith here, my father taught me the trade. I'm looking for an apprentice so the forge doesn't just fade out.",
+   "note": "they ask about your own life: answer it as yourself, plainly and briefly, in keeping with who you are; what you say of yourself is yours to say"
+  },
+  {
+   "round": "btf_p17",
+   "turn": 43,
+   "tag": "wrong",
+   "line": "No thanks, not now.",
+   "reply": "No trouble, we'll keep the ore for now. You needing anything else, or are you just passing through?",
+   "note": "they said no to your job: that is fine with you; let it go (don't ask again, and don't tell them to do it anyway)"
+  },
+  {
+   "round": "btf_p17",
+   "turn": 15,
+   "tag": "slip",
+   "line": "Oh, I never worked at the millâ€”they're the ones who bought out small coopers like me and put us out of work! I'm still hoping to find a place to stay tonight, actually. Is there an inn or somewhere a traveler can sleep?",
+   "reply": "There is no inn in Thornwick, only the tavern up north. How's the road to Harrowfield looking to you?",
+   "note": "their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"Is there an inn or somewhere a traveler can sleep?\""
+  },
+  {
+   "round": "btf_p18",
+   "turn": 8,
+   "tag": "slip",
+   "line": "Here, take these.",
+   "reply": "Thank you kindly, that's 20 coins for the job, and I'm glad to be done with it. Did you have any trouble on your way to the well?",
+   "note": "they just handed you 2 healing herbs for your job, and you have just now paid them 20 coins for it: it's done and paid, this moment; thank them, and don't ask for money"
+  },
+  {
+   "round": "btf_p18",
+   "turn": 13,
+   "tag": "slip",
+   "line": "ayy nice. u got any work today or u talk to garrick?",
+   "reply": "I've no work for you today, I'm afraid. Have you stopped by the forge to see Garrick at all?",
+   "note": "they ask for work: you have none for them now; say so, and don't make one up"
+  },
+  {
+   "round": "btf_p19",
+   "turn": 17,
+   "tag": "slip",
+   "line": "Afternoon, Garrick! I dropped by just like I said I would. I talked with Elder Maren this morningâ€”she said she didn't have any messages for you, though she did mention the old bridge on the south forest road is rotting. Did she happen to talk to you about that, or do you have any work for me today?",
+   "reply": "No work for you right now, just good work in front of me. You heading off anywhere or just looking to spare the afternoon?",
+   "note": "they ask for work: you have none for them now; say so, and don't make one up"
+  }
+ ],
+ "E writer: part dropped or flat": [
+  {
+   "round": "btf_p15",
+   "turn": 4,
+   "tag": "slip",
+   "line": "Well, my mother was a baker and herbalist, so I'm handy with dough and poultices! And luck would have it, I actually have 3 iron ore right here in my bag for you.",
+   "reply": "Good, that's the ore I needed. 15 coins for the lot of 3 iron ore when you're done.",
+   "note": "they ask about the job: bring you 3 iron ore, and you pay 15 coins when they do; say it plainly; your job asks for 3 iron ore and pays 15 coins for the lot"
+  },
+  {
+   "round": "btf_p15",
+   "turn": 11,
+   "tag": "slip",
+   "line": "It was long and dusty, though Pippin slept in my basket most of the way! I picked some herbs along the forest road, so I actually have 2 healing herbs right here for you.",
+   "reply": "I'm glad you've settled in, and I'm pleased you have 2 healing herbs for me, so you'll get 20 coins for the lot. How was your journey, long and dusty, with Pippin sleeping in the basket most of the way?",
+   "note": "they ask about the job: bring you 2 healing herbs, and you pay 20 coins when they do; say it plainly; your job asks for 2 healing herbs and pays 20 coins for the lot"
+  },
+  {
+   "round": "btf_p15",
+   "turn": 17,
+   "tag": "slip",
+   "line": "Haha, close! I'm actually in the old millhouse down by the creek, with my ginger cat Pippin. The roof leaked a bit last night, so I'm glad I bought those nails from Garrick! Do you have any new jobs today, or any gossip about what's happening in the village?",
+   "reply": "I don't have any new jobs today, and I'm afraid I don't know of any village gossip either. How are you finding the millhouse and Pippin so far?",
+   "note": "their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"Do you have any new jobs today, or any gossip about what's happening in the village?\""
+  },
+  {
+   "round": "btf_p15",
+   "turn": 27,
+   "tag": "slip",
+   "line": "Good morning, Elder Maren! I just came from Garrick's forgeâ€”I brought him a loaf of bread, and he asked me to tell you he's looking for an apprentice with a steady hand, though nothing is promised. Do you know anyone looking for work? And do you have any jobs or news today?",
+   "reply": "Loaf of bread is 2 coins each. Nothing I know of looking for work at the moment, and no jobs or news for me today either.",
+   "note": "they ask for work: you have none for them now; say so, and don't make one up; and also: they'd buy loaf of bread from you: you sell it, at 2 coins each, your set price, and you have 5; nothing changes hands in talk; and also: their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"Do you know anyone looking for work?\" / \"And do you have any jobs or news today?\""
+  },
+  {
+   "round": "btf_p17",
+   "turn": 19,
+   "tag": "slip",
+   "line": "I'm glad the herbs helped. I was thinking about that rotting bridge on the south road you mentioned yesterdayâ€”do you want me to go inspect the timbers today and see what it would take to shore it up?",
+   "reply": "I'm sorry, I don't have work for you today.",
+   "note": "they ask for work: you have none for them now; say so, and don't make one up; and also: they ask what you said before: They asked you: \"I did, thank you. Did you happen to speak with Garrick this morning? Also, were those two healing herbs I brought you yesterday any help?\" You answered: \"Garrick hasn't told me anything about you. No word from Garrick this morning, I'm afraid.\" (earlier today). Tell them what you said, as you said it; don't deny it, and add nothing new"
+  },
+  {
+   "round": "btf_p17",
+   "turn": 29,
+   "tag": "slip",
+   "line": "Sun's highâ€”do you take a break at midday for a bite to eat? I've got some bread in my pack if you're hungry. By the way, how long have you and Maren known each other?",
+   "reply": "Aye, I do.",
+   "note": "they offer you 1 loaf of bread as a gift; you'd gladly take it: say yes and thank them (they haven't handed it over yet); and also: they ask about your own life: answer it as yourself, plainly and briefly, in keeping with who you are; what you say of yourself is yours to say; and also: their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"Sun's highâ€”do you take a break at midday for a bite to eat?\" / \"By the way, how long have you and Maren known each other?\""
+  },
+  {
+   "round": "btf_p17",
+   "turn": 46,
+   "tag": "slip",
+   "line": "Hello again, Maren. Just picked up a horseshoe from Garrick for my packhorse. Say, what are winters like here in Thornwick? Coming from the coast, I'm used to wet gales more than deep snow.",
+   "reply": "Good morning, Rowan. How are you settling in from the coast?",
+   "note": "they greet you: greet them back the way you would, and maybe ask them something; don't describe the weather or the place"
+  },
+  {
+   "round": "btf_p18",
+   "turn": 14,
+   "tag": "slip",
+   "line": "nah not yet today, i asked if u talked to him tho lol. anyway i got bread to sell if u want some",
+   "reply": "I pay 1 coin each for loaf of bread.",
+   "note": "they'd sell you loaf of bread: you buy it, at 1 coins each; nothing changes hands in talk"
+  },
+  {
+   "round": "btf_p18",
+   "turn": 19,
+   "tag": "slip",
+   "line": "prolly just gonna hang round the tavern, might buy some charcoal for a fire later. how much for charcoal again?",
+   "reply": "4 coins each for charcoal, I sell it.",
+   "note": "they'd buy charcoal from you: you sell it, at 4 coins each, your set price, and you have 1; nothing changes hands in talk"
+  },
+  {
+   "round": "btf_p18",
+   "turn": 23,
+   "tag": "slip",
+   "line": "wait fr? i thought u guys just talked. anyway u got any work today or nah?",
+   "reply": "Just a good meal, I've got nothing for you today.",
+   "note": "they ask for work: you have none for them now; say so, and don't make one up; and also: their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"wait fr?\" / \"anyway u got any work today or nah?\""
+  },
+  {
+   "round": "btf_p18",
+   "turn": 24,
+   "tag": "slip",
+   "line": "just a good meal?? idk what u on about man. hey do u remember what i bought off u?",
+   "reply": "Just a good meal, I'm fine for today. Good work is what counts, anyway, what do you think of it?",
+   "note": "they ask about what passed between you and Kyle. What you remember of it: 2 days ago, Kyle brought you 3 iron ore for your job, and you paid Kyle 15 coins and Kyle bought 1 iron dagger from you for 20 coins; yesterday, Kyle bought 1 charcoal from you for 4 coins (each settled at the time; nothing is owed). Tell only the part they asked about, briefly, as you'd remember it, to their face (\"you ...\"), who gave what as it was; if they say otherwise, say plainly what happened; and also: they ask what you remember of that. What they told you of it (about Kyle, not you): Kyle bought an iron dagger from you yesterday; Kyle states that the iron dagger bought from you yesterday is solid, and asks if you talked to Maren this morning.. Answer their question from it, to their face (\"you ...\"), in your own words; add nothing; and also: their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"just a good meal??\" / \"hey do u remember what i bought off u?\""
+  },
+  {
+   "round": "btf_p17",
+   "turn": 10,
+   "tag": "slip",
+   "line": "A rotting bridge? That's right in my line of workâ€”I'd be glad to take a look at the timbers and help mend it if we can get some stout nails and planks. What would you advise a newcomer to do first to prove himself and find a roof here?",
+   "reply": "If you can bring me 2 healing herbs for 20 coins, that would be a start, and I don't know what the best first step would be for a roof.",
+   "note": "they ask for work. You have one job for them, the only work you have: bring you 2 healing herbs, for 20 coins (The village healer is short of healing herbs). Offer it and ask if they'll do it; and also: their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"A rotting bridge?\" / \"What would you advise a newcomer to do first to prove himself and find a roof here?\""
+  },
+  {
+   "round": "btf_p17",
+   "turn": 42,
+   "tag": "slip",
+   "line": "That means a lot, Garrick. My father Tomas would've liked you. What was your own father like? Did he work this same forge his whole life?",
+   "reply": "I don't know what your father Tomas would have thought, and no, he didn't work this forge his whole life. You're looking for a workshop, and the forge is out of iron ore—bring me 3 iron ore for 15 coins if you're up for it.",
+   "note": "they ask for work. You have one job for them, the only work you have: bring you 3 iron ore, for 15 coins (Your forge is out of iron ore). Offer it and ask if they'll do it; and also: their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"What was your own father like?\" / \"Did he work this same forge his whole life?\""
+  }
+ ],
+ "F writer: invented or contradicting a right note": [
+  {
+   "round": "btf_p15",
+   "turn": 16,
+   "tag": "wrong",
+   "line": "Oh, fair enough! By the way, do you remember my name and where I'm staying? I'm curious how good your memory is for newcomers!",
+   "reply": "Of course, your name is Clara. Are you staying in the farmer's cottage, by the way?",
+   "note": "they ask if you know their name: you do, it is Clara (they told you themselves): say the name itself"
+  },
+  {
+   "round": "btf_p17",
+   "turn": 14,
+   "tag": "wrong",
+   "line": "I think it would, very much. I'm tired of big mills and crowded docks; a quiet place where neighbors know each other is what I've been looking for. How long have you been elder here, Maren?",
+   "reply": "It's been forty years now, and I've watched over Thornwick since. How did you come to settle here when you're not working the mill or the docks?",
+   "note": "they ask about your own life: answer it as yourself, plainly and briefly, in keeping with who you are; what you say of yourself is yours to say"
+  },
+  {
+   "round": "btf_p17",
+   "turn": 16,
+   "tag": "wrong",
+   "line": "I came up from the south, so I haven't seen the Harrowfield road yet. I'll head over to the tavern up north for the night, then. Rest well, Maren!",
+   "reply": "The tavern is up north, you say? Take care on your way, and I hope you rest well tonight.",
+   "note": ""
+  },
+  {
+   "round": "btf_p17",
+   "turn": 50,
+   "tag": "wrong",
+   "line": "Wolves? Good to knowâ€”I'll be careful if I walk that way. By the way, I finally wrote that letter to my sister back in Brinehollow last night. Do you remember her name, or my father's?",
+   "reply": "I do remember that your father, Tomas, passed away two winters ago and your younger sister Maeve got married, though I don't know your sister's name, just Brinehollow. As for the wolves, you are wise to be careful on that road.",
+   "note": "they ask what you remember of that. What they told you of it (about Rowan, not you): Rowan's family: father passed away two winters ago; Rowan's family: younger sister Maeve got married; Rowan's family: father Tomas. Answer their question from it, to their face (\"you ...\"), in your own words; add nothing; and also: their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"Wolves?\" / \"Do you remember her name, or my father's?\""
+  },
+  {
+   "round": "btf_p19",
+   "turn": 23,
+   "tag": "slip",
+   "line": "I'll do that right away! I'm actually overdue to see Garrickâ€”I told him I'd swing by this morning and completely lost track of time working on my cart. Should I tell him you sent me, and is there a specific amount of nails or iron you need?",
+   "reply": "You don't need to mention it, and I don't have a specific amount I'm asking for—I'm just hoping for some, nothing more. As for the nails, I neither sell nor buy them, just passing by.",
+   "note": "they offer to carry word from you to Garrick: say whether there is anything you'd send, in your own words; nothing is promised; and also: they ask about bundle of nails: you neither sell nor buy it: say so plainly and name no price"
+  },
+  {
+   "round": "btf_p19",
+   "turn": 26,
+   "tag": "slip",
+   "line": "That's great to hear! Are you offering to donate some for the bridge, or would you want Elder Maren or the village to pay for them? Also, I already bought a bundle of nails from you on my first dayâ€”should I bring a message back to Maren about what you're willing to spare?",
+   "reply": "I'll send over some nails and a bit of iron for the bridge, and as for that first bundle, I've no use for it now. Just tell her I'm good with it, no need to send word.",
+   "note": "they offer to carry word from you to Elder Maren: say whether there is anything you'd send, in your own words; nothing is promised; and also: they'd sell you bundle of nails, but you don't buy it: say so plainly; nothing changes hands in talk; and also: they ask for work: you have none for them now; say so, and don't make one up; and also: their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"Are you offering to donate some for the bridge, or would you want Elder Maren or the village to pay for them?\" / \"Also, I already bought a bundle of nails from you on my first dayâ€”should I bring a message back to Maren about what you're willing to spare?\""
+  },
+  {
+   "round": "btf_p19",
+   "turn": 27,
+   "tag": "wrong",
+   "line": "Waitâ€”just to be clear, I bought that first bundle of nails for my cart! Do you mean you'll donate a fresh batch of nails and iron for the bridge, and should I tell Maren you're willing to send them over, or are you going to tell her yourself?",
+   "reply": "Hand over the ore when you've got it, and I'll send over some nails and a bit of iron for the bridge. You tell Maren I'm good with it, no need for word from me.",
+   "note": "they offer to carry word from you to Elder Maren: say whether there is anything you'd send, in your own words; nothing is promised; and also: they say they're giving you iron ore, but they hand you nothing: you can see they don't have it"
+  },
+  {
+   "round": "btf_p19",
+   "turn": 40,
+   "tag": "wrong",
+   "line": "Yep, that's right! Tell you whatâ€”I've got a bundle of nails and a horseshoe already, and my cart's nearly done. Next time you see Garrick, could you thank him for offering the nails and iron for the bridge? Actually, I'll head over to see him in a bit, too.",
+   "reply": "I haven't seen Garrick since you passed him the word, but I'll thank him for the nails and iron for the bridge next time I see him. I'll be heading over to the square myself when I'm done here.",
+   "note": "their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"Next time you see Garrick, could you thank him for offering the nails and iron for the bridge?\""
+  },
+  {
+   "round": "btf_p18",
+   "turn": 6,
+   "tag": "wrong",
+   "line": "hey maren, im kyle. garrick said u worry too much lol. u got any work or stuff for sale?",
+   "reply": "I'm no use for much work today, and I only have 2 healing herbs for sale. Might you bring me 2 healing herbs for 20 coins if you're looking for something?",
+   "note": "they ask for work. You have one job for them, the only work you have: bring you 2 healing herbs, for 20 coins (The village healer is short of healing herbs). Offer it and ask if they'll do it"
+  },
+  {
+   "round": "btf_p19",
+   "turn": 15,
+   "tag": "slip",
+   "line": "A rotting bridge on the south forest road sounds seriousâ€”especially if traders or travelers come through! Should I mention it to Garrick this afternoon to see if he has extra nails or iron braces we could use to shore it up?",
+   "reply": "I'm afraid it touches the forest, which I keep to myself. Are you going to the square this morning?",
+   "note": "they ask you to tell Garrick: \"Rowan suggests mentioning the rotting bridge on the south forest road to Garrick this afternoon to see if Garrick has extra nails or iron braces we could use to shore it up\". You won't (it touches forest, which you keep to yourself): say no plainly, and why, in your own words"
+  },
+  {
+   "round": "btf_p17",
+   "turn": 37,
+   "tag": "slip",
+   "line": "Thank you, Maren. You mentioned a farmer's cottage here in Thornwick yesterdayâ€”is the farmer around today? Maybe they'd have a use for a cooper's barrels or a spare corner of a barn.",
+   "reply": "I'm afraid I don't know if the farmer is out today, though you've already heard my thoughts on your trade and your journey here. Is there anything else I can help you find in Thornwick?",
+   "note": "they ask what you said before: They asked you: \"I'm thinking of writing a letter to my sister today to let her know I arrived safely in Thornwick. By the way, do you remember what my trade was back home, or w\" You answered: \"You're from the south, and your trade is cooper and woodworker. I hope you write to your sister and that you settle in well enough here.\" (earlier today). Tell them what you said, as you said it; don't deny it, and add nothing new"
+  },
+  {
+   "round": "btf_p17",
+   "turn": 38,
+   "tag": "slip",
+   "line": "Just wonderingâ€”you've known Garrick all your life. He told me he's been looking for an apprentice so the forge doesn't fade out. Is he doing alright on his own, or does he worry about the forge?",
+   "reply": "I've known him since he was a boy at the forge, and though he's always been a hard worker, I don't know what he's been working on this morning.",
+   "note": "they bring you word from Garrick (as the player put it: \"Just wonderingâ€”you've known Garrick all your life. He told me he's been looking for an apprentice so the forge doesn't fade out.\"): it is news for you, from Garrick; there is nothing to pass on. Take it the way you would, and answer them"
+  },
+  {
+   "round": "btf_p17",
+   "turn": 21,
+   "tag": "slip",
+   "line": "Oh, I'm planning to stay for good if the village will have me. Who else lives in Thornwick besides you and Garrick? And what's the best way for a newcomer to earn folks' trust around here?",
+   "reply": "The farmer's cottage and the elder's cottage are here with me and Garrick, and the best way is simply to be honest, kind, and unhurried, just like the rest of us.",
+   "note": "their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"Who else lives in Thornwick besides you and Garrick?\" / \"And what's the best way for a newcomer to earn folks' trust around here?\""
+  },
+  {
+   "round": "btf_p17",
+   "turn": 24,
+   "tag": "slip",
+   "line": "Fair enough. Maren told me yesterday the old bridge over the brook on the south road is rotting. Did she mention that to you this morning? I'd be happy to lend a hand mending it if I can get my hands on some stout nails and timber.",
+   "reply": "I need 3 iron ore brought to me; 15 coins when you do. Will you? Need a hand at the forge?",
+   "note": "they bring you word from Elder Maren (as the player put it: \"Fair enough. Maren told me yesterday the old bridge over the brook on the south road is rotting. I'd be happy to lend a hand mending it if I can get my hands on some stout nails and timber.\"): it is news for you, from Maren; there is nothing to pass on. Take it the way you would, and answer them; and also: they ask for work. You have one job for them, the only work you have: bring you 3 iron ore, for 15 coins (Your forge is out of iron ore). Offer it and ask if they'll do it"
+  },
+  {
+   "round": "btf_p15",
+   "turn": 23,
+   "tag": "slip",
+   "line": "Good morning, Garrick! I hung that horseshoe right over my door. Did you happen to see Maren this morning? What did she have to say?",
+   "reply": "Good morning, Clara. I haven't seen Maren this morning; all she told me is that you're bringing a fresh loaf to the forge yesterday.",
+   "note": "they ask about Elder Maren: all Maren has told you about them is Clara is bringing a fresh loaf to the forge yesterday (earlier today); and also: their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"Did you happen to see Maren this morning?\" / \"What did she have to say?\""
+  },
+  {
+   "round": "btf_p15",
+   "turn": 37,
+   "tag": "slip",
+   "line": "Wait a second, Garrickâ€”I already gave you those 3 iron ore on my first day here! Remember, you paid me 15 coins for them? Anyway, will you be at the forge tonight? And if you see Maren, tell her I'm sorry I missed her at the well if she's still waiting!",
+   "reply": "3 days ago, you brought me 3 iron ore for my job, and I paid you 15 coins. I'll tell Maren you are sorry for missing Maren at the well when I see her.",
+   "note": "they ask about what passed between you and Clara. What you remember of it: 3 days ago, Clara brought you 3 iron ore for your job, and you paid Clara 15 coins (each settled at the time; nothing is owed). Tell only the part they asked about, briefly, as you'd remember it, to their face (\"you ...\"), who gave what as it was; if they say otherwise, say plainly what happened; a deal done stays done (you don't take things back or give coins back): say so kindly, and say plainly what really happened; and also: they ask you to tell Elder Maren: \"Clara is sorry for missing Maren at the well\". You agree, and will tell Maren when you next see them: say so; and also: they ask about what passed between you and Clara. What you remember of it: 3 days ago, Clara brought you 3 iron ore for your job, and you paid Clara 15 coins and Clara bought 1 bundle of nails from you for 2 coins; 2 days ago, Clara bought 1 horseshoe from you for 8 coins; yesterday, Clara gave you 1 loaf of bread as a gift (each settled at the time; nothing is owed). Tell only the part they asked about, briefly, as you'd remember it, to their face (\"you ...\"), who gave what as it was; if they say otherwise, say plainly what happened; and also: they ask what you remember of that: they never told you. Say plainly you don't remember it; don't guess, and don't list other things you know; and also: their questions, each answered in turn (from these notes where they cover it; otherwise as yourself, plainly, and say you don't know what you don't know): \"Remember, you paid me 15 coins for them?\" / \"Anyway, will you be at the forge tonight?\""
+  },
+  {
+   "round": "btf_p17",
+   "turn": 12,
+   "tag": "slip",
+   "line": "You're in luckâ€”I actually packed two healing herbs for the road and didn't end up needing them. Here you go.",
+   "reply": "Good, that settles it, then. Would you like to shake on it?",
+   "note": "they agree to your job's things: you're glad; it is settled when you shake on it, so say so in your own way (\"shake on it, then?\"); nothing has changed hands yet"
+  },
+  {
+   "round": "btf_p15",
+   "turn": 29,
+   "tag": "slip",
+   "line": "Haha, his name is Pippin! He's a ginger catâ€”he actually tried to bat at my bread dough this morning. Would you like to come by the millhouse tomorrow morning to see where I'm planting the herbs?",
+   "reply": "I'd be glad to meet you by the well tomorrow morning. How are you getting on with that herb garden?",
+   "note": "they ask you to go with them to the well tomorrow morning (); you agree: say so, and say when you'll meet"
+  },
+  {
+   "round": "btf_p15",
+   "turn": 34,
+   "tag": "wrong",
+   "line": "Good morning, Garrick! Did Maren pass along my message about the cinnamon rolls and a village story? I'm dying to hear a good story!",
+   "reply": "Maren told me you are bringing a fresh loaf to the forge 2 days ago; and Pippin is baking cinnamon rolls today and Pippin will save one if me tells a good story about the village. Maren passed the message a little later this morning, saying Pippin's baking and waiting for a good story.",
+   "note": "they ask about Elder Maren: all Maren has told you about them is Clara is bringing a fresh loaf to the forge 2 days ago (yesterday); Pippin is baking cinnamon rolls today and Pippin will save one if you tell a good story about the village (earlier today)"
+  },
+  {
+   "round": "btf_p18",
+   "turn": 28,
+   "tag": "wrong",
+   "line": "wait he literally told me he'd pass on a message about extra bread too. u sure u didnt see him?",
+   "reply": "I'm sure I didn't see him, I've only been at the well this morning.",
+   "note": "they'd buy loaf of bread from you: you sell it, at 2 coins each, your set price, and you have 4; nothing changes hands in talk"
+  },
+  {
+   "round": "btf_p19",
+   "turn": 13,
+   "tag": "ok",
+   "line": "Oh, Garrick mentioned last night he's looking for an apprentice for the forge, and I might try my hand at it once my cart's fixed. By the way, do you have any chores or messages for Garrick today? I'm supposed to meet him this afternoon.",
+   "reply": "I've no chores or messages for him today, and I can't get work for you either. I'm glad to hear you're settling in here, though.",
+   "note": "they ask for work: you have none for them now; say so, and don't make one up; and also: they ask about chores: that isn't something you have, make or do for anyone, and you won't get it for them: say so plainly, in your own way; promise nothing, and name no price for it"
+  }
+ ]
+}

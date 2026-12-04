@@ -221,7 +221,7 @@
         "elder"
       ],
       "knows": {
-        "blacksmith": "you have known Garrick since he was a boy at the forge; gruff and short with words, but honest and the hardest worker in the village, and you trust him",
+        "blacksmith": "you have known Garrick since he was a boy at the forge, where his father, old Harl, was the smith before him and taught him the trade (Harl died three years ago; you knew him well); gruff and short with words, but honest and the hardest worker in the village, and you trust him",
         "innkeeper": "runs the tavern; a warm host who hears all the news first and likes to share it",
         "farmer": "works the fields outside the village; steady, and quiet about his worries"
       },

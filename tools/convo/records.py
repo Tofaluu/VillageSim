@@ -387,9 +387,26 @@ class RecordsMixin:
         if u["toward"] not in ("insult", "apology", "compliment") and u["kind"] in ("statement", "answer") and u["meaning"] \
                 and not (u["name"] and not u["facts"]) and not decided_elsewhere \
                 and (u["facts"] or self.matters(u["meaning"]) >= 5):
-            self.mem.add_episode("told", u["meaning"], self.v.day, weight=6 if u["facts"] else 5)
-            return ["told: " + u["meaning"]]
+            told = self.as_told(u["meaning"])
+            self.mem.add_episode("told", told, self.v.day, weight=6 if u["facts"] else 5)
+            return ["told: " + told]
         return []
+
+    @staticmethod
+    def as_told(meaning):
+        """What they told, without the reading's own framing of it: "The traveller says that the traveller is looking to
+        settle ..., and asks about business at the forge" was kept so, and recalled as "you told me you say that you
+        are looking to settle ... and asks about business" (blind batch G). The telling is what the episode is."""
+        t = re.sub(r"^\s*the traveller\s+(?:says|said|tells you|told you|mentions|mentioned|explains|explained|adds|notes|"
+                   r"shares|shared|reveals|revealed|states|stated)(?:\s+that)?\s+", "", meaning or "", flags=re.I)
+        if t != meaning:  # its other clauses were said the same way ("..., and that the traveller used to be a tanner")
+            t = re.sub(r",?\s+and that\s+", ", and ", t, flags=re.I)
+        t = re.sub(r",?\s+and\s+(?:then\s+)?(?:asks|asked|wonders|wondered|wants to know|inquires)\b.*$", "", t, flags=re.I)
+        t = t.strip().rstrip(",;")
+        if not t:
+            return meaning
+        t = t[0].upper() + t[1:]
+        return t if t[-1] in ".!?" else t + "."
 
     def matters(self, meaning):
         """How much a week from now they'd still remember this (one number; only for statements without facts)."""

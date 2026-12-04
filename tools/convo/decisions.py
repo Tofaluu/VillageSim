@@ -390,7 +390,9 @@ class DecisionsMixin:
         # thing is the talk's, "any" of it), and had come back "I don't make or do things for anyone" (owner, UE5 12-04)
         if m_ and goodsy and not item_said and not self.v.world.person_in(m_.group(1)) \
                 and not re.search(personal, m_.group(1)) \
-                and not re.match(r"(?:for|to|with|of|from|in|on|at|by|about|me|us|you|u|ya|him|her|them|it|myself)\b", m_.group(1).strip()):
+                and not re.match(r"(?:for|to|with|of|from|in|on|at|by|about|me|us|you|u|ya|him|her|them|it|myself|"
+                                 # nor with a clause ("what do you do when you're not at the forge?", blind batch G)
+                                 r"when|where|while|if|whether|because|what|how|why|who|than|as|once|until|after|before)\b", m_.group(1).strip()):
             thing = m_.group(1).strip()
             return ("they ask about %s: that isn't something you have, make or do for anyone, and you won't get it for "
                     "them: say so plainly, in your own way; promise nothing, and name no price for it" % thing)
@@ -491,7 +493,9 @@ class DecisionsMixin:
             # from other_parts (asked=True) the sentence already asks and names them, and speaks of word between
             # you (the verbs above): "I wanted to check if you heard from her this morning" fits no question form here,
             # and the delivered word was denied (bta_p19)
-            if not asks and not (asked and re.search(r"\b(?:hear|heard|word from|news from|message from)\b", low)):
+            # and one asking after their message ("u pass that message to maren?": no form above, and Garrick said "No, I
+            # didn't pass it" of a message he had passed; blind batch G)
+            if not asks and not (asked and re.search(r"\b(?:hear|heard|word from|news from|message|pass(?:ed)?)\b", low)):
                 return None
             mine = []  # what you did with their messages for that person: "did you tell him?"
             # newest first: "did you tell him my message?" means the last one (s2_p20: the first day's message was told

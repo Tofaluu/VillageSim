@@ -194,8 +194,9 @@ class Villager(ReadingMixin, RecordsMixin, TradeMixin, JobsMixin, MessagesMixin,
                 retry2 = self.generate(msgs)
                 if not self.check(retry2) or (self.check_truth(retry) and not self.check_truth(retry2)):
                     retry = retry2
+            # (a blank of its own making is as bad as a false word: shown raw, '[name]', owner's replayed playtest 12-04)
             hard = lambda x: (self.check_truth(x) or self.check_state(x) or self.check_price(x) or self.check_who(x)
-                              or self.check_voice(x, system))
+                              or self.check_voice(x, system) or self.own_blank(x))
             if not self.check(retry):
                 reply = retry
             elif hard(reply):  # what is untrue goes, sentence by sentence; a style fault alone is not worth a stub
@@ -265,6 +266,7 @@ class Villager(ReadingMixin, RecordsMixin, TradeMixin, JobsMixin, MessagesMixin,
             pay_ = self.task(o_["id"])["reward"].get("coin", 0)
             if not re.search(r"\b%d\b" % pay_, digits(reply.lower())):
                 reply = reply.rstrip() + " I need %s brought to me; %d coins when you do. Will you?" % (o_["want"], pay_)
+        reply = self.own_question_cut(reply, note, button)
         reply = self.talk_on(reply, line, note, u, msgs)
         self.keep_sent_word(note, reply)
         if getattr(self, "asking", None) and "?" in reply and self.asking not in self.st["asked"]:

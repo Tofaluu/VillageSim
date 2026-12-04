@@ -548,7 +548,7 @@ class WritingMixin:
                 return c
         # a blank of the model's own making ("nice to meet you, [their name]", the owner's UE5 playtest 12-04, to "my
         # name" said with no name): the writer learnt blanks the game fills, and the game's are upper case ([PRICE])
-        if re.search(r"\[(?![A-Z_ ]+\])[^\]]{1,40}\]", reply):
+        if self.own_blank(reply):
             return "a blank in brackets: say it in your own words, and ask for what you don't know"
         echo = self.echoes_line(reply)
         if echo:
@@ -697,6 +697,48 @@ class WritingMixin:
             lines.append("also: " + "; ".join(leftover))
         return "\n".join(lines)
 
+    @staticmethod
+    def own_blank(text):
+        """A blank of the model's own making ('[their name]', '[name]'): the game's blanks are upper case ([PRICE])."""
+        return bool(re.search(r"\[(?![A-Z_ ]+\])[^\]]{1,40}\]", text or ""))
+
+    Q_STOP = {"you", "are", "or", "just", "the", "a", "to", "do", "is", "any", "your", "what", "how", "have", "been",
+              "anything", "here", "there", "today", "now", "this", "that", "it", "of", "in", "for", "be", "will", "would"}
+
+    def asked_before(self, q):
+        """A question this villager already asked them, in other words or not ('are you here to work, or just passing
+        through?' four times in one playtest, 12-04): its words that carry the meaning mostly the same as an earlier one's."""
+        key = lambda x: set(words(x)) - self.Q_STOP
+        k = key(q)
+        if not k:
+            return False
+        for t_ in [t for w_, t in self.history if w_ == "npc"] + self.st.get("recent", []):
+            for s_ in re.split(r"(?<=[.!?])\s+", t_):
+                b_ = key(s_) if s_.rstrip().endswith("?") else None
+                if b_ and len(k & b_) >= max(1, 0.6 * min(len(k), len(b_))):
+                    return True
+        return False
+
+    def own_question_cut(self, reply, note, button=None):
+        """The writer's own question at the end of a reply, when the game asked for none: the game decides what a
+        villager wants to know (talk_on, from their data and state, each thing once), the writer only phrases it. Left
+        to itself the writer ended 22 of 26 talk replies with one, mostly the same few ('just passing through?',
+        'staying long?'; owner's UE5 playtest 12-04). Kept when the note asks for a question (an offer's 'ask if they'll
+        do it', a greeting's 'maybe ask them something', 'ask what they mean') or when the question is all there is.
+        VILLAGE_OWN_Q=0 off."""
+        if os.environ.get("VILLAGE_OWN_Q", "1") != "1" or button:
+            return reply
+        if self.st.get("offer") and self.st.get("offer") is not getattr(self, "offer_before", None):
+            return reply  # an offer made this turn asks its yes or no
+        ss = re.split(r"(?<=[.!?])\s+", (reply or "").strip())
+        asked_for = re.search(r"\bask\b|\bquestion|\?", note or "", re.I)
+        again = self.asked_before
+        cut = 0
+        while len(ss) - cut > 1 and ss[len(ss) - cut - 1].rstrip().endswith("?") \
+                and (not asked_for or again(ss[len(ss) - cut - 1])):
+            cut += 1
+        return " ".join(ss[:len(ss) - cut]) if cut else reply
+
     def talk_on(self, reply, line, note, u, msgs):
         """A reply that closes the talk ("No work now.", "Fine.", "Near the village gate.") gets one more sentence of
         the villager's own that carries it on, on a thread the game picks from the villager's own state: what they
@@ -741,7 +783,8 @@ class WritingMixin:
         ow = set(words(one))
         bad = (not one or "?" not in one or self.check(one) or re.search(r"\d|\bcoins?\b|\b(?:sold|bought|paid|deal|price|owe|buy|sell|trade)\b", one, re.I)
                or self.v.world.item_in(one)[0] or len(words(one)) < 4 or one.strip().lower() in reply.lower()
-               or any(len(ow & set(words(s))) >= max(3, int(0.7 * len(ow))) for s in st.get("recent", [])[-6:]))
+               or any(len(ow & set(words(s))) >= max(3, int(0.7 * len(ow))) for s in st.get("recent", [])[-6:])
+               or self.asked_before(one))
         if os.environ.get("VILLAGE_FOLLOW_DEBUG"):
             print("   [follow %s: %r%s]" % (key, one, " REJECTED" if bad else ""))
         if bad:
@@ -1131,6 +1174,9 @@ class WritingMixin:
             if "TERMS" in blanks:  # the terms are a sentence: ended, if the model ran on ("[TERMS] deal done")
                 r = re.sub(r"\[TERMS\](?=\s+(?!(?:and|but|so|if|then|for|to|with|or|now|today|here|there|then|yet)\b)[A-Za-z]|\s*$)",
                            lambda m: blanks["TERMS"] + ("" if blanks["TERMS"][-1] in ".!?" else "."), r)
+            # the blank's own gloss copied from the listing ("[THING] (the goods) for [PAY] (the pay for the job)":
+            # 1-2 replies a replay, owner's replayed playtest 12-04): the game's explanation, never the villager's words
+            r = re.sub(r"\s*\((?:%s)\)" % "|".join(re.escape(m_) for m_ in meaning.values()), "", r, flags=re.I)
             for k, v in blanks.items():
                 r = r.replace("[%s]" % k, v)
             r = re.sub(r"(^\s*|[.!?]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), r)  # "[TERMS]." opening a sentence

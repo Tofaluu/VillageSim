@@ -384,8 +384,11 @@ class DecisionsMixin:
                    r"then|now|here|there|today|anymore|still|too|also|else|instead|either|though|really|again|ever|lately)\b"
         goodsy = m_ and (not re.search(r"\b(?:have|got)\b", m_.group(0)) or re.search(r"\b(?:any|some)\s+" + re.escape(m_.group(1)), line.lower())
                          or m_.group(1).strip().endswith("s"))
+        # a thing named starts with what it is, never with "for", "to", "me": "do you have any for me?" names none (the
+        # thing is the talk's, "any" of it), and had come back "I don't make or do things for anyone" (owner, UE5 12-04)
         if m_ and goodsy and not item_said and not self.v.world.person_in(m_.group(1)) \
-                and not re.search(personal, m_.group(1)):
+                and not re.search(personal, m_.group(1)) \
+                and not re.match(r"(?:for|to|with|of|from|in|on|at|by|about|me|us|you|u|ya|him|her|them|it|myself)\b", m_.group(1).strip()):
             thing = m_.group(1).strip()
             return ("they ask about %s: that isn't something you have, make or do for anyone, and you won't get it for "
                     "them: say so plainly, in your own way; promise nothing, and name no price for it" % thing)

@@ -139,7 +139,10 @@ class WritingMixin:
         every = "|".join(re.escape(a) for i, it in self.cat.items() for a in set(it.get("aliases", []) + [it["name"]]))
         names = "|".join(re.escape(o.name.split()[-1].lower()) for o in self.v.villagers.values())
         return bool(re.search(r"\b(?:%s|%s|coins?|\d+|sell|sold|buy|bought|pay|paid|owe|job|work|plan|meet|tomorrow|tonight|"
-                              r"yesterday|earlier|ago|before|told|said|you'?re from|your \w+|you (?:were|used|came|have|had|got|gave|brought))\b"
+                              r"yesterday|earlier|ago|before|told|said|you'?re from|your \w+|you (?:were|used|came|have|had|got|gave|brought)|"
+                              # word carried for someone is state too ('I have a word to pass along when you're done at the
+                              # tavern', held by no record; owner's UE5 playtest 12-04)
+                              r"words?|message|news|pass (?:it )?(?:along|on)|errand)\b"
                               % (every, names), low))
 
     def draft_until_clean(self, reply, msgs, said):
@@ -197,6 +200,14 @@ class WritingMixin:
         w = self.check_ways(reply) or self.check_scope(reply)
         if w:
             return w
+        # word held for them, or to send with them, that the game gave none of this turn ('I have a word to pass along
+        # when you're done at the tavern', owner's UE5 playtest 12-04; the reread took it for small talk): news the
+        # villager holds or sends always comes in the note
+        if re.search(r"\b(?:i(?:'ve| have)(?: got)?|there'?s|got)\b(?:(?!\bno\b|n't|\bnothing\b|\bnot\b)[^.?!]){0,25}"
+                     r"\b(?:word|message|news|something to tell)\b"
+                     r"[^.?!]{0,40}\b(?:for you|to pass|pass (?:it )?(?:along|on)|to send|to give|to tell you|when you)\b", reply, re.I) \
+                and not re.search(r"\b(?:word|message|news|told|passed|carry|pass on|tell)\b", getattr(self, "last_note", "") or "", re.I):
+            return "you have no word or message for them, and none to send: say nothing of one"
         # who turned a plan down: the records say it was me; "you said no" flips it
         mine_no = [d for d in self.mem.s["decisions"] if d["type"] == "plan" and d["outcome"] == "no" and self.v.day - d["day"] <= 3]
         if mine_no and re.search(r"\byou (?:said no|refused|turned (?:me|it|that) down|wouldn'?t come|didn'?t want to)\b", reply, re.I):

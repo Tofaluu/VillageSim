@@ -44,9 +44,11 @@ def relaunch(args_list, typed):
 
 # ---- the model calls, recorded or answered from the record ------------------------------------------------------------
 class Cache:
-    def __init__(self, path, mode):
+    def __init__(self, path, mode, keep=False):
         self.path, self.mode, self.data, self.used = path, mode, {}, []
-        if mode == "check":
+        # a record of some scripts only (--only) keeps the others' calls: it had dropped them, and those scripts could
+        # no longer be checked (12-04)
+        if mode == "check" or (keep and os.path.exists(path)):
             with gzip.open(path, "rt", encoding="utf-8") as f:
                 self.data = json.load(f)
         self.miss = None
@@ -213,11 +215,11 @@ def child(a):
     d = os.path.join(OUT, a.set)
     os.makedirs(d, exist_ok=True)
     cp.STATE = os.path.join(d, "state.json")
-    cache = Cache(os.path.join(d, "calls.json.gz"), a.cmd)
+    cache = Cache(os.path.join(d, "calls.json.gz"), a.cmd, keep=bool(a.only))
     urllib.request.urlopen = cache.urlopen
     gold_path = os.path.join(d, "golden.jsonl.gz")
     gold = {}
-    if a.cmd == "check":
+    if a.cmd == "check" or (a.only and os.path.exists(gold_path)):
         with gzip.open(gold_path, "rt", encoding="utf-8") as f:
             for l in f:
                 r = json.loads(l)
@@ -245,6 +247,9 @@ def child(a):
             print("    " + x)
     if a.cmd == "record":
         cache.save()
+        if a.only:  # the other scripts' records stay, in their order
+            new = {r["script"]: r for r in recs}
+            recs = [new.pop(n_, {"script": n_, "steps": st_}) for n_, st_ in gold.items()] + list(new.values())
         with gzip.open(gold_path, "wt", encoding="utf-8") as f:
             for r in recs:
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")

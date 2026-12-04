@@ -37,6 +37,7 @@ BUTTON_WORDS = {"give": "Here, take these.", "accept": "Yes, it's a deal.", "dec
 LOCK = threading.Lock()
 V = None  # the village
 CUR = {"who": None}  # who the player is talking with
+MODELS = (None, None)  # (writer, reader): a new village is made with them when the game starts over
 
 
 def state(extra=None):
@@ -62,8 +63,18 @@ def period_of(hour):
 def sync(body):
     """The game's own day and time, sent with a line ("day": 3, "hour": 18.5 or "period": "evening"): nights it has
     passed are passed here too (the villagers meet each morning), so both sides agree on when it is."""
+    global V
     events = []
     day = body.get("day")
+    if isinstance(day, int) and day < V.day:
+        # the game's day went back: it started over (village.Reset, a new game; owner's UE5 playtest 12-04: the game
+        # reset to day 1 under this side's day 3, so no night passed here again and the villagers never met)
+        if CUR["who"]:
+            V.villagers[CUR["who"]].end_conversation()
+            CUR["who"] = None
+        V = cp.Village(MODELS[0], MODELS[1], True)
+        print("the game started over (its day %d, ours was later): a new village" % day, flush=True)
+        events.append("the game started over: a new village")
     if isinstance(day, int):
         while V.day < day:
             if CUR["who"]:
@@ -197,7 +208,9 @@ def main():
     ap.add_argument("--state", help="the save file (default: Saved/proto/game_village.json)")
     a = ap.parse_args()
     cp.STATE = a.state or os.path.join(cp.ROOT, "Saved", "proto", "game_village.json")
-    V = cp.Village(a.model, a.understand_model or a.model, a.fresh)
+    global MODELS
+    MODELS = (a.model, a.understand_model or a.model)
+    V = cp.Village(MODELS[0], MODELS[1], a.fresh)
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
     print("dialogue server on http://127.0.0.1:%d (%s; villagers: %s)" % (a.port, a.model, ", ".join(V.villagers)), flush=True)
     srv.serve_forever()

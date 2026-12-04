@@ -986,6 +986,10 @@ class WritingMixin:
                 continue
             if any(len(set(words(k_))) >= 4 and len(set(words(k_)) & xw) >= 0.8 * len(set(words(k_))) for k_ in kept_):
                 continue
+            # the same sentence again, however short ("Will you? Will you? Will you?": the game's question and the
+            # writer's own after it, short of the 4 words above; in the replays since menuA2 and the bridge, 12-03)
+            if words(x_) and any(words(k_) == words(x_) for k_ in kept_):
+                continue
             kept_.append(x_)
         # every sentence starts with a capital ("hey. you just got here.", "bring the 3 iron ore": the writer copies
         # the player's lower case, and the blanks' game sentences were lowered to fit mid-sentence)

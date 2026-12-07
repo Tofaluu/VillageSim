@@ -23,14 +23,36 @@ _max_age = timedelta(hours=2)
 
 
 def _lock_path():
-    root = Path(__file__).resolve().parents[1]
-    if (root / ".git").is_file():  # Git worktree: share the main checkout's lock.
-        worktrees = subprocess.check_output(
-            ["git", "-C", str(root), "worktree", "list", "--porcelain", "-z"]
-        )
-        main = worktrees.split(b"\0", 1)[0].removeprefix(b"worktree ")
-        root = Path(os.fsdecode(main))
-    return root / "Saved" / "agent.lock"
+    # One lock per machine, shared with a sibling project (its tools/agent_lock.py imports this module).
+    override = os.environ.get("AGENT_LOCK_PATH")
+    if override:
+        return Path(override).resolve()
+    if os.name == "nt":
+        return Path(os.environ["LOCALAPPDATA"]) / "suite-lock" / "agent.lock"
+    return Path.home() / ".suite-lock" / "agent.lock"
+
+
+def _alive(pid):
+    if os.name == "nt":
+        # os.kill(pid, 0) would terminate the process on Windows.
+        import ctypes
+        from ctypes import wintypes
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.OpenProcess.restype = wintypes.HANDLE
+        handle = kernel.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+        if not handle:
+            return ctypes.get_last_error() != 87  # ERROR_INVALID_PARAMETER: no such process
+        try:
+            return kernel.WaitForSingleObject(wintypes.HANDLE(handle), 0) != 0  # 0: it has exited
+        finally:
+            kernel.CloseHandle(wintypes.HANDLE(handle))
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass
+    return True
 
 
 def _now():
@@ -58,6 +80,12 @@ def _read(path):
         raise SystemExit(f"Invalid agent lock {path}: {error}") from error
 
 
+def _write(path, owner):
+    pending = path.with_suffix(".lock.tmp")
+    pending.write_text(json.dumps(owner, indent=2) + "\n", encoding="utf-8")
+    pending.replace(path)
+
+
 @contextmanager
 def agent_lock(activity, *, agent=None):
     """Acquire the shared lease or exit before using the editor or model."""
@@ -75,32 +103,45 @@ def agent_lock(activity, *, agent=None):
             try:
                 started = datetime.fromisoformat(holder["started_at"])
                 expired = now - started > _max_age
+                # Records written before pids were recorded expire by age only.
+                pids = [holder[key] for key in ("pid", "command_pid") if key in holder]
+                dead = bool(pids) and not any(_alive(pid) for pid in pids)
                 detail = f'{holder["agent"]} has held the lock since {holder["started_at"]} ({holder["activity"]})'
             except (KeyError, TypeError, ValueError) as error:
                 raise SystemExit(f"Invalid agent lock {path}: {error}") from error
-            if not expired:
+            if not expired and not dead:
                 raise SystemExit(detail + ". Try again when their work finishes.")
-            print(f"Taking stale lock: {detail}.", file=sys.stderr)
+            reason = "stale lock" if expired else "dead holder's lock (its processes are gone)"
+            print(f"Taking {reason}: {detail}.", file=sys.stderr)
 
-        owner = {
-            "agent": agent or os.environ.get("VILLAGE_AGENT") or getpass.getuser(),
+        _write(path, {
+            "agent": agent or os.environ.get("AGENT_NAME") or os.environ.get("VILLAGE_AGENT") or getpass.getuser(),
+            "pid": os.getpid(),
             "started_at": now.isoformat(),
             "activity": activity,
             "token": token,
-        }
-        pending = path.with_suffix(".lock.tmp")
-        pending.write_text(json.dumps(owner, indent=2) + "\n", encoding="utf-8")
-        pending.replace(path)
+        })
 
     _active.held = True
+    _active.lease = path, token
     try:
         yield
     finally:
         _active.held = False
+        _active.lease = None
         with _serialize_updates(path):
             holder = _read(path)
             if holder is not None and holder.get("token") == token:
                 path.unlink()
+
+
+def _record_command(pid):
+    """Add the command's pid, so a lease outlives a killed launcher while its command still runs."""
+    path, token = _active.lease
+    with _serialize_updates(path):
+        holder = _read(path)
+        if holder is not None and holder.get("token") == token:
+            _write(path, dict(holder, command_pid=pid))
 
 
 def locked_suite(main):
@@ -118,8 +159,15 @@ def main():
     args = parser.parse_args()
     if not args.command:
         parser.error("supply a command to run while holding the lock")
-    with agent_lock(args.activity):
-        return subprocess.run(args.command).returncode
+    with agent_lock(args.activity), subprocess.Popen(args.command) as command:
+        try:
+            _record_command(command.pid)
+            return command.wait()
+        except BaseException:
+            # As subprocess.run does: never release the lease while the command still runs.
+            command.kill()
+            command.wait()
+            raise
 
 
 if __name__ == "__main__":

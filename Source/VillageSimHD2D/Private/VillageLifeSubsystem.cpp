@@ -544,7 +544,7 @@ void UVillageLifeSubsystem::Arrive(const FString& Who, const FString& Kind, cons
 		ShowArrivalLine(Who, Done);
 		return;
 	}
-	// spec RS1/E83 (owner's option c): it got here before its words did: it turns to the player and reacts at once (a mark, not a
+	// spec RS1/E83 (design option c): it got here before its words did: it turns to the player and reacts at once (a mark, not a
 	// line); the line replaces the mark when it is ready
 	const TSharedPtr<FJsonObject> R = VillageData::Obj(VillageData::Json(TEXT("data/performance.json")), TEXT("arrival_reaction"), TEXT("data/performance.json"));
 	const FString Mark = VillageData::Str(R, Kind, TEXT("data/performance.json"));

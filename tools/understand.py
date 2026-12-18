@@ -1,5 +1,5 @@
 """
-Understand one player line (step 3b of docs/CONVERSATION_FEEL.md; Claude, 2026-11-26).
+Understand one player line (step 3b of docs/CONVERSATION_FEEL.md; 2026-11-26).
 
 Before anything is decided, remembered or said, the line is turned into what it MEANS, using the last few turns:
 "Could you also let the blacksmith know?" after "you can call me thomas" becomes

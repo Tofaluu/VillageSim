@@ -1,5 +1,5 @@
 {
- "_comment": "Scenarios from the ninth blind Gemini playtest (tools/feel_scripts/gemini_blind9_1127.md, a patient player in character; Claude, 2026-11-27), for tools/test_feel.py. What a real person would do; written after the fixes, so a guard, not evidence.",
+ "_comment": "Scenarios from the ninth blind Gemini playtest (tools/feel_scripts/gemini_blind9_1127.md, a patient player in character; 2026-11-27), for tools/test_feel.py. What a real person would do; written after the fixes, so a guard, not evidence.",
  "scenarios": [
   {"name": "a message and a secret in one line: the message goes, the secret stays", "start": "blacksmith", "steps": [
    "Good morning, Garrick. I'm Clara, from Oakhaven.",

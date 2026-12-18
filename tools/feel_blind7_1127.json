@@ -1,5 +1,5 @@
 {
-  "_comment": "Scenarios from the seventh blind Gemini playtest (tools/feel_scripts/gemini_blind7_1127.md, a chaotic joker; Claude, 2026-11-27), for tools/test_feel.py. What a real person would do; written after the fixes, so a guard, not evidence.",
+  "_comment": "Scenarios from the seventh blind Gemini playtest (tools/feel_scripts/gemini_blind7_1127.md, a chaotic joker; 2026-11-27), for tools/test_feel.py. What a real person would do; written after the fixes, so a guard, not evidence.",
   "scenarios": [
     {
       "name": "ore handed over for the job is not a dagger bought",

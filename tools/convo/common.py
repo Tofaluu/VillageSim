@@ -89,7 +89,7 @@ LEAD_IN = re.compile(r"^(?:and\s+)?(?:as for|as to|about|regarding|now,? as for)
 # the talk so far in the writer's prompt, at most this many characters (~1,500 tokens): with the character, the records
 # and the turn's note (~1,500-2,000 more) it leaves the reply room in the 4096-token window
 HISTORY_CHARS = 6000
-# Trading is a game feature with a linear script (owner, 2026-12-03): buying and selling happen in the trade menu (fixed
+# Trading is a game feature with a linear script (2026-12-03): buying and selling happen in the trade menu (fixed
 # prices, fixed lines, no model); typed trade talk gets a pointer to it. VILLAGE_TYPED_TRADE=1 brings back the typed deals
 # (quotes, haggling, Accept/Decline on a typed offer) for comparison. Jobs and gifts stay in talk either way.
 TYPED_TRADE = os.environ.get("VILLAGE_TYPED_TRADE", "0") == "1"

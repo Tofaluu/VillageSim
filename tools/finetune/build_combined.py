@@ -1,5 +1,5 @@
 """
-One adapter that reads and writes (Claude, 2026-12-01): the writer's teacher examples (tools/finetune/teacher.py) and the
+One adapter that reads and writes (2026-12-01): the writer's teacher examples (tools/finetune/teacher.py) and the
 reading model's own calls with their answers (VILLAGE_DUMP_CALLS: step 1, importance, read-back), in one training set,
 so one Nemotron does both jobs. A writer trained on writing alone dropped stored facts when it also did step 1
 (village-teach, 12-01); keeping the reading model's own answers as examples keeps that job as it is, and frees the

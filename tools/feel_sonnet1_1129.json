@@ -1,5 +1,5 @@
 {
-  "_comment": "Scenarios from the first Sonnet blind rounds (tools/feel_scripts/sonnet_s1_{qwen,nemotron,gemma}.md, a gossip-lover; Claude, 2026-11-29), for tools/test_feel.py. What a real person would do; written after the fixes, so a guard, not evidence.",
+  "_comment": "Scenarios from the first Sonnet blind rounds (tools/feel_scripts/sonnet_s1_{qwen,nemotron,gemma}.md, a gossip-lover; 2026-11-29), for tools/test_feel.py. What a real person would do; written after the fixes, so a guard, not evidence.",
   "scenarios": [
     {
       "name": "where I'm from, asked beside other news, answered from the places I named",

@@ -388,7 +388,7 @@ def purses(c):
 
 
 def held(c, owner, item=ITEM):
-    return c.ledger()["stock"].get(owner, {}).get(item, 0)
+    return c.ledger()["stock"].get({}).get(item, 0)
 
 
 def gb1_orders():

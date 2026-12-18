@@ -1,5 +1,5 @@
 """
-Whole-system feel scenarios (Claude, 2026-11-26): tools/feel_cases.json, each run several times (replies vary; one run
+Whole-system feel scenarios (2026-11-26): tools/feel_cases.json, each run several times (replies vary; one run
 proves nothing). Local only, no API cost. Uses a separate state file, so the owner's prototype village is untouched.
 
     python tools/test_feel.py                 # every scenario, 3 runs each

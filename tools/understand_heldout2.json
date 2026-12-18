@@ -1,5 +1,5 @@
 {
- "_comment": "Second held-out set for tools/test_understand.py --cases understand_heldout2.json (Claude, 2026-11-26), written after understand_heldout.json had been looked at and tuned against. Run once per change and never tuned on; if a later change is tuned against it, write a third. Same fields as understand_cases.json.",
+ "_comment": "Second held-out set for tools/test_understand.py --cases understand_heldout2.json (2026-11-26), written after understand_heldout.json had been looked at and tuned against. Run once per change and never tuned on; if a later change is tuned against it, write a third. Same fields as understand_cases.json.",
  "cases": [
   {"v": "elder", "ctx": [], "line": "good evening maren", "kind": "greeting"},
   {"v": "elder", "ctx": [["npc", "Good evening, child."]], "line": "the name's ada, i'm a weaver", "kind": "statement", "name": "Ada", "facts": [["occupation", "weaver"]]},

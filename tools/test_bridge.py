@@ -1,4 +1,4 @@
-"""tools/test_bridge.py (Claude, 2026-12-03): the dialogue bridge in the real game, and whether the models fit beside it.
+"""tools/test_bridge.py (2026-12-03): the dialogue bridge in the real game, and whether the models fit beside it.
 
 Needs: tools/dialogue_server.py running (port 8765) and the editor started with VILLAGE_DIALOGUE_BRIDGE=http://127.0.0.1:8765.
 The owner's save is backed up first and put back after (test_in_engine.backup_user_save / end_pie_and_restore).
@@ -65,7 +65,7 @@ def main():
         te.console("village.Act blacksmith give")
         moved, secs3 = wait(mark, r"\[blacksmith\] bridge moved: (.*)", 120)
         results.append(("B4 what moved is applied to the inventory", bool(moved), moved))
-        # trading is the menu's, with a linear script (owner, 12-03): Buy gives the fixed quote, Accept the fixed line and
+        # trading is the menu's, with a linear script (12-03): Buy gives the fixed quote, Accept the fixed line and
         # the trade, recorded on the bridge; typed trade talk gets a pointer to the menu, no deal
         mark = len(te.log_text())
         te.console("village.Act blacksmith buy nails 1")

@@ -1,5 +1,5 @@
 {
-  "_comment": "Scenarios from the blind Gemini playtest (tools/feel_scripts/gemini_blind_1126.md; Claude, 2026-11-26), for tools/test_feel.py --cases feel_blind1126.json. Written from what a real person would do before the fixes, not from the code. Same step fields as feel_cases.json, plus inv: what the player must carry after the step (the game's real state, not the reply's words).",
+  "_comment": "Scenarios from the blind Gemini playtest (tools/feel_scripts/gemini_blind_1126.md; 2026-11-26), for tools/test_feel.py --cases feel_blind1126.json. Written from what a real person would do before the fixes, not from the code. Same step fields as feel_cases.json, plus inv: what the player must carry after the step (the game's real state, not the reply's words).",
   "scenarios": [
     {
       "name": "a yes to another question is not a yes to the sale",

@@ -1,5 +1,5 @@
 {
- "_comment": "From the thirteenth blind run (tools/feel_scripts/gemini_blind13_1127.md, a casual texter with typos, 4/10; Claude, 2026-11-27): the way round of past deals told in any wording; a plan kept with its real place and time; the counter-price said with the deal's own thing; one's own name not said to the player. Casual short lines, the way that player wrote. Written before the fixes were run.",
+ "_comment": "From the thirteenth blind run (tools/feel_scripts/gemini_blind13_1127.md, a casual texter with typos, 4/10; 2026-11-27): the way round of past deals told in any wording; a plan kept with its real place and time; the counter-price said with the deal's own thing; one's own name not said to the player. Casual short lines, the way that player wrote. Written before the fixes were run.",
  "scenarios": [
   {"name": "past deals both ways, told the right way round", "start": "elder", "steps": [
    "hey maren im toby",

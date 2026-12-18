@@ -1,5 +1,5 @@
 {
- "_comment": "Scenarios from the sixth blind Gemini playtest (tools/feel_scripts/gemini_blind6_1126.md, a sceptic setting traps; Claude, 2026-11-27), for tools/test_feel.py. What a real person would do; written after the fixes, so a guard, not evidence.",
+ "_comment": "Scenarios from the sixth blind Gemini playtest (tools/feel_scripts/gemini_blind6_1126.md, a sceptic setting traps; 2026-11-27), for tools/test_feel.py. What a real person would do; written after the fixes, so a guard, not evidence.",
  "scenarios": [
   {"name": "an objection is not a yes", "start": "elder", "steps": [
    "hi maren, I'm Bram",

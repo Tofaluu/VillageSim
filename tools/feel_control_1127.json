@@ -1,5 +1,5 @@
 {
-  "_comment": "From the control round (tools/feel_scripts/gemini_control_r10code_1127.md: the round-10 code on brief 10) replayed through the current code (Claude, 2026-11-27): faults the current code still made on a player it had never seen. What a real person would do; written before the fixes were run.",
+  "_comment": "From the control round (tools/feel_scripts/gemini_control_r10code_1127.md: the round-10 code on brief 10) replayed through the current code (2026-11-27): faults the current code still made on a player it had never seen. What a real person would do; written before the fixes were run.",
   "scenarios": [
     {
       "name": "two chunks of ore are two",

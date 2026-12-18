@@ -1,15 +1,15 @@
 # The home (ROADMAP §9 step 4, third part)
 
-Status: **design, revised 2026-11-21 (Claude, with the owner's go-ahead).** Spec rows HM1-HM13 in `docs/NPC_BEHAVIOR_SPEC.md`
-("The home"). Tickets T-033 to T-038 in `docs/TASKS.md`. Part 1 is `docs/GO_BETWEEN.md`, part 2 is `docs/INN_AND_FARM.md`. Points
-marked **(owner may revise)** are Claude's choices under the zero-interruption rule, not owner decisions.
+Status: **design, revised 2026-11-21.** Spec rows HM1-HM13 in `docs/NPC_BEHAVIOR_SPEC.md`
+("The home"). Tickets T-033 to T-038. Part 1 is `docs/GO_BETWEEN.md`, part 2 is `docs/INN_AND_FARM.md`. Points
+marked **(may revise)** are provisional.
 
-Owner direction this part serves (docs/OWNER_DIRECTION.md):
+Direction this part serves ():
 - "a home that goes from run-down to furnished (villagers visit)", 2026-11-18;
 - no hardcoded events, and freedom and variety, 2026-11-17;
 - "the more immersive experience + gameplay experience", 2026-11-21.
 
-**Revision (owner, 2026-11-21).** The first draft was rejected as "a lot of scripted events":
+**Revision (2026-11-21).** The first draft was rejected as "a lot of scripted events":
 - a trust threshold that made the elder offer the cottage;
 - a fixed five-fixture, two-stage checklist that every player completed the same way;
 - two free nights at the inn as a set gift.
@@ -50,7 +50,7 @@ Nothing here is scheduled. Each of those moments falls out of a general rule mee
 ## 2. The cottage and its qualities (`data/home.json`)
 
 **The place.** North-east, across the lane from the forge and behind the tavern: x 1000-1450, y 950-1400, door S at y 1175
-**(owner may revise)**. In `data/life.json` it is a place of kind `home` whose holder is `"village"` until the player settles in.
+**(may revise)**. In `data/life.json` it is a place of kind `home` whose holder is `"village"` until the player settles in.
 `tools/build_village.py` builds it run-down. Data describes the place and what it offers, never when anything happens there.
 
 **Qualities, not a checklist.** The home has five qualities, each with a level:
@@ -94,14 +94,14 @@ there is none left. E with firewood lights it again.
 - a new trait `generosity` (0-1), used by the innkeeper's free nights and by gifts: innkeeper 0.7, elder 0.6, farmer 0.6,
   smith 0.3.
 
-**(owner may revise)** both.
+**(may revise)** both.
 
 ## 3. Settling in, and what the village thinks of it
 
 **No offer, no threshold.** The cottage is empty from the first day. Any villager asked about it answers from K1 (it is empty and
 in poor shape, or "don't know"), and nobody is scripted to raise it. The player settles in by pressing E at its door ("make this
 your home"), or by first sleeping there. From then on the home is theirs: the holder becomes `"player"`. It can be given up
-again with E at the door, but nobody takes it away **(owner may revise)**.
+again with E at the door, but nobody takes it away **(may revise)**.
 
 **Each villager judges it by its own lights.** Settling in is an **event** that villagers witness or hear through gossip, like
 any event. How it lands is a general rule over the villager's own values and its view of the player:
@@ -142,7 +142,7 @@ named by `lodging.host` (the innkeeper's id, data) decides each night, from her 
 - The innkeeper hears the most. A lodger she likes meets her every night, so her pull to share what she knows works on them
   most. HM13 measures this draw rather than adding a bonus.
 - **Sleep** at home or at the inn is Z1's: same hours, and the wake hour comes from the bed's rest (`rest_wake_hour`: bare
-  boards 7.0, a pallet 6.5, a frame 6.0; the inn 6.0) **(owner may revise)**. That is the only mechanical difference, and it is
+  boards 7.0, a pallet 6.5, a frame 6.0; the inn 6.0) **(may revise)**. That is the only mechanical difference, and it is
   small on purpose.
 
 ## 5. Raising a quality
@@ -193,7 +193,7 @@ owners; nothing is created.
 
 **Invitations.** "Come by this evening" (or "tomorrow") is the capability `invite`:
 - the game decides, from affection (`home.invite_min_affection`), traits and free time in the window, never the model. Windows
-  are this evening, or tomorrow evening **(owner may revise: specific hours later)**;
+  are this evening, or tomorrow evening **(may revise: specific hours later)**;
 - an accepted invitation is a V12 promise the life keeps through an `invited` bonus;
 - sleep, fear or duty may still outscore it. Then the villager keeps a topic that it did not come.
 
@@ -259,9 +259,9 @@ is remembered as a warm event (a kind valence through the usual memory and trust
 
 ## 10. Build order
 
-1. **T-033** (Claude): tests from intentions, red before the code. After T-028.
-2. **T-034** (Codex): data and `FVillageHome`.
-3. **T-035** (Codex): `craft`, visits, gifts and invitations in the life rules, both mirrors.
-4. **T-036** (Codex): the cottage in the level. After T-029.
-5. **T-037** (Codex): into the game. After T-031 and T-034 to T-036.
+1. **T-033**: tests from intentions, red before the code. After T-028.
+2. **T-034**: data and `FVillageHome`.
+3. **T-035**: `craft`, visits, gifts and invitations in the life rules, both mirrors.
+4. **T-036**: the cottage in the level. After T-029.
+5. **T-037**: into the game. After T-031 and T-034 to T-036.
 6. **T-038**: regression and audit, then playtest PT5.

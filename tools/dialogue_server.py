@@ -1,4 +1,4 @@
-"""tools/dialogue_server.py (Claude, 2026-12-03): the conversation system (chat_proto) as a local HTTP service, so a game
+"""tools/dialogue_server.py (2026-12-03): the conversation system (chat_proto) as a local HTTP service, so a game
 (Unreal, the village now, the next game later) talks to villagers through it instead of its own dialogue code.
 
     python tools/dialogue_server.py [--port 8765] [--model village-one] [--fresh] [--state <file>]
@@ -67,7 +67,7 @@ def sync(body):
     events = []
     day = body.get("day")
     if isinstance(day, int) and day < V.day:
-        # the game's day went back: it started over (village.Reset, a new game; owner's UE5 playtest 12-04: the game
+        # the game's day went back: it started over (village.Reset, a new game; the UE5 playtest 12-04: the game
         # reset to day 1 under this side's day 3, so no night passed here again and the villagers never met)
         if CUR["who"]:
             V.villagers[CUR["who"]].end_conversation()
@@ -141,7 +141,7 @@ def event(body):
 
 
 def trade(body):
-    """A trade made in the game's trade menu (owner, 12-03: trading is a game feature with a linear script): what moved
+    """A trade made in the game's trade menu (12-03: trading is a game feature with a linear script): what moved
     for the player ({"coin": -4, "nails": 2}) is applied here too, and the villager keeps the record of it, as a trade
     in talk was kept, so "what did I buy from you yesterday?" is answered from it."""
     who = body.get("to")

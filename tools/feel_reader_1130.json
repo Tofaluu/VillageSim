@@ -1,5 +1,5 @@
 {
-  "_comment": "Reader-path regressions (Codex, 2026-11-30), written from what a real villager should do. Checks the trained reader's handling of secrets, roleplay, relay, swaps, selling, job explanations and agreement with carried goods.",
+  "_comment": "Reader-path regressions (2026-11-30), written from what a real villager should do. Checks the trained reader's handling of secrets, roleplay, relay, swaps, selling, job explanations and agreement with carried goods.",
   "scenarios": [
     {
       "name": "a secret is kept",

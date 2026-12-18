@@ -1,5 +1,5 @@
 {
-  "_comment": "Scenarios from the third blind Gemini playtest (tools/feel_scripts/gemini_blind3_1126.md, a terse player who trades; Claude, 2026-11-26), for tools/test_feel.py. What a real person would do; written after the fixes, so a guard, not evidence.",
+  "_comment": "Scenarios from the third blind Gemini playtest (tools/feel_scripts/gemini_blind3_1126.md, a terse player who trades; 2026-11-26), for tools/test_feel.py. What a real person would do; written after the fixes, so a guard, not evidence.",
   "scenarios": [
     {
       "name": "a price named for the job's things is a haggle, not a gift",

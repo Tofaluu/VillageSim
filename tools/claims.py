@@ -1,5 +1,5 @@
 """
-Read a villager's reply back into the claims it makes, and check each against the game's records (Claude, 2026-11-27).
+Read a villager's reply back into the claims it makes, and check each against the game's records (2026-11-27).
 
 The game decides and the model only phrases; but a small model phrases facts wrong ("you brought the ore for nine
 coins, as agreed" when nothing was agreed; "Garrick said he'd keep the nails" when Garrick said nothing). Matching

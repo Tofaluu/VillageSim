@@ -1,10 +1,10 @@
 # A village that sustains itself (ROADMAP §9 step 4, fourth part; E30)
 
-Status: **design, 2026-11-21 (Claude).** Spec rows EC1-EC12 in `docs/NPC_BEHAVIOR_SPEC.md` ("The economy"). Tickets T-039
-to T-045 in `docs/TASKS.md`. Earlier parts: `docs/GO_BETWEEN.md` (1), `docs/INN_AND_FARM.md` (2), `docs/HOME.md` (3). Points
-marked **(owner may revise)** are Claude's choices under the zero-interruption rule.
+Status: **design, 2026-11-21.** Spec rows EC1-EC12 in `docs/NPC_BEHAVIOR_SPEC.md` ("The economy"). Tickets T-039
+to T-045. Earlier parts: `docs/GO_BETWEEN.md` (1), `docs/INN_AND_FARM.md` (2), `docs/HOME.md` (3). Points
+marked **(may revise)** are provisional.
 
-Owner direction this part serves (docs/OWNER_DIRECTION.md):
+Direction this part serves ():
 - "a closed economy (production, restocking, coins circulating)" (2026-11-18);
 - "10+ in-game days of continuous play without running dry or breaking" (ROADMAP §9 step 5);
 - no hardcoded events, freedom and variety (2026-11-17); the home's lesson: no triggered beats (2026-11-21).
@@ -129,7 +129,7 @@ The gate leads to the road to town (off the map). It is a place in the data, not
 **Sending the player** is NV8's send-or-go again: when the trip wins for a villager whose duties or traits keep it home, it may
 offer the player the errand as a commission (an order to town, with the coins up front or owed). The player takes the road at
 the gate (E there, a fade for the hours, Z2: the village lives through them), trades at the road's prices, and brings the goods
-back like any order. **(owner may revise: a road the player can't take, if the fade feels wrong.)**
+back like any order. **(may revise: a road the player can't take, if the fade feels wrong.)**
 
 ## 7. Villagers gather too
 
@@ -165,7 +165,7 @@ The numbers are first values (`data/economy.json` `health`). T-044 may tune the 
 - `data/economy.json`: `meal`, `price`, `haggle`, `debt`, `road`, `health`, each number with a `_comment`.
 - `data/items.json`: `edible` on bread (and ale for evening meals); `salve` (value 4). The elder makes salve from healing
   herbs during work (NV3's `makes`). The smith and the farmer use salve slowly at work (J1's `needs`: burns, blisters). That
-  gives the elder an income and the herb route a reason **(owner may revise)**.
+  gives the elder an income and the herb route a reason **(may revise)**.
 - `data/tasks.json` `trade`: salve to the elder's `sells`, the smith's and the farmer's `buys`.
 - The existing `pricing` multipliers stay, applied after scarcity.
 
@@ -209,10 +209,10 @@ The numbers are first values (`data/economy.json` `health`). T-044 may tune the 
 
 ## 12. Build order
 
-1. **T-040** (Codex): quest rules on the runner. Can start now, beside T-028.
-2. **T-039** (Claude): tests from intentions, red, after T-040 and T-028.
-3. **T-041** (Codex): the data and `FVillageEconomy`.
-4. **T-042** (Codex): `trip`, home meals, gathering villagers, in the life rules.
-5. **T-043** (Codex): into the game, after T-031 and T-037.
-6. **T-044** (Codex): 30-day tuning toward §8, with the table recorded.
+1. **T-040**: quest rules on the runner. Can start now, beside T-028.
+2. **T-039**: tests from intentions, red, after T-040 and T-028.
+3. **T-041**: the data and `FVillageEconomy`.
+4. **T-042**: `trip`, home meals, gathering villagers, in the life rules.
+5. **T-043**: into the game, after T-031 and T-037.
+6. **T-044**: 30-day tuning toward §8, with the table recorded.
 7. **T-045**: regression and audit, then playtest PT6.

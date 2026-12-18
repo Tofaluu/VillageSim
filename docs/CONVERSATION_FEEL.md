@@ -1,7 +1,5 @@
-# Conversation feel: the overhaul (Claude, 2026-11-26)
+# Conversation feel: the overhaul (2026-11-26)
 
-> **Ledger of everything tried, kept or dropped: `docs/TRIED.md`** (check it before trying anything).
->
 > **Status (2026-11-29, evening; read first).** The score is the blind player's own wrong rate (8 = 1 in 20 or less):
 > s2 rounds 13% (4.5-5.5), the apprentice brief 3.2 (`village-nem2`) and 4.0 (Nemotron); the replay judge's ~5% is
 > more forgiving. Full memory in the prompt measured worse (dropped). Tonight: the records between player and
@@ -9,7 +7,7 @@
 > carried items not stored as facts, the villager's own answers kept, replies recalled by topic). Next, agreed with the
 > owner: a model bake-off by blind rounds (only models that fit beside the running game), then the restructure in
 > `docs/DIALOGUE_STATE.md` (one record of open items; the model reads each line against it; regexes become guard
-> rails). Details: `AGENTS.md` §6, NOW (evening).
+> rails). 
 
 > **Status (2026-11-29, day).** Goal: blind rounds at 8/10 twice in a row (about 5% wrong, small).
 > - **Series changed:** blind rounds are now played by Claude Sonnet (no Gemini for now), a new series. On the
@@ -43,13 +41,13 @@ speaker or decide what matters: the prompt is small enough that it doesn't need 
   name if known, what just happened), at most 3 memories relevant to what was just said.
 - The conversation as real chat turns (user / assistant messages), not a transcript pasted into the system prompt.
 - Memories: only meaningful things, each with an importance, picked by meaning (a local embedding model, `bge-m3`,
-  multilingual for the campus), recency and importance. Never forced in.
+  multilingual if needed), recency and importance. Never forced in.
 - Hard game facts (names, deals, prices, items, time) are decided by code and stated plainly. The player's name is found
   by code ("my name's X", "call me X", "I'm X" capitalised), never left to the model.
 - Plain-text replies; no canned replacements. Speaking first comes from one thing on their mind.
 - The game still decides trust, trades and quests, as now.
 
-## The system: memory and requests (owner, 2026-11-26)
+## The system: memory and requests (2026-11-26)
 
 **Why.** The playtest of 2026-11-26 14:06 showed every part handling the raw text on its own, with nothing working out
 what a line meant. "Could you also let the blacksmith know?" (meaning: my name) was stored and passed on word for word,
@@ -97,7 +95,7 @@ is recalled; a promise is kept or broken and remembered).
 
 ## The plan
 
-1. **The bar as scripts:** the owner's real lines (`tools/feel_scripts/*.txt`), typos kept.
+1. **The bar as scripts:** real player lines (`tools/feel_scripts/*.txt`), typos kept.
 2. **A terminal prototype** (`tools/chat_proto.py`): tune the feel in minutes, outside Unreal; compare models by playing.
 3. **Add the game back one piece at a time** (quests and trades, gossip, moods, speaking first), playing after each.
    Jobs are in (3a). Next, the system above, in the prototype, in order: 3b understand (with the labelled log lines),
@@ -108,7 +106,7 @@ is recalled; a promise is kept or broken and remembered).
 
 ## Where it stands (2026-11-26, end of day)
 
-Steps 3a-3e are built in the prototype; owner checkpoint **PTC** (docs/PLAYTESTS.md) comes before step 4.
+Steps 3a-3e are built in the prototype; playtest checkpoint **PTC** comes before step 4.
 
 - **Files:** `tools/understand.py` (step 1), `tools/memory.py` (records, recall, the relationship),
   `tools/chat_proto.py` (decide, reply, the check, a village of two with `/talk`, `/meet`, `/day`).
@@ -121,7 +119,7 @@ Steps 3a-3e are built in the prototype; owner checkpoint **PTC** (docs/PLAYTESTS
   - `tools/test_understand.py`: step 1 on 103 logged lines (tuned on), `understand_heldout.json` (50; looked at and tuned
     against since) and `understand_heldout2.json` (30, fresh: run once at 26/30 for the 9B, 25/30 for the 4B; general
     fixes after that one look, never tuned on line by line).
-  - `tools/test_feel.py`: whole-system scenarios, several runs each. `feel_cases.json` holds the owner's playtests and
+  - `tools/test_feel.py`: whole-system scenarios, several runs each. `feel_cases.json` holds the playtests and
     `feel_heldout.json` holds new situations; both have been tuned on by now, so new scenarios go in a new file.
   - The regex checks only catch the plain failures. Reading whole runs (`--show`, `tools/feel_scripts/long_week.txt`)
     is what found most problems.
@@ -142,8 +140,8 @@ Steps 3a-3e are built in the prototype; owner checkpoint **PTC** (docs/PLAYTESTS
 
 ## Blind playtest by Gemini (2026-11-26, late): 4.5/10, not ready yet
 
-Agy (Gemini) played the prototype with no repo context (`tools/blind_playtest/`: `play.py` is a one-line-at-a-time
-bridge, `prompt.txt` the brief; run `agy -p` from a copy of that folder outside the repo so it sees only the game).
+A blind Gemini player played the prototype with no repo context (`tools/blind_playtest/`: `play.py` is a one-line-at-a-time
+bridge, `prompt.txt` the brief; run the Gemini CLI from a copy of that folder outside the repo so it sees only the game).
 Report and full transcript: `tools/feel_scripts/gemini_blind_1126.md`. It played messier than our scripts (three or four
 things per line, buttons at "wrong" moments) and found real faults. Fix list (general fixes, not these lines):
 
@@ -168,7 +166,7 @@ things per line, buttons at "wrong" moments) and found real faults. Fix list (ge
 After fixing: turn the session into a scenario file (new, not tuned on), run the old suites, then a **second blind run
 with a fresh brief and a different player style** before telling the owner it is ready. PTC stays blocked until then.
 
-### The fixes (Claude, 2026-11-26 night)
+### The fixes (2026-11-26 night)
 
 The session became `tools/feel_blind1126.json` (9 scenarios, written before the fixes; `test_feel.py` now also checks
 `inv`, what the player really carries, and `nonote`). Before the fixes: 42/51. Each fix is a general rule:
@@ -202,7 +200,7 @@ trade; "name passed to Garrick" 16/18 and "memory that matters" 18/18 on the fin
 ## Second blind run (2026-11-26 night): 5/10
 
 Brief `tools/blind_playtest/prompt2.txt` (a patient player in character, over three days); report and transcript
-`tools/feel_scripts/gemini_blind2_1126.md`. Agy's sandbox cannot start the game server itself, so the host starts it and
+`tools/feel_scripts/gemini_blind2_1126.md`. The player's sandbox cannot start the game server itself, so the host starts it and
 leaves `prestarted_<villager>` for `play.py start` to pick up. Better than the first run: the job and its pay, a secret
 kept across days, the player's life recalled right. Faults found, each traced in the code, and the general fix:
 
@@ -227,7 +225,7 @@ New scenarios `tools/feel_blind2_1126.json` (written after the fixes, so a guard
 
 ## The bar, and round 3 (2026-11-26 night): 4/10 on the fixed scale
 
-**Bar for PTC (owner, 2026-11-26):** two fresh blind runs in a row at 8+ with different player styles, no fault about
+**Bar for PTC (2026-11-26):** two fresh blind runs in a row at 8+ with different player styles, no fault about
 what happened (deals, items, coins, messages, promises, who is who) in either transcript as Claude reads it, and the
 held-out suites holding. From brief 3 on, every brief carries the same score scale (8 = "mostly real people; a few small
 slips in wording, none about what happened"), so rounds compare. Briefs: 3 terse trader, 4 curious gossip
@@ -298,8 +296,8 @@ reports `tools/feel_scripts/gemini_blind{8,9,10}_1127.md`). Faults left, in orde
 2. The reply model in free talk (no fact attached): who passed what to whom, a price stated wrong despite the blanks,
    small inventions about the past.
 3. Every Gemini tester plays adversarially (traps, three asks per line), and the scale puts any wrong deal at 4.
-Owner decision pending (see the session summary): narrow typed deals to the buttons and a plain yes to the quote on
-the table, owner playtest now, or keep looping.
+Decision pending (see the session summary): narrow typed deals to the buttons and a plain yes to the quote on
+the table, playtest now, or keep looping.
 
 ## Root causes, not patches (2026-11-27)
 

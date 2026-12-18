@@ -23,13 +23,12 @@ _max_age = timedelta(hours=2)
 
 
 def _lock_path():
-    # One lock per machine, shared with a sibling project (its tools/agent_lock.py imports this module).
-    override = os.environ.get("AGENT_LOCK_PATH")
+    override = os.environ.get("SUITE_LOCK_PATH")
     if override:
         return Path(override).resolve()
     if os.name == "nt":
-        return Path(os.environ["LOCALAPPDATA"]) / "suite-lock" / "agent.lock"
-    return Path.home() / ".suite-lock" / "agent.lock"
+        return Path(os.environ["LOCALAPPDATA"]) / "suite-lock" / "suite.lock"
+    return Path.home() / ".suite-lock" / "suite.lock"
 
 
 def _alive(pid):
@@ -77,12 +76,12 @@ def _read(path):
     except FileNotFoundError:
         return None
     except (UnicodeError, ValueError) as error:
-        raise SystemExit(f"Invalid agent lock {path}: {error}") from error
+        raise SystemExit(f"Invalid suite lock {path}: {error}") from error
 
 
 def _write(path, owner):
     pending = path.with_suffix(".lock.tmp")
-    pending.write_text(json.dumps(owner, indent=2) + "\n", encoding="utf-8")
+    pending.write_text(json.dumps(indent=2) + "\n", encoding="utf-8")
     pending.replace(path)
 
 
@@ -108,7 +107,7 @@ def agent_lock(activity, *, agent=None):
                 dead = bool(pids) and not any(_alive(pid) for pid in pids)
                 detail = f'{holder["agent"]} has held the lock since {holder["started_at"]} ({holder["activity"]})'
             except (KeyError, TypeError, ValueError) as error:
-                raise SystemExit(f"Invalid agent lock {path}: {error}") from error
+                raise SystemExit(f"Invalid suite lock {path}: {error}") from error
             if not expired and not dead:
                 raise SystemExit(detail + ". Try again when their work finishes.")
             reason = "stale lock" if expired else "dead holder's lock (its processes are gone)"

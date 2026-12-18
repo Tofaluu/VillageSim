@@ -1,5 +1,5 @@
 {
- "_comment": "Held-out lines for tools/test_understand.py (Claude, 2026-11-26): written in the owner's style AFTER understand.py was tuned on understand_cases.json, and never tuned on. If this set scores far below the tuned one, the reader is overfit. Same fields as understand_cases.json.",
+ "_comment": "Held-out lines for tools/test_understand.py (2026-11-26): written in a real player's style AFTER understand.py was tuned on understand_cases.json, and never tuned on. If this set scores far below the tuned one, the reader is overfit. Same fields as understand_cases.json.",
  "cases": [
   {"v": "blacksmith", "ctx": [], "line": "sup", "kind": "greeting"},
   {"v": "blacksmith", "ctx": [["npc", "Garrick. What do you need?"]], "line": "names jake", "kind": "statement", "name": "Jake"},

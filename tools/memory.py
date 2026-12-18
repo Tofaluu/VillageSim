@@ -1,5 +1,5 @@
 """
-What a villager remembers, as records the game owns (step 3c of docs/CONVERSATION_FEEL.md; Claude, 2026-11-26).
+What a villager remembers, as records the game owns (step 3c of docs/CONVERSATION_FEEL.md; 2026-11-26).
 
 The model never reads raw old lines and never writes a memory. Code writes records from what step 1 understood and
 from what the game did, and recall turns the few that matter now into short plain sentences:
@@ -288,7 +288,7 @@ class Memory:
             lines.append("What you know about %s (all of it about %s, not you): %s." % (nm, nm, "; ".join(facts)))
         if p["met_day"] is not None and p["met_day"] < day:
             lines.append("You met %s %s; you have talked %d time%s." % (nm, self.when(p["met_day"], day), p["talks"], "" if p["talks"] == 1 else "s"))
-        # full: every episode, oldest first (the last 25), not the few the line comes near (owner, 2026-11-29, to measure)
+        # full: every episode, oldest first (the last 25), not the few the line comes near (2026-11-29, to measure)
         eps = p["episodes"][-25:] if full else self.recall(meaning, day, who, past)
         # each record says whether it is over: a past sale or a turned-down job read bare reads as still open
         # ("make sure you bring those nails" after selling them)

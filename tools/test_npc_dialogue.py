@@ -8,7 +8,7 @@ import json
 import urllib.request
 import urllib.error
 
-from village_agent_lock import locked_suite
+from suite_lock import locked_suite
 
 OLLAMA_URL = "http://127.0.0.1:11434/v1/chat/completions"
 MODEL = "llama3.2:3b"

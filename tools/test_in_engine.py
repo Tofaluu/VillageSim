@@ -18,7 +18,7 @@ import subprocess
 import sys
 import time
 
-from village_agent_lock import agent_lock, locked_suite
+from suite_lock import agent_lock, locked_suite
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUN = [sys.executable, os.path.join(ROOT, "tools", "run_ue_python.py")]
@@ -460,7 +460,7 @@ def main():
         a, r = run.say("elder", "I'm sorry, I was rude. Here, take these three loaves of bread as an apology.")
         run.check("S7 apology + gift repairs the grudge", a and "apology" in a and (trust_of(a) or 0) >= 4, a.split("] ", 1)[-1][:120] if a else "no reply")
 
-        # --- F7: sincere questions while making up are never counted as rude (the owner's playtest) ---------------------
+        # --- F7: sincere questions while making up are never counted as rude (the playtest) ---------------------
         lost = []
         for line in ["Is there something I did that upset you?", "Could you walk me over to the tavern?"]:
             a, r = run.say("elder", line)
@@ -498,7 +498,7 @@ def main():
         a, r = run.say("elder", "No thanks, not now.")
         run.check("T1 the offer can be declined", event_of(a) == "declined", str(event_of(a)))
 
-        # --- T14: a job brought in parts (the owner's playtest: 1 ore, then 2, never completed) ------------------------
+        # --- T14: a job brought in parts (the playtest: 1 ore, then 2, never completed) ------------------------
         console("village.Give healing_herb 2")
         events = []
         for line in ["Do you have any work for me?", "Yes, I'll do it.", "Here, take this healing herb.", "Here, take this healing herb."]:
@@ -517,7 +517,7 @@ def main():
                   hud[-1].split("] ", 2)[-1][:130] if hud else "no HUD line")
 
         # --- T3: buy ------------------------------------------------------------------------------------------
-        # Re-pointed 2026-11-21 (T-026, the owner's revision: bread and ale move to the inn): bread is bought from whoever sells it
+        # Re-pointed 2026-11-21 (T-026, the design revision: bread and ale move to the inn): bread is bought from whoever sells it
         # in data (the elder until T-029, then the innkeeper). Same checks.
         baker = seller_of("bread")
         a1, r1 = run.say(baker, "Can I buy some bread?")
@@ -861,7 +861,7 @@ def main():
         run.check("Z1 after 18:00 the player sleeps, wakes at 06:00 the next day, villagers at their morning places",
                   "[sleep] woke on day" in seg and d1 == (d0 or 0) + 1 and h is not None and 6.0 <= h < 6.5 and all(v == "ok" for v in where.values()),
                   "day %s -> %s, hour %s, villagers %s" % (d0, d1, h, where))
-        # Z2 revised 2026-11-17 (owner: no hardcoded events; spec G6, G8): the skipped hours are lived by the life rules, every meeting
+        # Z2 revised 2026-11-17 (no hardcoded events; spec G6, G8): the skipped hours are lived by the life rules, every meeting
         # they make is a chance for news, and whether the news is passed on is the teller's choice. Was: the evening at the tavern
         # ran from the schedules and the news always reached the elder.
         met = re.search(r"\[gossip\] skipped time: (\d+) meeting\(s\) the villagers' lives made, (\d+) piece", seg)

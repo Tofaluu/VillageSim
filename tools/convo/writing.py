@@ -141,7 +141,7 @@ class WritingMixin:
         return bool(re.search(r"\b(?:%s|%s|coins?|\d+|sell|sold|buy|bought|pay|paid|owe|job|work|plan|meet|tomorrow|tonight|"
                               r"yesterday|earlier|ago|before|told|said|you'?re from|your \w+|you (?:were|used|came|have|had|got|gave|brought)|"
                               # word carried for someone is state too ('I have a word to pass along when you're done at the
-                              # tavern', held by no record; owner's UE5 playtest 12-04)
+                              # tavern', held by no record; the UE5 playtest 12-04)
                               r"words?|message|news|pass (?:it )?(?:along|on)|errand)\b"
                               % (every, names), low))
 
@@ -201,7 +201,7 @@ class WritingMixin:
         if w:
             return w
         # word held for them, or to send with them, that the game gave none of this turn ('I have a word to pass along
-        # when you're done at the tavern', owner's UE5 playtest 12-04; the reread took it for small talk): news the
+        # when you're done at the tavern', the UE5 playtest 12-04; the reread took it for small talk): news the
         # villager holds or sends always comes in the note
         if re.search(r"\b(?:i(?:'ve| have)(?: got)?|there'?s|got)\b(?:(?!\bno\b|n't|\bnothing\b|\bnot\b)[^.?!]){0,25}"
                      r"\b(?:word|message|news|something to tell)\b"
@@ -716,7 +716,7 @@ class WritingMixin:
         life = self.check_life(reply)  # last of the truth checks: the only one that asks a model
         if life:
             return life
-        # a blank of the model's own making ("nice to meet you, [their name]", the owner's UE5 playtest 12-04, to "my
+        # a blank of the model's own making ("nice to meet you, [their name]", the UE5 playtest 12-04, to "my
         # name" said with no name): the writer learnt blanks the game fills, and the game's are upper case ([PRICE])
         if self.own_blank(reply):
             return "a blank in brackets: say it in your own words, and ask for what you don't know"
@@ -907,7 +907,7 @@ class WritingMixin:
         """The writer's own question at the end of a reply, when the game asked for none: the game decides what a
         villager wants to know (talk_on, from their data and state, each thing once), the writer only phrases it. Left
         to itself the writer ended 22 of 26 talk replies with one, mostly the same few ('just passing through?',
-        'staying long?'; owner's UE5 playtest 12-04). Kept when the note asks for a question (an offer's 'ask if they'll
+        'staying long?'; the UE5 playtest 12-04). Kept when the note asks for a question (an offer's 'ask if they'll
         do it', a greeting's 'maybe ask them something', 'ask what they mean') or when the question is all there is.
         VILLAGE_OWN_Q=0 off."""
         if os.environ.get("VILLAGE_OWN_Q", "1") != "1" or button:

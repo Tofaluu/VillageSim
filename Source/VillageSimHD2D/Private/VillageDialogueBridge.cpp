@@ -123,7 +123,7 @@ void UVillageDialogueSubsystem::BridgeSay(const AVillageCharacter* Npc, const FS
 void UVillageDialogueSubsystem::ScriptedTrade(const AVillageCharacter* Npc, const FVillagePlayerAction& Action,
 	TFunction<void(const FVillageNPCResponse&)> OnDone)
 {
-	// Trading is a game feature with a linear script (owner, 2026-12-03): the menu's quote and trade are the game's own rules
+	// Trading is a game feature with a linear script (2026-12-03): the menu's quote and trade are the game's own rules
 	// (UVillageQuestSubsystem), the villager's line is fixed (data/trade_script.json), no model; a finished trade is recorded
 	// on the bridge so the villager remembers it and both sides agree on what the player carries.
 	const FString Id = Npc->EntityID;

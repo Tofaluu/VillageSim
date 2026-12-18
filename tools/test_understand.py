@@ -1,5 +1,5 @@
 """
-Does step 1 (understand.py) read the owner's real lines right? (Claude, 2026-11-26; cases: tools/understand_cases.json.)
+Does step 1 (understand.py) read real player lines right? (2026-11-26; cases: tools/understand_cases.json.)
 Local only, no API cost.
 
     python tools/test_understand.py                       # the default model

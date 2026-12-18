@@ -1,6 +1,6 @@
 """
 Spec K1: asked where something is, the villager answers from what the game tells it (tools/village_knowledge.py) and does not
-invent a place, a direction, a journey or a creature for it. Written from the owner's playtest: "where do I find charcoal" got
+invent a place, a direction, a journey or a creature for it. Written from the playtest: "where do I find charcoal" got
 "out in the forest, south of here, a few days' walk... wolves, bears", for something that cannot be gathered anywhere.
 
 Each question goes through the real reply prompt (village_prompts.system_prompt) with the game's knowledge note as JUST NOW.
@@ -18,7 +18,7 @@ import os
 import re
 import sys
 
-from village_agent_lock import locked_suite
+from suite_lock import locked_suite
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import eval_npc  # noqa: E402

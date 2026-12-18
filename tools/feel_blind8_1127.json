@@ -1,5 +1,5 @@
 {
- "_comment": "Scenarios from the eighth blind Gemini playtest (tools/feel_scripts/gemini_blind8_1127.md, a polite routine player; Claude, 2026-11-27), for tools/test_feel.py. What a real person would do; written after the fixes, so a guard, not evidence.",
+ "_comment": "Scenarios from the eighth blind Gemini playtest (tools/feel_scripts/gemini_blind8_1127.md, a polite routine player; 2026-11-27), for tools/test_feel.py. What a real person would do; written after the fixes, so a guard, not evidence.",
  "scenarios": [
   {"name": "a meeting suggested is decided, and the rules never spoken", "start": "elder", "steps": [
    "Good morning, Maren. I'm Clara.",

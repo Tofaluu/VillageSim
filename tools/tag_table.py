@@ -1,4 +1,4 @@
-"""tools/tag_table.py (Claude, 2026-12-02): every reply a blind player tagged, beside the game's record of that turn.
+"""tools/tag_table.py (2026-12-02): every reply a blind player tagged, beside the game's record of that turn.
 
     python tools/tag_table.py <report.md> <turns.jsonl> <round name> >> table.jsonl
 

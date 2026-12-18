@@ -63,7 +63,7 @@ class TradeMixin:
         return any(re.search(r"\b(?:%s)\b(?: and (?:\w+ ){0,3}coins?)? for (?:\w+ ){0,4}?(?:%s)\b" % (alt(a), alt(b)), low)
                    for a in things for b in things if a != b)
 
-    # ---- the trade menu (owner, 2026-12-03): fixed prices, a quote, Accept or Decline, fixed lines; no model -------
+    # ---- the trade menu (2026-12-03): fixed prices, a quote, Accept or Decline, fixed lines; no model -------
     def wares(self):
         """The menu's lists: what you sell (with stock) and what you buy, at your set prices."""
         sell = ["%s: %d coins each (%d left)" % (self.cat[i]["name"], self.price(i), self.st["stock"].get(i, 0))
@@ -323,7 +323,7 @@ class TradeMixin:
         """Their own price, if they named one: the game's price stands (the price is the game's, not the model's)."""
         if asked is None or asked in (cost, each):
             return ""
-        # firm, with the true reason (owner, 2026-11-29: villagers keep their price and say why): it is their usual
+        # firm, with the true reason (2026-11-29: villagers keep their price and say why): it is their usual
         # price, the same for anyone; no made-up reason (scarcity, costs) the game doesn't hold
         return ("; they named %d coins, but your price stands: it is your usual price, the same for anyone; say that in "
                 "your own words if you like, and say only these numbers" % asked)
@@ -419,7 +419,7 @@ class TradeMixin:
         things = self.v.world.items_named(line)
         if len(things) >= 2 and not button and rt0 in ("give", "sell", "buy", "price", "none") and self.goods_for_goods(line, things) \
                 and not TYPED_TRADE:
-            return self.menu_pointer("trade")  # a swap is trade talk too: the menu (owner, 12-03)
+            return self.menu_pointer("trade")  # a swap is trade talk too: the menu (12-03)
         if len(things) >= 2 and not button and rt0 in ("give", "sell", "buy", "price", "none") and self.goods_for_goods(line, things):
             # goods for goods: not done; each thing gets the one price that fits it, from the game: what is theirs
             # ("my bread", "give you my ore") what you'd pay; what they want, what you sell it for (round 11: given

@@ -33,7 +33,7 @@ int wmain(int ArgC, wchar_t** ArgV)
 	}
 
 	FLifeApi Api;
-	for (std::string Line; std::getline(std::cin, Line);)
+	for (std::string Line; std::getline(std::cin, Line))
 	{
 		TSharedPtr<FJsonObject> Request;
 		if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(UTF8_TO_TCHAR(Line.c_str())), Request))

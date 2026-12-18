@@ -1,5 +1,5 @@
 {
- "_comment": "Scenarios from the second blind Gemini playtest (tools/feel_scripts/gemini_blind2_1126.md; Claude, 2026-11-26), for tools/test_feel.py --cases feel_blind2_1126.json. What a real person would do; same fields as feel_blind1126.json, and inv may give a list of allowed counts.",
+ "_comment": "Scenarios from the second blind Gemini playtest (tools/feel_scripts/gemini_blind2_1126.md; 2026-11-26), for tools/test_feel.py --cases feel_blind2_1126.json. What a real person would do; same fields as feel_blind1126.json, and inv may give a list of allowed counts.",
  "scenarios": [
   {"name": "an offered loaf is the villager's to take or refuse, one loaf", "start": "elder", "steps": [
    "Good morning, Elder Maren. My name is Tomas.",

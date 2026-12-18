@@ -1,5 +1,5 @@
 """
-Make a trained LoRA add-on a model the game's local runner can load (Claude, 2026-11-28): fold the add-on into the
+Make a trained LoRA add-on a model the game's local runner can load (2026-11-28): fold the add-on into the
 base (full precision), convert it to Ollama's own file format (GGUF, with llama.cpp's converter: Ollama on Windows
 cannot import safetensors itself), compress it (q4_K_M, as the game's models are) with tools/finetune/quantize (llama.cpp's
 quantizer; Ollama will not compress a GGUF), and import it with the chat template of the Ollama model it stands in

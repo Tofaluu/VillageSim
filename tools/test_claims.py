@@ -1,5 +1,5 @@
 """
-Does the claim check (tools/claims.py) catch false replies and leave true ones alone? (Claude, 2026-11-27.) Real
+Does the claim check (tools/claims.py) catch false replies and leave true ones alone? (2026-11-27.) Real
 replies from the blind playtest replays, each with the game state it was said in. Local only.
 
     python tools/test_claims.py

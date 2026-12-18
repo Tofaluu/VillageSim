@@ -1,5 +1,5 @@
 {
- "_comment": "Scenarios from the fourth blind Gemini playtest (tools/feel_scripts/gemini_blind4_1126.md, a curious gossip; Claude, 2026-11-26), for tools/test_feel.py. What a real person would do; written after the fixes, so a guard, not evidence.",
+ "_comment": "Scenarios from the fourth blind Gemini playtest (tools/feel_scripts/gemini_blind4_1126.md, a curious gossip; 2026-11-26), for tools/test_feel.py. What a real person would do; written after the fixes, so a guard, not evidence.",
  "scenarios": [
   {"name": "a haggle is not a yes", "start": "elder", "steps": [
    "hi maren im pip",

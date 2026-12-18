@@ -17,7 +17,7 @@ import statistics
 import sys
 import time
 
-from village_agent_lock import locked_suite
+from suite_lock import locked_suite
 
 import compare_local_models as compare
 import eval_npc

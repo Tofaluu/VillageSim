@@ -1,5 +1,5 @@
 {
-  "_comment": "Deals by consent (Claude, 2026-11-27), from the intent the tenth blind run broke: goods move from typed words only on a plain yes to the terms on the table; a counter-price, a question about the terms or a complaint about a past deal moves nothing and gets the true terms; a total for several is never said as the price of one; past deals are told as they happened (who gave what). Written before the code was run.",
+  "_comment": "Deals by consent (2026-11-27), from the intent the tenth blind run broke: goods move from typed words only on a plain yes to the terms on the table; a counter-price, a question about the terms or a complaint about a past deal moves nothing and gets the true terms; a total for several is never said as the price of one; past deals are told as they happened (who gave what). Written before the code was run.",
   "scenarios": [
     {
       "name": "a counter-price is not a yes; a plain yes after it is",

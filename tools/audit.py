@@ -1,5 +1,5 @@
 """
-Did the village do what the villager said? (Claude, 2026-11-29.) A free check of every reply against the game's own
+Did the village do what the villager said? (2026-11-29.) A free check of every reply against the game's own
 records, for replays and tests: no model, no judge. Three of the handoff bar's faults:
 
   transaction  the reply says a deal or a hand-over happened just now ("I've sold you...", "here's your 15 coins",

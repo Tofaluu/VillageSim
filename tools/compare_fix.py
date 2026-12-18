@@ -1,4 +1,4 @@
-"""tools/compare_fix.py (Claude, 2026-12-02): a fix measured on the turns it was meant for, and on the turns it must
+"""tools/compare_fix.py (2026-12-02): a fix measured on the turns it was meant for, and on the turns it must
 not spoil. Each reply a blind player tagged (tools/tag_table.py rows, sorted by cause in a causes file) is matched by
 the player's own line to the same line replayed through the changed game (tools/replay_session.py output), and the
 old note and reply are set beside the new ones.

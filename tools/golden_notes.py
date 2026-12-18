@@ -1,4 +1,4 @@
-"""tools/golden_notes.py (Claude, 2026-12-03): an exact, model-free check that the conversation game behaves the same
+"""tools/golden_notes.py (2026-12-03): an exact, model-free check that the conversation game behaves the same
 after a change that must not change it (the chat_proto refactor into reading / records / decisions / writing).
 
 Record once, with the models: every model and embedding call of every turn is kept (request and answer), with each

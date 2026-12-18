@@ -1,5 +1,5 @@
 """
-Why villagers tell history wrong (Claude, 2026-11-27): the same records, asked about in free talk (no note, no blanks),
+Why villagers tell history wrong (2026-11-27): the same records, asked about in free talk (no note, no blanks),
 under different ways of putting memory in the prompt. Judged by code (the way round, the numbers, the details), so
 the result is a count, not an opinion. Its own state file; the owner's village is untouched.
 

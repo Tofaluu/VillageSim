@@ -1,5 +1,5 @@
 """
-Judge a replay reply by reply (Claude, 2026-11-27): the replay (tools/replay_session.py) puts the game's own record
+Judge a replay reply by reply (2026-11-27): the replay (tools/replay_session.py) puts the game's own record
 beside every villager reply (what it decided, what moved, what the player carries); a blind judge (Agy/Gemini, as
 the blind playtests use) tags each reply ok / slip / wrong against that record and the talk so far. Many more
 replies per hour than a played round, so a change can be measured on every past player's lines at once; the

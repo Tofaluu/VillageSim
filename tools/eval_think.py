@@ -12,7 +12,7 @@ import json
 import os
 import sys
 
-from village_agent_lock import locked_suite
+from suite_lock import locked_suite
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import eval_npc  # noqa: E402

@@ -1,4 +1,4 @@
-# The owner's style (short, lowercase, testing the villager), beyond the logged lines (Claude, 2026-11-26).
+# The owner's style (short, lowercase, testing the villager), beyond the logged lines (2026-11-26).
 # Good = answers each line sensibly, admits not knowing, no invented people or places, stays Garrick.
 yo
 whats ur name

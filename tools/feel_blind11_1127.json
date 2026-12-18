@@ -1,5 +1,5 @@
 {
- "_comment": "From the root causes of the eleventh blind run (tools/feel_scripts/gemini_blind11_1127.md, a casual player, 6/10; Claude, 2026-11-27): a relayed 'tomorrow' is said from today; the other villager's words or deeds only from a fresh record; a swap answered with the game's own prices; the player's things stay theirs. What a real person would do; written before the fixes were run.",
+ "_comment": "From the root causes of the eleventh blind run (tools/feel_scripts/gemini_blind11_1127.md, a casual player, 6/10; 2026-11-27): a relayed 'tomorrow' is said from today; the other villager's words or deeds only from a fresh record; a swap answered with the game's own prices; the player's things stay theirs. What a real person would do; written before the fixes were run.",
  "scenarios": [
   {"name": "a relayed 'tomorrow' is said from the day it is told", "start": "blacksmith", "steps": [
    "hi Garrick, I'm Sam",

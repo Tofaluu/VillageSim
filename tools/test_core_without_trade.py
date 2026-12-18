@@ -1,4 +1,4 @@
-"""tools/test_core_without_trade.py (Claude, 2026-12-03): the conversation core runs with no trade in the game, as the
+"""tools/test_core_without_trade.py (2026-12-03): the conversation core runs with no trade in the game, as the
 next game will: Villager put together without TradeMixin and without trade's stages, villagers selling and buying
 nothing. The feel scenarios that don't touch trade are played through it with the model; no step may raise, and no
 note may speak of selling, buying or prices.

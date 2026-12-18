@@ -1,7 +1,7 @@
 """
-Side-by-side judging of two versions on the same player lines (Claude, 2026-12-01). Tagging every reply ok/slip/wrong on
+Side-by-side judging of two versions on the same player lines (2026-12-01). Tagging every reply ok/slip/wrong on
 its own proved too noisy to settle close calls: the same reply, word for word, was 'ok' in one run and 'wrong' in the
-next (Codex, 12-01: identical deal sentences tagged both ways). A preference between two replies to the same moment is
+next (12-01: identical deal sentences tagged both ways). A preference between two replies to the same moment is
 a far steadier judgment, and only the turns where the versions differ need judging.
 
     JUDGE=codex python tools/ab_judge.py Saved/eval/x/rp_A_r1.txt Saved/eval/x/rp_B_r1.txt [A2 B2 ...] --name A_vs_B
@@ -77,7 +77,7 @@ def run(work, text):
     if not os.path.exists(out):
         open(os.path.join(work, "packet.md"), "w", encoding="utf-8").write(text)
         env = dict(os.environ, MSYS_NO_PATHCONV="1")
-        if os.environ.get("JUDGE", "codex") == "gemini":  # agy, a lighter effort (owner 12-01: Claude's weekly usage is short)
+        if os.environ.get("JUDGE", "codex") == "gemini":  # agy, a lighter effort 
             agy = shutil.which("agy") or shutil.which("agy.exe")
             cmd = [agy, "-p", BRIEF, "--model", os.environ.get("JUDGE_MODEL", "gemini-4-hydrogen-low")]
         elif os.environ.get("JUDGE", "codex") == "claude":

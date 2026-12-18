@@ -1,6 +1,6 @@
 """
 The record of what is open between a villager and the player, and the model's reading of a line against it
-(Claude, 2026-11-29; design: docs/DIALOGUE_STATE.md). Step 1 of the build: a view over the state chat_proto keeps
+(2026-11-29; design: docs/DIALOGUE_STATE.md). Step 1 of the build: a view over the state chat_proto keeps
 today (offer, job, job offer, promises, heard, plans), numbered for the model, and the reading itself, checked by
 code. Nothing here changes the game yet: tools/acts_probe.py measures the reading on real player lines first.
 

@@ -1,5 +1,5 @@
 """
-Conversation suite (spec CV0-CV15, design docs/CONVERSATION.md, owner direction 2026-11-22): the bar for conversation work.
+Conversation suite (spec CV0-CV15, design docs/CONVERSATION.md, direction 2026-11-22): the bar for conversation work.
 
 Drives the REAL game (PIE, village.Say) through the scenarios in tools/conversation_scenarios.json, built from the owner's
 playtests, and checks what a player would notice: false familiarity, lost names, garbled "you said", invented whereabouts,
@@ -30,7 +30,7 @@ import time
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from village_agent_lock import locked_suite  # noqa: E402
+from suite_lock import locked_suite  # noqa: E402
 import test_in_engine as te  # noqa: E402
 import village_prompts as vp  # noqa: E402
 
@@ -61,7 +61,7 @@ JUDGE_SYSTEM = (
 JUDGE_SCHEMA = {"type": "object", "properties": {"claims": {"type": "array", "items": {"type": "object", "properties": {
     "quote": {"type": "string"}, "claim": {"type": "string"}, "supported": {"type": "boolean"}, "why": {"type": "string"}},
     "required": ["quote", "claim", "supported", "why"]}}}, "required": ["claims"]}
-# Second, narrow question for each flagged quote (owner, 2026-11-22: colour about itself is allowed, spec CV6). One small
+# Second, narrow question for each flagged quote (2026-11-22: colour about itself is allowed, spec CV6). One small
 # question is steadier than asking the judge to sort every claim at once.
 KIND_SYSTEM = (
     "A villager in a game said a sentence. Decide what the quoted words are.\n"
@@ -328,7 +328,7 @@ class Suite:
             self.check("CV15", "reply latency (P1) median <= 1.5 s, p95 <= 3.0 s", med <= 1.5 and p95 <= 3.0, "median %.2f s, p95 %.2f s (n=%d)" % (med, p95, len(lats)))
 
     # ---------------------------------------------------------------- the judge
-    # Cost (owner, 2026-11-25): calibration is cached per judge setup (model, effort, prompts, calibration lines) and only
+    # Cost (2026-11-25): calibration is cached per judge setup (model, effort, prompts, calibration lines) and only
     # re-run when one of them changes or with --recalibrate; hosted calls go through the Message Batches API (half price)
     # unless judge_batch is false; iterate with --no-judge and judge only the runs you report.
     def judge_user(self, brief, transcript, reply, villager):
@@ -410,7 +410,7 @@ class Suite:
         return out
 
     def judge_chat(self, system, user, schema, num_ctx):
-        """One judge call returning JSON text. A judge_model starting 'claude-' uses the Anthropic API (owner, 2026-11-23:
+        """One judge call returning JSON text. A judge_model starting 'claude-' uses the Anthropic API (2026-11-23:
         a hosted judge, for testing only, never in the game; key from Saved/anthropic_key.txt). Any other
         name is a local Ollama model."""
         model = self.data["judge_model"]
@@ -449,7 +449,7 @@ class Suite:
                     items[("reply", len(steps) - 1)] = (t["brief"], t["transcript"] + ["Player: " + t["line"]], t["reply"], self.names[t["npc"]])
         print("\n== judge (%s, effort %s): %s%d replies" % (self.data["judge_model"], self.data.get("judge_effort", "low"),
               ("calibration cached %s, " % cached["date"]) if cached else "calibration + ", len(steps)))
-        # verdict cache (owner, 2026-11-25: the judge must stay cheap): a reply already judged by this judge setup with the
+        # verdict cache (2026-11-25: the judge must stay cheap): a reply already judged by this judge setup with the
         # same brief and conversation is never paid for twice (re-judged runs, scenarios whose replies did not change)
         vcache = {}
         if os.path.exists(VERDICT_CACHE):

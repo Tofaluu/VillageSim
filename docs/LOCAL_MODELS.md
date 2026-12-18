@@ -3,7 +3,7 @@
 What is known about 4-9B local models on the jobs this game gives them (reading what a player's line means,
 keeping to the game's state, saying given facts without inventing), from published work and from our own controlled
 experiments. **Read before designing a change**; add findings as they come, each with its source or our measurement.
-Ledger of what we tried: `docs/TRIED.md`. (Claude, started 2026-11-29.)
+(started 2026-11-29.)
 
 ## Published findings
 
@@ -122,7 +122,7 @@ Two judged s2 sessions (p16, p17) replayed with Nemotron reading and Gemma 4 12B
 against the Nemotron-written side on the same lines: ok 79 -> 89 of 122, wrong 6 -> 2, dodge 27 -> 19, stiff 10 -> 12.
 Gemma writes truer and dodges less on identical decisions. (p19, p21 not run: both models loaded together ran the
 machine out of RAM.) With the reading result: **Gemma 4 12B as the one model, reading against the open record and
-writing the replies**, is the evidence-backed choice for the restructure (owner decision 11-30: build it).
+writing the replies**, is the evidence-backed choice for the restructure (decision 11-30: build it).
 
 ## Teacher data (distillation): what is known (2026-11-30 morning)
 

@@ -1,4 +1,4 @@
-"""tools/turns_to_script.py (Claude, 2026-12-02): a blind round's own turn record (turns.jsonl) as a replay script, so
+"""tools/turns_to_script.py (2026-12-02): a blind round's own turn record (turns.jsonl) as a replay script, so
 replays follow the round exactly (who was spoken to, the day, the time, the buttons) whatever layout the player's report
 used: two of six 12-02 reports lost their /talk and /day lines to the report parser, and the lines meant for Maren went to
 Garrick.

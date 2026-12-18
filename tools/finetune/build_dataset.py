@@ -1,5 +1,5 @@
 """
-Training examples from judged replays (Claude, 2026-11-28): each turn a replay saved (tools/replay_session.py
+Training examples from judged replays (2026-11-28): each turn a replay saved (tools/replay_session.py
 --dump: the exact input the reply was written from, and the reply) that the blind judge (tools/judge_replay.py)
 tagged ok becomes one example: that input, and that reply. The examples teach habits, not this village's facts
 (those stay in the prompt): keep to the facts given, invent nothing, keep who did what straight, answer what was

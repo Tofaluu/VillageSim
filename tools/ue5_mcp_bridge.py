@@ -1,5 +1,5 @@
 """
-Bridge connecting Antigravity stdio MCP transport to Unreal Engine 5.8 HTTP MCP server.
+Bridge connecting a stdio MCP client to Unreal Engine 5.8 HTTP MCP server.
 Filters out unsupported notifications (such as notifications/roots/list_changed) so UE5
 does not reject the connection with HTTP 400 Bad Request.
 """

@@ -1,5 +1,5 @@
 {
-  "_comment": "Scenarios from the Sonnet blind rounds s2_p16-21 (six player kinds; Claude, 2026-11-29), for tools/test_feel.py. What a real person would do; written before the fixes.",
+  "_comment": "Scenarios from the Sonnet blind rounds s2_p16-21 (six player kinds; 2026-11-29), for tools/test_feel.py. What a real person would do; written before the fixes.",
   "scenarios": [
     {
       "name": "a second message for the same person does not replace the first",

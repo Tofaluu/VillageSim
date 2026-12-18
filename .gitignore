@@ -43,3 +43,10 @@ tools/blind_playtest/state.json
 tools/blind_playtest/intro.txt
 tools/blind_playtest/report.md
 tools/blind_playtest/agy.log
+
+# Local agent tooling
+.codex/
+.claude/
+CLAUDE.md
+AGENTS.md
+.mcp.json

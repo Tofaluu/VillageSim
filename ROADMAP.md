@@ -30,7 +30,7 @@ that it is only a tech demo, so the slice below has to be a *game with a loop*.
 > Arrive as a stranger → talk (free text) to learn what people need → do a chore / trade → NPCs remember and gossip →
 > reputation changes what people offer, charge and tell you → next day the village behaves differently.
 
-**Superseded 2026-11-18 (owner: a continuous life, see docs/OWNER_DIRECTION.md and docs/GAME_LOOP_OPTIONS.md).** Was: **Slice arc (proposal):** a 7-day run. You arrive on day 1; on day 7 the village festival happens and the elder decides
+**Superseded 2026-11-18 (a continuous life, see and docs/GAME_LOOP_OPTIONS.md).** Was: **Slice arc (proposal):** a 7-day run. You arrive on day 1; on day 7 the village festival happens and the elder decides
 whether to trust you with the village's secret. Your reputation across the four NPCs decides the ending.
 
 ---
@@ -115,7 +115,7 @@ Each milestone is done only when its **exit criteria** are met, not when the cod
 - **LLM quality control:** every prompt change is checked against the eval harness, not by feel. Keep prompts short; summarise memory rather than dumping it.
 - **Determinism for debugging:** log every LLM request/response (without keys) to `Saved/`, so any odd behaviour can be replayed.
 - **Licence register** (`docs/LICENSES.md`, to create): for every model, plugin and generated asset (PixelLab, Sprite Fusion, Meshy/Tripo, fonts, audio) record the licence and whether it permits commercial use.
-- **Repo hygiene:** commit after each working step, no co-author lines (owner's rule), LFS for binaries, never commit keys.
+- **Repo hygiene:** commit after each working step, no co-author lines (design rule), LFS for binaries, never commit keys.
 - **Backups:** the repo on GitHub is the backup; push at the end of every session.
 
 ---
@@ -229,12 +229,12 @@ villager per night keeps the model budget small.
 
 ## 9. Immediate next steps
 
-**Before the order below (owner, 2026-11-22): conversations first.** Make conversations trustworthy and alive before more
+**Before the order below (2026-11-22): conversations first.** Make conversations trustworthy and alive before more
 features: design docs/CONVERSATION.md, spec CV0-CV15, the bar 	ools/test_conversations.py, tickets T-050-T-055. Step 4's
 remaining parts (Julia and Tobi in the game, the home, the economy) wait until the suite passes.
 
-**Order (owner, confirmed 2026-11-18; docs/OWNER_DIRECTION.md: a continuous life, the go-between with a home, art as is, no
-combat for now).** Who: C = Claude, X = Codex/Antigravity (tickets in docs/TASKS.md).
+**Order (confirmed 2026-11-18;: a continuous life, the go-between with a home, art as is, no
+combat for now).**
 1. **RS3, the player's turn** (C): the memory sentence after the reply (median under 1.5 s, E80), an immediate reaction while
    the model works. Then RS4, the bubble -> box handover (T-003's audit).
 2. **Packaged build and GPU memory check** (X, T-010, after RS3): does it package, run with Ollama and find its data and
@@ -250,7 +250,7 @@ combat for now).** Who: C = Claude, X = Codex/Antigravity (tickets in docs/TASKS
    circulating, E30); memory that summarises old facts (E13); one or two world drivers (weather, shortages: a small D5).
    UI readability and basic sound (X, T-012, after RS3).
    T-046 gives the UI a JRPG pixel-art look before the showcase recording. After T-046, move Maren's bed and sleep
-   anchor clear of the cottage's back wall and verify the sleeping pose from the game camera (owner, 2026-11-21).
+   anchor clear of the cottage's back wall and verify the sleeping pose from the game camera (2026-11-21).
    **Part 1, the go-between loop, designed 2026-11-21:** `docs/GO_BETWEEN.md`, spec GB1-GB12, tickets T-018 to T-022.
    **Part 2, the innkeeper and farmer in the game, designed 2026-11-21:** `docs/INN_AND_FARM.md` (names as data, art, the
    route table, production `makes`, the supplier's decision, the save migration), spec NV1-NV8, tickets T-024 to T-032.
@@ -261,14 +261,14 @@ combat for now).** Who: C = Claude, X = Codex/Antigravity (tickets in docs/TASKS
    quantities and haggling, brokering from price gaps, debts by honesty and patience, the road to town as the one boundary,
    villagers' trips and gathering, a 30-day health check for three kinds of player; the quest rules move to the runner),
    spec EC1-EC12, tickets T-039 to T-045, playtest PT6.
-   **Owner playtest checkpoints** (owner, 2026-11-21; `docs/PLAYTESTS.md`): PT1 after part 1 in the game, PT2 with four
+   **Playtest checkpoints** (2026-11-21;: PT1 after part 1 in the game, PT2 with four
    villagers, PT3 with orders, PT4 the step 5 session. Work that builds on a checkpoint waits for the owner's findings.
 5. **The test of it:** 10+ in-game days of continuous play without running dry or breaking (headless, then in the game), and a
    30-minute session played by the owner.
 6. Then the opening chapter (The Stranger's Verdict), and the depth stages D2-D5 as the chapters need them.
 The older items below stand where they serve this order.
 
-**Responsiveness (owner, 2026-11-18; docs/OWNER_DIRECTION.md): what the world does and the words that go with it must not
+**Responsiveness (2026-11-18): what the world does and the words that go with it must not
 drift apart.** Measured from the logs (2026-11-17/18 runs, mostly at ~3 fps, so the frame-bound parts are upper bounds):
 - A villager walks up to speak first, then stands silent while its line is generated: arrival -> line shown 0.7-5 s
   (median ~1.5 s), outliers 14 s and 34 s. The line is requested only on arrival, as background work, so it waits behind
@@ -291,20 +291,20 @@ Plan, each step with a spec row and a measured latency check written first (RS =
   **DONE 2026-11-18 (spec RS4):** answering a villager who spoke first, the bubble gives way and the box shows the line whole, ready
   for an answer (0.2 s; was 1.79 s re-typing it, with the bubble still up). The other timers from T-003's audit are kept.
 
-**Local model experiment (owner, 2026-11-16/17): completed; keep Llama as default.** Qwen 3.5 2B Q4_K_M is installed,
+**Local model experiment (2026-11-16/17): completed; keep Llama as default.** Qwen 3.5 2B Q4_K_M is installed,
 transport/build verified and engine-compatible (8/8). Paired evaluations regress social understanding despite improving
 some memory checks. Fresh measurement saves 248 MiB GPU memory but adds about 163 MiB host working-set RAM. Both clients
 now disable thinking explicitly. See docs/LOCAL_MODEL_COMPARISON.md for counts, limitations and reproduction. Baseline
 memory misses remain open (E69); no requirements were loosened. This experiment does not change the 0a/0b work order.
 
-**Reply-only benchmarks (owner, 2026-11-17): completed; no model setting implemented.** Llama 8B, Qwen 9B and Gemma 12B
+**Reply-only benchmarks (2026-11-17): completed; no model setting implemented.** Llama 8B, Qwen 9B and Gemma 12B
 replies compared with 3B doing all quick jobs: 1,252 conversation/held-out turns including a three-seed confirmation.
 Qwen improves length compliance, not raw price grounding; Gemma's small manual sample reads well but misses latency
 and uses nearly 15 GiB device-wide with the editor open. Keep 3B default; no overall quality winner established.
 See docs/REPLY_MODEL_BENCHMARKS.md. New baseline quote-completeness miss remains open as E70. Semantic evaluation 0b
 is still needed before selecting an optional Quality model. No prompts, scoring requirements or hardware targets relaxed.
 
-**Public showcase refresh (owner, 2026-11-17):** prepare actual gameplay GIFs, MP4s and varied screenshots in the separate
+**Public showcase refresh (2026-11-17):** prepare actual gameplay GIFs, MP4s and varied screenshots in the separate
 VillageSim-Showcase repository. Show conversation, a verified purchase, a guided walk and building fades; keep the
 prototype status and limitations clear. Capture sessions use protected temporary saves, with the owner's save restored
 byte-for-byte. This is presentation work; source remains private and the gameplay work order below is unchanged.
@@ -313,13 +313,13 @@ byte-for-byte. This is presentation work; source remains private and the gamepla
 
 Status: M0 done; M1 (conversation) essentially done; M2 (living village) done for 2 NPCs; M3 (memory, items, tasks, trade) mostly done; M4 (gossip) works for 2 NPCs. Every system is covered by an automated test (`tools/sim_npc.py`, `tools/test_in_engine.py`, `tools/test_world.py`; spec in `docs/NPC_BEHAVIOR_SPEC.md`).
 
-**0a. Owner's playtest fixes (2026-11-16) — IN PROGRESS, do these first.** Owner (2026-11-16, second playtest): "doesn't
+**0a. the playtest fixes (2026-11-16) — IN PROGRESS, do these first.** Owner (2026-11-16, second playtest): "doesn't
 feel fluid yet" means items 8, 10 and 11: villagers must do what they agree to (A5), a goodbye must end the talk (C6), and
 they must not get people's roles wrong (V13). 8, 10 and 11 are DONE (2026-11-17); left: 5 (V12/A6, the capability
 contract, building on the A5 slice) and 7 (T16). The owner played day 1-2 (log analysed: insulted the
 elder earlier, then tried to make up; took both jobs; tried to buy by typing). Order agreed with the owner: finish these, then
 the test overhaul (0b), then D4.
-**DONE: immediate visibility fix** (owner, 2026-11-16, spec B4): building shells between the active camera and the player
+**DONE: immediate visibility fix** (2026-11-16, spec B4): building shells between the active camera and the player
 outside them fade, then restore their original materials when clear. Walls stay solid, shadows remain intact and the
 interior cutaway is unchanged. Generic `occluder:<Building>` tags, emitted by the builder and migrated onto the existing
 106 shell actors; no per-house runtime cases. Settings in `data/camera_visibility.json`. Tests written/run red (0/13)
@@ -401,11 +401,11 @@ for player visibility (Saved/eval/b4_behind_*.png). Owner save restored byte-for
    a conversation now starts the approach cooldown, so the villager does not walk straight back up (`SpokeWithPlayer`).
    Tests: test_rules C6 (10 goodbyes, 10 near-misses), test_in_engine C6 (same verdicts), test_world (the smith says
    farewell, the box closes, no call-back in ~45 game minutes).
-   **Fixed 2026-11-17 (owner's third playtest):** "found some on my way" ended the talk. A clause-ending phrase now counts
+   **Fixed 2026-11-17 (the third playtest):** "found some on my way" ended the talk. A clause-ending phrase now counts
    only when nothing but lead-in words stands before it (`intents.farewell.lead`: "I", "must", "well", "time I was"...), so
    a phrase inside a sentence about something else is not a goodbye. test_rules C6 now 13 goodbyes, 16 near-misses (6 new
    ones written red first); test_in_engine C6 compares the new lines with the mirror.
-12. **TODO, owner's third playtest (2026-11-17, analysed by Codex; priority order as given):**
+12. **TODO, the third playtest (2026-11-17; priority order as given):**
    a. DONE: the false goodbye (item 8 above).
    b. DONE (spec V14, 2026-11-17): replies get authoritative state. Every reply prompt has a NOW block from the life state
       (where it is, what it is doing, where a shared activity with the player stands, what it recently did or called off
@@ -414,7 +414,7 @@ for player visibility (Saved/eval/b4_behind_*.png). Owner save restored byte-for
       (real life-rule states, typo'd questions, with and without the block): the raw reply names the true place 81% (33%
       without), never contradicts (5% without). In the game, asked mid-meal: "We are at the bench outside the tavern, as
       we agreed." Model-side misses that remain are E76.
-   **Order from here (owner and Codex, 2026-11-17; the loop is DONE, see d):** semantic evaluation goes with each grounding fix, so improvements are
+   **Order from here (2026-11-17; the loop is DONE, see d):** semantic evaluation goes with each grounding fix, so improvements are
    told apart from convincing-sounding errors. Then one demonstrable loop: a villager learns something, chooses whether
    to share it (personality, its relationship with the listener, how sensitive the news is, its goals; not just the most
    important fact), the listener remembers who told it (E74), and that knowledge changes a later interaction. That work
@@ -433,7 +433,7 @@ for player visibility (Saved/eval/b4_behind_*.png). Owner save restored byte-for
    E73 fixed):** the reply prompt says what the villager can do; a promise guard holds its promises to what the game has
    committed; pass_message added by definition and handler alone (the elder passes the player's words on to Garrick at their
    next meeting).
-   **Owner's playtest fixes DONE 2026-11-17 (spec K1, J1, T16, T17, V15, V16):** villagers are told where things really are
+   **the playtest fixes DONE 2026-11-17 (spec K1, J1, T16, T17, V15, V16):** villagers are told where things really are
    (gathering spots, who sells what, which way a place is) or that nobody here knows, and a guard stops invented places, ways and
    creatures in those answers; their work uses up materials and a real shortage becomes a job the game can complete (charcoal,
    which nobody else supplies, stays a known shortage); a job's stated amounts and the offer itself are checked; 'the player' is
@@ -450,7 +450,7 @@ for player visibility (Saved/eval/b4_behind_*.png). Owner save restored byte-for
       catch-up (SimulateEvening) and the disabled tavern trigger are gone, so there is no hardcoded social event left in
       gossip. In the game (G9): the player told Maren of a cleared road; she kept it on day 1 ("not worth telling" that day),
       told Garrick at a meeting in the skipped hours; asked "Heard anything about me lately?" he said "No, just that you
-      cleared the tree from the road. Elder Maren said you might be of use around here." Still to do from Codex's list:
+      cleared the tree from the road. Elder Maren said you might be of use around here." Still to do from that list:
       'competing goals' in the share rule (goals are free text today), and the 'I don't know' path (a question it has no
       answer to: say so, guess as a guess, or point to who might know).
    e. Memory extraction keeps the point: "My name's Thomas, tell the blacksmith that as well" was stored as a fact about
@@ -480,7 +480,7 @@ suite strong on mechanics, weaker on meaning. Plan:
 2. **Art decision (blocks the 4-NPC slice):** innkeeper and farmer sprites (PixelLab); the blacksmith remake is DONE (2026-11-14: PixelLab v3, about thirty, 6-frame walk, idle from the walk because the template walk drops his hammer). With them, add schedules, then test the M4 exit criterion (a seeded fact reaching all four in 3 days).
 3. Close known gaps in §10, in this order: E11 (memory poisoning), E4 (invented time), E3 (model reply length, needs a stronger model or tuning), E18 (role-play compliance beyond the vocabulary guard), E31 (item sources: pickups or shops).
 4. Run all three test suites after any change to prompts, rules or C++; the simulator must exit 0.
-5. Owner decisions still open: confirm the core loop and 7-day arc in section 2 (or replace them), confirm the 4 NPCs, and whether CLAUDE.md section 6 should point to this roadmap.
+5. Decisions still open: confirm the core loop and 7-day arc in section 2 (or replace them), confirm the 4 NPCs.
 ---
 
 ## 10. Known edge cases and gaps (deliberately not fixed yet)
@@ -586,7 +586,7 @@ unverified requirements in `docs/NPC_BEHAVIOR_SPEC.md` and stay visible in `tool
 | E70 | Reply-only benchmark baseline 2026-11-17: T6 quote/offer details 3/4 (75%, below 80%). Asked to buy a horseshoe, Garrick said "I have one of them for sale" without the quoted price; the next acceptance completed the trade. Transcript: Saved/eval/sim_20261117_003003.txt. Llama 8B and Qwen 9B replies passed 4/4 in the same one-seed comparison, a small sample rather than proof of reliability. | A player can accept a deal before dialogue has told them its price. | Keep the check failing. Investigate general quote completeness and semantic evaluation in 0b; do not add an example-specific phrase fix. |
 | E71 | **FIXED 2026-11-17 (spec F8, M10; owner: "freedom and variety", go with whichever works better):** test_world C5 failed: the elder never had the player's mended fence on her mind. Measured: the judge's importance is noise (the fence 1, patching the well roof 8) and its act labels for told deeds were scattered (request, greeting, news, apology), so no rule thanked a deed. Fix: the judge's vocabulary gains act 'deed' (eval_appraisal F1: act 60/60 with 6 new deed lines; fairness M9 96%, F7 unchanged); a deed done for what a villager cares about makes it grateful in proportion to care (data rule, `sentiments` filter so harm is not thanked); a memory's importance is max(judge, 10 x how much the line moved THIS villager) (`FVillageLife::MemoryImportance`, `village_life.memory_importance`), so what is memorable is personal. Game log: "the line moved elder (0.82): remembered at 8, not 4"; she brought it up the next day ("You fixed the fence around my well, thank you"). test_life F8, M10; test_in_engine 80/80; test_world 50/50. | - | - |
 | E72 | **FIXED 2026-11-17 (spec V14):** the elder ate with the player at the tavern terrace and said they were still in the square. The reply prompt had no location, activity or shared-activity state, and six places had no name. Now a NOW block from the life state (FVillageLife::Now, UVillageLifeSubsystem::NowLine; parity in the together scenario) and a place-claim guard (VillagePrompts::WrongPlaces). test_life V14, test_rules V14, test_in_engine 81/81, test_world V14 ("We are at the bench outside the tavern, as we agreed"); eval_grounding: true place 81% with the block vs 33% without, contradictions 0% vs 5%. | - | - |
-| E76 | eval_grounding (2026-11-17) with the NOW block: the model still invents names for real places ("the Red Griffin Tavern"), mixes roles in passing ("Garrick's ale"; the V13 check only catches 'X, our R' forms), confuses whose location is asked ("Are you at the tavern?" -> "You're at the forge"), and answers a where-question evasively about 19% of the time. These are model competence, not missing context (Codex's distinction): the information was in the prompt. | Small but believable errors about the world. | Measure in the 0b semantic evals; candidates: a guard for invented proper names of places, a stronger reply model if one earns selection on these measures (docs/REPLY_MODEL_BENCHMARKS.md), shorter prompts so the NOW block weighs more. |
+| E76 | eval_grounding (2026-11-17) with the NOW block: the model still invents names for real places ("the Red Griffin Tavern"), mixes roles in passing ("Garrick's ale"; the V13 check only catches 'X, our R' forms), confuses whose location is asked ("Are you at the tavern?" -> "You're at the forge"), and answers a where-question evasively about 19% of the time. These are model competence, not missing context: the information was in the prompt. | Small but believable errors about the world. | Measure in the 0b semantic evals; candidates: a guard for invented proper names of places, a stronger reply model if one earns selection on these measures (docs/REPLY_MODEL_BENCHMARKS.md), shorter prompts so the NOW block weighs more. |
 | E77 | **Resolved 2026-11-18 (T-002, revised R1).** The owner confirmed that villagers finish meals already in progress when a shift begins. In seed 1, Garrick starts breakfast at 05:31 and chooses work at 06:01 when the meal finishes, as seen in the game and in both headless simulations. The old R1 took its activity snapshot at 06:00. R1 now checks the meal boundary, the work decision on the completion tick, and the walk to the anvil. | - | - |
 | E78 | test_world C3 'insulted, the hot-tempered blacksmith ends the conversation himself' fails at full frame rate (2026-11-18, first run with the editor's background throttle off; passed at ~3 fps). Log: each insult makes him irritable and start `confront target=player`; the player is already beside him, so within a game minute he 'confronts' and his mood is back to 'cheerful (a good start to the day)', then he walks to the tavern bench while the box stays open. He never ends the conversation. At ~3 fps the leave rule apparently fired before the confront arrived. | The owner plays at full frame rate: insults are shrugged off; behaviour depends on frame rate. | Find why confronting someone already in conversation discharges the anger (and resets the mood cause) instead of the leave rule deciding; make the outcome frame-rate independent; parity with the mirror. Keep C3 as written. |
 | E79 | test_world C2 fails at full frame rate (2026-11-18, same run): given a topic, the elder starts `approach target=player` (10:10), logs 'approaches' (10:14) but never 'speaks first', and gives up for the well at 10:26; the player stood 650 cm away, as in the passing ~3 fps runs. | Speaking first may silently never happen in real play. | **Cause found 2026-11-18:** fallout from E78: C3 left the box open with the smith, and a villager does not speak first to a player who is talking to someone. Fixed with E78 (spec C7). The leftover (an approaching villager arriving while the player talks to someone else dropped its topic) **FIXED 2026-11-18 (spec C8):** it waits without its arrival effects, topic kept, and speaks when the talk ends (test_life c8, game and mirror). |

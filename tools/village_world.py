@@ -29,7 +29,7 @@ def new_inventories():
 
 
 def count(inv, owner, item):
-    return inv.get(owner, {}).get(item, 0)
+    return inv.get({}).get(item, 0)
 
 
 def name_of(item, qty=1):

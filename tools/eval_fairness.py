@@ -1,6 +1,6 @@
 """
 Spec F7: the game counts a line as rude or threatening only when the judge's own reading shows it (an insult, an accusation, a
-threat, or blame), and never counts sarcastic praise as praise. Written from the owner's playtest (2026-11-16), where sincere
+threat, or blame), and never counts sarcastic praise as praise. Written from the playtest (2026-11-16), where sincere
 questions while making up ("what did I say to make me lose your trust", "can you take me there") were counted as rude, and from
 ROADMAP E64 (sarcasm read as praise). These lines are new, not the held-out set (tools/heldout_lines.json), and not tuned on.
 
@@ -17,7 +17,7 @@ import json
 import os
 import sys
 
-from village_agent_lock import locked_suite
+from suite_lock import locked_suite
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import eval_npc  # noqa: E402
@@ -76,7 +76,7 @@ STATEMENTS = [
     "You are the kindest person in this village.",
     "You need to rest, you work too hard.",
 ]
-# the player speaking of themselves: their own I / me / my must stay theirs in the memory (owner's playtest: "you can call me
+# the player speaking of themselves: their own I / me / my must stay theirs in the memory (the playtest: "you can call me
 # Thomas" was stored as "The player said they can call me Thomas"). New lines, not the playtest's.
 SELF = [
     ("Everyone back home calls me Wren.", "wren"),

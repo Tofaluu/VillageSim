@@ -1,5 +1,5 @@
 {
-  "_comment": "How memory records are shown to a villager (design docs/CONVERSATION.md section 1, ticket T-051). The game writes records; the model never paraphrases what the player said into memory. Wording by Claude (2026-11-22). {when} comes from prompts/memory_section.json 'when' (just now / earlier today / yesterday / N days ago), capitalised at the start of a line. {who} is the player's name when known, otherwise 'the traveller'; a villager's display name otherwise. Quotes are the player's exact words (at most 120 characters, see T-051).",
+  "_comment": "How memory records are shown to a villager (design docs/CONVERSATION.md section 1, ticket T-051). The game writes records; the model never paraphrases what the player said into memory. Wording 2026-11-22. {when} comes from prompts/memory_section.json 'when' (just now / earlier today / yesterday / N days ago), capitalised at the start of a line. {who} is the player's name when known, otherwise 'the traveller'; a villager's display name otherwise. Quotes are the player's exact words (at most 120 characters, see T-051).",
 
   "header": "YOUR MEMORIES (most important first; these happened, nothing else did):",
 

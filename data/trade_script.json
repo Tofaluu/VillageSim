@@ -1,5 +1,5 @@
 {
-  "_comment": "The trade menu's lines (owner, 2026-12-03: trading is a game feature with a linear script, no model). One line per outcome of a Buy / Sell menu trade, said by the villager; {items} is what changes hands ('2 bundles of nails'), {price} the coins. Used with the dialogue bridge (VillageDialogueBridge.cpp ScriptedTrade).",
+  "_comment": "The trade menu's lines (2026-12-03: trading is a game feature with a linear script, no model). One line per outcome of a Buy / Sell menu trade, said by the villager; {items} is what changes hands ('2 bundles of nails'), {price} the coins. Used with the dialogue bridge (VillageDialogueBridge.cpp ScriptedTrade).",
   "quoted_buy": "{items}: that's {price} coins. Shall we?",
   "quoted_sell": "For {items} I'd give you {price} coins. Shall we?",
   "traded": "Done. Pleasure doing business.",

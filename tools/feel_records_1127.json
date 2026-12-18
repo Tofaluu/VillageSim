@@ -1,5 +1,5 @@
 {
- "_comment": "What a villager knows of the player, told from the records (Claude, 2026-11-27), from the intent rounds 8-10 broke (an invented 'bread maker', a former town merged with the new home): asked what they remember about you, a villager says what you told them and nothing else. Written before the code was run.",
+ "_comment": "What a villager knows of the player, told from the records (2026-11-27), from the intent rounds 8-10 broke (an invented 'bread maker', a former town merged with the new home): asked what they remember about you, a villager says what you told them and nothing else. Written before the code was run.",
  "scenarios": [
   {"name": "what they remember about you is what you told them", "start": "blacksmith", "steps": [
    "hello Garrick, I'm Clara. I kept ledgers for a merchant in Oakhaven before the floods.",

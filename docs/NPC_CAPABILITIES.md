@@ -14,7 +14,7 @@ while it is committed; `prompts/guard.json` unbackable_verbs never are); a handl
 rules register "life", the gossip system "gossip"); and pass_message, added by its definition and handler alone: the villager
 decides by its share rule with the player's asking counted, keeps the promise in its memory, and passes the player's words on at
 its next meeting with that villager.
-Owner intent is recorded in OWNER_DIRECTION.md (2026-11-16, extensible NPC agency).
+Design intent is recorded in the design direction (2026-11-16, extensible NPC agency).
 The interface below is the plan for A5/A6/V12, revised as it is implemented and tested.
 
 ## Intention

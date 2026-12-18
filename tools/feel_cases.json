@@ -1,5 +1,5 @@
 {
- "_comment": "Whole-system scenarios for tools/test_feel.py (Claude, 2026-11-26), from the owner's playtests and the bar in docs/CONVERSATION_FEEL.md. Each step: a player line (or /command), and optionally: expect (regex the reply must match), not (regex it must not match), note (regex the game's decision must match), nonote (regex it must not). Written from what a real person would do, not from what the code does. Every reply is also checked for leaks (game wording, 'the traveller').",
+ "_comment": "Whole-system scenarios for tools/test_feel.py (2026-11-26), from the playtests and the bar in docs/CONVERSATION_FEEL.md. Each step: a player line (or /command), and optionally: expect (regex the reply must match), not (regex it must not match), note (regex the game's decision must match), nonote (regex it must not). Written from what a real person would do, not from what the code does. Every reply is also checked for leaks (game wording, 'the traveller').",
  "scenarios": [
   {"name": "name passed to Garrick (14:06 playtest)", "start": "elder", "steps": [
    "hello",

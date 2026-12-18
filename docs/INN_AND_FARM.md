@@ -1,8 +1,7 @@
 # The innkeeper and the farmer (ROADMAP §9 step 4, second part)
 
-Status: **design, 2026-11-21 (Claude).** Spec rows NV1-NV8 in `docs/NPC_BEHAVIOR_SPEC.md` ("Four villagers"). Tickets T-024 to
-T-032 in `docs/TASKS.md`. Part 1 (the go-between loop) is `docs/GO_BETWEEN.md`; this part gives its orders a route. Points marked
-**(owner may revise)** are Claude's choices under the zero-interruption rule, not owner decisions.
+Status: **design, 2026-11-21.** Spec rows NV1-NV8 in `docs/NPC_BEHAVIOR_SPEC.md` ("Four villagers"). Tickets T-024 to
+T-032. Part 1 (the go-between loop) is `docs/GO_BETWEEN.md`; this part gives its orders a route. Points marked **(may revise)** are provisional.
 
 Not in this part: coins flowing back to the innkeeper from meals, debts being honoured (all part 4, the closed economy, E30); the home (part 3); new places or buildings (the tavern, the farmer's
 cottage and the fields already exist in the level and in `data/life.json`).
@@ -12,7 +11,7 @@ cottage and the fields already exist in the level and in `data/life.json`).
 ## 1. Intention
 
 Two more villagers live in the village, so the go-between has somewhere to go: four people, six pairs, and real trade routes
-between them. Each new villager is **data**, as the owner's rules require: its life, needs, goods, persona and name come from
+between them. Each new villager is **data**, as the design rules require: its life, needs, goods, persona and name come from
 data files, and no code names it. What the player feels in the 30-minute session (step 5):
 - the tavern is open from late morning to near midnight with someone behind the counter; the fields are worked by day;
 - the innkeeper runs short of grain and asks the player to take an order to the farmer; the farmer runs short of nails and
@@ -26,7 +25,7 @@ data files, and no code names it. What the player feels in the 30-minute session
 Their traits, values, guards, goals, homes, workplaces and hours are in `data/life.json` since stage L1 and have run headless
 ever since (E48 notes the elder and the farmer become close in every seed). Part 2 adds a **name** to every villager entry
 (`name`, the one the reply prompt, knowledge and guards use) and two personas. Names approved by the owner (2026-11-21:
-Julia and Tobi). Ages and looks are Claude's.
+Julia and Tobi). Ages and looks are provisional.
 
 | | Innkeeper | Farmer |
 |---|---|---|
@@ -37,14 +36,14 @@ Julia and Tobi). Ages and looks are Claude's.
 Personas must not name people, places or kin the game does not hold (V9/V13 guards would flag them, and they would be made up).
 The farmer's family value is about his care for family as a topic, not about relatives who exist.
 
-**Bread and ale move to the inn (owner, 2026-11-21: "whatever suits best with the immersion").** When Julia joins the game
+**Bread and ale move to the inn (2026-11-21: "whatever suits best with the immersion").** When Julia joins the game
 (T-029), the elder stops selling bread and ale. She sells and buys only healing herbs, as the village's keeper of remedies, and
 her start inventory loses its bread. The move happens with Julia's arrival, so the village is never without bread. Tests that
-used the elder's bread or ale as "something she sells" are re-pointed by Claude in T-026. The checks keep their meaning (a
+used the elder's bread or ale as "something she sells" are re-pointed in T-026. The checks keep their meaning (a
 villager quotes, sells and lists its own goods); only the item or the seller in the fixture changes. This is the owner's
 authorised revision, not a loosened check.
 
-**Sprite consistency (owner, 2026-11-21):** each character must look like the same person in every animation and direction.
+**Sprite consistency (2026-11-21):** each character must look like the same person in every animation and direction.
 That means the same outfit, colours, proportions, hair, and props held or not held, across idle, walk, run and the sit, eat
 and lie poses. T-025 checks it with a contact sheet per character.
 
@@ -91,11 +90,11 @@ When an order reaches the supplier (delivered by the player, faithful or not), t
   match wins: friends pay less), rounded once on the total. That is the bill.
 - Refused or nothing spare: the order becomes `refused`, and the supplier's reply commission says it cannot spare any (GB11).
   Partly filled: the bill and the goods are for what was sent.
-- The order's item and quantity are the game's record. **(owner may revise:** the supplier fills the recorded order whatever
+- The order's item and quantity are the game's record. **(may revise:** the supplier fills the recorded order whatever
   the player says; the relay reading of the player's words still moves feelings (GB5) and counts for finding out (GB10).
   Lying about quantities is a later extension on the same records.)
 
-### 3.4a Send or go (owner, 2026-11-21: "the more immersive experience + gameplay experience")
+### 3.4a Send or go (2026-11-21: "the more immersive experience + gameplay experience")
 
 Villagers also trade **in person**, as they would. Words already work this way (GB2). A short villager with free time walks
 to the supplier and buys it: you see Tobi carry grain into the tavern in the evening. A villager whose work hours, timidity or
@@ -129,10 +128,10 @@ work, max 20), healing_herb 2 (makes 0.15/h, max 6), nails 2 (keep 4, uses 0.15/
 1. **Names are data (NV1).** `name` on every `data/life.json` villager. `VillageKnowledge.cpp` reads names from there (it holds
    a hardcoded map today), and so does anything else that maps an id to a name outside test scenarios. The LifeSim scenarios
    that name the elder and smith are test fixtures and may keep them.
-2. **Art (T-025):** both characters through the existing PixelLab pipeline (AGENTS.md §5): same canvas, template and style as
+2. **Art (T-025):** both characters through the existing PixelLab pipeline (tools/import_characters.py): same canvas, template and style as
    the three existing characters, 4 directions, idle, walk, run, with the drift check against the still before paying for the
    other directions. Then sheets in Lua, `import_characters.py`, `fix_sprite_pivots.py`, `pose_sprites.py` (sit, eat, lie)
-   and `import_poses.py`. Endesga 32. If PixelLab has no credit, the procedural fallback in CLAUDE.md applies.
+   and `import_poses.py`. Endesga 32. If PixelLab has no credit, a procedural 4-frame idle is used.
 3. **Actors and lives:** `import_characters.py` places them at their homes with their personas. `"in_game": false` is removed.
    The tavern bed and the farmer's bed are already in `data/furniture.json`.
 4. **The owner's save (NV2).** A save written with two villagers must load with every record of the two unchanged, and the new
@@ -143,7 +142,7 @@ work, max 20), healing_herb 2 (makes 0.15/h, max 6), nails 2 (keep 4, uses 0.15/
 ## 5. Risks
 
 - **Tests that assume two villagers.** Some in-game checks may watch "the other villager" or count lives. T-030 audits them. A
-  check that measured the wrong thing for four is Claude's call (AGENTS.md §2.3); a game bug stays failing with an E-number.
+  check that measured the wrong thing for four is rewritten from the design; a game bug stays failing with an E-number.
 - **Model load at night:** reflections run one call per new memory per villager. TH6 timed out once under load (T-005). NV6
   measures it.
 - **Names:** two new names are two more chances for the model to pair a name with the wrong role. V13's guard covers it, because

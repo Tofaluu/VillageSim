@@ -1,7 +1,7 @@
 # Conversations a player can trust (design, 2026-11-22)
 
-Owner direction (2026-11-22, `docs/OWNER_DIRECTION.md`): conversations, memory and honesty are not in a good state. Fewer
-baseline tests, more in-depth tests built from the owner's playtests, about **reliability and wowing the player** rather
+Direction (2026-11-22): conversations, memory and honesty are not in a good state. Fewer
+baseline tests, more in-depth tests built from the playtests, about **reliability and wowing the player** rather
 than emotion labels. A stronger model may be tried, but the owner believes the cause is mostly our system (how villagers
 remember, and how they are restricted in what they may say), and that it feels off and robotic.
 
@@ -101,7 +101,7 @@ true. A debug command `village.Brief <villager>` prints it.
 
 ### 4. One claim check instead of a dozen patches
 
-Revised 2026-11-22 after Antigravity's review: prevention first (sections 1-3, 5), and this check comes last, as a measured
+Revised 2026-11-22 after an outside review: prevention first (sections 1-3, 5), and this check comes last, as a measured
 experiment (T-053). Most claims can be checked by code once the game holds acquaintance fields and records (familiarity
 words against `met`, names, numbers, places, "heard"). A model call is added only where code cannot check, and kept only if
 the suite shows it catches more than it costs: a 3B model may not spot its own invention, and every call adds latency
@@ -171,7 +171,7 @@ line to a villager, skip time, move the player, end the conversation; with check
   (deterministic word check plus the judge); the brief exists.
 - **The judge (truth):** a larger local model (`qwen3.5:9b`, temperature 0) gets the villager's brief, its records, the
   transcript and one reply, and lists every claim the reply makes that they don't support. Before trusting it, the suite
-  calibrates it on labelled lines from the owner's playtests (`calibration` in the scenarios file): it must flag every
+  calibrates it on labelled lines from the playtests (`calibration` in the scenarios file): it must flag every
   known lie and pass every known-true line, or the run is marked "judge unreliable" and fails.
 - **Wow (scored, reported, with targets):** callbacks (the villager brings up the right hook unprompted when one exists),
   curiosity (asks the player something back in a first meeting), variety (no repeated openers or farewells), and no
@@ -179,4 +179,4 @@ line to a villager, skip time, move the player, end the conversation; with check
 
 The suite replaces the baseline suites as **the** bar for conversation work. The old suites stay runnable as regression
 checks for the deterministic parts (trust maths, trade, sentence trimming); their model-scored rows are no longer targets
-(owner, 2026-11-22).
+(2026-11-22).

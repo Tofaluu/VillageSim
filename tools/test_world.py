@@ -539,7 +539,7 @@ def v12_a6_checks(run):
 
 
 def k1_j1_checks(run):
-    """Spec K1 and J1 in the game (the owner's playtest of 2026-11-17). K1: asked where to find charcoal, Garrick is told the truth (he
+    """Spec K1 and J1 in the game (the playtest of 2026-11-17). K1: asked where to find charcoal, Garrick is told the truth (he
     sells it himself) and his reply invents no place, direction, journey or creature. J1: once his fixed job is done, asking him for work
     gets a job made from a real shortage, which completes when the items are handed over, and he pays what it promised."""
     import village_quests as vq
@@ -621,7 +621,7 @@ def k1_j1_checks(run):
 
 
 def loop_checks(run):
-    """Spec G9 (owner and Codex, 2026-11-17), through the real dialogue box and model: the player tells the elder something; when
+    """Spec G9 (2026-11-17), through the real dialogue box and model: the player tells the elder something; when
     she meets the blacksmith she chooses whether to pass it on (G6; if she keeps it, they meet again on later days); he remembers
     who told him (G7); and it changes his next conversation with the player: his trust has moved, and he never says the player
     told him (if he mentions it, he credits her)."""
@@ -964,10 +964,10 @@ def rs1_checks(run):
     txt = run.new_log()[mk:]
     arrived = stamp_of(txt, r"\[life\] \d\d:\d\d blacksmith confronts target=player")
     shown = stamp_of(txt, r"\[life\] blacksmith says as it confronts: ")
-    seen = stamp_of(txt, r"\[bubble\] blacksmith: ", after=arrived)   # his line, or (E83, owner's option c) his mark while the line is written
+    seen = stamp_of(txt, r"\[bubble\] blacksmith: ", after=arrived)   # his line, or (E83, design option c) his mark while the line is written
     gap = (seen - arrived) if arrived is not None and seen is not None else None
     line_gap = (shown - arrived) if arrived is not None and shown is not None else None
-    # revised 2026-11-18 with the owner's choice for E83 (option c): was 'his line <= 0.5 s after arriving'
+    # revised 2026-11-18 with the design choice for E83 (option c): was 'his line <= 0.5 s after arriving'
     run.check("RS1 the confronting blacksmith reacts as he arrives (his line or his mark <= 0.5 s), and his line follows (<= 10 s)",
               gap is not None and gap <= 0.5 and line_gap is not None and line_gap <= 10.0,
               "confronted %s, seen after %s s, line after %s s; %s %s" % (arrived is not None, None if gap is None else round(gap, 2),
@@ -1330,7 +1330,7 @@ def main():
         st = life_state(run)
         pos = npc_positions(run, len(run.new_log()))
         homes = {"blacksmith": "forge_bed", "elder": "elder_bed"}
-        # revised 2026-11-17 (owner: sleeping villagers are seen; spec LG2, PO1). Was: asleep and hidden at home
+        # revised 2026-11-17 (sleeping villagers are seen; spec LG2, PO1). Was: asleep and hidden at home
         bed_of = {b["home"]: bid for bid, b in BEDS.items()}
         asleep = {w: st.get(w, {}).get("asleep") and "hidden" not in (pos.get(w) or ("", "", "", ""))[2]
                   and pose_of(pos.get(w)) == ("lie", bed_of.get(homes[w]))

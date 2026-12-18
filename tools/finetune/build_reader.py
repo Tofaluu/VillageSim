@@ -1,5 +1,5 @@
 """
-Training examples for a small reader (Claude, 2026-11-30): each labelled line (villager, open items, earlier talk, the
+Training examples for a small reader (2026-11-30): each labelled line (villager, open items, earlier talk, the
 line, the acts a person means) laid out exactly as tools/dialogue_state.read_acts asks the model, so the trained
 reader sees at play what it saw in training. Labels written by a Sonnet reader from real player lines; the held-out
 probe lines (acts_cases*.json) are never among them.

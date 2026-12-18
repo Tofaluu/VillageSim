@@ -1,5 +1,5 @@
 {
-  "_comment": "The records between a villager and the player (Claude, 2026-11-29, from blind rounds s3_p22 and s3_p22n, the apprentice): a job offered stays offered while a price is asked; nothing changes hands without a yes, a hand-over or a button; asked for more than they have, the villager says so; a paraphrase of the player's line is no fact about them; the villager's own answer is kept and told back. Written from what a real villager would do.",
+  "_comment": "The records between a villager and the player (2026-11-29, from blind rounds s3_p22 and s3_p22n, the apprentice): a job offered stays offered while a price is asked; nothing changes hands without a yes, a hand-over or a button; asked for more than they have, the villager says so; a paraphrase of the player's line is no fact about them; the villager's own answer is kept and told back. Written from what a real villager would do.",
   "scenarios": [
     {
       "name": "a job offered stays offered across a price question",

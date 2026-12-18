@@ -1,5 +1,5 @@
 {
-  "_comment": "The brief (design docs/CONVERSATION.md section 3, spec CV10, ticket T-050): what a villager truly knows right now, written by the game from its state, at the top of every reply prompt. Facts, not rules. The same text is logged by village.Brief <villager> and used by the claim checks and the suite's judge. Wording by Claude (2026-11-22); placeholders in {braces} are filled by code. A line whose value is unknown or empty is left out unless a template for the unknown case is given here. Keep each line short: a 3B model weighs the first lines most.",
+  "_comment": "The brief (design docs/CONVERSATION.md section 3, spec CV10, ticket T-050): what a villager truly knows right now, written by the game from its state, at the top of every reply prompt. Facts, not rules. The same text is logged by village.Brief <villager> and used by the claim checks and the suite's judge. Wording 2026-11-22; placeholders in {braces} are filled by code. A line whose value is unknown or empty is left out unless a template for the unknown case is given here. Keep each line short: a 3B model weighs the first lines most.",
 
   "header": "WHAT YOU KNOW RIGHT NOW. All of it is true. If something is not here, in your memories or in this conversation, you do not know it: say so in your own way, or ask.",
 

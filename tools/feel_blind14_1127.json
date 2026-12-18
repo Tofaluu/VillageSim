@@ -1,5 +1,5 @@
 {
- "_comment": "From the fourteenth blind run (tools/feel_scripts/gemini_blind14_1127.md, a curious newcomer, 4/10; Claude, 2026-11-27): only the game's own goods are for sale; a thing the game doesn't carry is not a thing named earlier; a message for a villager arrives with his own pronouns said as 'you'; news told once is not news again; an offer to carry word is not word to carry; 'you have the ore' is not said by the one who took it. Written before the fixes were run.",
+ "_comment": "From the fourteenth blind run (tools/feel_scripts/gemini_blind14_1127.md, a curious newcomer, 4/10; 2026-11-27): only the game's own goods are for sale; a thing the game doesn't carry is not a thing named earlier; a message for a villager arrives with his own pronouns said as 'you'; news told once is not news again; an offer to carry word is not word to carry; 'you have the ore' is not said by the one who took it. Written before the fixes were run.",
  "scenarios": [
   {"name": "only the game's goods are for sale", "start": "blacksmith", "steps": [
    "Hello! I'm Clara, a mapmaker from Redwater.",

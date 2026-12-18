@@ -1,5 +1,5 @@
 """
-A free stress run (Claude, 2026-11-29): many varied multi-day player scripts (written once by a Claude player, kept in
+A free stress run (2026-11-29): many varied multi-day player scripts (written once by a Claude player, kept in
 tools/stress_scripts.json) played on the local model, every reply checked against the game's own records with no
 judge: the audit (tools/audit.py: a deal said done with nothing moved, a commitment nothing holds, a message stored
 with words never said, the past recited unasked) and the village's invariants:

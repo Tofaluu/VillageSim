@@ -314,7 +314,7 @@ TSharedRef<SWidget> UVillageDialogueWidget::RebuildWidget()
 		AcceptButton = AddContext(MakeButton(TEXT("accept"), TEXT("Accept"), 3, [this]() { SubmitAction(TEXT("accept"), {}); }));
 		DeclineButton = AddContext(MakeButton(TEXT("decline"), TEXT("Decline"), 3, [this]() { SubmitAction(TEXT("decline"), {}); }));
 		// The row's reserved slots (four actions + Pass on, Accept, Decline) are wider than the box on windows narrower than
-		// 16:9, and a horizontal box overflows its parent: Accept/Decline went outside the box (owner playtest, 2026-11-26).
+		// 16:9, and a horizontal box overflows its parent: Accept/Decline went outside the box (playtest, 2026-11-26).
 		// Shrink the whole row to the box width instead (never enlarge); at full width nothing changes.
 		UScaleBox* ActionFit = WidgetTree->ConstructWidget<UScaleBox>();
 		ActionFit->SetStretch(EStretch::ScaleToFitX);

@@ -1,4 +1,4 @@
-"""tools/test_reply_checks.py (Claude, 2026-12-04): the reply and reading rules from blind batch G, from what they are
+"""tools/test_reply_checks.py (2026-12-04): the reply and reading rules from blind batch G, from what they are
 meant to do (written before measuring them on the logs). No model: the rules are code.
 
   RC1 wares: what a villager says it sells or doesn't must be its real wares (the elder 'can only sell bread, herbs or

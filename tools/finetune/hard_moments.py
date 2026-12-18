@@ -1,5 +1,5 @@
 """
-Does a trained model fix what the plain one gets wrong? (Claude, 2026-11-28.) A focused test, far more sensitive than a
+Does a trained model fix what the plain one gets wrong? (2026-11-28.) A focused test, far more sensitive than a
 whole replay: take the moments of held-out replays the judge marked wrong, and as many it marked ok; have each model
 answer those exact inputs (the same history, line and note: --dump of tools/replay_session.py); write each model's
 answers as a transcript the blind judge can read (each moment with the three turns before it, numbered so only the

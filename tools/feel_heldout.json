@@ -1,5 +1,5 @@
 {
-  "_comment": "Held-out whole-system scenarios for tools/test_feel.py --cases feel_heldout.json (Claude, 2026-11-26): situations the system was NOT tuned on, written before any run, in the owner's style. Same fields as feel_cases.json. A large gap between this and feel_cases.json means the tuning overfit.",
+  "_comment": "Held-out whole-system scenarios for tools/test_feel.py --cases feel_heldout.json (2026-11-26): situations the system was NOT tuned on, written before any run, in a real player's style. Same fields as feel_cases.json. A large gap between this and feel_cases.json means the tuning overfit.",
   "scenarios": [
     {
       "name": "buying from Garrick",

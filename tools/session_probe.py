@@ -1,5 +1,5 @@
 """
-Regression tests from blind sessions (Claude, 2026-11-29): a fault seen deep in a long talk doesn't show in a short
+Regression tests from blind sessions (2026-11-29): a fault seen deep in a long talk doesn't show in a short
 made-up scenario (the s2 rounds' forgetting passed on main in three-line tests). So a test is the session's own player
 lines up to the faulty one, then that line with checks on the reply (expect / not / note), for tools/test_feel.py.
 

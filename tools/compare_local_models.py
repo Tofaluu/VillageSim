@@ -18,7 +18,7 @@ import sys
 import time
 import urllib.request
 
-from village_agent_lock import locked_suite
+from suite_lock import locked_suite
 
 import eval_npc
 

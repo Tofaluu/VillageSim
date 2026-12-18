@@ -1,5 +1,5 @@
 """
-Conversation prototype (Claude, 2026-11-26; owner: "all I want is actually feeling like I'm talking with someone").
+Conversation prototype (2026-11-26; owner: "all I want is actually feeling like I'm talking with someone").
 A terminal village (Garrick and Elder Maren) outside Unreal, to get conversations right in minutes instead of editor
 runs. The system (docs/CONVERSATION_FEEL.md, "The system: memory and requests"), for every line the player says:
 
@@ -367,7 +367,7 @@ class Village:
         # ask, and the villager answers them, but a misread can never move the wrong thing. Deals going wrong capped
         # every 11-29 blind round at 4. VILLAGE_BUTTON_DEALS=1 turns it on.
         self.button_deals = os.environ.get("VILLAGE_BUTTON_DEALS", "1") == "1"  # on by default since 2026-11-30 (paired blind rounds)
-        # full_memory (owner, 2026-11-29, to measure): everything between you and this player is in the prompt every turn
+        # full_memory (2026-11-29, to measure): everything between you and this player is in the prompt every turn
         # (no diet, no scope filter), so remembering doesn't hang on the game seeing that a line asks about the past
         self.full_memory = full_memory
         # the life check (12-04): sentences telling a life read against the facts of lives; VILLAGE_LIFE_CHECK=0 for A/B
@@ -411,7 +411,7 @@ class Village:
         listener already knows it (the player told them first), the promise is simply done."""
         out = []
         # that they met is a fact too: asked "did you see Garrick?" right after, they had said "I haven't seen him this
-        # morning" (blind batch F, 8 of 58 faults; owner's UE5 playtest). Kept as when, read by today_line and the notes.
+        # morning" (blind batch F, 8 of 58 faults; the UE5 playtest). Kept as when, read by today_line and the notes.
         self.state["met"] = {"day": self.day, "period": self.period}
         for a in self.villagers.values():
             for pr in a.mem.s["promises"]:

@@ -1,5 +1,5 @@
 {
-  "_comment": "Pointed questions about the shared past are answered from the records (Claude, 2026-11-27). Root cause found in tools/eval_recall.py: asked openly, the model tells a past deal right; asked pointedly ('who paid who?'), it answers from its priors and flips about half the time. Across blind rounds 2-10, most false history came from pointed questions and challenges. Written from the intent before the code was run; the lines are a player's ordinary ways of asking.",
+  "_comment": "Pointed questions about the shared past are answered from the records (2026-11-27). Root cause found in tools/eval_recall.py: asked openly, the model tells a past deal right; asked pointedly ('who paid who?'), it answers from its priors and flips about half the time. Across blind rounds 2-10, most false history came from pointed questions and challenges. Written from the intent before the code was run; the lines are a player's ordinary ways of asking.",
   "scenarios": [
     {
       "name": "who paid whom, asked pointedly, the right way round",

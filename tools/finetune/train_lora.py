@@ -1,5 +1,5 @@
 """
-Train a LoRA add-on for a local model on the training examples (Claude, 2026-11-28). The base model is loaded in 4
+Train a LoRA add-on for a local model on the training examples (2026-11-28). The base model is loaded in 4
 bits (QLoRA) so a 4B-14B model trains on a 16 GB card; only the reply part of each example is learned from (the
 input is context, not something to imitate). Run in the training environment (C:/Users/Tofalu/ml/lora-env), not
 the game's Python.

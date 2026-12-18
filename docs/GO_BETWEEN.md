@@ -1,9 +1,8 @@
 # The go-between loop (ROADMAP §9 step 4, first part)
 
-Status: **design, 2026-11-21 (Claude).** Spec rows GB1-GB12 in `docs/NPC_BEHAVIOR_SPEC.md` ("Go-between"); tickets
-T-018 to T-022 in `docs/TASKS.md`. The owner's direction is in `docs/OWNER_DIRECTION.md` (2026-11-18: the player is the village
-go-between with a home). This document is an agent design. The points marked **(owner may revise)** are choices Claude made
-under the zero-interruption rule. They are not owner decisions.
+Status: **design, 2026-11-21.** Spec rows GB1-GB12 in `docs/NPC_BEHAVIOR_SPEC.md` ("Go-between"); tickets
+T-018 to T-022. Direction (2026-11-18): the player is the village go-between with a home.
+The points marked **(may revise)** are provisional.
 
 Not in this part: the innkeeper and farmer in the game (part 2, needed before the loop has more than one route), the home
 (part 3), brokering and the closed economy (part 4, E30), memory summarising (E13), world drivers.
@@ -73,7 +72,7 @@ stock. The sender can't fetch it during its working hours (it is in a `work` act
 slot before the shortage hurts). Score: `short / keep` × the sender's diligence, minus its affection penalty if it dislikes
 the supplier. The supplier's answer uses its own trade rule: stock, what it keeps for itself (its own `needs`), and its
 affection for the sender. If it says no, that becomes a `reply` saying so (`refused`).
-**(owner may revise)** J1 is unchanged. "Bring me the shortfall" is still the job the villager offers when the player asks
+**(may revise)** J1 is unchanged. "Bring me the shortfall" is still the job the villager offers when the player asks
 for *work*. An order is the errand it offers when a supplier exists. If both could apply, the villager's own score picks
 one. Orders move coins between villagers, the first piece of E30.
 
@@ -149,7 +148,7 @@ pays what it agreed, never more than it has; short coins become a debt the order
   `sensitivity_mult[s]`, and times `0.5 + affection for the player`, clamped by the sender's coins. Fixed when offered
   and stated in the offer.
 - **When:** the fee is paid when the player next talks to the sender after delivery (it greets them with it, as the
-  arrival line does). **(owner may revise)** In this part the game knows the delivery happened, so the player cannot
+  arrival line does). **(may revise)** In this part the game knows the delivery happened, so the player cannot
   falsely claim a delivery. Lying about delivery, with the sender's belief decided by trust and caught later, is a part-2
   extension that fits the same records.
 - **Coins only move between purses.** The fee comes from the sender, the tip from the receiver, the bill from receiver to
@@ -255,7 +254,7 @@ through these, never through a villager's name.
 - **Latency:** see GB4. Relay turns must not break P1.
 - **Feeling sources are sparse** until D4. Absence carries part 1 in the game.
 
-## 10. Build order (revised 2026-11-21, after Antigravity's review)
+## 10. Build order (revised 2026-11-21, after an outside review)
 
 Only build what can be played. The review pointed out that orders, bills and debt have no route with two villagers, and
 that the relay reading is the riskiest bet. So:

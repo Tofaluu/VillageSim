@@ -1,5 +1,5 @@
 """
-Teacher examples for the writer (Claude, 2026-12-01): every reply the local writer wrote in a replay (tools/
+Teacher examples for the writer (2026-12-01): every reply the local writer wrote in a replay (tools/
 replay_session.py --dump: the exact model call and its own words, blanks unfilled) is written again by a stronger
 model (Claude Sonnet headless) from the same input, and that reply becomes the training target. Training on the
 writer's own judged replies (village-nem, village-nem2) only taught it its own habits; the gap the blind rounds show
@@ -133,14 +133,14 @@ def main():
         out = os.path.join(work, "teacher.json")
         if not os.path.exists(out):
             open(os.path.join(work, "packet.md"), "w", encoding="utf-8").write(packet(chunk))
-            if os.environ.get("TEACHER", "claude") == "gemini":  # Hydrogen via agy (owner's Gemini plan, not API credit):
+            if os.environ.get("TEACHER", "claude") == "gemini":  # Hydrogen via agy :
                 # the writer that scored 7.7 in the real system (ghw, 12-01) as the teacher
                 agy = shutil.which("agy") or shutil.which("agy.exe")
                 with open(os.path.join(work, "agy_log.txt"), "w", encoding="utf-8") as log:
                     subprocess.run([agy, "-p", BRIEF, "--model", os.environ.get("TEACH_MODEL", "gemini-4-hydrogen-medium")], cwd=work,
                                    env=dict(os.environ, MSYS_NO_PATHCONV="1"), stdin=subprocess.DEVNULL, stdout=log,
                                    stderr=subprocess.STDOUT, timeout=3600)
-            elif os.environ.get("TEACHER", "claude") == "codex":  # the owner's Claude usage spared (12-01): Codex writes
+            elif os.environ.get("TEACHER", "claude") == "codex":  # Codex writes
                 codex = shutil.which("codex") or shutil.which("codex.cmd")
                 with open(os.path.join(work, "codex_log.txt"), "w", encoding="utf-8") as log:
                     subprocess.run([codex, "exec", "-m", os.environ.get("TEACH_MODEL", "gpt-6-luna"), "--skip-git-repo-check",

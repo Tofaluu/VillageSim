@@ -1,7 +1,7 @@
-# Keeping memory small without forgetting what matters (design, E13; Claude, 2026-11-22)
+# Keeping memory small without forgetting what matters (design, E13; 2026-11-22)
 
 Context: `docs/CONVERSATION.md` moves memory to records the game writes (T-051). A villager holds at most 20 facts (spec M5,
-`VillageMemorySubsystem.cpp`). Antigravity's review (2026-11-22) asked what happens past day 10. The suite's `ten_days`
+`VillageMemorySubsystem.cpp`). an outside review (2026-11-22) asked what happens past day 10. The suite's `ten_days`
 scenario (extended set) measures it: ten days of small talk, then what the player said on day 1. Build this only if that
 run shows the cap losing what matters; the acquaintance fields (T-050) may already be enough.
 

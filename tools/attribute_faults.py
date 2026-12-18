@@ -1,4 +1,4 @@
-"""tools/attribute_faults.py (Claude, 2026-12-02; the owner's rule: base fixes on results). Each reply a blind player tagged [wrong], beside the game's note for that turn: was the note itself wrong (system) or
+"""tools/attribute_faults.py (2026-12-02; the design rule: base fixes on results). Each reply a blind player tagged [wrong], beside the game's note for that turn: was the note itself wrong (system) or
 did the writer misstate a right note (writer)? Usage: attribute.py <report.md> <turns.jsonl>
 
 Reports lay the tag out in several ways (same line, '**Garrick>** ... `[wrong]`', or '[wrong]' alone on the line after

@@ -64,7 +64,7 @@ def t14():
 
 def t15():
     # Assert state and transactions, not a particular model sentence or the production guard's verdict.
-    # Re-pointed 2026-11-21 (T-026, the owner's revision: bread and ale move to the inn): the elder's goods here are healing herbs,
+    # Re-pointed 2026-11-21 (T-026, the design revision: bread and ale move to the inn): the elder's goods here are healing herbs,
     # which she sells before and after the move. Same check: a typed quantity beyond stock, then an elliptical follow-up.
     for item, npc, word in [("healing_herb", "elder", "healing herbs"), ("horseshoe", "blacksmith", "horseshoe")]:
         for follow in ["ill take four, how much?", "I'll take 4", "I will take four"]:
@@ -127,7 +127,7 @@ def c6():
     goodbyes = ["Well, I'd best be going. Take care!", "Thanks for the help, goodbye.", "See you tomorrow, Garrick.",
                 "I have to go now, bye.", "Farewell, friend.", "gotta go, cya", "Good night!", "Alright, I'm off. Until next time.",
                 "I should be on my way.", "Later!", "Time I was on my way.", "I think I’ll be off then.", "You take care now."]
-    # the owner's playtest 2026-11-17: a leave-taking phrase used as part of a sentence about something else is not a goodbye
+    # the playtest 2026-11-17: a leave-taking phrase used as part of a sentence about something else is not a goodbye
     # ("found some on my way" ended the conversation). Only lead-in words (I, I'll, must, well...) may stand before the phrase.
     not_goodbyes = ["Nice to see you again!", "Maybe later.", "I need to go to the tavern, where is it?", "Can you take care of my sword?",
                     "Don't go yet, I have a question.", "Good morning! How are you?", "Where are you going?",
@@ -435,7 +435,7 @@ def j1():
 
 
 def t16():
-    """Spec T16 (written before the code; the owner's playtest: the game offered 'bring 3 iron ore for 14 coin' and Garrick said 'help me
+    """Spec T16 (written before the code; the playtest: the game offered 'bring 3 iron ore for 14 coin' and Garrick said 'help me
     shoe some horses and earn 8 more coins'): with a real job open, a sentence offering work may state only that job's numbers."""
     inv = w.new_inventories()
     q = vq.Quests(inv)

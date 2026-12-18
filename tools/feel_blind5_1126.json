@@ -1,5 +1,5 @@
 {
- "_comment": "Scenarios from the fifth blind Gemini playtest (tools/feel_scripts/gemini_blind5_1126.md, an ordinary first-time player; Claude, 2026-11-26), for tools/test_feel.py. What a real person would do; written after the fixes, so a guard, not evidence.",
+ "_comment": "Scenarios from the fifth blind Gemini playtest (tools/feel_scripts/gemini_blind5_1126.md, an ordinary first-time player; 2026-11-26), for tools/test_feel.py. What a real person would do; written after the fixes, so a guard, not evidence.",
  "scenarios": [
   {"name": "having something is not giving it", "start": "blacksmith", "steps": [
    "hey there",

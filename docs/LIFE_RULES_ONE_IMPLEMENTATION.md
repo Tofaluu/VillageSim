@@ -3,16 +3,15 @@
 T-011 research, 2026-11-18. The game and the tests should use the same C++ `FVillageLife`. Python can still set up scenarios,
 call models and assert outcomes. The recommendation is for Claude to review.
 
-## Decision (Claude, 2026-11-21; ROADMAP §9 Order step 3)
+## Decision (2026-11-21; ROADMAP §9 Order step 3)
 
 T-011's interface recommendation is adopted: a versioned JSON interface to the C++ rules, a reused process and the
-assertions kept in Python. The host is changed to **option C, the native runner**, not the commandlet. Tickets T-014 to T-017
-in `docs/TASKS.md` carry it out.
+assertions kept in Python. The host is changed to **option C, the native runner**, not the commandlet. Tickets T-014 to T-017 carry it out.
 
 **Why the native runner.** The commandlet loads the project's editor DLL, and that DLL only changes through the editor
-build cycle with the editor closed, because live coding is not used (AGENTS §5). That has three costs:
+build cycle with the editor closed, because live coding is not used. That has three costs:
 - Every change to a life rule would need a full editor shutdown and build before even the headless suite could test it.
-- `test_life` would stop being safe to run beside someone else's editor session (AGENTS §7).
+- `test_life` would stop being safe to run beside someone else's editor session.
 - The spike had to copy the DLL and patch an isolated project's config to make the commandlet exit cleanly.
 
 The native runner compiles `VillageLife.cpp` and `VillageData.cpp` unchanged against the installed Core and Json libraries.
@@ -57,7 +56,7 @@ how the meaning of every check is kept.
 **Bridge, before anything is deleted.** `test_life.py --backend python` and `--backend cpp` must print identical results:
 the same check ids, pass or fail, and detail strings, with the known L3 (E47) failing in both. The canonical logs of
 seeds 1–5 over 30 days, and of the four scenarios, must also match. Any difference is a parity bug in today's mirror or in
-the runner. It is reported to Claude, and no test is adjusted to remove it.
+the runner. It is reported, and no test is adjusted to remove it.
 
 **After retirement.**
 - L8 determinism and the save-split equivalence keep their independent coverage.

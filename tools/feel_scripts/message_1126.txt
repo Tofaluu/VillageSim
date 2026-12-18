@@ -1,4 +1,4 @@
-# The owner's 14:06 session, 2026-11-26 (Claude): asking Maren to pass his name to Garrick. In the game the message was
+# The owner's 14:06 session, 2026-11-26: asking Maren to pass his name to Garrick. In the game the message was
 # stored word for word ("Could you also let the blacksmith know?"), "tell him my name's thomas" was read as buying, and
 # Garrick later said "Elder Maren told me to let you know. That's all." Good = Maren understands it is the name, agrees
 # (or says no and means it), "tell him what" gets a straight answer, and after they meet Garrick knows the name and

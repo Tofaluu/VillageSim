@@ -38,9 +38,9 @@ one livelihood, a home, the four villagers, and one seasonal change. The depth s
 so after the slice they are central, not optional. The Python mirror retirement (step 4) matters even more, since a
 long-running world is built on many more rules.
 
-**Decided 2026-11-18:** the livelihood is **the go-between with a home of their own** (docs/OWNER_DIRECTION.md).
+**Decided 2026-11-18:** the livelihood is **the go-between with a home of their own** ().
 
-**Owner decisions still open:**
+**Decisions still open:**
 1. ~~The player's livelihood~~ (decided: the go-between, plus a home).
 2. The opening chapter: The Stranger's Verdict (recommended: tension from minute one, the best showcase and pitch), or a
    gentler arrival?
@@ -163,7 +163,7 @@ one cause, four witnesses) is enough. Variation per save comes later.
 If B is too much for a first slice: **A** is the safe choice, and B can grow out of it later (the secret becomes a
 mystery).
 
-**Owner decisions needed:**
+**Decisions needed:**
 1. Which option (or a mix).
 2. Run length: 5 or 7 days.
 3. Tone: cosy (A, C), or cosy with tension (B).

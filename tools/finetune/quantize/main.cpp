@@ -1,4 +1,4 @@
-// Compress a GGUF model to q4_K_M (or another llama.cpp type) with llama.cpp's own quantizer (Claude, 2026-11-28).
+// Compress a GGUF model to q4_K_M (or another llama.cpp type) with llama.cpp's own quantizer (2026-11-28).
 // llama.cpp's llama-quantize tool links its "common" library, which Visual Studio 2022's compiler crashes on
 // (an internal compiler error in common/peg-parser.h); this calls the same library function without it.
 //   village-quantize <in-f16.gguf> <out.gguf> [q4_K_M|q5_K_M|q6_K|q8_0]

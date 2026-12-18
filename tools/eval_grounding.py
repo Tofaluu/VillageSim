@@ -18,7 +18,7 @@ import os
 import re
 import sys
 
-from village_agent_lock import locked_suite
+from suite_lock import locked_suite
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import eval_npc  # noqa: E402
@@ -45,7 +45,7 @@ def follow_step(sim, who, home):
 
 
 def situations():
-    """(label, entity, sim, questions) from the life rules: the states the owner's playtests hit."""
+    """(label, entity, sim, questions) from the life rules: the states the playtests hit."""
     out = []
     asks_where = ["Where are we right now?", "are we there yet", "wher are we now?"]
     # 1. eating together with the player (the third playtest)

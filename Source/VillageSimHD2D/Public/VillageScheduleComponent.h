@@ -6,7 +6,7 @@
 
 /**
  * Daily routine of an NPC (data/schedules.json, keyed by the owner's EntityID): follows the village clock and walks, over
- * the navigation mesh, to the place of the current entry. No LLM is involved - routines cost nothing (CLAUDE.md section 3).
+ * the navigation mesh, to the place of the current entry. No LLM is involved - routines cost nothing (docs/NPC_BEHAVIOR_SPEC.md).
  * Pauses while the player is talking to the NPC. Does nothing on the player's own character.
  *
  *   console: village.Where        log every NPC's position, place and state

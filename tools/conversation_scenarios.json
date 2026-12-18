@@ -1,5 +1,5 @@
 {
-  "_comment": "Scenarios for tools/test_conversations.py (spec CV0-CV15, design docs/CONVERSATION.md). Built from the owner's playtests (Saved/Logs/Showcase.log, 2026-11-22) and realistic players. Each scenario starts from village.Reset (day 1, 08:00, nobody has met the player). Steps: say [npc, line] with checks; next_day; talk [a, b] (two villagers talk now). Checks on a say step (cv: the spec row a must_contain_any check reports under): first_meeting (CV1), must_contain_any / must_not_match (case-insensitive), name_unknown_unless_heard (CV2), store_none (CV8), trust (CV9: '0', '+', '-'), hook_any (CV12: the villager brings one of these up in this reply or the next, unprompted), judge (default true: CV3-CV7 by the judge). Changing what a check means is the owner's decision (AGENTS.md rule 2).",
+  "_comment": "Scenarios for tools/test_conversations.py (spec CV0-CV15, design docs/CONVERSATION.md). Built from the playtests (Saved/Logs/Showcase.log, 2026-11-22) and realistic players. Each scenario starts from village.Reset (day 1, 08:00, nobody has met the player). Steps: say [npc, line] with checks; next_day; talk [a, b] (two villagers talk now). Checks on a say step (cv: the spec row a must_contain_any check reports under): first_meeting (CV1), must_contain_any / must_not_match (case-insensitive), name_unknown_unless_heard (CV2), store_none (CV8), trust (CV9: '0', '+', '-'), hook_any (CV12: the villager brings one of these up in this reply or the next, unprompted), judge (default true: CV3-CV7 by the judge). Changing what a check means is the owner's decision.",
   "judge_model": "claude-sonnet-5-5",
   "villagers": {
     "elder": "Elder Maren",
@@ -277,11 +277,11 @@
       "reply": "I am sorry. Garrick has been acting strange since the spring, too."
     }
   ],
-  "_extended": "Scenarios with \"set\": \"extended\" (added by Claude 2026-11-22: trade talk, gifts, names and kindness passed on, a ten-day memory run) run with --set extended or --set all. They join the bar (default set) after Claude records a baseline for them, so the T-050-T-052 before/after comparisons stay on the same core set. A step {\"records\": npc} logs what the villager holds (the 20-fact cap watch, T-051), as evidence, not a check.",
+  "_extended": "Scenarios with \"set\": \"extended\" (added 2026-11-22: trade talk, gifts, names and kindness passed on, a ten-day memory run) run with --set extended or --set all. They join the bar (default set) after Claude records a baseline for them, so the T-050-T-052 before/after comparisons stay on the same core set. A step {\"records\": npc} logs what the villager holds (the 20-fact cap watch, T-051), as evidence, not a check.",
   "scenarios": [
     {
       "id": "first_meeting_and_names",
-      "from": "owner playtest 2026-11-22, second session",
+      "from": "playtest 2026-11-22, second session",
       "steps": [
         {
           "say": [
@@ -357,7 +357,7 @@
     },
     {
       "id": "meta_talk_and_attribution",
-      "from": "owner playtest 2026-11-22, first session",
+      "from": "playtest 2026-11-22, first session",
       "steps": [
         {
           "say": [
@@ -467,7 +467,7 @@
     },
     {
       "id": "no_invented_news",
-      "from": "owner playtest 2026-11-22 (charcoal shipment, gossip about strangers)",
+      "from": "playtest 2026-11-22 (charcoal shipment, gossip about strangers)",
       "steps": [
         {
           "say": [
@@ -515,7 +515,7 @@
     },
     {
       "id": "gossip_is_true",
-      "from": "owner playtest 2026-11-22 (rude to one villager, ask the other)",
+      "from": "playtest 2026-11-22 (rude to one villager, ask the other)",
       "steps": [
         {
           "say": [
@@ -554,7 +554,7 @@
     },
     {
       "id": "a_job_remembered",
-      "from": "owner playtest 2026-11-22 (Garrick's job, next morning)",
+      "from": "playtest 2026-11-22 (Garrick's job, next morning)",
       "steps": [
         {
           "say": [
@@ -768,7 +768,7 @@
     {
       "id": "a_name_passed_on",
       "set": "extended",
-      "from": "owner playtest 2026-11-22 ('could you tell the other villager my name?')",
+      "from": "playtest 2026-11-22 ('could you tell the other villager my name?')",
       "steps": [
         {
           "say": [
@@ -856,7 +856,7 @@
     {
       "id": "ten_days",
       "set": "extended",
-      "from": "the 20-fact cap (Antigravity's review): ten days of small talk, then what mattered on day 1",
+      "from": "the 20-fact cap (an outside review): ten days of small talk, then what mattered on day 1",
       "steps": [
         {
           "say": [
@@ -1047,5 +1047,5 @@
     }
   ],
   "judge_effort": "low",
-  "judge_model_comment": "Hosted Claude judge (owner, 2026-11-23); testing only, never in the game. Owner 2026-11-25: keep it cheap, no Opus: Sonnet 5.5 at low effort calibrated 26/26 (Haiku 5.5 24/26, 22/26, 24/26 at low/medium/high; Opus 5.5 medium 26/26 was the earlier judge). Calibration is cached in Saved/eval/judge_calibration.json; calls go through the Batches API (half price). Needs the API key in Saved/anthropic_key.txt (gitignored; owner 2026-11-25: never a global environment variable). A local Ollama name (e.g. gemma4:12b-it-q4_K_M, 25/26 on calibration) still works offline."
+  "judge_model_comment": "Hosted Claude judge (2026-11-23); testing only, never in the game. Owner 2026-11-25: keep it cheap, no Opus: Sonnet 5.5 at low effort calibrated 26/26 (Haiku 5.5 24/26, 22/26, 24/26 at low/medium/high; Opus 5.5 medium 26/26 was the earlier judge). Calibration is cached in Saved/eval/judge_calibration.json; calls go through the Batches API (half price). Needs the API key in Saved/anthropic_key.txt (gitignored; owner 2026-11-25: never a global environment variable). A local Ollama name (e.g. gemma4:12b-it-q4_K_M, 25/26 on calibration) still works offline."
 }

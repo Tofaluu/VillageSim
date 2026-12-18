@@ -1,6 +1,6 @@
 """
 Measure the model's reading of lines against the open record (tools/dialogue_state.py) before it drives anything
-(Claude, 2026-11-29). Each probe plays its steps through the game as it is (setting up offers, jobs, messages), then
+(2026-11-29). Each probe plays its steps through the game as it is (setting up offers, jobs, messages), then
 reads the probe line both ways: the new reading's acts, checked by code, against what a person would mean (expect: a
 list of {does, item kind?, kind?}); the old routing's note is printed beside it for comparison.
 

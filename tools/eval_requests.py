@@ -14,7 +14,7 @@ import json
 import os
 import sys
 
-from village_agent_lock import locked_suite
+from suite_lock import locked_suite
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import eval_npc  # noqa: E402
@@ -44,7 +44,7 @@ REQUESTS = [
     ("blacksmith", "I'd like to purchase an iron dagger.", "player_buys", None, "iron_dagger"),
     ("blacksmith", "would u buy my iron ore?", "player_sells", None, "iron_ore"),
     ("elder", "I have some healing herbs, want them for coin?", "player_sells", None, "healing_herb"),
-    # the owner's playtest (2026-11-17): asking for work, and asking where things are (spec K1)
+    # the playtest (2026-11-17): asking for work, and asking where things are (spec K1)
     ("blacksmith", "you need me to do anything?", "give_work", None, None),
     ("blacksmith", "where do i find charcoal", "where_is", None, "charcoal"),
     ("elder", "wheres the forge?", "where_is", "forge_anvil", None),

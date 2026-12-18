@@ -1,5 +1,5 @@
 """
-Replay a blind playtest's player lines through today's game (Claude, 2026-11-27): the same inputs, before and after the
+Replay a blind playtest's player lines through today's game (2026-11-27): the same inputs, before and after the
 fixes, with the game's decision and what really moved beside every reply, so faults can be counted line by line
 without any judge. Its own state file; the owner's village is untouched.
 

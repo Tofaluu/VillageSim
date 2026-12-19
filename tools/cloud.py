@@ -1,5 +1,5 @@
 """
-A cloud model behind the same calls the game makes to Ollama (2026-12-01; cloud models are allowed cloud models for
+A cloud model behind the same calls the game makes to Ollama (2026-12-01; cloud models are allowed for
 testing toward 8/10, local stays the goal). A model named "gemini-..." goes to the Gemini API; everything else stays on
 Ollama. The body is Ollama's /api/chat body (messages, options, format); the answer comes back in Ollama's shape, so no
 caller changes.

@@ -1096,7 +1096,7 @@ void FVillageLife::StartDay(FVillager& Vil)
 	const double Roll = (Rnd({TEXT("mood"), Vil.Name, I(Dd)}) * 2 - 1) * D.MoodRoll * (1.3 - Vil.Trait(KeyStability));
 	Vil.DayBase = D.MoodCarry * Vil.DayBase + Roll;
 	Vil.SleepAdj = 0.0;
-	for (int32 i = 0; i < Vil.Beliefs.Num()) // a belief not supported again last night fades (spec TH2)
+	for (int32 i = 0; i < Vil.Beliefs.Num();) // a belief not supported again last night fades (spec TH2)
 	{
 		FBelief& B = Vil.Beliefs[i].Value;
 		if (B.Day < Day() - 1)

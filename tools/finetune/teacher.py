@@ -133,7 +133,7 @@ def main():
         out = os.path.join(work, "teacher.json")
         if not os.path.exists(out):
             open(os.path.join(work, "packet.md"), "w", encoding="utf-8").write(packet(chunk))
-            if os.environ.get("TEACHER", "claude") == "gemini":  # Hydrogen via agy :
+            if os.environ.get("TEACHER", "claude") == "gemini":  # Hydrogen via agy:
                 # the writer that scored 7.7 in the real system (ghw, 12-01) as the teacher
                 agy = shutil.which("agy") or shutil.which("agy.exe")
                 with open(os.path.join(work, "agy_log.txt"), "w", encoding="utf-8") as log:

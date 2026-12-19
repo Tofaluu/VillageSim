@@ -81,7 +81,7 @@ def _read(path):
 
 def _write(path, owner):
     pending = path.with_suffix(".lock.tmp")
-    pending.write_text(json.dumps(indent=2) + "\n", encoding="utf-8")
+    pending.write_text(json.dumps(owner, indent=2) + "\n", encoding="utf-8")
     pending.replace(path)
 
 

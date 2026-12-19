@@ -248,7 +248,6 @@ def wall(tag, a0, a1, fixed, axis, mat, z0, gaps=(), windows=(), sub="Buildings"
             box("%s_WinFrame%d" % (tag, k), (fixed, wc), (WALL_T + 2, ww + 12, wh + 12), "DarkWood", z0=z0 + sill - 6, collide=False, sub=sub)
 
 
-@building_shell
 ROOMS = {}  # building tag -> (x0, x1, y0, y1) of its inner wall faces, filled by building()
 
 
@@ -261,6 +260,7 @@ def fits_in_room(name, x0, x1, y0, y1, clearance):
                              % (name, x0, x1, y0, y1, clearance, tag, rx0, rx1, ry0, ry1))
 
 
+@building_shell
 def building(tag, x0, x1, y0, y1, wall_mat, door, door_at, windows=None, chimney_at=None, door_lantern=True):
     """A real room: foundation and floor, four walls (one with the doorway), a gable roof facing the camera.
     door = "S" (-X, toward the camera), "N", "W" (-Y) or "E" (+Y); door_at = the doorway's centre along that wall.
